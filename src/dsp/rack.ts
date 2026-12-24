@@ -1,0 +1,362 @@
+import { OUTPUTS, mustParam } from '../spec/instrument.ts'
+import { fromNorm } from '../spec/values.ts'
+import { Limiter } from './fx.ts'
+import { BLOCK, hash01, sin1 } from './math.ts'
+import { Part } from './part.ts'
+import { type Note, PARTS, type Pattern, type Score, songSteps, swung } from './score.ts'
+import type { SampleData } from './voice.ts'
+
+interface Off { note: number; at: number }
+export interface PlayedNote { part: number; pitch: number; velocity: number; at: number; on: boolean }
+
+const partSeed = (s: Score, i: number) => s.seed * 101 + i * 13 + 1
+/** Shortest note played by hand, in seconds. */
+const SHORTEST = 0.04
+
+/** Four parts, one transport, one limiter. Everything that makes sound lives below this class. */
+export class Rack {
+  readonly parts: Part[]
+  readonly L = new Float32Array(BLOCK)
+  readonly R = new Float32Array(BLOCK)
+  /** Song or pattern position in sixteenths. */
+  pos = 0
+  playing = false
+  /** Always running, for free clocks, arpeggios and LFOs. */
+  clock = 0
+  score: Score
+  focus = 0
+  probe = -1
+  readonly partPeak = new Float32Array(PARTS)
+  readonly peak = new Float32Array(2)
+  readonly limiter: Limiter
+  /** Position at which playback stops by itself. Exports set it; the end of a song that does not loop also counts. */
+  endAt = Number.POSITIVE_INFINITY
+  /** Set when a non-looping song has finished. */
+  ended = false
+
+  /** Blocks rendered, and the block in which each live note began. */
+  private blocks = 0
+  private born = new Float64Array(PARTS * 128).fill(-1e9)
+  /** Live notes let go before their shortest length was over. */
+  private early = new Set<number>()
+  /** Notes just recorded that the player's own key is already sounding: not played at this one position. */
+  private skips: { part: number; id: number; at: number }[] = []
+  /** The song is about to start from its first step. */
+  private fresh = false
+  /** Playback ended by itself, and automated controls stay where the song left them until something is played again. */
+  private parked = false
+  private offs: Off[][] = Array.from({ length: PARTS }, () => [])
+  private lanes: Set<number>[] = Array.from({ length: PARTS }, () => new Set())
+  private gain = new Float32Array(PARTS)
+  private volume = 0.8
+  private click = 0
+  private clickHz = 0
+  private countIn = 0
+  readonly rate: number
+
+  constructor(rate: number, score: Score) {
+    this.rate = rate
+    this.score = score
+    this.parts = Array.from({ length: PARTS }, (_, i) => new Part(rate, partSeed(score, i)))
+    this.limiter = new Limiter(rate)
+    this.volume = score.volume
+    score.parts.forEach((p, i) => {
+      this.parts[i].load(p, true)
+      this.gain[i] = this.gainOf(i)
+    })
+  }
+
+  private gainOf(i: number) {
+    const p = this.score.parts[i]
+    if (!p) return 0
+    const solo = this.score.parts.some((x) => x.solo)
+    return p.mute || (solo && !p.solo) ? 0 : p.level * p.level * 1.25
+  }
+
+  get remainingCountIn() {
+    return this.countIn
+  }
+  /** Replaces everything except what is currently ringing. */
+  setScore(score: Score, instant: boolean) {
+    this.score = score
+    score.parts.forEach((p, i) => {
+      if (instant) this.parts[i].reseed(partSeed(score, i))
+      this.parts[i].load(p, instant)
+    })
+  }
+  /** Notes, scenes, mixer and tempo; leaves sounds alone. */
+  setArrangement(score: Score) {
+    this.score = score
+  }
+  setSample(part: number, s: SampleData | null, instant = false) {
+    this.parts[part].setSample(s, instant)
+  }
+
+  play(from?: number, countIn = 0) {
+    if (from !== undefined) this.pos = from
+    this.silenceSequencer()
+    this.countIn = countIn
+    this.fresh = this.pos === 0
+    this.playing = true
+    this.ended = false
+  }
+  stop(off = 0, park = false) {
+    this.playing = false
+    this.countIn = 0
+    this.silenceSequencer(off, park)
+  }
+  private silenceSequencer(off = 0, park = false) {
+    this.parked = park
+    this.skips.length = 0
+    this.parts.forEach((p, i) => {
+      p.releaseAll(1, off)
+      this.offs[i].length = 0
+    })
+    if (!park) this.freeLanes()
+  }
+  /** Automated controls return to where their knobs stand. */
+  private freeLanes() {
+    this.parked = false
+    this.lanes.forEach((live, i) => {
+      for (const k of live) this.parts[i].release(k)
+      live.clear()
+    })
+  }
+  skip(part: number, id: number, at: number) {
+    this.skips.push({ part, id, at })
+  }
+  private skipped(part: number, id: number, at: number) {
+    const k = this.skips.findIndex((x) => x.part === part && x.id === id)
+    return k >= 0 && Math.abs(this.skips.splice(k, 1)[0].at - at) < 0.02
+  }
+  /**
+   * A key pressed by hand. Screen readers and quick taps press and release within one block, which
+   * would be silent, so such a note lasts at least SHORTEST seconds.
+   */
+  liveOn(part: number, note: number, vel: number) {
+    const k = part * 128 + note
+    if (this.early.delete(k)) this.parts[part].noteOff(note, 0)
+    this.born[k] = this.blocks
+    if (this.parked) this.freeLanes()
+    this.parts[part].noteOn(note, vel, 0)
+  }
+  liveOff(part: number, note: number) {
+    const k = part * 128 + note
+    if ((this.blocks - this.born[k]) * BLOCK < SHORTEST * this.rate) this.early.add(k)
+    else this.parts[part].noteOff(note, 0)
+  }
+  private liftEarly() {
+    for (const k of this.early) if ((this.blocks - this.born[k]) * BLOCK >= SHORTEST * this.rate) { this.early.delete(k); this.parts[k >> 7].noteOff(k & 127, 0) }
+  }
+  panic() {
+    this.early.clear()
+    this.stop()
+    for (const p of this.parts) p.panic()
+  }
+
+  /** Scene playing at a song position, and where it began. */
+  sceneAt(pos: number): { index: number; start: number; end: number } {
+    let start = 0
+    const s = this.score.scenes
+    for (let i = 0; i < s.length; i++) {
+      const end = start + s[i].steps
+      if (pos < end) return { index: i, start, end }
+      start = end
+    }
+    return { index: -1, start, end: Infinity }
+  }
+
+  private sequence(from: number, to: number, off: number, span: number) {
+    const s = this.score
+    let origin = 0, scene = -1, last = this.endAt
+    if (s.mode === 'song') {
+      const at = this.sceneAt(from + 1e-9)
+      if (at.index < 0) return
+      origin = at.start
+      scene = at.index
+      last = Math.min(last, at.end)
+      if (at.end < to - 1e-9) {
+        const cut = Math.floor(((at.end - from) / (to - from)) * span)
+        this.sequence(from, at.end, off, cut)
+        this.sequence(at.end, to, off + cut, span - cut)
+        return
+      }
+    }
+    const frame = (t: number) => Math.max(0, Math.min(BLOCK - 1, off + Math.floor(((t - from) / (to - from)) * span)))
+    for (let i = 0; i < PARTS; i++) {
+      const ps = s.parts[i], part = this.parts[i]
+      const list = this.offs[i]
+      for (let k = list.length - 1; k >= 0; k--) {
+        if (list[k].at < to) {
+          part.noteOff(list[k].note, 1, frame(list[k].at))
+          list.splice(k, 1)
+        }
+      }
+      const idx = scene >= 0 ? s.scenes[scene].patterns[i] : ps.active
+      const pat: Pattern | undefined = idx >= 0 ? ps.patterns[idx] : undefined
+      this.automate(i, pat, from - origin, last - origin)
+      if (!pat || ps.mute) continue
+      const len = pat.length
+      const rel0 = from - origin, rel1 = to - origin
+      for (let loop = Math.floor(rel0 / len); loop * len < rel1; loop++) {
+        for (const n of pat.notes) {
+          if (n.start >= len) continue
+          const t = loop * len + swung(n.start, s.swing)
+          if (t < rel0 - 1e-9 || t >= rel1 - 1e-9) continue
+          if (n.probability < 1 && hash01(s.seed, i * 64 + idx, n.id, loop + scene * 1024) >= n.probability) continue
+          if (this.skips.length && this.skipped(i, n.id, origin + t)) continue
+          this.fire(i, n, origin + t, frame(origin + t), len, s.swing)
+        }
+      }
+    }
+  }
+  private fire(i: number, n: Note, at: number, off: number, len: number, swing: number) {
+    const part = this.parts[i], list = this.offs[i]
+    // Same pitch again before its end: close the first note so the second is not cut short.
+    const k = list.findIndex((o) => o.note === n.pitch)
+    if (k >= 0) {
+      part.noteOff(n.pitch, 1, off)
+      list.splice(k, 1)
+    }
+    const vel = Math.min(1, n.accent ? n.velocity * 1.2 + 0.2 : n.velocity)
+    part.noteOn(n.pitch, vel, 1, off)
+    const end = swung(Math.min(n.start + n.length, n.start + len), swing) - swung(n.start, swing)
+    list.push({ note: n.pitch, at: at + Math.max(0.05, end - 0.02) })
+  }
+  /** `last` is where this scene or the export ends. A glide holds there instead of turning back towards the first step. */
+  private automate(i: number, pat: Pattern | undefined, rel: number, last: number) {
+    const part = this.parts[i], live = this.lanes[i]
+    if (!pat?.lanes.length && !live.size) return
+    const t = pat ? rel % pat.length : 0
+    const seen = this.seen
+    seen.clear()
+    for (const lane of pat?.lanes ?? []) {
+      const def = mustParam(lane.param)
+      const k = Math.floor(t + 1e-9)
+      const v = lane.values[k]
+      if (v === null || v === undefined) continue
+      let x = v
+      if (lane.smooth && Math.floor(rel + 1e-9) + 1 < last - 1e-9) {
+        const nx = lane.values[(k + 1) % pat!.length]
+        if (nx !== null && nx !== undefined) x = v + (nx - v) * (t - k)
+      }
+      part.automate(def.index, fromNorm(def, x))
+      seen.add(def.index)
+      live.add(def.index)
+    }
+    for (const k of live) if (!seen.has(k)) { part.release(k); live.delete(k) }
+  }
+  private seen = new Set<number>()
+
+  /** Plays what lies in [from, to), starting `off` samples into a block that covers `step`. Returns where it ends. */
+  private advance(from: number, to: number, step: number, off: number) {
+    if (to - from <= 1e-9) return off
+    const span = Math.min(BLOCK - off, Math.round(((to - from) / step) * BLOCK))
+    this.sequence(from, to, off, span)
+    if (this.score.metronome) this.tick(from, to - from, false)
+    return off + span
+  }
+  /** Renders BLOCK samples into `L` and `R`. */
+  render(meter = false) {
+    this.blocks++
+    if (this.early.size) this.liftEarly()
+    const s = this.score
+    const inc = s.tempo / 15 / this.rate
+    const step = inc * BLOCK
+    let from = this.pos
+    let clock = this.clock
+    if (this.playing && this.countIn > 0) {
+      this.tick(this.countIn, step, true)
+      this.countIn -= step
+      if (this.countIn < 1e-6) this.countIn = 0
+    } else if (this.playing) {
+      if (this.fresh) for (const p of this.parts) p.restart()
+      this.fresh = false
+      const total = s.mode === 'song' ? songSteps(s) : 0
+      if (total > 0 && s.loopSong && from >= total - 1e-9) {
+        // Only after the song was shortened behind the playhead; an ordinary pass wraps below.
+        this.silenceSequencer()
+        from = 0
+      }
+      clock = from
+      const end = total > 0 && !s.loopSong ? Math.min(total, this.endAt) : this.endAt
+      if (from + step >= end - 1e-9) {
+        const cut = this.advance(from, end, step, 0)
+        this.stop(Math.min(cut, BLOCK - 1), true)
+        this.ended = end === total
+        this.pos = end
+      } else if (total > 0 && from + step >= total - 1e-9) {
+        // The block that crosses the end plays the last events, then the first ones of the next pass.
+        const cut = this.advance(from, total, step, 0)
+        for (let i = 0; i < PARTS; i++) {
+          for (const o of this.offs[i]) o.at -= total
+          this.parts[i].wrap(total)
+        }
+        this.pos = Math.max(0, from + step - total)
+        this.advance(0, this.pos, step, cut)
+      } else {
+        this.advance(from, from + step, step, 0)
+        this.pos = from + step
+      }
+    }
+    this.L.fill(0)
+    this.R.fill(0)
+    for (let i = 0; i < PARTS; i++) {
+      const p = this.parts[i], ps = s.parts[i]
+      const focused = i === this.focus
+      p.swing = s.swing
+      p.render(clock, inc, s.tempo, this.playing && this.countIn === 0, focused ? this.probe : -1, meter && focused)
+      const g0 = this.gain[i], t = this.gainOf(i)
+      const g1 = Math.abs(t - g0) < 1e-5 ? t : g0 + (t - g0) * 0.08
+      this.gain[i] = g1
+      if (!p.audible) continue
+      const pan = (ps.pan + 1) * 0.7853981634
+      const pl = Math.cos(pan) * Math.SQRT2, pr = Math.sin(pan) * Math.SQRT2
+      let pk = this.partPeak[i]
+      for (let k = 0; k < BLOCK; k++) {
+        const g = g0 + ((g1 - g0) * k) / BLOCK
+        const l = p.L[k] * g * pl, r = p.R[k] * g * pr
+        this.L[k] += l
+        this.R[k] += r
+        const m = Math.max(Math.abs(l), Math.abs(r))
+        if (m > pk) pk = m
+      }
+      this.partPeak[i] = pk
+    }
+    this.clock = clock + step
+    const v0 = this.volume
+    this.volume += (s.volume - v0) * 0.08
+    for (let k = 0; k < BLOCK; k++) {
+      const g = (v0 + ((this.volume - v0) * k) / BLOCK) ** 2 * 1.4
+      let c = 0
+      if (this.click > 0.0005) {
+        this.clickPh += this.clickHz / this.rate
+        c = sin1(this.clickPh) * this.click * 0.35
+        this.click *= 0.9975
+      }
+      this.L[k] = this.L[k] * g + c
+      this.R[k] = this.R[k] * g + c
+    }
+    this.limiter.process(this.L, this.R, BLOCK)
+    for (let k = 0; k < BLOCK; k++) {
+      const l = Math.abs(this.L[k]), r = Math.abs(this.R[k])
+      if (l > this.peak[0]) this.peak[0] = l
+      if (r > this.peak[1]) this.peak[1] = r
+    }
+  }
+  private clickPh = 0
+  private tick(pos: number, step: number, down: boolean) {
+    // Count-in runs down to zero, the metronome runs up; both click once per beat.
+    const beat = down
+      ? Math.floor((pos + 1e-9) / 4) * 4 > pos - step + 1e-9
+      : Math.ceil((pos - 1e-9) / 4) * 4 < pos + step - 1e-9
+    if (!beat) return
+    const n = Math.round(pos / 4)
+    this.click = 1
+    this.clickPh = 0
+    this.clickHz = n % 4 === 0 ? 1760 : 1175
+  }
+  tap(): Float32Array | null {
+    return this.probe >= 0 && this.probe < OUTPUTS.length ? this.parts[this.focus].tap(this.probe) : null
+  }
+}

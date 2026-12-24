@@ -1,0 +1,96 @@
+import { expect, test, view } from './app.ts'
+
+test('the 3D instrument loads, answers the pointer and changes view', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  await expect(page.locator('.flat-note')).toHaveCount(0)
+  const box = (await page.locator('.stage-gl canvas').boundingBox())!, seen = new Set<string>()
+  for (let y = 0.25; y < 0.6; y += 0.05) for (let x = 0.15; x < 0.9; x += 0.05) {
+    await page.mouse.move(box.x + box.width * x, box.y + box.height * y)
+    const t = await page.locator('.readout').allTextContents()
+    if (t[0]) seen.add(t[0])
+  }
+  expect(seen.size).toBeGreaterThan(15)
+  for (const v of ['Inside', 'Patch Lab']) { await view(page, v); await expect(page.locator('.cam')).toBeVisible() }
+})
+
+test('the picture is never empty while the window changes size', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  const empty = await page.evaluate(async () => {
+    const el = document.querySelector<HTMLElement>('.stage-gl')!, c = el.querySelector('canvas')!, small = document.createElement('canvas'), out: number[] = []
+    small.width = small.height = 8
+    const g = small.getContext('2d', { willReadFrequently: true })!
+    const watch = new ResizeObserver(() => {
+      g.clearRect(0, 0, 8, 8)
+      g.drawImage(c, c.width * 0.4, c.height * 0.4, c.width * 0.2, c.height * 0.2, 0, 0, 8, 8)
+      out.push(g.getImageData(4, 4, 1, 1).data[3])
+    })
+    watch.observe(el)
+    el.style.right = 'auto'
+    for (let i = 0; i < 6; i++) { el.style.width = `${600 - i * 9}px`; await new Promise((r) => requestAnimationFrame(() => setTimeout(r))) }
+    watch.disconnect()
+    el.style.width = el.style.right = ''
+    return [out.length, out.filter((a) => a === 0).length]
+  })
+  expect(empty[0]).toBeGreaterThanOrEqual(6)
+  expect(empty[1]).toBe(0)
+})
+test('time between slow moves of a knob does not count as a slow machine', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the drawing calls are stubbed out in one browser only')
+  // Draws cost nothing here, so only the app's own judgement decides about sharpness.
+  await page.addInitScript(() => {
+    const G = WebGL2RenderingContext.prototype
+    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'] as const) G[k] = () => {}
+    // A frame asked for during a frame comes 16.7 ms later by its own clock, however busy the test machine is. Idle time is real.
+    const real = window.requestAnimationFrame.bind(window), clock = new Map<FrameRequestCallback, number>()
+    let running: FrameRequestCallback | null = null
+    window.requestAnimationFrame = (f) => {
+      const next = running === f
+      return real((t) => {
+        const was = clock.get(f) ?? 0, now = next ? was + 16.7 : Math.max(was + 16.7, t)
+        clock.set(f, now)
+        running = f
+        f(now)
+        running = null
+      })
+    }
+    const ask = G.getParameter
+    G.getParameter = function (x) { return x === 0x9246 ? 'Test GPU' : ask.call(this, x) }
+  })
+  await page.goto('./')
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  await page.waitForTimeout(1500)
+  const canvas = page.locator('.stage-gl canvas'), sharp = () => canvas.evaluate((c) => (c as HTMLCanvasElement).width / c.clientWidth), box = (await canvas.boundingBox())!
+  const before = await sharp()
+  expect(before).toBeGreaterThan(1.4)
+  let at: number[] | null = null
+  for (let y = 0.15; y < 0.6 && !at; y += 0.02) for (let x = 0.2; x < 0.8 && !at; x += 0.015) {
+    const p = [box.x + box.width * x, box.y + box.height * y]
+    await page.mouse.move(p[0], p[1])
+    if (/Fine tune/.test((await page.locator('.readout').allTextContents())[0] ?? '')) at = p
+  }
+  expect(at).not.toBeNull()
+  await page.mouse.down()
+  for (let i = 0; i < 40; i++) { await page.mouse.move(at![0], at![1] - i); await page.waitForTimeout(120) }
+  await page.mouse.up()
+  expect(await sharp()).toBeCloseTo(before, 1)
+})
+test('losing the graphics card shows the drawing, and 3D can be brought back', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      const c = (real as (...a: unknown[]) => unknown).call(this, kind, ...rest)
+      if (kind.startsWith('webgl')) (window as unknown as { gl: unknown }).gl = c
+      return c
+    } as typeof real
+  })
+  await page.goto('./')
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  await page.evaluate(() => (window as unknown as { gl: WebGL2RenderingContext }).gl.getExtension('WEBGL_lose_context')!.loseContext())
+  await expect(page.locator('.flat-note')).toBeVisible()
+  await expect(page.locator('.stage-gl canvas')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Try 3D again' }).click()
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  await expect(page.locator('.stage-gl canvas')).toHaveCount(1)
+})

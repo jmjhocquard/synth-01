@@ -1,0 +1,87 @@
+import { noteOff, noteOn, panic, record, releaseSources, saveNow, toggle } from '../state/engine.ts'
+import { aloud, type Mode, redo, say, setFocus, setState, state, undo, unplug } from '../state/store.ts'
+import { useUi } from '../ui/ui.ts'
+
+/** Physical key positions, so the layout is a piano on every keyboard language. */
+export const PIANO: Record<string, number> = {
+  KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16,
+}
+const MODES: [Mode, string][] = [['instrument', 'Instrument'], ['patch', 'Patch Lab'], ['studio', 'Studio'], ['inside', 'Inside']]
+export const typedBase = () => 60 + state().octave * 12
+export function shiftOctave(by: number) {
+  const octave = Math.max(-3, Math.min(3, state().octave + by))
+  releaseSources('kb:')
+  setState({ octave, announce: aloud(`Keyboard octave ${octave > 0 ? '+' : ''}${octave}`) })
+}
+
+/** What was last pressed with a mouse or finger, until a key that moves the focus is used. */
+let pressed: Node | null = null
+const typesText = (t: HTMLElement) => t.matches('input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, [contenteditable]')
+
+export function listenKeyboard() {
+  window.addEventListener('pointerdown', (e) => { pressed = e.target as Node }, true)
+  // After choosing from a menu by hand, letters play notes again instead of changing the menu.
+  window.addEventListener('change', (e) => { const t = e.target as HTMLElement; if (t.matches('select') && pressed && t.contains(pressed)) t.blur() })
+  // Space plays, also right after clicking a step or a button. Once the keyboard moves the focus, Space belongs to what is focused.
+  let taken = false
+  window.addEventListener('keydown', (e) => {
+    if (/^(Tab|Arrow|Enter|Home|End|Page)/.test(e.key)) pressed = null
+    const t = e.target as HTMLElement
+    if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey || !pressed || !t.contains(pressed) || typesText(t) || t.matches('select, body') || document.querySelector('dialog[open]')) return
+    e.preventDefault()
+    e.stopPropagation()
+    taken = true
+    if (!e.repeat) toggle()
+  }, true)
+  window.addEventListener('keyup', (e) => { if (e.code === 'Space' && taken) { taken = false; e.preventDefault(); e.stopPropagation() } }, true)
+  window.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLElement
+    const writing = typesText(t)
+    // macOS never reports letters released while Command is down.
+    if (e.key === 'Meta') releaseSources('kb:')
+    const cmd = e.ctrlKey || e.metaKey
+    if (cmd && !e.altKey) {
+      const k = e.key.toLowerCase()
+      if (writing && k !== 's') return
+      if (k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo() }
+      if (k === 'y') { e.preventDefault(); return redo() }
+      if (k === 's') { e.preventDefault(); if (!e.repeat) void saveNow().then(() => { if (state().saved === 'clean') say('Saved') }) }
+      return
+    }
+    if (e.altKey || document.querySelector('dialog[open]')) return
+    if (e.key === 'Escape') {
+      if (state().pending) { setState({ pending: null }); say('Cable put down') }
+      return
+    }
+    if (writing || t.matches('select')) return
+    if (e.defaultPrevented) return
+    if (e.code === 'Space' && !e.repeat && !t.closest('button, a, summary, input:not([type=range]), [role=slider], [role=application], label')) { e.preventDefault(); return toggle() }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && state().cable && t.closest('.stage')) return unplug(state().cable!)
+    // Everything below is a bare letter, digit or sign, which Settings can switch off.
+    if (!useUi.getState().typing) return
+    const n = PIANO[e.code]
+    if (n !== undefined && !e.shiftKey) {
+      e.preventDefault()
+      if (!e.repeat) noteOn(`kb:${e.code}`, typedBase() + n, state().touchVelocity)
+      return
+    }
+    if (e.repeat) return
+    if (e.code === 'KeyZ') return shiftOctave(-1)
+    if (e.code === 'KeyX') return shiftOctave(1)
+    if (e.code === 'KeyR' && e.shiftKey) return void record()
+    if (e.code === 'Period' && e.shiftKey) return panic()
+    if (/^Digit[1-4]$/.test(e.code)) {
+      const i = Number(e.code[5]) - 1
+      if (e.shiftKey) {
+        setState({ mode: MODES[i][0] })
+        say(`${MODES[i][1]} view`)
+        // The control that had the focus may have gone with the old view.
+        requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById('main')?.focus() })
+      } else {
+        setFocus(i)
+        say(`Part ${'ABCD'[i]}, ${state().project.parts[i].name}`)
+      }
+    }
+  })
+  window.addEventListener('keyup', (e) => { if (PIANO[e.code] !== undefined) noteOff(`kb:${e.code}`) })
+}

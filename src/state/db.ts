@@ -1,0 +1,99 @@
+import Dexie, { type Table } from 'dexie'
+import type { SampleData } from '../dsp/voice.ts'
+import { type Patch, type Project, parseProject } from '../project/schema.ts'
+
+export interface ProjectRow { id: string; name: string; updated: number; data: Project }
+export interface PatchRow { id: string; name: string; updated: number; data: Patch }
+export interface SampleRow { key: string; name: string; rate: number; root: number; data: ArrayBuffer }
+interface Setting { key: string; value: unknown }
+
+class Db extends Dexie {
+  projects!: Table<ProjectRow, string>
+  patches!: Table<PatchRow, string>
+  samples!: Table<SampleRow, string>
+  settings!: Table<Setting, string>
+  constructor() {
+    super('synth-01')
+    this.version(1).stores({ projects: 'id, updated', patches: 'id, updated', samples: 'key', settings: 'key' })
+  }
+}
+export const db = new Db()
+
+/** Stamp of the last version this tab read or wrote, per project. */
+const seen = new Map<string, number>()
+let lastStamp = 0
+const stamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1))
+
+/** Saves, or forks when another tab saved the same project since we opened it. Returns the id used. */
+export async function saveProject(id: string | null, data: Project): Promise<{ id: string; name: string; forked: boolean }> {
+  return db.transaction('rw', db.projects, db.settings, async () => {
+    const row = id ? await db.projects.get(id) : undefined
+    const forked = !!row && row.updated !== (seen.get(row.id) ?? row.updated)
+    const use = !id || forked ? crypto.randomUUID() : id
+    const updated = stamp()
+    const next = forked ? { ...data, name: `${data.name} (this tab)`.slice(0, 80) } : data
+    await db.projects.put({ id: use, name: next.name, updated, data: next })
+    await db.settings.put({ key: 'last', value: use })
+    seen.set(use, updated)
+    return { id: use, name: next.name, forked }
+  })
+}
+/** Deletes a project and any imported audio that no other project uses. `open` is the one on screen, which may not be saved yet. */
+export async function deleteProject(id: string, open: Project) {
+  await db.transaction('rw', db.projects, db.samples, async () => {
+    const keys = (p?: Project) => (p?.parts ?? []).flatMap((x) => x.sampleKey ?? [])
+    const mine = new Set(keys((await db.projects.get(id))?.data))
+    await db.projects.delete(id)
+    if (!mine.size) return
+    await db.projects.each((r) => { for (const k of keys(r.data)) mine.delete(k) })
+    for (const k of keys(open)) mine.delete(k)
+    await db.samples.bulkDelete([...mine])
+  })
+}
+/**
+ * Deletes imported audio that no stored project uses, for instance after it was replaced. Runs at start-up, and only when
+ * no other tab is open, because another tab may still bring a sound back with Undo.
+ */
+export async function tidySamples(): Promise<void> {
+  const locks = globalThis.navigator?.locks
+  if (!locks) return
+  await locks.request('synth-01', { ifAvailable: true }, async (alone) => {
+    if (alone) await db.transaction('rw', db.projects, db.samples, async () => {
+      const used = new Set<string>()
+      await db.projects.each((r) => { for (const x of r.data?.parts ?? []) if (x.sampleKey) used.add(x.sampleKey) })
+      const spare = (await db.samples.toCollection().primaryKeys()).filter((k) => !used.has(k))
+      if (spare.length) await db.samples.bulkDelete(spare)
+    })
+  }).catch(() => {})
+  // Held for as long as this tab is open.
+  void locks.request('synth-01', { mode: 'shared' }, () => new Promise(() => {})).catch(() => {})
+}
+export async function openStored(id: string): Promise<Project | null> {
+  const row = await db.projects.get(id)
+  if (!row) return null
+  seen.set(id, row.updated)
+  return parseProject(row.data)
+}
+export async function lastProject(): Promise<{ id: string; project: Project } | null> {
+  const id = (await db.settings.get('last'))?.value
+  if (typeof id !== 'string') return null
+  const project = await openStored(id)
+  return project ? { id, project } : null
+}
+export async function getSetting<T>(key: string): Promise<T | undefined> {
+  return (await db.settings.get(key))?.value as T | undefined
+}
+export const putSetting = (key: string, value: unknown) => db.settings.put({ key, value })
+
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
+/** Content-addressed, so loading the same file twice stores it once. */
+export async function storeSample(name: string, s: SampleData): Promise<string> {
+  const data = s.data.slice().buffer
+  const key = crypto.subtle ? hex(await crypto.subtle.digest('SHA-256', data)) : crypto.randomUUID()
+  await db.samples.put({ key, name, rate: s.rate, root: s.root, data })
+  return key
+}
+export async function loadSample(key: string): Promise<SampleData | null> {
+  const r = await db.samples.get(key)
+  return r ? { data: new Float32Array(r.data), rate: r.rate, root: r.root } : null
+}

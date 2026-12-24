@@ -1,0 +1,76 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowsClockwise } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
+import { ArrowUDownLeft } from '@phosphor-icons/react/dist/csr/ArrowUDownLeft'
+import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft'
+import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { MagnifyingGlassMinus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassMinus'
+import { MagnifyingGlassPlus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassPlus'
+import { inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
+import { formatValue } from '../spec/values.ts'
+import { useStore } from '../state/store.ts'
+import { FlatPanel } from './FlatPanel.tsx'
+import { Keys } from './Keys.tsx'
+import { portName, useSynced } from './parts.tsx'
+import { setUi, useUi, view } from './ui.ts'
+
+/** Loads Three.js and the model after the page is usable, and falls back to the drawing if either fails. */
+function Three() {
+  const box = useRef<HTMLDivElement>(null), [attempt, setAttempt] = useState(0)
+  const stage = useUi((u) => u.stage), error = useUi((u) => u.stageError), progress = useUi((u) => u.progress)
+  const mode = useStore((s) => s.mode), octave = useStore((s) => s.octave)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is what "Try 3D again" changes
+  useEffect(() => {
+    let gone = false
+    setUi({ stage: 'loading', stageError: '', progress: 0 })
+    const failed = (why: string) => {
+      if (gone) return
+      view.stage?.dispose()
+      view.stage = null
+      setUi({ stage: 'failed', stageError: why })
+    }
+    import('../three/stage.ts').then(({ Stage }) => {
+      if (gone || !box.current) return
+      view.stage = new Stage(box.current, { ready: () => setUi({ stage: 'ready' }), failed, progress: (f) => setUi({ progress: f }) })
+    }).catch((e: unknown) => failed(e instanceof Error ? e.message : 'This browser could not start WebGL.'))
+    return () => { gone = true; view.stage?.dispose(); view.stage = null }
+  }, [attempt])
+  useEffect(() => { if (mode !== 'studio') view.stage?.setMode(mode) }, [mode])
+  if (stage === 'failed') return (
+    <div className="flat-wrap">
+      <p className="flat-note">The 3D instrument is not available. {error} This drawing works the same way.
+        <button type="button" onClick={() => setAttempt((n) => n + 1)}>Try 3D again</button></p>
+      <FlatPanel /><Keys from={48 + octave * 12} count={25} />
+    </div>
+  )
+  return <>
+    <div ref={box} className="stage-gl" />
+    {stage === 'loading' && <div className="poster"><img src="models/poster.webp" alt="" /><p role="status">Loading the 3D instrument{progress ? `, ${Math.round(progress * 100)}%` : ''}</p></div>}
+    {stage === 'ready' && <div className="cam" role="group" aria-label="Camera">
+      <button type="button" className="icon" aria-label="Turn left" title="Turn left" onClick={() => view.stage?.nudge(-0.25, 0, 1)}><CaretLeft size={18} /></button>
+      <button type="button" className="icon" aria-label="Turn right" title="Turn right" onClick={() => view.stage?.nudge(0.25, 0, 1)}><CaretRight size={18} /></button>
+      <button type="button" className="icon" aria-label="Zoom in" title="Zoom in" onClick={() => view.stage?.nudge(0, 0, 0.8)}><MagnifyingGlassPlus size={18} /></button>
+      <button type="button" className="icon" aria-label="Zoom out" title="Zoom out" onClick={() => view.stage?.nudge(0, 0, 1.25)}><MagnifyingGlassMinus size={18} /></button>
+      <button type="button" className="icon" aria-label="See the other side" title="See the other side" onClick={() => view.stage?.turnAround()}><ArrowUDownLeft size={18} /></button>
+      <button type="button" className="icon" aria-label="Reset the camera" title="Reset the camera" onClick={() => view.stage?.resetView()}><ArrowsClockwise size={18} /></button>
+    </div>}
+  </>
+}
+/** Names whatever is under the pointer, so nothing on the panel has to be guessed. */
+function Readout() {
+  const h = useStore((s) => s.hover), pending = useStore((s) => s.pending)
+  const v = useStore((s) => (s.hover?.kind === 'param' ? s.project.parts[s.focus].params[s.hover.id] : 0)), synced = useSynced(h?.id ?? '')
+  let text = ''
+  if (h?.kind === 'param') { const p = mustParam(h.id); text = `${moduleById.get(p.module)!.name}, ${p.name}: ${formatValue(p, v, synced)}` }
+  else if (h?.kind === 'port') { const [dir, id] = h.id.split(':'); text = `${portName((dir === 'in' ? inputById : outputById).get(id)!.name)} ${dir === 'in' ? '(input)' : '(output)'}` }
+  if (pending) text = `Cable from ${portName(outputById.get(pending)!.name)}. ${text || 'Choose an input.'}`
+  return text ? <p className="readout" aria-hidden="true">{text}</p> : null
+}
+export function StageView() {
+  const flat = useUi((u) => u.flat), octave = useStore((s) => s.octave)
+  return (
+    <section className="stage" aria-label="Instrument">
+      {flat ? <div className="flat-wrap"><FlatPanel /><Keys from={48 + octave * 12} count={25} /></div> : <Three />}
+      <Readout />
+    </section>
+  )
+}

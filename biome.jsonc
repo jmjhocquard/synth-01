@@ -1,0 +1,28 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+	"files": {
+		"includes": ["src/**", "scripts/**", "tests/**", "e2e/**", "*.ts"]
+	},
+	// The code keeps related short statements on one line, which no formatter preserves.
+	"formatter": { "enabled": false },
+	"assist": { "enabled": false },
+	"linter": {
+		"rules": {
+			"preset": "recommended",
+			"style": {
+				"noNonNullAssertion": "off", // used where the spec table guarantees the entry
+				"noDescendingSpecificity": "off",
+				"useTemplate": "off"
+			},
+			"suspicious": {
+				"noArrayIndexKey": "off", // parts, steps and patterns are fixed positions
+				"noAssignInExpressions": "off"
+			},
+			"complexity": { "useMathMinMax": "off", "noImportantStyles": "off" }, // branches are faster than calls in the audio loops
+			"a11y": {
+				"useSemanticElements": "off", // role="group" with a name is what these button rows are
+				"useAriaPropsForRole": "off" // native checkboxes with role="switch" already report their state
+			}
+		}
+	}
+}

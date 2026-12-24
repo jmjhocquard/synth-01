@@ -1,0 +1,820 @@
+import { INPUTS, MODULES, OUTPUTS, PARAMS, mustParam, outputById } from '../spec/instrument.ts'
+import { isStepped, sanitize } from '../spec/values.ts'
+import { Chorus, Delay, Drive, Phaser, Reverb, syncedSteps } from './fx.ts'
+import { GATED_BY, type Graph, MODULE_INDEX, MODULE_OF_OUTPUT, compile, isVoice } from './graph.ts'
+import { BLOCK, MAX_VOICES, Rng, exp2, hash01, onePole, sin1, softClip } from './math.ts'
+import { type PartScore, swung, unswung } from './score.ts'
+import { type Buf, Env, Filter, Grains, Noise, OscA, OscB, type Params, type SampleData, Sampler } from './voice.ts'
+
+const P = (id: string) => mustParam(id).index
+const IN = (id: string) => INPUTS.find((i) => i.id === id)!.index
+const OUT = (id: string) => outputById.get(id)!.index
+const M = (id: string) => MODULE_INDEX.get(id)!
+
+const PI = {
+  mode: P('control.mode'), glide: P('control.glide'), detune: P('control.detune'), bend: P('control.bend'),
+  vLevel: P('vca.level'), vVel: P('vca.velocity'), vSpread: P('vca.spread'), volume: P('master.volume'),
+  ua: P('util.a'), ub: P('util.b'), uo: P('util.offset'),
+  arpOn: P('arp.on'), arpMode: P('arp.mode'), arpRate: P('arp.rate'), arpOct: P('arp.octaves'), arpGate: P('arp.gate'),
+  mix: ['a', 'b', 'sub', 'noise', 'sampler', 'grains'].map((k) => P(`mixer.${k}`)),
+  lfo: [1, 2].map((n) => ({ shape: P(`lfo${n}.shape`), rate: P(`lfo${n}.rate`), depth: P(`lfo${n}.depth`), sync: P(`lfo${n}.sync`) })),
+}
+const II = {
+  aPitch: IN('oscA.pitch'), aFm: IN('oscA.fm'), aPwm: IN('oscA.pwm'), aSync: IN('oscA.sync'),
+  bPitch: IN('oscB.pitch'), bFm: IN('oscB.fm'), bScan: IN('oscB.scan'),
+  nIn: IN('noise.in'), nTrig: IN('noise.trig'),
+  sPitch: IN('sampler.pitch'), sGate: IN('sampler.gate'), sStart: IN('sampler.start'),
+  gPitch: IN('grains.pitch'), gPos: IN('grains.position'),
+  mix: ['a', 'b', 'sub', 'noise', 'sampler', 'grains'].map((k) => IN(`mixer.${k}`)),
+  fIn: IN('filter.in'), fEnv: IN('filter.env'), fCv: IN('filter.cv'),
+  e1: IN('env1.gate'), e2: IN('env2.gate'), vIn: IN('vca.in'), vCv: IN('vca.cv'), vAm: IN('vca.am'),
+  ua: IN('util.a'), ub: IN('util.b'),
+  lfo: [1, 2].map((n) => ({ rate: IN(`lfo${n}.rate`), reset: IN(`lfo${n}.reset`) })),
+}
+const OI = {
+  aSub: OUT('oscA.sub'), a: OUT('oscA.out'), b: OUT('oscB.out'), hold: OUT('noise.hold'), noise: OUT('noise.out'),
+  smp: OUT('sampler.out'), gr: OUT('grains.out'), mix: OUT('mixer.out'), filter: OUT('filter.out'),
+  e1: OUT('env1.out'), e2: OUT('env2.out'), vca: OUT('vca.out'), ua: OUT('util.a'), ub: OUT('util.b'), us: OUT('util.sum'),
+  lfo: [OUT('lfo1.out'), OUT('lfo2.out')],
+  pitch: OUT('control.pitch'), gate: OUT('control.gate'), vel: OUT('control.velocity'), mod: OUT('control.mod'),
+  rand: OUT('control.random'), clock: OUT('control.clock'),
+}
+const FX = ['drive', 'phaser', 'chorus', 'delay', 'reverb'].map((id) => ({ id, in: IN(`${id}.in`), out: OUT(`${id}.out`) }))
+const MASTER_IN = IN('master.in')
+
+const ZERO: Buf = new Float32Array(BLOCK)
+const blocks = (n: number) => Array.from({ length: n }, () => new Float32Array(BLOCK))
+
+/** One step of an 8 ms glide that ends exactly on its target. */
+const settle = (now: number, to: number, c: number) => (Math.abs(to - now) < 1e-4 ? to : now + (to - now) * c)
+
+const EV = 24
+/** One instrument: a patch, its voices and its effects. */
+export class Part {
+  readonly L = new Float32Array(BLOCK)
+  readonly R = new Float32Array(BLOCK)
+  readonly outL = blocks(OUTPUTS.length)
+  readonly outR = blocks(OUTPUTS.length)
+  /** [voice][output] */
+  readonly vOut = Array.from({ length: MAX_VOICES }, () => blocks(OUTPUTS.length))
+  readonly active = new Uint8Array(MAX_VOICES)
+  /** Keys down, oldest first. `used`: the arpeggio has taken it up. `gone`: let go before that. */
+  held: { note: number; vel: number; src: number; used?: boolean; gone?: boolean }[] = []
+  /** Most recently played voice; the one shown on lamps and used by global control inputs. */
+  lead = 0
+  bend = 0
+  wheel = 0
+  /** Peak level per output since last read. */
+  readonly peaks = new Float32Array(OUTPUTS.length)
+  /** False while the part makes no sound and could be skipped. */
+  audible = false
+
+  private base = new Float32Array(PARAMS.length)
+  private target = new Float32Array(PARAMS.length)
+  private params: Params = { a: new Float32Array(PARAMS.length), b: new Float32Array(PARAMS.length) }
+  private stepped = PARAMS.map((p) => isStepped(p) && !p.id.endsWith('.on'))
+  private smooth: number
+  private graph: Graph = compile([])
+  private nextGraph: Graph | null = null
+  private duck = 1
+  private need = new Uint8Array(MODULES.length)
+  private needKey = -1
+  private vIn = Array.from({ length: MAX_VOICES }, () => blocks(INPUTS.length))
+  private gL = blocks(INPUTS.length)
+  private gR = blocks(INPUTS.length)
+
+  private oscA!: OscA
+  private oscB!: OscB
+  private noise!: Noise
+  private sampler!: Sampler
+  private grains!: Grains
+  private filter!: Filter
+  private env1!: Env
+  private env2!: Env
+  private drive!: Drive
+  private phaser!: Phaser
+  private chorus!: Chorus
+  private delay!: Delay
+  private reverb!: Reverb
+
+  private sample: SampleData | null = null
+  private nextSample: SampleData | null | undefined
+
+  private note = new Int16Array(MAX_VOICES).fill(-1)
+  private gateOn = new Uint8Array(MAX_VOICES)
+  private age = new Float64Array(MAX_VOICES)
+  private clockAge = 0
+  private pitchTo = new Float64Array(MAX_VOICES)
+  private pitchNow = new Float64Array(MAX_VOICES)
+  private vel = new Float32Array(MAX_VOICES)
+  /** Velocity as the amplifier hears it: follows `vel` within a few milliseconds, so a new note on a sounding voice never clicks. */
+  private velNow = new Float32Array(MAX_VOICES)
+  private rnd = new Float32Array(MAX_VOICES)
+  /** Place in the stereo field at full SPREAD, and the gains' position at the start and end of the block. */
+  private side = new Float32Array(MAX_VOICES)
+  private panA = new Float32Array(MAX_VOICES)
+  private panB = new Float32Array(MAX_VOICES)
+  private dcX = new Float64Array(MAX_VOICES)
+  private dcY = new Float64Array(MAX_VOICES)
+  private quiet = new Int32Array(MAX_VOICES)
+  private voicePeak = new Float32Array(MAX_VOICES)
+  private evOff = Array.from({ length: MAX_VOICES }, () => new Int32Array(EV))
+  private evKind = Array.from({ length: MAX_VOICES }, () => new Uint8Array(EV))
+  private evPitch = Array.from({ length: MAX_VOICES }, () => new Float64Array(EV))
+  private evVel = Array.from({ length: MAX_VOICES }, () => new Float32Array(EV))
+  private evFrom = Array.from({ length: MAX_VOICES }, () => new Float64Array(EV))
+  private evN = new Uint8Array(MAX_VOICES)
+  private gateNow = new Uint8Array(MAX_VOICES)
+  private retrig = new Uint8Array(MAX_VOICES)
+  private lastPitch = Number.NaN
+  private glideFrom = Number.NaN
+  private glideOff = -1
+  private notes = 0
+  private lastMode = -1
+  private wheelA = 0
+  private wheelB = 0
+  /** Cable amounts at the start and end of the block. */
+  private amtA = new Float32Array(INPUTS.length).fill(1)
+  private amtB = new Float32Array(INPUTS.length).fill(1)
+  private velC: number
+  private dcC: number
+  private seeded = 0
+  private rng: Rng
+
+  private lfoPh = new Float64Array(2)
+  private lfoVal = new Float64Array(2)
+  private lfoLast = new Float32Array(2)
+  /** Raw value at the last sample, and what is left of its last jump. */
+  private lfoRaw = new Float64Array(2)
+  private lfoStep = new Float64Array(2)
+  private stepC: number
+  private lfoRng: Rng
+
+  private arpNote = -1
+  private arpOff = 0
+  private arpIdx = 0
+  private arpWas = 0
+  /** The sounding arpeggio note came from a key already let go, so it lasts its own length. */
+  private arpTap = false
+  /** Swing of the song, which the arpeggiator shares. */
+  swing = 0.5
+  private idleBlocks = 0
+
+  readonly rate: number
+  private seed: number
+  constructor(rate: number, seed: number) {
+    this.rate = rate
+    this.seed = seed
+    this.smooth = 1 - Math.exp(-BLOCK / (0.008 * rate))
+    this.velC = onePole(0.0015, rate)
+    this.stepC = 1 - this.velC
+    this.dcC = 1 - (2 * Math.PI * 5) / rate
+    this.build()
+    this.rng = new Rng(seed * 31 + 17)
+    this.lfoRng = new Rng(seed * 131 + 29)
+    for (const p of PARAMS) this.base[p.index] = this.target[p.index] = this.params.a[p.index] = this.params.b[p.index] = p.def
+  }
+
+  /** Fresh sound modules. Also the way out if a number ever turns infinite: an echo would repeat it for good. */
+  private build() {
+    const { rate, seed } = this
+    this.oscA = new OscA(rate)
+    this.oscB = new OscB(rate)
+    this.noise = new Noise(rate, seed)
+    this.sampler = new Sampler(rate)
+    this.grains = new Grains(rate, seed)
+    this.filter = new Filter(rate)
+    this.env1 = new Env(rate, 'env1')
+    this.env2 = new Env(rate, 'env2')
+    this.drive = new Drive(rate)
+    this.phaser = new Phaser(rate)
+    this.chorus = new Chorus(rate)
+    this.delay = new Delay(rate)
+    this.reverb = new Reverb(rate)
+  }
+
+  /** `instant` jumps straight to the values, used when loading rather than turning. */
+  load(s: Pick<PartScore, 'params' | 'cables'>, instant: boolean) {
+    for (const p of PARAMS) {
+      const v = sanitize(p, s.params[p.id] ?? p.def)
+      this.base[p.index] = v
+      this.target[p.index] = v
+      if (instant) this.params.a[p.index] = this.params.b[p.index] = v
+    }
+    this.setCables(s, instant)
+  }
+  setCables(s: Pick<PartScore, 'cables'>, instant = false) {
+    const g = compile(s.cables)
+    const e = this.graph.edges
+    const same = g.edges.every((x, i) => x.src === e[i].src && x.feedback === e[i].feedback)
+    // Turning a cable's attenuator needs no fade; moving a plug does.
+    if (instant || (same && !this.nextGraph)) {
+      this.graph = g
+      this.nextGraph = null
+      this.needKey = -1
+      if (instant) this.jumpAmounts()
+    } else this.nextGraph = g
+  }
+  private jumpAmounts() {
+    this.graph.edges.forEach((x, i) => { this.amtA[i] = this.amtB[i] = x.amount })
+  }
+  setParam(index: number, value: number) {
+    this.base[index] = value
+    this.target[index] = value
+  }
+  automate(index: number, value: number) {
+    this.target[index] = value
+  }
+  release(index: number) {
+    this.target[index] = this.base[index]
+  }
+  setSample(s: SampleData | null, instant = false) {
+    if (instant) this.sample = s
+    else this.nextSample = s
+  }
+  value(index: number) {
+    return this.params.b[index]
+  }
+
+  // ---- notes ----------------------------------------------------------------
+
+  private push(v: number, off: number, kind: number, pitch: number, vel: number, from = pitch) {
+    // A full queue gives up its last entry, never the newest: that one decides whether the note is held.
+    const n = Math.min(this.evN[v], EV - 1)
+    this.evOff[v][n] = off
+    this.evKind[v][n] = kind
+    this.evPitch[v][n] = pitch
+    this.evVel[v][n] = vel
+    this.evFrom[v][n] = from
+    this.evN[v] = n + 1
+  }
+  private start(v: number, note: number, pitch: number, vel: number, off: number, retrigger: boolean, from: number, side: number) {
+    if (!this.active[v]) {
+      this.active[v] = 1
+      this.quiet[v] = 0
+      this.oscA.reset(v); this.oscB.reset(v); this.sampler.reset(v); this.grains.reset(v)
+      this.filter.reset(v); this.env1.reset(v); this.env2.reset(v)
+      for (const b of this.vOut[v]) b.fill(0)
+      this.gateNow[v] = 0
+      if (!(this.seeded & (1 << v))) {
+        this.oscA.seed(v, this.rng.next())
+        this.oscB.seed(v, this.rng.next())
+        this.seeded |= 1 << v
+      }
+      this.pitchNow[v] = Number.NaN
+      this.dcX[v] = this.dcY[v] = 0
+    }
+    this.side[v] = side * (0.35 + 0.65 * (((v >> 1) + 1) / 4))
+    this.note[v] = note
+    this.gateOn[v] = 1
+    this.age[v] = ++this.clockAge
+    this.lead = v
+    this.push(v, off, retrigger ? 1 : 3, pitch, vel, from)
+  }
+  private stop(v: number, off: number) {
+    if (!this.gateOn[v]) return
+    this.gateOn[v] = 0
+    this.push(v, off, 0, 0, 0)
+  }
+  private play(note: number, vel: number, off: number) {
+    const mode = this.params.b[PI.mode] | 0
+    const pitch = (note - 60) / 12
+    // All notes struck at one moment glide from the same place: the last note before them.
+    if (off !== this.glideOff) {
+      this.glideOff = off
+      this.glideFrom = this.lastPitch
+    }
+    const from = Number.isNaN(this.glideFrom) ? pitch : this.glideFrom
+    this.lastPitch = pitch
+    if (mode === 2) {
+      let v = -1
+      for (let i = 0; i < MAX_VOICES; i++) if (this.note[i] === note && this.gateOn[i]) v = i
+      if (v < 0) for (let i = 0; i < MAX_VOICES && v < 0; i++) if (!this.active[i]) v = i
+      if (v < 0) {
+        let best = Infinity
+        for (let i = 0; i < MAX_VOICES; i++) {
+          const score = this.age[i] + (this.gateOn[i] ? 1e9 : 0)
+          if (score < best) { best = score; v = i }
+        }
+      }
+      // Sides alternate from note to note, so a single line does not lean to one of them.
+      this.start(v, note, pitch, vel, off, true, from, this.notes++ & 1 ? -1 : 1)
+    } else if (mode === 3) {
+      const d = this.params.b[PI.detune]
+      for (let i = 0; i < 4; i++) {
+        const apart = ((i - 1.5) / 1.5) * d * d * 0.05
+        this.start(i, note, pitch + apart, vel, off, true, from + apart, i & 1 ? -1 : 1)
+      }
+      this.lead = 0
+    } else this.start(0, note, pitch, vel, off, mode === 0 || !this.gateOn[0], from, 0)
+  }
+  private lift(note: number, off: number) {
+    const mode = this.params.b[PI.mode] | 0
+    if (mode === 2) {
+      for (let v = 0; v < MAX_VOICES; v++) if (this.note[v] === note) this.stop(v, off)
+      return
+    }
+    const last = this.held[this.held.length - 1]
+    const n = mode === 3 ? 4 : 1
+    if (last && !this.arping) {
+      if (this.note[0] !== last.note) this.play(last.note, last.vel, off)
+      return
+    }
+    for (let v = 0; v < n; v++) if (this.note[v] === note || !last) this.stop(v, off)
+  }
+  private get arping() {
+    return this.params.b[PI.arpOn] > 0.5
+  }
+  /** `src` 0 for live keys, 1 for the sequencer. */
+  noteOn(note: number, vel: number, src: number, off = 0) {
+    const i = this.held.findIndex((h) => h.note === note && h.src === src)
+    if (i >= 0) this.held.splice(i, 1)
+    if (this.held.length >= 32) this.held.shift()
+    this.held.push({ note, vel, src })
+    if (!this.arping) this.play(note, vel, off)
+  }
+  noteOff(note: number, src: number, off = 0) {
+    const i = this.held.findIndex((h) => h.note === note && h.src === src)
+    if (i < 0) return
+    // A key tapped between two steps of the arpeggio still gets its turn.
+    if (this.arping && src === 0 && !this.held[i].used) { this.held[i].gone = true; return }
+    this.held.splice(i, 1)
+    if (this.arping || this.held.some((h) => h.note === note)) return
+    this.lift(note, off)
+  }
+  releaseAll(src?: number, off = 0) {
+    for (const h of [...this.held]) if (src === undefined || h.src === src) { h.used = true; this.noteOff(h.note, h.src, off) }
+    if (src === undefined) for (let v = 0; v < MAX_VOICES; v++) this.stop(v, off)
+  }
+  /** Moves pending arpeggio times back when the song jumps from its end to its start. */
+  wrap(steps: number) {
+    this.arpOff -= steps
+  }
+  /** Keys held while the voice mode changes start again in the new mode; the old voices are let go. */
+  private changeMode() {
+    const mode = this.params.b[PI.mode]
+    if (mode === this.lastMode) return
+    const first = this.lastMode < 0
+    this.lastMode = mode
+    if (first) return
+    for (let v = 0; v < MAX_VOICES; v++) this.stop(v, 0)
+    this.arpNote = -1
+    if (this.arping) return
+    for (const h of mode === 2 ? this.held : this.held.slice(-1)) this.play(h.note, h.vel, 0)
+  }
+  /** Starts every random source over, so live playback and an export make the same choices. */
+  reseed(seed: number) {
+    this.seed = seed
+    this.seeded = 0
+    this.rng.reseed(seed * 31 + 17)
+    this.lfoRng.reseed(seed * 131 + 29)
+    this.noise.reseed(seed, this.active)
+    this.grains.reseed(seed)
+    this.notes = 0
+    this.lastPitch = Number.NaN
+  }
+  /** Song start: modulation and chance begin where they begin in an export. */
+  restart() {
+    this.reseed(this.seed)
+    this.lfoPh.fill(0)
+    this.lfoVal.fill(0)
+  }
+  /** Immediate silence: voices, echoes and reverb. */
+  panic() {
+    this.bend = 0
+    this.held.length = 0
+    this.active.fill(0)
+    this.gateOn.fill(0)
+    this.gateNow.fill(0)
+    this.retrig.fill(0)
+    this.note.fill(-1)
+    this.evN.fill(0)
+    this.arpNote = -1
+    this.delay.clear()
+    this.reverb.clear()
+    for (const v of this.vOut) for (const b of v) b.fill(0)
+    for (const b of this.outL) b.fill(0)
+    for (const b of this.outR) b.fill(0)
+  }
+
+  /** Steps the arpeggiator across [from, to) sixteenths. */
+  private arp(from: number, to: number) {
+    const on = this.arping
+    if (on !== !!this.arpWas) {
+      this.arpWas = on ? 1 : 0
+      for (let v = 0; v < MAX_VOICES; v++) this.stop(v, 0)
+      this.arpNote = -1
+      this.arpIdx = 0
+      if (!on) {
+        this.held = this.held.filter((h) => !h.gone)
+        for (const h of this.held) this.play(h.note, h.vel, 0)
+      }
+    }
+    if (!on) return
+    const p = this.params.b
+    const div = [0.5, 2 / 3, 1, 4 / 3, 2, 3, 4, 6, 8, 16][p[PI.arpRate] | 0]
+    // The clock can jump back when playback starts; a note never outlasts its own step.
+    if (this.arpOff > from + div * 1.5) this.arpOff = from + div * 1.5
+    const span = to - from
+    const at = (t: number) => Math.max(0, Math.min(BLOCK - 1, Math.floor(((t - from) / span) * BLOCK)))
+    const end = (off: number) => {
+      const n = this.arpNote
+      this.arpNote = -1
+      for (let v = 0; v < MAX_VOICES; v++) if (this.note[v] === n) this.stop(v, off)
+    }
+    // Same tolerance at both ends, so a step on a block boundary fires exactly once.
+    // Steps are counted on the straight grid and played on the swung one, like the sequencer's.
+    const step = Math.ceil((unswung(from, this.swing) - 1e-9) / div) * div, next = swung(step, this.swing)
+    if (this.arpNote >= 0 && (this.arpOff < to || !(this.held.length || this.arpTap))) end(at(this.arpOff))
+    if (!this.held.length) {
+      this.arpIdx = 0
+      return
+    }
+    if (next >= to - 1e-9) return
+    if (this.arpNote >= 0) end(at(next))
+    const mode = p[PI.arpMode] | 0
+    const notes = this.arpScratch
+    notes.length = 0
+    for (const h of this.held) if (!notes.includes(h.note)) notes.push(h.note)
+    if (mode !== 3) notes.sort((x, y) => x - y)
+    const n = notes.length, oct = p[PI.arpOct] | 0, total = n * oct
+    let k = this.arpIdx % total
+    if (mode === 1) k = total - 1 - k
+    else if (mode === 2 && total > 1) {
+      const cycle = 2 * total - 2, j = this.arpIdx % cycle
+      k = j < total ? j : cycle - j
+    } else if (mode === 4) k = Math.floor(hash01(this.seed, this.arpIdx, 77) * total)
+    const root = notes[k % n]
+    const note = Math.min(127, root + 12 * Math.floor(k / n))
+    const vel = this.held.find((h) => h.note === root)?.vel ?? 0.8
+    this.arpIdx++
+    this.play(note, vel, at(next))
+    this.arpNote = note
+    this.arpOff = swung(step + div * Math.min(0.98, p[PI.arpGate]), this.swing)
+    this.arpTap = this.held.some((h) => h.gone)
+    if (this.arpTap) this.held = this.held.filter((h) => !h.gone)
+    for (const h of this.held) h.used = true
+  }
+  private arpScratch: number[] = []
+
+  // ---- rendering --------------------------------------------------------------
+
+  private updateNeed(probe: number) {
+    const { b, a } = this.params
+    let key = probe + 1
+    for (let i = 0; i < GATED_BY.length; i++) {
+      const g = GATED_BY[i]
+      if (g >= 0) key = (key * 2 + (b[g] !== 0 || a[g] !== 0 ? 1 : 0)) % 9007199254740881
+    }
+    if (key === this.needKey) return
+    this.needKey = key
+    this.need.fill(0)
+    const visit = (m: number) => {
+      this.need[m] = 1
+      for (const i of MODULES[m].inputs) {
+        const e = this.graph.edges[i.index], g = GATED_BY[i.index]
+        if (e.src < 0 || (g >= 0 && b[g] === 0 && a[g] === 0)) continue
+        const s = MODULE_OF_OUTPUT[e.src]
+        if (!this.need[s]) visit(s)
+      }
+    }
+    visit(M('master'))
+    this.need[M('control')] = 1
+    if (probe >= 0) visit(MODULE_OF_OUTPUT[probe])
+  }
+
+  private forVoice(input: number, v: number): Buf {
+    const e = this.graph.edges[input]
+    if (e.src < 0) return ZERO
+    const voiced = isVoice[MODULE_OF_OUTPUT[e.src]]
+    const src = voiced ? this.vOut[v][e.src] : this.outL[e.src]
+    const stereo = !voiced && OUTPUTS[e.src].type === 'audio'
+    const a0 = this.amtA[input], a1 = this.amtB[input]
+    if (a0 === 1 && a1 === 1 && !e.feedback && !stereo) return src
+    const o = this.vIn[v][input], r = this.outR[e.src], d = (a1 - a0) / BLOCK
+    if (stereo) for (let i = 0; i < BLOCK; i++) o[i] = (src[i] + r[i]) * 0.5 * (a0 + d * i)
+    else for (let i = 0; i < BLOCK; i++) o[i] = src[i] * (a0 + d * i)
+    if (e.feedback) for (let i = 0; i < BLOCK; i++) o[i] = softClip(o[i])
+    return o
+  }
+  /** Fills the stereo input of a global module. Voices are summed for audio; control follows the lead voice. */
+  private forGlobal(input: number) {
+    const e = this.graph.edges[input]
+    const l = this.gL[input], r = this.gR[input]
+    l.fill(0); r.fill(0)
+    if (e.src < 0) return
+    const a0 = this.amtA[input], d = (this.amtB[input] - a0) / BLOCK
+    if (!isVoice[MODULE_OF_OUTPUT[e.src]]) {
+      const a = this.outL[e.src], b = OUTPUTS[e.src].type === 'audio' ? this.outR[e.src] : a
+      for (let i = 0; i < BLOCK; i++) { const m = a0 + d * i; l[i] = a[i] * m; r[i] = b[i] * m }
+    } else if (OUTPUTS[e.src].type === 'audio') {
+      const panned = e.src === OI.vca
+      for (let v = 0; v < MAX_VOICES; v++) {
+        if (!this.active[v]) continue
+        const s = this.vOut[v][e.src]
+        const x0 = panned ? (this.panA[v] + 1) * 0.7853981634 : 0.7853981634, x1 = panned ? (this.panB[v] + 1) * 0.7853981634 : x0
+        const l0 = Math.cos(x0), r0 = Math.sin(x0), dl = (Math.cos(x1) - l0) / BLOCK, dr = (Math.sin(x1) - r0) / BLOCK
+        let pk = this.voicePeak[v]
+        for (let i = 0; i < BLOCK; i++) {
+          const y = s[i], m = y < 0 ? -y : y
+          if (m > pk) pk = m
+          const z = y * (a0 + d * i)
+          l[i] += z * (l0 + dl * i)
+          r[i] += z * (r0 + dr * i)
+        }
+        this.voicePeak[v] = pk
+      }
+    } else if (this.active[this.lead]) {
+      const s = this.vOut[this.lead][e.src]
+      for (let i = 0; i < BLOCK; i++) l[i] = r[i] = s[i] * (a0 + d * i)
+    }
+    if (e.feedback) for (let i = 0; i < BLOCK; i++) { l[i] = softClip(l[i]); r[i] = softClip(r[i]) }
+  }
+
+  private control(v: number, from: number, inc: number) {
+    const o = this.vOut[v], p = this.params.b
+    const pitch = o[OI.pitch], gate = o[OI.gate], velo = o[OI.vel], rand = o[OI.rand]
+    const n = this.evN[v]
+    const g = p[PI.glide]
+    // The dial shows the time to cover 99% of the way.
+    const c = g <= 0 ? 1 : onePole(g / 4.6, this.rate)
+    const bend = (this.bend * p[PI.bend]) / 12
+    const was = gate[BLOCK - 1]
+    let k = 0, now = this.pitchNow[v], to = this.pitchTo[v], fresh = false
+    for (let i = 0; i < BLOCK; i++) {
+      if (this.retrig[v]) {
+        this.retrig[v] = 0
+        this.gateNow[v] = 1
+      }
+      while (k < n && this.evOff[v][k] <= i) {
+        const kind = this.evKind[v][k]
+        // Lifting a key also cancels a restart still waiting for its one sample of silence.
+        if (kind === 0) this.gateNow[v] = this.retrig[v] = 0
+        else {
+          to = this.evPitch[v][k]
+          this.vel[v] = this.evVel[v][k]
+          this.rnd[v] = this.rng.bi()
+          if (Number.isNaN(now)) {
+            now = g > 0 ? this.evFrom[v][k] : to
+            fresh = true
+            this.velNow[v] = this.vel[v]
+            // What came before in this block belongs to nobody: start from the new note's values.
+            pitch.fill(now + bend, 0, i)
+            velo.fill(this.vel[v], 0, i)
+            rand.fill(this.rnd[v], 0, i)
+          }
+          // A gate that is still up on the sample before drops for one sample, so envelopes restart on time.
+          if (kind === 1 && (i > 0 ? gate[i - 1] : was)) { this.gateNow[v] = 0; this.retrig[v] = 1 } else this.gateNow[v] = 1
+        }
+        k++
+      }
+      if (c >= 1) now = to
+      else {
+        now += (to - now) * c
+        if (Math.abs(to - now) < 1e-6) now = to
+      }
+      pitch[i] = (Number.isNaN(now) ? to : now) + bend
+      gate[i] = this.gateNow[v]
+      velo[i] = this.vel[v]
+      rand[i] = this.rnd[v]
+    }
+    this.evN[v] = 0
+    this.pitchNow[v] = now
+    this.pitchTo[v] = to
+    const at = p[PI.vSpread] * this.side[v]
+    this.panA[v] = fresh ? at : this.panB[v]
+    this.panB[v] = fresh ? at : this.panB[v] + (at - this.panB[v]) * 0.2
+    const w0 = this.wheelA, dw = (this.wheelB - w0) / BLOCK, md = o[OI.mod]
+    for (let i = 0; i < BLOCK; i++) md[i] = w0 + dw * i
+    const ck = o[OI.clock]
+    for (let i = 0; i < BLOCK; i++) {
+      const t = from + inc * i
+      ck[i] = t - Math.floor(t) < 0.5 ? 1 : 0
+    }
+  }
+
+  private voiceModule(m: number, v: number) {
+    const o = this.vOut[v], p = this.params
+    switch (MODULES[m].id) {
+      case 'oscA': this.oscA.process(v, p, this.forVoice(II.aPitch, v), this.forVoice(II.aFm, v), this.forVoice(II.aPwm, v), this.graph.edges[II.aSync].patched ? this.forVoice(II.aSync, v) : null, o[OI.aSub], o[OI.a]); break
+      case 'oscB': this.oscB.process(v, p, this.forVoice(II.bPitch, v), this.forVoice(II.bFm, v), this.forVoice(II.bScan, v), o[OI.b]); break
+      case 'noise': this.noise.process(v, p, this.graph.edges[II.nIn].patched ? this.forVoice(II.nIn, v) : null, this.forVoice(II.nTrig, v), o[OI.hold], o[OI.noise]); break
+      case 'sampler': this.sampler.process(v, p, this.sample, this.forVoice(II.sPitch, v), this.forVoice(II.sGate, v), this.forVoice(II.sStart, v), o[OI.smp]); break
+      case 'grains': this.grains.process(v, p, this.sample, this.forVoice(II.gPitch, v), this.forVoice(II.gPos, v), o[OI.gr]); break
+      case 'mixer': {
+        const out = o[OI.mix]
+        out.fill(0)
+        for (let c = 0; c < 6; c++) {
+          const l0 = p.a[PI.mix[c]], l1 = p.b[PI.mix[c]]
+          if (l0 === 0 && l1 === 0) continue
+          const x = this.forVoice(II.mix[c], v), g0 = l0 * l0, d = (l1 * l1 - g0) / BLOCK
+          for (let k = 0; k < BLOCK; k++) out[k] += x[k] * (g0 + d * k)
+        }
+        break
+      }
+      case 'filter': this.filter.process(v, p, this.forVoice(II.fIn, v), this.forVoice(II.fEnv, v), this.forVoice(II.fCv, v), o[OI.pitch], o[OI.filter]); break
+      case 'env1': this.env1.process(v, p, this.forVoice(II.e1, v), o[OI.e1]); break
+      case 'env2': this.env2.process(v, p, this.forVoice(II.e2, v), o[OI.e2]); break
+      case 'vca': {
+        const x = this.forVoice(II.vIn, v), cv = this.forVoice(II.vCv, v), am = this.forVoice(II.vAm, v), out = o[OI.vca]
+        const sens = p.b[PI.vVel], velo = o[OI.vel], R = this.dcC, vc = this.velC
+        const g0 = p.a[PI.vLevel] ** 2 * 1.5, d = (p.b[PI.vLevel] ** 2 * 1.5 - g0) / BLOCK
+        let vn = this.velNow[v], x1 = this.dcX[v], y1 = this.dcY[v]
+        for (let k = 0; k < BLOCK; k++) {
+          const c = cv[k] < 0 ? 0 : cv[k] > 1 ? 1 : cv[k]
+          const t = 1 + am[k]
+          vn += (velo[k] - vn) * vc
+          // Frequency modulation can park a wave away from zero; only what moves is let through.
+          y1 = x[k] - x1 + R * y1
+          x1 = x[k]
+          out[k] = y1 * c * (g0 + d * k) * (1 - sens + sens * vn * vn) * (t < 0 ? 0 : t > 2 ? 2 : t)
+        }
+        this.velNow[v] = vn
+        this.dcX[v] = x1
+        this.dcY[v] = y1
+        break
+      }
+      case 'util': {
+        const a = this.forVoice(II.ua, v), b = this.forVoice(II.ub, v), ga = p.b[PI.ua], gb = p.b[PI.ub], of = p.b[PI.uo]
+        const oa = o[OI.ua], ob = o[OI.ub], os = o[OI.us]
+        for (let k = 0; k < BLOCK; k++) {
+          oa[k] = a[k] * ga
+          ob[k] = b[k] * gb
+          os[k] = oa[k] + ob[k] + of
+        }
+        break
+      }
+    }
+  }
+
+  private lfo(n: 0 | 1, from: number, inc: number, playing: boolean) {
+    const q = PI.lfo[n], p = this.params
+    this.forGlobal(II.lfo[n].rate)
+    this.forGlobal(II.lfo[n].reset)
+    const cv = this.gL[II.lfo[n].rate], rst = this.gL[II.lfo[n].reset]
+    const out = this.outL[OI.lfo[n]], shape = p.b[q.shape] | 0, dep = p.b[q.depth]
+    const synced = p.b[q.sync] > 0.5
+    const period = synced ? syncedSteps(`lfo${n + 1}.rate`, p.b[q.rate]) : 0
+    const free = synced ? inc / period : p.b[q.rate] / this.rate
+    let ph = this.lfoPh[n], last = this.lfoLast[n], raw = this.lfoRaw[n], rest = this.lfoStep[n]
+    const keep = this.stepC
+    // Tempo sync follows the song position, so exports and loops always line up.
+    if (synced && playing && !this.graph.edges[II.lfo[n].reset].patched && !this.graph.edges[II.lfo[n].rate].patched) ph = (from / period) % 1
+    for (let i = 0; i < BLOCK; i++) {
+      const before = ph
+      const step = cv[i] === 0 ? free : free * exp2(cv[i] * 4)
+      ph += step
+      if (rst[i] > 0.5 && last <= 0.5) { ph = 0; if (shape === 4) this.lfoVal[n] = this.lfoRng.bi() }
+      last = rst[i]
+      if (ph >= 1) ph -= Math.floor(ph)
+      if (ph < before && shape === 4) this.lfoVal[n] = this.lfoRng.bi()
+      let y: number
+      switch (shape) {
+        case 0: y = sin1(ph); break
+        case 1: y = ph < 0.25 ? ph * 4 : ph < 0.75 ? 2 - ph * 4 : ph * 4 - 4; break
+        case 2: y = 1 - 2 * ph; break
+        case 3: y = ph < 0.5 ? 1 : -1; break
+        default: y = this.lfoVal[n]
+      }
+      // The edges of ramps, squares and steps are rounded over 1.5 ms, or they click wherever they are patched.
+      const jump = raw - y
+      if (Math.abs(jump) > 0.001 + 7 * step) rest += jump
+      rest *= keep
+      raw = y
+      out[i] = (y + rest) * dep
+    }
+    this.lfoPh[n] = ph
+    this.lfoLast[n] = last
+    this.lfoRaw[n] = raw
+    this.lfoStep[n] = Math.abs(rest) < 1e-9 ? 0 : rest
+  }
+
+  /**
+   * Renders one block. `from` is the clock position in sixteenths at the first sample and
+   * `inc` its step per sample; the clock runs even while the transport is stopped.
+   */
+  render(from: number, inc: number, bpm: number, playing: boolean, probe: number, meter: boolean) {
+    const { a, b } = this.params
+    for (let i = 0; i < b.length; i++) {
+      a[i] = b[i]
+      const t = this.target[i]
+      if (b[i] !== t) {
+        const n = b[i] + (t - b[i]) * this.smooth
+        b[i] = this.stepped[i] || Math.abs(n - t) < 1e-5 * (1 + Math.abs(t)) ? t : n
+      }
+    }
+    this.wheelA = this.wheelB
+    this.wheelB = settle(this.wheelB, this.wheel, this.smooth)
+    for (let i = 0; i < INPUTS.length; i++) {
+      this.amtA[i] = this.amtB[i]
+      this.amtB[i] = settle(this.amtB[i], this.graph.edges[i].amount, this.smooth)
+    }
+    this.changeMode()
+    this.arp(from, from + inc * BLOCK)
+    this.glideOff = -1
+
+    let voices = 0
+    for (let v = 0; v < MAX_VOICES; v++) voices += this.active[v]
+    if (!voices && !this.nextGraph && this.nextSample === undefined && this.idleBlocks > (6.5 * this.rate) / BLOCK) {
+      // Silent for longer than the longest echo: tails have gone, so the part can sleep.
+      this.L.fill(0)
+      this.R.fill(0)
+      this.audible = false
+      if (probe < 0) return
+    }
+
+    this.updateNeed(probe)
+    this.voicePeak.fill(0)
+    for (const m of this.graph.order) {
+      if (!this.need[m]) continue
+      const id = MODULES[m].id
+      if (isVoice[m]) {
+        for (let v = 0; v < MAX_VOICES; v++) {
+          if (!this.active[v]) continue
+          if (id === 'control') this.control(v, from, inc)
+          else this.voiceModule(m, v)
+        }
+      } else if (id === 'lfo1') this.lfo(0, from, inc, playing)
+      else if (id === 'lfo2') this.lfo(1, from, inc, playing)
+      else if (id !== 'master' && id !== 'arp') {
+        const f = FX.find((x) => x.id === id)!
+        this.forGlobal(f.in)
+        const il = this.gL[f.in], ir = this.gR[f.in], ol = this.outL[f.out], or = this.outR[f.out]
+        if (id === 'drive') this.drive.process(this.params, il, ir, ol, or)
+        else if (id === 'phaser') this.phaser.process(this.params, il, ir, ol, or)
+        else if (id === 'chorus') this.chorus.process(this.params, il, ir, ol, or)
+        else if (id === 'delay') this.delay.process(this.params, bpm, il, ir, ol, or)
+        else this.reverb.process(this.params, il, ir, ol, or)
+      }
+    }
+    this.forGlobal(MASTER_IN)
+    const v0 = a[PI.volume] ** 2 * 1.4, dv = (b[PI.volume] ** 2 * 1.4 - v0) / BLOCK
+    const swap = this.nextGraph !== null || this.nextSample !== undefined
+    const l = this.gL[MASTER_IN], r = this.gR[MASTER_IN]
+    const dd = 1 / (0.004 * this.rate)
+    let peak = 0, sum = 0
+    for (let i = 0; i < BLOCK; i++) {
+      this.duck = swap ? Math.max(0, this.duck - dd) : Math.min(1, this.duck + dd)
+      const g = (v0 + dv * i) * this.duck
+      this.L[i] = l[i] * g
+      this.R[i] = r[i] * g
+      const pk = Math.max(Math.abs(this.L[i]), Math.abs(this.R[i]))
+      if (pk > peak) peak = pk
+      sum += pk
+    }
+    if (!Number.isFinite(sum)) {
+      this.panic()
+      this.build()
+      return
+    }
+    if (swap && this.duck === 0) {
+      if (this.nextGraph) {
+        this.graph = this.nextGraph
+        this.jumpAmounts()
+      }
+      if (this.nextSample !== undefined) {
+        this.sample = this.nextSample
+        for (let v = 0; v < MAX_VOICES; v++) { this.sampler.reset(v); this.grains.reset(v) }
+      }
+      this.nextGraph = null
+      this.nextSample = undefined
+      this.needKey = -1
+    }
+    // A voice is over once its gate is down and it has been silent for 60 ms, or for longer than the
+    // slowest tremolo closes if an envelope is still falling.
+    const over = (0.06 * this.rate) / BLOCK, wait = (2.5 * this.rate) / BLOCK
+    for (let v = 0; v < MAX_VOICES; v++) {
+      if (!this.active[v]) continue
+      if (this.gateNow[v] || this.gateOn[v] || this.voicePeak[v] > 6e-5) this.quiet[v] = 0
+      else if (++this.quiet[v] > (this.env1.idle(v) && this.env2.idle(v) ? over : wait)) {
+        this.active[v] = 0
+        this.note[v] = -1
+        for (const buf of this.vOut[v]) buf.fill(0)
+      }
+    }
+    this.idleBlocks = voices || peak > 1e-5 ? 0 : this.idleBlocks + 1
+    this.audible = this.idleBlocks === 0 || peak > 1e-5
+    if (meter) {
+      for (const m of this.graph.order) {
+        const live = this.need[m] === 1
+        for (const o of MODULES[m].outputs) {
+          const s = isVoice[m] ? (this.active[this.lead] ? this.vOut[this.lead][o.index] : ZERO) : this.outL[o.index]
+          let pk = live ? this.peaks[o.index] : 0
+          if (live) for (let i = 0; i < BLOCK; i += 4) { const y = Math.abs(s[i]); if (y > pk) pk = y }
+          this.peaks[o.index] = pk
+        }
+      }
+    }
+  }
+  /** The signal at any output jack, for the scope. */
+  tap(output: number): Buf {
+    const m = MODULE_OF_OUTPUT[output]
+    if (!isVoice[m]) return this.outL[output]
+    return this.active[this.lead] ? this.vOut[this.lead][output] : ZERO
+  }
+  get voiceCount() {
+    let n = 0
+    for (let v = 0; v < MAX_VOICES; v++) n += this.active[v]
+    return n
+  }
+}

@@ -1,0 +1,1 @@
+{"name":"SYNTH-01","short_name":"SYNTH-01","description":"A modular synthesizer you can play in the browser","start_url":"./","scope":"./","display":"standalone","background_color":"#b9beb3","theme_color":"#2b2d2a","icons":[{"src":"./icon.svg","sizes":"any","type":"image/svg+xml"}]}

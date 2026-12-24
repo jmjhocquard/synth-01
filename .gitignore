@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.sprint/
+playwright-report/
+test-results/
+.env
+.env.*
+*.blend1
+
+.omc/
+*.tsbuildinfo
+blender/*.blend1
+blender/**/__pycache__/
+
+# Intermediate, rebuilt by blender/scripts/run.sh
+blender/scripts/build/

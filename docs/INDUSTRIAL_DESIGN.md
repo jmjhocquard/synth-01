@@ -1,0 +1,133 @@
+# SYNTH-01 industrial design
+
+## Intent
+A desktop instrument that reads as one wedge: a flat playing deck, and a module panel raked at 35° from the deck's rear edge. Cream and charcoal carry the object; colour is reserved for function.
+
+- **Orange**: pointers, filter cutoff, record.
+- **Sage**: control-voltage and modulation amounts.
+- **Cables** take six muted colours in turn, so that crossing leads can be followed by eye. The player can change them. Plugs are always charcoal.
+- **Panel fields** follow the signal: cream for sources, stone for the shaping row, graphite for the five effects. They are flush, as in masked two-tone anodising. Engraved, paint-filled lines separate modules inside a field.
+- **Jacks**: a thin printed ring is an input, a solid ring is an output. The solid ring is 3.0 to 4.8 mm wide, so it stays visible round the nut and never looks like a plugged jack.
+- **Grips**: round fluted knobs are continuous, bar grips are stepped, so the two differ by touch as well as by sight.
+- **Cheeks**: 12 mm dark paper laminate in two leaves around a cream liner. The liner draws the side profile as a single line.
+- **Lettering**: an original single-stroke alphabet (`blender/scripts/synth01/font.py`), flat vertices and squared bowls, cut as if by one round engraving tool. It is geometry, not a texture.
+
+## Lettering you can read while playing
+The first build failed here: 2 mm labels, and knob rows so close that each row hid the names of the row behind it. The layout now starts from the lettering.
+
+- **A label sits on the player's side of its control**, so its own control never covers it. Step, page, part and transport names sit on the far side of their buttons, because the keys cover the near side.
+- **Rows are 28 mm apart and knobs are 10 mm tall**, on a panel raked at 35°. No knob reaches the label behind it, even from the lowest standard camera.
+- **Every title has a band of its own** across the top of its module.
+- Ink is near-black on cream and stone, near-white on graphite.
+
+| Print | Cap height (mm) |
+|---|---|
+| Module titles | 5.0 |
+| Controls / large knobs / deck | 3.5 / 3.9 / 4.0 |
+| Jacks | 3.0 |
+| Option and meter marks | 2.4 |
+
+Stroke weight is 0.19 of the cap height (pictograms 0.15, the SYNTH-01 mark 0.16). `validate.py` casts rays from every label to the front and hero cameras and fails if controls hide more than 10% (front) or 25% (hero) of any label. Faders and switches count over their whole travel. Option marks are only reported, not failed. Ink contrast must be at least 7:1, computed from the paint values. In a render at 1920 px the thinnest strokes are about one pixel wide, so their measured contrast is lower.
+
+## Dimensions (mm)
+| Item | Value |
+|---|---|
+| Body width / over cheeks | 636 / 660 |
+| Deck | 636 x 210, top at 46 |
+| Panel | 636 x 280 at 35°, modules 88 high |
+| Overall depth x height, without controls | about 451 x 208 |
+| Knob: skirt radius, grip radius, height | 6.0, 5.05, 10 |
+| Large knob: skirt radius, grip radius, height | 11, 9.65, 13 |
+| Selector: skirt radius, height | 6.0, 9 |
+| Fader cap (w x l x h), travel | 9.4 x 8.6 x 8, ±17 |
+| Switch: collar radius, lever height, throw | 3.4, 10, ±14° |
+| Effect button (w x l x h) | 7 x 5 x 2.4 |
+| Jack nut radius, height | 3.9, 2.2 |
+| Deck button (w x l x h) | 15 x 11 x 2.1 |
+| Step button (w x l x h), pitch | 17 x 15 x 2.2, 23.5 |
+| White key (w x l), pitch, top above deck | 22.7 x 128, 23.5, 6.2 |
+| Black key (w x l), top above deck | 12.6 x 82, 16.2 |
+| Key travel | 3° about the rear hinge |
+| Wheel radius, width, height above deck | 20, 11, 8 |
+| Display window, housing | 172 x 64, 6 wide and 1.5 proud |
+
+Control and jack positions come from `src/spec/instrument.ts` through `blender/instrument.json`. Sizes the build adds are in `blender/scripts/synth01/spec.py`. Step buttons stand on the centre lines of the white keys.
+
+Chosen here because the spec does not fix them: black-key offsets, LED and meter positions, tick layout, rear connectors, interior layout. `arp.octaves` has no options list, so its detents come from min to max.
+
+## Node contract
+`SYNTH01` > `layer:{keys,deck,panel,board,deckboard,power,chassis}`. Layers sit at the origin, unrotated. Below them:
+
+- `pivot:panel` and `pivot:board`: origin at the panel's lower-left corner, raked 35°. Child positions are spec mm / 1000.
+- `pivot:deck` and `pivot:keys`: origin at the deck's front-left corner, at deck height.
+- `ctl:*`, `deck:*`, `step:*`, `wheel:*`, `key:*`, `led:*`, `jack:in|out:*` (empty) > `jackhw:in|out:*` (mesh), `screen:main`, `screen:glass`, `proto:plug`, `static.*`.
+
+### Axes in three.js
+Node frames are stored exactly as authored: **local +Z leaves the surface, local +Y points away from the player**. Only `SYNTH01` carries the -90° X rotation that makes the file Y-up. Do not apply the usual Blender-to-glTF axis swap to children.
+
+| Motion | Local transform |
+|---|---|
+| Knob, selector: value 0..1 | `rotation.z` = +135° .. -135° |
+| Fader: value 0..1 | `position.y` = neutral -17 mm .. +17 mm |
+| Switch on (lever away from the player) | `rotation.x` = -14° |
+| Key pressed | `rotation.x` = +3° |
+| Button pressed | `position.z` = neutral -1.2 mm |
+
+- GLTFLoader strips `:` and `.` from `object.name`. Look nodes up by `object.userData.name`, which keeps the original.
+- Each `layer:*` has an `explode` extra: a suggested offset in metres, in the layer's own parent frame. The interior shows best when all layers use it together.
+- Jack empties sit on the panel plane, the same plane as the plug's origin, so a plug instance takes the jack transform unchanged. The nut stands 2.2 mm proud; the cable leaves the plug at local z = +27 mm.
+- `led:*` share one neutral material; colour them per instance.
+- `screen:main` fills the 172 x 64 mm display rectangle, UV 0..1; the housing stands around it. A `CanvasTexture` needs `flipY = false`, as for any glTF mesh.
+- `proto:plug` is parked about 0.2 m behind the instrument. Hide it and leave it out when fitting the camera.
+- The loader needs the meshopt decoder and WebP support.
+
+## Materials
+`Cream CreamDark Graphite Charcoal Laminate Steel Orange Sage KeyWhite KeyBlack PrintDark PrintLight Led Screen Glass Pcb`
+
+Plain Principled values. The connector plate, display housing and wheel collars reuse Charcoal and PrintDark to save draw calls. White keys are glossier (roughness 0.25) than the paint (0.44 to 0.48), so the two creams read as different materials.
+
+Three WebP textures:
+- a 2048² occlusion atlas for Cream, CreamDark and Graphite. Fader caps are left out of the bake because they travel;
+- a 2048 x 1024 board map with routed traces and component colour swatches;
+- a small tiling normal map for the paint grain, repeated through `KHR_texture_transform` at one scale on every painted part. The deck's folded front edge has its own unrolled patch in the atlas, so the grain does not stretch over the bend.
+
+## Colour in the browser
+Renders and browser share one view transform. Blender uses AgX with the Medium High Contrast look; `src/three/tone.ts` is a curve fitted to it, with a mean error of about 1.5 of 255 on the instrument's colours, checked by `tests/unit/tone.test.ts`. Three.js's own AgX is an older version that turns the orange pink. Its neutral transform keeps full saturation, which made the cream look yellow. The material colours are the same in both.
+
+## Interior
+Boards, power supply, keybed and wheel bracket stand on posts and rails fixed to the enclosure, with ribbon, mains and audio cables between them (`interior.py`, `wiring.py`). Sockets and vents have backs.
+
+## Build
+`run.sh` uses `BLENDER_EXE`, or `blender` on PATH. The Blender process lowers its own priority to idle.
+```
+blender/scripts/run.sh all      # spec, bake, GLB, .blend, renders, optimise, validate (about 25 minutes, most of it rendering)
+```
+Or step by step:
+```
+node scripts/export-spec.ts                                        # spec -> blender/instrument.json
+blender/scripts/run.sh build.py ao glb blend                       # bake, raw GLB, .blend
+node scripts/optimize-glb.ts                                       # -> public/models/synth01.glb
+python3 blender/scripts/validate.py [--raw]                        # contract, clearances, budgets
+blender/scripts/run.sh build.py render=hero:2400:384               # one render: <camera>[:width[:samples]]
+```
+Cameras: `hero front detail keyboard side exploded rear`. Under 256 samples, renders are previews in `blender/scripts/build/`, which ignores itself in git.
+
+The picture shown while the 3D view loads, `public/models/poster.webp`, is the browser's own opening view (`scripts/shoot.mjs`), so that it lines up with what replaces it.
+
+`optimize-glb.ts` keeps positions as floats on a 0.004 mm grid. The usual quantisation writes a scale and offset into the node that owns a mesh, which would move every pivot.
+
+## In the .blend
+Limit constraints on every moving part (wheels ±30°); `SYNTH01["explode"]` (0..1) drives the layers, with an `explode` action on frames 1-210; `SYNTH-01 Patch Cable` is a Geometry Nodes tool that takes any curve and adds the lead, a tapering strain relief and the plugs. The rendered patch is in `leads.py`, with a check that no lead crosses a module title or the filter knob, or covers more than 10% (front) or 25% (hero) of a control or jack label. Controls are posed as a patch: rotation 0 is neutral. Meshes are generated, so change the scripts rather than the meshes.
+
+## Conventions that informed it
+3.5 mm jacks with round nuts, sources-to-output reading order, ±135° potentiometer travel, short-throw faders, hex-socket fasteners, a folded-sheet enclosure with end cheeks, and rear audio, MIDI DIN, USB and IEC connectors. No existing product was used as a model.
+
+## Limitations
+- A visual design, not production CAD: no tolerances, draft, thermal, electrical or safety work.
+- The boards are plausible, not a schematic. The rear connectors are not in the instrument spec.
+- Below about 25° of camera elevation the deck buttons begin to cover the names printed behind them.
+- A plug stands 27 mm tall, so in the front view it covers part of the label of a knob directly above its jack. The rendered patch uses only jacks where this does not happen; a player's own patch can still do it.
+- The deck's front lip is a slender strip that relies on the chassis rail beneath it.
+
+## Published files
+Renders, textures and the GLB carry no metadata. The `.blend` is saved without its own path, with packed textures and relative paths. `validate.py` searches all of them for local paths and the current user name.

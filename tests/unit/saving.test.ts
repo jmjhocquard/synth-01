@@ -1,0 +1,78 @@
+import 'fake-indexeddb/auto'
+import { beforeEach, expect, it, vi } from 'vitest'
+
+vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'off', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, send() {} } }))
+const { db, tidySamples } = await import('../../src/state/db.ts')
+const { saveNow } = await import('../../src/state/engine.ts')
+const { newProject } = await import('../../src/project/schema.ts')
+const { edit, openProject, setState, state } = await import('../../src/state/store.ts')
+
+const rename = (name: string) => edit('name', (p) => ({ ...p, name }))
+const names = async () => (await db.projects.toArray()).map((r) => r.name).sort()
+beforeEach(async () => { await db.projects.clear(); openProject(newProject('One'), null) })
+
+it('many saves at once leave one project with the last version', async () => {
+  const runs = []
+  for (let i = 0; i < 12; i++) { rename(`v${i}`); runs.push(saveNow()) }
+  expect(await Promise.all(runs)).toEqual(Array(12).fill(true))
+  expect(await names()).toEqual(['v11'])
+  expect(state().saved).toBe('clean')
+})
+it('a save still under way when another project opens lands in its own place', async () => {
+  rename('First')
+  const slow = saveNow()
+  openProject(newProject('Second'), null)
+  const next = saveNow()
+  await Promise.all([slow, next])
+  expect(await names()).toEqual(['First', 'Second'])
+  expect(state().project.name).toBe('Second')
+})
+it('an edit made during a save is not called saved', async () => {
+  rename('Before')
+  const run = saveNow()
+  await Promise.resolve()
+  await Promise.resolve()
+  const put = vi.spyOn(db.projects, 'put')
+  rename('During')
+  await run
+  const stored = (await names())[0]
+  if (stored === 'Before') expect(state().saved).toBe('pending')
+  else expect(state().saved).toBe('clean')
+  put.mockRestore()
+  await saveNow()
+  expect(await names()).toEqual(['During'])
+})
+it('a project another tab has saved meanwhile is kept, and this one becomes a copy', async () => {
+  rename('Shared')
+  await saveNow()
+  const id = state().projectId!
+  await db.projects.update(id, { updated: Date.now() + 5000, name: 'From the other tab' })
+  rename('Mine')
+  await saveNow()
+  expect(await names()).toEqual(['From the other tab', 'Mine (this tab)'])
+  expect(state().projectId).not.toBe(id)
+})
+it('a failed save says so, keeps the work and succeeds later', async () => {
+  rename('Precious')
+  const put = vi.spyOn(db.projects, 'put').mockRejectedValue(new Error('full'))
+  setState({ notices: [] })
+  expect(await saveNow()).toBe(false)
+  expect([state().saved, state().project.name, state().notices.length]).toEqual(['failed', 'Precious', 1])
+  put.mockRestore()
+  expect(await saveNow()).toBe(true)
+  expect([state().saved, await names()]).toEqual(['clean', ['Precious']])
+})
+it('imported audio that nothing uses is cleared at the next start, but not while another tab is open', async () => {
+  const row = (key: string) => ({ key, name: key, rate: 44100, root: 0, data: new ArrayBuffer(8) })
+  await db.samples.bulkPut([row('used'), row('replaced')])
+  edit('s', (p) => ({ ...p, parts: p.parts.map((x, i) => (i ? x : { ...x, sampleKey: 'used', sampleName: 'used.wav' })) }))
+  await saveNow()
+  let alone = false
+  vi.stubGlobal('navigator', { locks: { request: async (_: string, o: { ifAvailable?: boolean }, run: (l: unknown) => unknown) => (o.ifAvailable ? run(alone ? {} : null) : undefined) } })
+  await tidySamples()
+  expect(await db.samples.count()).toBe(2)
+  alone = true
+  await tidySamples()
+  expect((await db.samples.toArray()).map((r) => r.key)).toEqual(['used'])
+  vi.unstubAllGlobals()
+})
