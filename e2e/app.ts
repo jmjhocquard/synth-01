@@ -1,7 +1,25 @@
-import { type Page, test as base, expect } from '@playwright/test'
+import { type Browser, type Page, test as base, expect } from '@playwright/test'
+
+const hasWebGL = async (b: Browser) => {
+  const page = await b.newPage()
+  try { return await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')) } finally { await page.close() }
+}
 
 /** Fails any test in which the page logs an error, unless the test expects it. */
-export const test = base.extend<{ problems: string[] }>({
+export const test = base.extend<{ problems: string[] }, { browser: Browser }>({
+  // Firefox decides once, as it starts, whether it has WebGL, and on a busy machine without a graphics card it now and then
+  // decides wrongly. Such a browser is replaced before any test sees it. What the app does without WebGL has its own tests.
+  browser: [async ({ browser, browserName, playwright }, use) => {
+    let mine = browser
+    for (let i = 1; browserName === 'firefox' && !(await hasWebGL(mine)); i++) {
+      if (i > 3) throw new Error('Firefox has no WebGL on this machine, so the 3D tests cannot run.')
+      console.log(`Firefox started without WebGL; starting another (${i})`)
+      if (mine !== browser) await mine.close()
+      mine = await playwright.firefox.launch()
+    }
+    await use(mine)
+    if (mine !== browser) await mine.close()
+  }, { scope: 'worker' }],
   problems: [async ({ page }, use) => {
     const list: string[] = []
     page.on('console', (m) => { if (m.type() === 'error') list.push(m.text()) })
