@@ -94,3 +94,17 @@ test('losing the graphics card shows the drawing, and 3D can be brought back', a
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   await expect(page.locator('.stage-gl canvas')).toHaveCount(1)
 })
+
+test('a browser that refuses WebGL for a moment still gets its 3D', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext
+    let n = 0
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      // The first look at the graphics card succeeds; the next two requests do not.
+      if (kind === 'webgl2' && [2, 3].includes(++n)) return null
+      return (real as (...a: unknown[]) => unknown).call(this, kind, ...rest)
+    } as typeof real
+  })
+  await page.goto('./')
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+})

@@ -38,6 +38,20 @@ function graphics(): 'none' | 'software' | 'hardware' {
   return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name) ? 'software' : 'hardware'
 }
 
+export interface Drawing { context: WebGL2RenderingContext; soft: boolean }
+/** A place to draw. Browsers, Firefox above all, now and then refuse one for a moment, so 3D is not given up at the first refusal. */
+export async function openDrawing(): Promise<Drawing> {
+  let none = 0
+  for (let i = 0; i < 5 && none < 2; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 250))
+    const kind = graphics(), soft = kind === 'software'
+    if (kind === 'none') { none++; continue }
+    const context = document.createElement('canvas').getContext('webgl2', { alpha: true, depth: true, stencil: false, antialias: !soft, premultipliedAlpha: true, powerPreference: 'high-performance' })
+    if (context) return { context, soft }
+  }
+  throw new Error(none > 1 ? 'This browser has no WebGL 2, or it is switched off.' : 'The browser could not start WebGL just now.')
+}
+
 const corners8 = (b: Box3) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z))
 
 /** Soft boxes and dark flags around the instrument, turned into one small environment map. */
@@ -126,14 +140,11 @@ export class Stage {
   private chained = false
   private timer = 0
 
-  constructor(el: HTMLElement, on: { ready: () => void; failed: (why: string) => void; progress: (f: number) => void }) {
+  constructor(el: HTMLElement, { context, soft }: Drawing, on: { ready: () => void; failed: (why: string) => void; progress: (f: number) => void }) {
     this.el = el
     this.ready = on.ready
-    // Asked first, because three.js reports a missing context in words meant for developers.
-    const kind = graphics()
-    if (kind === 'none') throw new Error('This browser has no WebGL 2, or it is switched off.')
-    this.soft = kind === 'software'
-    const r = new WebGLRenderer({ antialias: !this.soft, alpha: true, powerPreference: 'high-performance' })
+    this.soft = soft
+    const r = new WebGLRenderer({ canvas: context.canvas as HTMLCanvasElement, context })
     this.renderer = r
     installTone()
     r.toneMapping = CustomToneMapping

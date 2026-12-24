@@ -147,7 +147,8 @@ Tested in `e2e/stage.spec.ts`.
 | Public commits would have carried a private e-mail address | A GitHub noreply address is used |
 | The Blender file names an unfamiliar picture | Nothing to fix: the name is part of Blender's own factory settings |
 
-Found by the first test run on GitHub's machines, and fixed: after deleting a project or sound, keyboard focus could land on a button that was just disappearing.
+Found by the first test runs on GitHub's machines, and fixed: after deleting a project or sound, keyboard focus could land on a button that was just disappearing;
+and when Firefox refused WebGL for a moment, the app gave up on 3D at once instead of asking again.
 
 Checked and found good: no secrets or private paths in public files, no requests to other hosts, hostile project files are refused, all bundled packages are credited,
 116 random playing sessions without a hanging note, 704 random patches without a runaway level.

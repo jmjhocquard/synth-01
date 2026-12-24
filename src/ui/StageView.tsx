@@ -28,9 +28,10 @@ function Three() {
       view.stage = null
       setUi({ stage: 'failed', stageError: why })
     }
-    import('../three/stage.ts').then(({ Stage }) => {
-      if (gone || !box.current) return
-      view.stage = new Stage(box.current, { ready: () => setUi({ stage: 'ready' }), failed, progress: (f) => setUi({ progress: f }) })
+    import('../three/stage.ts').then(async ({ Stage, openDrawing }) => {
+      const drawing = await openDrawing()
+      if (gone || !box.current) return drawing.context.getExtension('WEBGL_lose_context')?.loseContext()
+      view.stage = new Stage(box.current, drawing, { ready: () => setUi({ stage: 'ready' }), failed, progress: (f) => setUi({ progress: f }) })
     }).catch((e: unknown) => failed(e instanceof Error ? e.message : 'This browser could not start WebGL.'))
     return () => { gone = true; view.stage?.dispose(); view.stage = null }
   }, [attempt])
