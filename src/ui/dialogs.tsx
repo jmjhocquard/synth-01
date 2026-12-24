@@ -1,5 +1,6 @@
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { host } from '../audio/host.ts'
 import type { WavFormat } from '../audio/wav.ts'
 import { DEMOS } from '../content/demos.ts'
@@ -31,7 +32,8 @@ async function hear(notes: readonly number[], together: boolean) {
 function Presets() {
   const [q, setQ] = useState(''), [cat, setCat] = useState('All'), [mine, setMine] = useState<PatchRow[]>([]), [name, setName] = useState('')
   const current = useStore((s) => s.project.parts[s.focus].name), focus = useStore((s) => s.focus)
-  const refresh = () => db.patches.orderBy('updated').reverse().toArray().then(setMine, refuse)
+  // Drawn at once, so that focus moves within the new list and not onto a button about to go.
+  const refresh = () => db.patches.orderBy('updated').reverse().toArray().then((all) => flushSync(() => setMine(all)), refuse)
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once on open
   useEffect(() => { void refresh(); return () => { audition++ } }, [])
   const find = q.trim().toLowerCase()
@@ -80,7 +82,7 @@ function Import({ label, accept, onFile }: { label: string; accept: string; onFi
 }
 function Projects() {
   const [rows, setRows] = useState<ProjectRow[]>([]), id = useStore((s) => s.projectId), name = useStore((s) => s.project.name), notes = useStore((s) => s.project.notes)
-  const refresh = () => db.projects.orderBy('updated').reverse().toArray().then(setRows, refuse)
+  const refresh = () => db.projects.orderBy('updated').reverse().toArray().then((all) => flushSync(() => setRows(all)), refuse)
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once on open
   useEffect(() => { void (state().saved === 'clean' ? refresh() : saveNow().then(refresh)) }, [])
   const away = async (go: () => void | Promise<void>) => {

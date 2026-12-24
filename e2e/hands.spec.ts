@@ -98,6 +98,7 @@ test('deleting a project keeps the focus in its list', async ({ page }) => {
   await expect(bin).toHaveCount(1)
   await bin.click()
   await expect(bin).toHaveCount(0)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   expect(await page.evaluate(() => !!document.activeElement?.closest('dialog') && document.activeElement !== document.querySelector('dialog'))).toBe(true)
 })
 test('Space plays after a click, and edits only once the keyboard has moved', async ({ page }) => {
