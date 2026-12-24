@@ -151,7 +151,7 @@ export function unplug(id: string) {
   set({ cable: null, announce: aloud('Cable removed') })
 }
 export function setCable(id: string, change: Partial<Pick<Cable, 'amount' | 'color'>>) {
-  editPart(`cable:${id}`, (p) => ({ ...p, cables: p.cables.map((c) => (c.id === id ? { ...c, ...change } : c)) }))
+  editPart(`cable:${id}`, (p) => ({ ...p, cables: p.cables.map((c) => { const next = { ...c, ...change }; return c.id === id ? { ...next, amount: next.amount + 0 } : c }) }))
 }
 /** Click-to-patch from either end, shared by the 3D jacks and the 2D list. */
 export function touchJack(kind: 'in' | 'out', id: string) {

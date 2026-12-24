@@ -31,15 +31,15 @@ const acts = fc.array(fc.tuple(fc.nat(14), fc.nat(500), fc.nat(500), fc.double({
 
 describe('whatever is edited', () => {
   it('can be saved and opened again unchanged', () => {
-    fc.assert(fc.property(acts, (list) => {
+    return fc.assert(fc.property(acts, (list) => {
       openProject(newProject('P'), null)
       for (const a of list) act(...a)
       const p = state().project
       expect(parseProject(JSON.parse(JSON.stringify(p)))).toEqual(p)
-    }), { numRuns: 150 })
+    }), { numRuns: 150, examples: [[[[0, 0, 0, -0], [0, 1, 0, -0.0004]]], [[[1, 0, 0, 0], [3, 0, 0, -0]]]] })
   })
   it('keeps every cable legal, with one plug to an input', () => {
-    fc.assert(fc.property(acts, (list) => {
+    return fc.assert(fc.property(acts, (list) => {
       openProject(newProject('P'), null)
       for (const a of list) act(...a)
       for (const { cables } of state().project.parts) {
@@ -49,7 +49,7 @@ describe('whatever is edited', () => {
     }), { numRuns: 150 })
   })
   it('undoes back to the start and redoes to the end', () => {
-    fc.assert(fc.property(acts, (list) => {
+    return fc.assert(fc.property(acts, (list) => {
       openProject(newProject('P'), null)
       const first = state().project
       for (const a of list) if (a[0] < 11) { act(...a); endGesture() }

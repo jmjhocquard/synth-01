@@ -15,13 +15,14 @@ export function fromNorm(p: ParamDef, norm: number): number {
   const n = clamp(norm, 0, 1)
   if (p.curve === 'exp') return p.min * (p.max / p.min) ** n
   const v = p.min + n * (p.max - p.min)
-  return p.curve === 'lin' ? v : Math.round(v)
+  return p.curve === 'lin' ? v : Math.round(v) + 0
 }
 
 export function sanitize(p: ParamDef, value: number): number {
   if (!Number.isFinite(value)) return p.def
   const v = clamp(value, p.min, p.max)
-  return p.curve === 'int' || p.curve === 'enum' ? Math.round(v) : v
+  // Rounding up to zero gives -0, which a saved file cannot hold; adding 0 makes it plain 0.
+  return (p.curve === 'int' || p.curve === 'enum' ? Math.round(v) : v) + 0
 }
 
 export const isStepped = (p: ParamDef) => p.curve === 'int' || p.curve === 'enum'
