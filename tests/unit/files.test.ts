@@ -81,7 +81,11 @@ describe('MIDI files', () => {
     expect(parseMidi([0xe0, 0, 64])?.b).toBe(0)
     expect(parseMidi([0xe0, 127, 127])?.b).toBe(1)
     expect(parseMidi([0xe0, 0, 0])?.b).toBe(-1)
-    for (const x of [[], [0xf0, 1, 2], [0xc0, 5], [60, 60]]) expect(parseMidi(x)).toBeNull()
+    // Pressure on one key and on all of them is the same to an engine without modulation per note.
+    expect(parseMidi([0xd3, 127])).toEqual({ type: 'pressure', channel: 3, a: 0, b: 1 })
+    expect(parseMidi([0xa3, 60, 127])).toEqual({ type: 'pressure', channel: 3, a: 0, b: 1 })
+    expect(parseMidi([0xc1, 5])).toEqual({ type: 'program', channel: 1, a: 5, b: 0 })
+    for (const x of [[], [0xf0, 1, 2], [0xf1, 5], [60, 60]]) expect(parseMidi(x)).toBeNull()
   })
 })
 describe('music theory', () => {

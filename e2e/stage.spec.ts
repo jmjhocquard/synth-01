@@ -44,10 +44,14 @@ test('the camera goes to a module and to the back by name', async ({ page }) => 
   await inside.click()
   await page.waitForTimeout(1500)
   await inside.click()
-  await look.selectOption({ label: 'Multimode filter' })
-  await expect(async () => expect(await middle(/filter/)).toMatch(/Multimode filter/)).toPass({ timeout: 60000 })
+  await look.selectOption({ label: 'Filter' })
+  await expect(async () => expect(await middle(/filter/)).toMatch(/Filter/)).toPass({ timeout: 60000 })
   await look.selectOption({ label: 'Back' })
   await expect(async () => expect(await middle()).toBe('')).toPass({ timeout: 60000 })
+  await expect(page.getByText('The sockets on the back belong to the design.')).toBeVisible()
+  // From above the panel and the keys are both in reach; from the side the cheek hides them.
+  await look.selectOption({ label: 'From above' })
+  await expect(async () => expect(await middle(/Control|Arpeggiator|Drive|Phaser|Chorus|filter/)).not.toBe('')).toPass({ timeout: 60000 })
 })
 
 test('the picture rests once the camera has arrived', async ({ page }) => {
@@ -61,7 +65,7 @@ test('the picture rests once the camera has arrived', async ({ page }) => {
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   const drawn = () => page.evaluate(() => (window as unknown as { drawn: number }).drawn)
   // Reverb is small enough that the camera's nearest distance stops it short of its place.
-  for (const label of ['Reverb', 'Back', 'Keys', 'Whole instrument']) {
+  for (const label of ['Reverb', 'Back', 'Side', 'From above', 'Front', 'Keys', 'Whole instrument']) {
     const before = await drawn()
     await page.getByRole('combobox', { name: 'Look at' }).selectOption({ label })
     await expect.poll(drawn).toBeGreaterThan(before)

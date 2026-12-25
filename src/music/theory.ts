@@ -48,13 +48,23 @@ export const CHORDS = {
   sus: { name: 'Suspended', degrees: [0, 3, 4] },
   open: { name: 'Open triad', degrees: [0, 4, 9] },
 } as const
-export type ChordId = keyof typeof CHORDS
+/** 'own' is a chord the player gave: its distances from its lowest note, the same on every key. */
+export type ChordId = keyof typeof CHORDS | 'own'
+export const VOICINGS = { root: 'Root position', first: 'First inversion', second: 'Second inversion', spread: 'Spread' } as const
+export type VoicingId = keyof typeof VOICINGS
+/** Rearranges a chord in its octaves. The notes keep their names. */
+export function arranged(notes: readonly number[], how: VoicingId): number[] {
+  const up = [...notes].sort((a, b) => a - b), n = how === 'first' ? 1 : how === 'second' ? 2 : 0
+  if (up.length < 3) return up
+  if (how === 'spread') { up[1] += 12; return up.sort((a, b) => a - b) }
+  return [...up.slice(n), ...up.slice(0, n).map((x) => { while (x <= up[up.length - 1]) x += 12; return x })]
+}
 
-/** Notes one key should play. Chords are diatonic, so they change quality with the key pressed. */
-export function voicing(n: number, chord: ChordId, lock: boolean, key: number, scale: ScaleId): number[] {
-  const root = lock || chord !== 'off' ? snap(n, key, scale) : n
+/** Notes one key should play. Built chords are diatonic, so they change quality with the key pressed. */
+export function voicing(n: number, chord: ChordId, lock: boolean, key: number, scale: ScaleId, how: VoicingId = 'root', own: readonly number[] = [0]): number[] {
+  const root = lock || (chord !== 'off' && chord !== 'own') ? snap(n, key, scale) : n
   // Six-note and chromatic scales have no thirds to stack, so chords borrow the major or minor scale.
   const s: ScaleId = SCALES[scale].steps.length === 7 ? scale : (SCALES[scale].steps as readonly number[]).includes(3) ? 'minor' : 'major'
-  const out = CHORDS[chord].degrees.map((d) => (d === 0 ? root : degree(root, d, key, s)))
-  return [...new Set(out)].filter((x) => x >= 0 && x <= 127)
+  const out = chord === 'own' ? own.map((d) => root + d) : CHORDS[chord].degrees.map((d) => (d === 0 ? root : degree(root, d, key, s)))
+  return arranged([...new Set(out)], how).filter((x) => x >= 0 && x <= 127)
 }

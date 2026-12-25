@@ -100,7 +100,7 @@ glyf = fb.font['glyf']
 fb.setupHorizontalMetrics({n: (metrics[n][0], getattr(glyf[n], 'xMin', 0) or 0) for n in order})
 fb.setupHorizontalHeader(ascent=880, descent=-220)
 fb.setupNameTable({'familyName': 'Synth01 Engraved', 'styleName': 'Regular', 'copyright': 'Copyright 2026 the SYNTH-01 author. MIT licence.',
-                   'licenseDescription': 'MIT licence, as the rest of SYNTH-01.', 'version': 'Version 2.000'})
+                   'licenseDescription': 'MIT licence.', 'version': 'Version 2.000'})
 fb.setupOS2(sTypoAscender=880, sTypoDescender=-220, sCapHeight=CAP, sxHeight=CAP, usWinAscent=900, usWinDescent=230)
 fb.setupPost()
 fea = 'feature kern {\n' + ''.join(f'  pos {a} {b} {v};\n' for a, b, v in [

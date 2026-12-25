@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEMOS } from '../../src/content/demos.ts'
+import { BANKS, CARD_IDS, CHARACTERS, GENRES, TECHNIQUES, technique } from '../../src/content/catalog.ts'
 import { CATEGORIES, PRESETS } from '../../src/content/presets.ts'
 import { cleanCables } from '../../src/patch/rules.ts'
 import { parseProject } from '../../src/project/schema.ts'
@@ -22,6 +23,21 @@ describe('factory content', () => {
     expect(p.tags.length).toBeGreaterThanOrEqual(3)
     // Only one cable fits an input, so a second one in the text would silently win.
     expect(new Set(p.cables.map((c) => c.to)).size).toBe(p.cables.length)
+  })
+  it('every sound has a place in the catalogue, and every bank, genre and word is used', () => {
+    const known = <T,>(have: readonly T[], all: readonly T[]) => have.filter((x) => !all.includes(x))
+    for (const p of PRESETS) {
+      expect(BANKS.map((b) => b.id), p.id).toContain(p.card.bank)
+      expect([...known(p.card.genres, GENRES), ...known(p.card.character, CHARACTERS)], p.id).toEqual([])
+      expect(p.card.kind, p.id).not.toBe('')
+      expect(technique(p).length, p.id).toBeGreaterThan(0)
+    }
+    expect(CARD_IDS.filter((id) => !PRESETS.some((p) => p.id === id))).toEqual([])
+    for (const b of BANKS) expect(PRESETS.filter((p) => p.card.bank === b.id).length, b.name).toBeGreaterThanOrEqual(6)
+    // A choice that finds one lonely sound is not worth a line in a list.
+    expect(GENRES.filter((g) => PRESETS.filter((p) => p.card.genres.includes(g)).length < 2)).toEqual([])
+    expect(CHARACTERS.filter((c) => PRESETS.filter((p) => p.card.character.includes(c)).length < 4)).toEqual([])
+    expect(TECHNIQUES.filter((x) => !PRESETS.some((p) => technique(p).includes(x)))).toEqual([])
   })
   it.each(DEMOS.map((d) => [d.id, d] as const))('%s survives a save and reload unchanged', (_, d) => {
     const p = d.build()

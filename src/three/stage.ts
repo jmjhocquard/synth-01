@@ -13,12 +13,14 @@ import { clamp, fromNorm, isStepped, toNorm } from '../spec/values.ts'
 import * as engine from '../state/engine.ts'
 import { edit, endGesture, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
 import { drawDisplay, touched } from '../ui/display.ts'
+import { useUi } from '../ui/ui.ts'
 import { CABLE_COLORS } from '../patch/colors.ts'
 import { CableGeometry, cableMaterial } from './cable.ts'
 import { moved } from './orbit.ts'
 import { Bed, type Lie, POINTS, type Spot } from './route.ts'
+import { FINISH } from './skins.ts'
 import { installTone } from './tone.ts'
-import { InstrumentModel, type LayerId, poseOf } from './model.ts'
+import { InstrumentModel, type LayerId, METER_DB, poseOf } from './model.ts'
 import { type Hit, onSurface, pick, pickKey } from './pick.ts'
 
 const LED = { audio: new Color('#ff9a4a'), cv: new Color('#a8e08f'), pitch: new Color('#ffe2a8'), gate: new Color('#ffe2a8'), on: new Color('#ff8a3c'), rec: new Color('#ff3b22'), white: new Color('#fff3dc'), sage: new Color('#a8e08f') }
@@ -97,12 +99,18 @@ function contact(b: Box3): Mesh {
 /** What the camera shows. `studio` means out of sight: nothing is drawn. */
 export type Pose = 'instrument' | 'patch' | 'inside' | 'studio'
 
+/** How hard a key is struck, by the two settings under Playing. */
+const strength = (force: number) => { const base = state().touchVelocity; return useUi.getState().dynamic ? clamp((force * base) / 0.8, 0.05, 1) : base }
+
 export class Stage {
   readonly renderer: WebGLRenderer
   readonly scene = new Scene()
   readonly camera = new PerspectiveCamera(26, 1, 0.05, 12)
   readonly controls: OrbitControls
   model: InstrumentModel | null = null
+  /** The shadow right under the case. */
+  private footing: Mesh | null = null
+  private alone: LayerId | null = null
   /** Rolling averages for the performance read-out. */
   stats = { fps: 0, ms: 0, calls: 0, triangles: 0, ratio: 1, frames: 0 }
   private el: HTMLElement
@@ -210,9 +218,10 @@ export class Stage {
   private begin(root: Group) {
     const m = new InstrumentModel(root)
     this.model = m
+    m.wear(FINISH[useUi.getState().skin])
     this.scene.add(root)
     this.shade()
-    this.scene.add(contact(m.bounds))
+    this.scene.add(this.footing = contact(m.bounds))
     const sharp = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
     m.screen.anisotropy = sharp
     root.traverse((o) => { if (o instanceof Mesh) for (const x of Object.values(o.material as object)) if (x instanceof Texture) x.anisotropy = sharp })
@@ -240,6 +249,7 @@ export class Stage {
       sub((x) => x.cable, () => this.lights()),
       sub((x) => [x.project, x.focus, x.page, x.playing, x.recording] as const, () => { this.lights(); this.invalidate() }, { equalityFn: (a, b) => a.every((v, i) => v === b[i]) }),
       sub((x) => x.probe, () => this.paint(true)),
+      useUi.subscribe((u) => u.skin, (skin) => { m.wear(FINISH[skin]); this.invalidate() }),
       engine.onWheels(turn),
       sub((x) => x.focus, turn),
       engine.onKeys((n) => { for (let k = 48; k <= 84; k++) m.set(`key:${k}`, n.has(k) ? 1 : 0); this.invalidate() }),
@@ -248,7 +258,7 @@ export class Stage {
     turn()
     m.step(1, true)
     this.setMode(this.mode, true)
-    document.fonts.load('500 34px "Familjen Grotesk Variable"').then(() => this.paint(true), () => {})
+    document.fonts.load('500 34px Ronzino').then(() => this.paint(true), () => {})
     this.lights()
     this.paint(true)
     this.renderer.shadowMap.needsUpdate = true
@@ -286,7 +296,7 @@ export class Stage {
     const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => new Vector3(x / 1000, y / 1000, 0.012).applyMatrix4(m))
     return this.frameOn(corners, new Vector3(0, Math.cos(a), Math.sin(a) + 0.02).normalize(), 0.95)
   }
-  /** Goes to a place worth seeing: `whole`, `panel`, `keys`, `back`, or a module. */
+  /** Goes to a place worth seeing: `whole`, `panel`, `keys`, `above`, `front`, `side`, `back`, a module, or `layer:` and its name. */
   lookAt(spot: string) {
     if (!this.model) return
     this.aim(spot)
@@ -294,11 +304,18 @@ export class Stage {
   }
   private aim(spot: string) {
     if (!this.model) return
-    if (spot === 'whole') { this.userMoved = false; return this.travel(this.view('instrument'), false) }
+    // With one layer shown, places on the hidden ones lead to that layer.
+    const on = spot === 'panel' || moduleById.has(spot) ? 'panel' : spot === 'keys' ? 'keys' : null
+    if (this.alone && (on ? on !== this.alone : spot === 'whole')) spot = `layer:${this.alone}`
+    if (spot === 'whole') { this.userMoved = false; return this.travel(this.view(this.open > 0.5 ? 'inside' : 'instrument'), false) }
     if (moduleById.has(spot)) return this.focusModule(spot)
     this.userMoved = true
+    const layer = this.model.layers.get(spot.slice(6) as LayerId), box = this.alone ? new Box3().setFromObject(this.model.layers.get(this.alone)!) : this.open > 0.5 ? this.model.openBounds : this.model.bounds
+    if (spot.startsWith('layer:') && layer) return this.travel(this.frameOn(corners8(new Box3().setFromObject(layer)), new Vector3(-0.62, 0.7, 1).normalize(), 0.8), false)
     if (spot === 'panel') return this.travel(this.panelView(), false)
-    if (spot === 'back') return this.travel(this.frameOn(corners8(this.open > 0.5 ? this.model.openBounds : this.model.bounds), new Vector3(0.42, 0.5, -1).normalize(), 0.9), false)
+    // Not quite from straight above or from straight ahead: the camera would have no way up, or would look through the table.
+    const from = { back: [0.42, 0.5, -1], above: [0, 1, 0.13], front: [0, 0.34, 1], side: [-1, 0.16, 0.04] }[spot]
+    if (from) return this.travel(this.frameOn(corners8(box), new Vector3(...from).normalize(), 0.9), false)
     if (spot !== 'keys') return
     const { x, y, count, whitePitch, whiteL } = DECK.keys, right = x + Math.ceil((count * 7) / 12) * whitePitch
     const at = [[0, 0], [right, 0], [0, y + whiteL], [right, y + whiteL]].map(([px, py]) => new Vector3(px / 1000, py / 1000, 0.01).applyMatrix4(this.pivot('deck').matrixWorld))
@@ -341,17 +358,24 @@ export class Stage {
   /** How far the instrument is taken apart, 0 closed to 1 open. */
   setOpen(f: number) {
     this.openGoal = f
+    // A layer shown alone moves with the case, so the camera goes after it.
+    if (this.alone) this.spot = `layer:${this.alone}`
     this.shade()
     this.invalidate()
   }
-  /** Shows one layer alone, or everything again. */
+  /** Shows one layer alone and goes to it, or shows everything again. */
   only(id: LayerId | null) {
     for (const [k, o] of this.model?.layers ?? []) o.visible = !id || k === id
+    if (this.footing) this.footing.visible = !id || id === 'chassis'
+    const other = id !== this.alone
+    this.alone = id
+    if (other && this.mode === 'inside') { if (id) this.lookAt(`layer:${id}`); else this.resetView() }
     this.renderer.shadowMap.needsUpdate = true
     this.invalidate()
   }
   resetView() {
     if (!this.model) return
+    if (this.alone) return this.aim('whole')
     this.userMoved = false
     this.travel(this.view(this.mode), false)
   }
@@ -586,7 +610,7 @@ export class Stage {
     for (const o of OUTPUTS) led(`led:out:${o.id}`, LED[o.type], host.state === 'running' ? Math.min(1, Math.sqrt(f[TELE.jacks + o.index])) : 0)
     for (const [ch, k] of [['L', TELE.peakL], ['R', TELE.peakR]] as const) {
       const db = 20 * Math.log10(f[k] + 1e-6)
-      for (let i = 0; i < 12; i++) led(`led:meter:${ch}:${i}`, i > 9 ? LED.rec : i > 7 ? LED.on : LED.sage, db > -48 + i * 4 ? 1 : 0)
+      for (let i = 0; i < 12; i++) led(`led:meter:${ch}:${i}`, i > 9 ? LED.rec : i > 7 ? LED.on : LED.sage, db >= METER_DB[i] ? 1 : 0)
     }
     for (const l of this.leads.values()) {
       const on = s.cable === l.id ? 0.5 : 0
@@ -808,7 +832,7 @@ export class Stage {
       if (p.kind === 'button' || p.kind === 'switch') this.cycle(h.id)
     } else if (h.kind === 'key') {
       d.note = h.note
-      engine.noteOn(source, h.note, h.force)
+      engine.noteOn(source, h.note, strength(h.force))
     } else if (h.kind === 'jack') {
       setState({ module: (h.dir === 'in' ? inputById : outputById).get(h.id)!.module })
       if (h.dir === 'out') setState({ probe: h.id })
@@ -884,7 +908,7 @@ export class Stage {
       edit(d.hit.id, (q) => (tempo ? { ...q, tempo: Math.round(40 + d.norm * 200) } : { ...q, swing: Math.round((0.5 + d.norm * 0.25) * 100) / 100 }))
     } else if (d.hit.kind === 'key') {
       const h = pickKey(this.pivot('deck'), this.camera, ...this.ndc(e))
-      if (h?.kind === 'key' && h.note !== d.note) { d.note = h.note; engine.noteOn(d.source, h.note, h.force) }
+      if (h?.kind === 'key' && h.note !== d.note) { d.note = h.note; engine.noteOn(d.source, h.note, strength(h.force)) }
     } else if (d.hit.kind === 'wheel') {
       const v = clamp(-dy / 70, -1, 1)
       if (d.hit.id === 'bend') engine.bend(v)

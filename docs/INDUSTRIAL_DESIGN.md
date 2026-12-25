@@ -1,12 +1,12 @@
 # SYNTH-01 industrial design
 
 ## Intent
-A desktop instrument that reads as one wedge: a flat playing deck, and a module panel raked at 35° from the deck's rear edge. Cream and charcoal carry the object; colour is reserved for function.
+A desktop instrument that reads as one wedge: a flat playing deck, and a module panel raked at 35° from the deck's rear edge. The default finish is an orange case with light grey plates; four more skins dress the same object. On the plates, colour is reserved for function.
 
 - **Orange**: pointers, filter cutoff, record.
 - **Sage**: control-voltage and modulation amounts.
 - **Cables** take six muted colours in turn, so that crossing leads can be followed by eye. The player can change them. Plugs are always charcoal.
-- **Panel fields** follow the signal: cream for sources, stone for the shaping row, graphite for the five effects. They are flush, as in masked two-tone anodising. Engraved, paint-filled lines separate modules inside a field.
+- **Panel fields** follow the signal: a light plate for sources, a darker one for the shaping row, graphite for the five effects. They are flush, as in masked two-tone anodising. Engraved, paint-filled lines separate modules inside a field.
 - **Jacks**: a thin printed ring is an input, a solid ring is an output. The solid ring is 3.0 to 4.8 mm wide, so it stays visible round the nut and never looks like a plugged jack.
 - **Grips**: round fluted knobs are continuous, bar grips are stepped, so the two differ by touch as well as by sight.
 - **Cheeks**: 12 mm dark paper laminate in two leaves around a cream liner. The liner draws the side profile as a single line.
@@ -55,6 +55,24 @@ Control and jack positions come from `src/spec/instrument.ts` through `blender/i
 
 Chosen here because the spec does not fix them: black-key offsets, LED and meter positions, tick layout, rear connectors, interior layout. `arp.octaves` has no options list, so its detents come from min to max.
 
+## Compared with real instruments
+Checked on 25 December 2026 against figures shops publish. No product was copied; the comparison shows whether the instrument could stand on a table beside them.
+
+| | SYNTH-01 | Real |
+|---|---|---|
+| Whole instrument, 37 keys (w x d x h) | 660 x 451 x 208 | [Moog Subsequent 37](https://www.thomann.co.uk/moog_subsequent_37.htm): 679 x 375 x 171, 37 keys |
+| Patchable instrument | 68 jacks in 660 mm | [Moog Matriarch](https://www.thomann.co.uk/moog_matriarch.htm): 90 patch points in 813 x 362 x 140, 49 keys |
+| Octave | 164.5 | [164 to 165](https://en.wikipedia.org/wiki/Musical_keyboard) |
+| Black key width | 12.6 | [13.7 on average](https://en.wikipedia.org/wiki/Musical_keyboard) for pianos |
+| Least distance between knob centres | 21, with 9 of air between the skirts | [about 20](https://lookmumnocomputer.discourse.group/t/panel-layout-best-practices/6780) in modular systems |
+| Least distance between jacks / faders | 15.3 / 13.5, with 4.1 between the fader caps | no published figure found |
+
+- **37 full-size keys stay.** 25 would leave the 636 mm panel wider than the keyboard and one hand without room; 49 would add 165 mm of width for a panel that does not need it.
+- **It is deeper than both.** Three rows of modules at 35° need the depth. A flatter rake would hide the names behind the knobs, a steeper one would make it a wall.
+- **Keys are 128 mm long and travel 3°, about 7 mm at the front.** That is shorter and shallower than a piano and belongs to a compact synthesizer action.
+
+`tests/unit/spec.test.ts` fails if knobs, jacks or faders move closer than this.
+
 ## Node contract
 `SYNTH01` > `layer:{keys,deck,panel,board,deckboard,power,chassis}`. Layers sit at the origin, unrotated. Below them:
 
@@ -74,7 +92,7 @@ Node frames are stored exactly as authored: **local +Z leaves the surface, local
 | Button pressed | `position.z` = neutral -1.2 mm |
 
 - GLTFLoader strips `:` and `.` from `object.name`. Look nodes up by `object.userData.name`, which keeps the original.
-- Each `layer:*` has an `explode` extra: a suggested offset in metres, in the layer's own parent frame. The interior shows best when all layers use it together.
+- Each `layer:*` has an `explode` extra: a suggested offset in metres for renders. The browser uses its own (`lifted` in `src/three/model.ts`): layers rise first and move aside later, and a test checks that none goes through a wall of the case.
 - Jack empties sit on the panel plane, the same plane as the plug's origin, so a plug instance takes the jack transform unchanged. The nut stands 2.2 mm proud; the cable leaves the plug at local z = +27 mm.
 - `led:*` share one neutral material; colour them per instance.
 - `screen:main` fills the 172 x 64 mm display rectangle, UV 0..1; the housing stands around it. A `CanvasTexture` needs `flipY = false`, as for any glTF mesh.
@@ -84,12 +102,14 @@ Node frames are stored exactly as authored: **local +Z leaves the surface, local
 ## Materials
 `Cream CreamDark Graphite Charcoal Laminate Steel Orange Sage KeyWhite KeyBlack PrintDark PrintLight Led Screen Glass Pcb`
 
+The model keeps the colours it was drawn in, cream and stone, which are the Ivory skin. `src/three/skins.ts` holds the finish of the others by material name. The default one is exported with the spec, and `materials.wear()` puts it on the `.blend` and the renders.
+
 Plain Principled values. The connector plate, display housing and wheel collars reuse Charcoal and PrintDark to save draw calls. White keys are glossier (roughness 0.25) than the paint (0.44 to 0.48), so the two creams read as different materials.
 
 Three WebP textures:
 - a 2048² occlusion atlas for Cream, CreamDark and Graphite. Fader caps are left out of the bake because they travel;
 - a 2048 x 1024 board map with routed traces and component colour swatches;
-- a small tiling normal map for the paint grain, repeated through `KHR_texture_transform` at one scale on every painted part. The deck's folded front edge has its own unrolled patch in the atlas, so the grain does not stretch over the bend.
+- a small tiling normal map for the paint grain, fine and faint like powder coat, repeated through `KHR_texture_transform` at one scale on every painted part. The deck's folded front edge has its own unrolled patch in the atlas, so the grain does not stretch over the bend.
 
 ## Colour in the browser
 Renders and browser share one view transform. Blender uses AgX with the Medium High Contrast look; `src/three/tone.ts` is a curve fitted to it, with a mean error of about 1.5 of 255 on the instrument's colours, checked by `tests/unit/tone.test.ts`. Three.js's own AgX is an older version that turns the orange pink. Its neutral transform keeps full saturation, which made the cream look yellow. The material colours are the same in both.
@@ -130,4 +150,4 @@ Limit constraints on every moving part (wheels ±30°); `SYNTH01["explode"]` (0.
 - The deck's front lip is a slender strip that relies on the chassis rail beneath it.
 
 ## Published files
-Renders, textures and the GLB carry no metadata. The `.blend` is saved without its own path, with packed textures and relative paths. `validate.py` searches all of them for local paths and the current user name.
+Renders and textures carry no metadata; the GLB names its author and licence. None holds a local path. The `.blend` is saved without its own path, with packed textures and relative paths. `validate.py` searches all of them for local paths and the current user name.

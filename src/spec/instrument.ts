@@ -56,8 +56,8 @@ const env = (id: string, title: string, name: string, help: string, d: [number, 
   outs: [['out', 'OUT', 'Envelope', 'cv']],
 })
 const lfo = (n: 1 | 2, rate: number): Raw => ({
-  id: `lfo${n}`, title: `LFO ${n}`, name: `Low-frequency oscillator ${n}`, domain: 'global', w: 60,
-  help: 'A slow oscillator for vibrato, sweeps and rhythm.',
+  id: `lfo${n}`, title: `LFO ${n}`, name: `LFO ${n}`, domain: 'global', w: 60,
+  help: 'A slow wave for vibrato, sweeps and rhythm.',
   params: [
     ['shape', 'SHAPE', 'Shape', 'selector', 'enum', 0, 4, 0, '', 'The shape of the movement.', ['Sine', 'Triangle', 'Ramp', 'Square', 'Random']],
     ['rate', 'RATE', 'Rate', 'knob', 'exp', 0.02, 40, rate, 'Hz', 'Speed. In sync mode this picks a note division.'],
@@ -73,7 +73,7 @@ const fxMix = (def: number): P => ['mix', 'MIX', 'Mix', 'knob', 'lin', 0, 1, def
 const TOP: Raw[] = [
   {
     id: 'oscA', title: 'OSCILLATOR A', name: 'Oscillator A', domain: 'voice', w: 102,
-    help: 'Band-limited classic waveforms with frequency and pulse-width modulation, plus a phase-locked sub.',
+    help: 'The classic waves, from sine to pulse. Other modules can shake its pitch or its width, and a sub plays along below.',
     params: [
       ['wave', 'WAVE', 'Waveform', 'selector', 'enum', 0, 3, 2, '', 'Sine, triangle, saw or pulse.', ['Sine', 'Triangle', 'Saw', 'Pulse']],
       oct(),
@@ -92,7 +92,7 @@ const TOP: Raw[] = [
   },
   {
     id: 'oscB', title: 'OSCILLATOR B', name: 'Oscillator B', domain: 'voice', w: 102,
-    help: 'A wavetable oscillator that scans between related spectra.',
+    help: 'Moves through a row of related waves, from plain to rich.',
     params: [
       ['table', 'TABLE', 'Wavetable', 'selector', 'enum', 0, 5, 0, '', 'The family of spectra.', TABLES],
       oct(),
@@ -107,8 +107,8 @@ const TOP: Raw[] = [
     outs: [['out', 'OUT', 'Oscillator B', 'audio']],
   },
   {
-    id: 'noise', title: 'NOISE', name: 'Noise and sample-and-hold', domain: 'voice', w: 60,
-    help: 'Three noise colours and a sample-and-hold.',
+    id: 'noise', title: 'NOISE', name: 'Noise', domain: 'voice', w: 60,
+    help: 'Three colours of noise, and a sample-and-hold that keeps one value until the next trigger.',
     params: [
       ['color', 'COLOR', 'Noise colour', 'selector', 'enum', 0, 2, 1, '', 'White is bright, pink is even, brown is deep.', ['White', 'Pink', 'Brown']],
       ['slew', 'SLEW', 'Hold slew', 'knob', 'lin', 0, 1, 0, '%', 'Smooths the steps of the sample-and-hold.'],
@@ -119,7 +119,7 @@ const TOP: Raw[] = [
   },
   {
     id: 'sampler', title: 'SAMPLER', name: 'Sampler', domain: 'voice', w: 82,
-    help: 'Plays a built-in synthesized sample or an audio file from your device.',
+    help: 'Plays a built-in sample or an audio file from your device.',
     params: [
       ['sample', 'SAMPLE', 'Sample', 'selector', 'enum', 0, 5, 0, '', 'The sound held in memory. The grain cloud shares it.', SAMPLES],
       ['tune', 'TUNE', 'Tune', 'knob', 'int', -24, 24, 0, 'st', 'Transposes in semitones.'],
@@ -132,8 +132,8 @@ const TOP: Raw[] = [
     outs: [['out', 'OUT', 'Sampler', 'audio']],
   },
   {
-    id: 'grains', title: 'GRAINS', name: 'Granular cloud', domain: 'voice', w: 82,
-    help: 'Breaks the sample into overlapping grains.',
+    id: 'grains', title: 'GRAINS', name: 'Grains', domain: 'voice', w: 82,
+    help: 'Breaks the sample into many small grains that overlap.',
     params: [
       ['position', 'POSITION', 'Position', 'knob', 'lin', 0, 1, 0.25, '%', 'Where grains are read from.'],
       ['size', 'SIZE', 'Grain size', 'knob', 'exp', 0.01, 0.5, 0.12, 's', 'Length of each grain.'],
@@ -149,7 +149,7 @@ const TOP: Raw[] = [
 
 const MID: Raw[] = [
   {
-    id: 'mixer', title: 'MIXER', name: 'Source mixer', domain: 'voice', w: 114,
+    id: 'mixer', title: 'MIXER', name: 'Mixer', domain: 'voice', w: 114,
     help: 'Balances the six sound sources before the filter.',
     params: [
       ['a', 'A', 'Oscillator A level', 'fader', 'lin', 0, 1, 0.75, '%', 'Level of oscillator A.'],
@@ -167,8 +167,8 @@ const MID: Raw[] = [
     outs: [['out', 'OUT', 'Mix', 'audio']],
   },
   {
-    id: 'filter', title: 'FILTER', name: 'Multimode filter', domain: 'voice', w: 108,
-    help: 'A resonant zero-delay filter. High resonance sings on its own.',
+    id: 'filter', title: 'FILTER', name: 'Filter', domain: 'voice', w: 108,
+    help: 'Takes the high or the low part of the tone away. With a lot of resonance it sings on its own.',
     params: [
       ['cutoff', 'CUTOFF', 'Cutoff', 'knobL', 'exp', 20, 18000, 2400, 'Hz', 'The corner frequency.'],
       ['mode', 'MODE', 'Mode', 'selector', 'enum', 0, 4, 0, '', 'The filter response.', ['Low 24', 'Low 12', 'Band', 'High', 'Notch']],
@@ -184,8 +184,8 @@ const MID: Raw[] = [
   env('env1', 'ENVELOPE 1', 'Envelope 1', 'Shapes the filter by default.', [0.004, 0.5, 0.35, 0.35]),
   env('env2', 'ENVELOPE 2', 'Envelope 2', 'Shapes loudness by default.', [0.004, 0.6, 0.7, 0.3]),
   {
-    id: 'vca', title: 'VCA', name: 'Amplifier', domain: 'voice', w: 60,
-    help: 'Sets how loud each voice is and where it sits between the speakers.',
+    id: 'vca', title: 'VCA', name: 'VCA', domain: 'voice', w: 60,
+    help: 'The amplifier: how loud each voice is, and where it sits between the speakers.',
     params: [
       ['level', 'LEVEL', 'Level', 'knob', 'lin', 0, 1, 0.7, '%', 'Voice loudness.'],
       ['velocity', 'VEL', 'Velocity amount', 'knob', 'lin', 0, 1, 0.5, '%', 'How strongly velocity changes loudness.'],
@@ -193,13 +193,13 @@ const MID: Raw[] = [
     ],
     at: { level: [30, 65], velocity: [18, 37], spread: [42, 37] },
     ins: [['in', 'IN', 'Audio', 'audio', 'filter.out'], ['cv', 'CV', 'Level CV', 'cv', 'env2.out'], ['am', 'AM', 'Amplitude modulation', 'cv']],
-    outs: [['out', 'OUT', 'Amplifier', 'audio']],
+    outs: [['out', 'OUT', 'VCA', 'audio']],
   },
   lfo(1, 2.2),
   lfo(2, 0.35),
   {
-    id: 'util', title: 'UTILITY', name: 'Attenuverters', domain: 'voice', w: 78,
-    help: 'Scales, inverts, offsets and adds control signals.',
+    id: 'util', title: 'UTILITY', name: 'Utility', domain: 'voice', w: 78,
+    help: 'Makes control signals larger or smaller, turns them over, shifts and adds them.',
     params: [
       ['a', 'A', 'Amount A', 'knob', 'lin', -1, 1, 0.5, '%', 'Scales or inverts input A.'],
       ['b', 'B', 'Amount B', 'knob', 'lin', -1, 1, 0.5, '%', 'Scales or inverts input B.'],
@@ -213,7 +213,7 @@ const MID: Raw[] = [
 
 const LOW: Raw[] = [
   {
-    id: 'control', title: 'CONTROL', name: 'Voice control', domain: 'voice', w: 104,
+    id: 'control', title: 'CONTROL', name: 'Control', domain: 'voice', w: 104,
     help: 'Turns keys, sequencer and MIDI into signals the other modules can use.',
     params: [
       ['mode', 'VOICES', 'Voice mode', 'selector', 'enum', 0, 3, 2, '', 'One voice, sliding legato, chords, or stacked unison.', ['Mono', 'Legato', 'Poly', 'Unison']],
@@ -233,7 +233,7 @@ const LOW: Raw[] = [
     help: 'Plays held notes one after another in time.',
     params: [
       ['on', '', 'Arpeggiator on', 'button', 'enum', 0, 1, 0, '', 'Starts the arpeggiator.', ['Off', 'On']],
-      ['mode', 'ORDER', 'Order', 'selector', 'enum', 0, 4, 0, '', 'The order notes are played in.', ['Up', 'Down', 'Up-down', 'Played', 'Random']],
+      ['mode', 'ORDER', 'Order', 'selector', 'enum', 0, 6, 0, '', 'The order notes are played in. Chord strikes them together.', ['Up', 'Down', 'Up-down', 'Played', 'Random', 'Down-up', 'Chord']],
       ['rate', 'RATE', 'Rate', 'selector', 'enum', 0, 9, 2, '', 'Note division.', DIVISIONS],
       ['octaves', 'RANGE', 'Octave range', 'selector', 'int', 1, 4, 1, 'oct', 'How many octaves the pattern climbs.'],
       ['gate', 'LENGTH', 'Note length', 'knob', 'lin', 0.05, 1, 0.5, '%', 'How long each note is held.'],
@@ -242,7 +242,7 @@ const LOW: Raw[] = [
     ins: [], outs: [],
   },
   {
-    id: 'drive', title: 'DRIVE', name: 'Drive', domain: 'global', w: 60, help: 'Anti-aliased saturation.',
+    id: 'drive', title: 'DRIVE', name: 'Drive', domain: 'global', w: 60, help: 'Adds overtones: warmth at first, then grit.',
     params: [
       fxOn('Drive'),
       ['amount', 'DRIVE', 'Drive', 'knob', 'lin', 0, 1, 0.35, '%', 'How hard the signal is pushed.'],
@@ -253,7 +253,7 @@ const LOW: Raw[] = [
     ins: [['in', 'IN', 'Audio', 'audio', 'vca.out']], outs: [['out', 'OUT', 'Drive', 'audio']],
   },
   {
-    id: 'phaser', title: 'PHASER', name: 'Phaser', domain: 'global', w: 60, help: 'Six swept all-pass stages.',
+    id: 'phaser', title: 'PHASER', name: 'Phaser', domain: 'global', w: 60, help: 'Notches that sweep through the sound and make it swirl.',
     params: [
       fxOn('Phaser'),
       ['rate', 'RATE', 'Rate', 'knob', 'exp', 0.02, 8, 0.25, 'Hz', 'Sweep speed.'],
@@ -276,7 +276,7 @@ const LOW: Raw[] = [
     ins: [['in', 'IN', 'Audio', 'audio', 'phaser.out']], outs: [['out', 'OUT', 'Chorus', 'audio']],
   },
   {
-    id: 'delay', title: 'DELAY', name: 'Stereo delay', domain: 'global', w: 82, help: 'Ping-pong echoes, free or locked to tempo.',
+    id: 'delay', title: 'DELAY', name: 'Delay', domain: 'global', w: 82, help: 'Ping-pong echoes, free or locked to tempo.',
     params: [
       fxOn('Delay'),
       ['time', 'TIME', 'Time', 'knob', 'exp', 0.01, 1.5, 0.36, 's', 'Echo spacing. In sync mode this picks a note division.'],
@@ -289,7 +289,7 @@ const LOW: Raw[] = [
     ins: [['in', 'IN', 'Audio', 'audio', 'chorus.out']], outs: [['out', 'OUT', 'Delay', 'audio']],
   },
   {
-    id: 'reverb', title: 'REVERB', name: 'Reverb', domain: 'global', w: 60, help: 'An eight-line feedback network, from room to hall.',
+    id: 'reverb', title: 'REVERB', name: 'Reverb', domain: 'global', w: 60, help: 'A space around the sound, from a room to a hall.',
     params: [
       fxOn('Reverb'),
       ['size', 'SIZE', 'Size', 'knob', 'lin', 0, 1, 0.55, '%', 'Decay time and scale of the space.'],
@@ -301,7 +301,7 @@ const LOW: Raw[] = [
     ins: [['in', 'IN', 'Audio', 'audio', 'delay.out']], outs: [['out', 'OUT', 'Reverb', 'audio']],
   },
   {
-    id: 'master', title: 'OUTPUT', name: 'Output', domain: 'global', w: 104, help: 'Final level. A look-ahead limiter protects your ears and speakers.',
+    id: 'master', title: 'OUTPUT', name: 'Output', domain: 'global', w: 104, help: 'The final level. A limiter protects your ears and speakers.',
     params: [['volume', 'VOLUME', 'Volume', 'knobL', 'lin', 0, 1, 0.7, '%', 'Level of this part.']],
     at: { volume: [76, 51] },
     ins: [['in', 'IN', 'Audio', 'audio', 'reverb.out']], outs: [],

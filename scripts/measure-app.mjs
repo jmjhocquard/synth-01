@@ -68,7 +68,7 @@ try {
         c.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1, bubbles: true }))
         await null
         await null
-        if (document.querySelector('.readout')?.textContent.startsWith('Multimode filter, Cutoff:')) { at[0] += x; at[1] += y; at[2]++ }
+        if (document.querySelector('.readout')?.textContent.startsWith('Filter, Cutoff:')) { at[0] += x; at[1] += y; at[2]++ }
       }
       await new Promise((go) => setTimeout(go))
     }
@@ -101,7 +101,7 @@ try {
   }
   await frames(`${seconds} s of song, knob, camera and keys together`)
   console.log('rounds', turn, 'cutoff read', [...values].slice(0, 4))
-  if (values.size < 3 || ![...values].every((v) => v.startsWith('Multimode filter, Cutoff:'))) throw new Error('the cutoff knob did not turn all the time')
+  if (values.size < 3 || ![...values].every((v) => v.startsWith('Filter, Cutoff:'))) throw new Error('the cutoff knob did not turn all the time')
   const latency = await page.evaluate(async () => {
     // From an input event to the next drawn frame.
     const c = document.querySelector('.stage-gl canvas'), t = []
@@ -113,7 +113,7 @@ try {
   console.log('audio', audio, 'before', s0, 'after', await stats())
   await page.getByRole('button', { name: 'Look inside' }).click()
   await page.waitForTimeout(1500)
-  console.log('engine', (await page.locator('.stats').innerText()).replace(/\n+/g, ' '))
+  console.log('engine', (await page.locator('.stats dt, .stats dd').allTextContents()).join(' '))
   console.log('memory', { startMB: heap0, endMB: await heap() })
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await page.getByRole('button', { name: 'Menu' }).click()

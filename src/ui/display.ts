@@ -39,7 +39,7 @@ function shape(wave: number, width: number, t: number): number {
 export function drawDisplay(g: CanvasRenderingContext2D): number {
   const s = state(), part = s.project.parts[s.focus], v = part.params, w = DISPLAY_W, h = DISPLAY_H, pad = 32
   const text = (t: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left', max?: number) => {
-    g.font = `600 ${size}px "Familjen Grotesk Variable", system-ui, sans-serif`
+    g.font = `600 ${size}px Ronzino, system-ui, sans-serif`
     g.fillStyle = color
     g.textAlign = align
     g.fillText(t, x, y, max)
@@ -92,7 +92,7 @@ export function drawDisplay(g: CanvasRenderingContext2D): number {
   list.forEach((p, i) => {
     const x = pad + i * 330
     text(p.name, x, 342, 32, DIM, 'left', 178)
-    g.font = '600 32px "Familjen Grotesk Variable", system-ui, sans-serif'
+    g.font = '600 32px Ronzino, system-ui, sans-serif'
     text(formatValue(p, v[p.id], synced(p.id, v)), x + Math.min(178, g.measureText(p.name).width) + 14, 342, 36, INK, 'left', 300 - Math.min(178, g.measureText(p.name).width))
   })
   return moving ? left + 20 : 0

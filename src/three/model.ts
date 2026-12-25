@@ -13,6 +13,15 @@ const FADER = 0.017
 const LAYERS = ['keys', 'deck', 'panel', 'board', 'deckboard', 'power', 'chassis'] as const
 export type LayerId = (typeof LAYERS)[number]
 
+/** How far each layer goes when the instrument is taken apart, metres: x, back, up. */
+const LIFT: Record<LayerId, readonly [number, number, number]> = {
+  keys: [0, -0.03, 0.18], deck: [0, -0.03, 0.26], panel: [0, 0.03, 0.33], board: [0, 0.01, 0.19], deckboard: [0, -0.02, 0.105], power: [0, 0, 0.09], chassis: [0, 0, 0],
+}
+/** Where each lamp of the output meter lights, as printed beside it: 0 at the top lamp, then -6, -18 and -36 dB. */
+export const METER_DB = [-48, -42, -36, -30, -24, -18, -14, -10, -6, -4, -2, 0]
+/** Where a layer is at `f`, 0 closed to 1 open. It rises first and moves aside later, so that nothing goes through the walls of the case. */
+export const lifted = (id: LayerId, f: number) => [LIFT[id][0] * f * f, LIFT[id][1] * f * f, LIFT[id][2] * f] as const
+
 interface Slot { mesh: InstancedMesh; index: number }
 interface Item {
   id: string
@@ -44,6 +53,7 @@ export class InstrumentModel {
   readonly openBounds = new Box3()
   /** Set when anything moved and shadows need redrawing. */
   moved = true
+  private finish = new Map<string, { material: MeshStandardMaterial; modelled: Color }>()
   private ledColor = new Map<string, Color>()
   private home = new Map<LayerId, Vector3>()
   private dirty = new Set<InstancedMesh>()
@@ -91,6 +101,22 @@ export class InstrumentModel {
       o.castShadow = !print && m.name !== 'Glass' && m.name !== 'Led' && m.name !== 'Screen'
       o.receiveShadow = m.name !== 'Glass'
     })
+    // The body and the plates share materials in the file, and so do their lettering and the bores of the jacks. A skin tells them apart.
+    const own = new Map<string, MeshStandardMaterial>()
+    scene.traverse((o) => {
+      if (!(o instanceof Mesh)) return
+      const m = o.material as MeshStandardMaterial, body = (() => { for (let p: Object3D | null = o; p; p = p.parent) if (nameOf(p) === 'static.chassis') return true; return false })()
+      const name = o instanceof InstancedMesh ? '' : m.name === 'PrintDark' ? (body ? 'CaseInk' : 'Ink') : m.name === 'Cream' && body ? 'Case' : ''
+      if (name) {
+        const c = own.get(name) ?? m.clone()
+        c.name = name
+        own.set(name, c)
+        o.material = c
+      }
+      const x = o.material as MeshStandardMaterial
+      if (x.color && !this.finish.has(x.name)) this.finish.set(x.name, { material: x, modelled: x.color.clone() })
+    })
+    this.owned.push(...own.values())
     this.bounds.setFromObject(scene)
     this.explode(1)
     scene.updateMatrixWorld(true)
@@ -99,6 +125,10 @@ export class InstrumentModel {
     scene.updateMatrixWorld(true)
   }
 
+  /** Puts the instrument in the colours of a skin. What the skin does not name goes back to how it was modelled. */
+  wear(skin: Readonly<Record<string, string>>) {
+    for (const [name, f] of this.finish) if (skin[name]) f.material.color.set(skin[name]); else f.material.color.copy(f.modelled)
+  }
   private layerOf(o: Object3D): Object3D {
     for (let p: Object3D | null = o; p; p = p.parent) if (nameOf(p).startsWith('layer:')) return p
     return this.root
@@ -194,14 +224,11 @@ export class InstrumentModel {
     for (const s of it.slots) { s.mesh.setColorAt(s.index, c); s.mesh.instanceColor!.needsUpdate = true }
     return true
   }
-  /** Separates the layers, 0 closed to 1 open. Offsets follow each surface's own normal. */
+  /** Separates the layers, 0 closed to 1 open. */
   explode(f: number) {
-    const lift: Record<LayerId, readonly [number, number, number]> = {
-      keys: [0, -0.03, 0.18], deck: [0, -0.03, 0.26], panel: [0, 0.03, 0.33], board: [0, 0.01, 0.19], deckboard: [0, -0.02, 0.105], power: [0, 0.05, 0.09], chassis: [0, 0, 0],
-    }
     for (const [id, o] of this.layers) {
-      const h = this.home.get(id)!, d = lift[id]
-      o.position.set(h.x + d[0] * f, h.y + d[1] * f, h.z + d[2] * f)
+      const h = this.home.get(id)!, d = lifted(id, f)
+      o.position.set(h.x + d[0], h.y + d[1], h.z + d[2])
     }
     this.moved = true
   }

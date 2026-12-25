@@ -1,21 +1,23 @@
 # SYNTH-01 MK II
 
-**A modular synthesizer you can play in the browser.** Real synthesis, real patch cables, 87 sounds, a full sequencer, and a 3D instrument in which every knob, key and jack works. On a computer or a phone.
+**A modular synthesizer you can play in the browser.** Real synthesis, real patch cables, 110 sounds, a full sequencer, and a 3D instrument in which every knob, key and jack works. On a computer or a phone.
 
 ### [▶ Play it now](https://jmjhocquard.github.io/synth-01/)
 
-[![SYNTH-01, a cream and charcoal synthesizer with a raked module panel, patch cables and a keyboard](docs/images/render-hero.webp)](https://jmjhocquard.github.io/synth-01/)
+[![SYNTH-01, a light grey synthesizer in an orange case, with a raked module panel, patch cables and a keyboard](docs/images/render-hero.webp)](https://jmjhocquard.github.io/synth-01/)
 
 Nothing to install, no account, no tracking. Your music stays on your device.
 
 ## What it does
 
-- **Play at once.** Turn on the sound, choose one of **87 sounds** by name or character, and play keys or pads. Four quick controls change what matters most in each sound.
-- **Shape it.** 21 modules, 98 controls, 68 jacks: two oscillators, wavetables, FM, sub, noise, sampler, granular cloud, multimode filter, envelopes, LFOs, arpeggiator and five effects. Pictures show what each one does.
+- **Play at once.** Turn on the sound, choose one of **110 sounds** by name, genre or character, and play keys or pads. Listen to a sound before you load it. Choosing one is silent unless you switch previews on.
+- **Shape it.** 21 modules, 98 controls, 68 jacks: two oscillators, wavetables, FM, sub, noise, sampler, granular cloud, multimode filter, envelopes, LFOs, arpeggiator and five effects. Pictures show what the main ones do.
+- **Play it live.** Four quick knobs, four macros that move several controls each, a pad for two at once, and snapshots of a sound that arrive over some beats.
 - **Patch it.** Any sensible pair of jacks can be connected, on a diagram, in a list or with cables in 3D. Modules are already wired inside, and a cable replaces that wiring.
-- **Write with it.** Four parts, 16 to 64 steps, piano roll, repeats, ties, swing, accents, chance, automation, scenes and songs. **Seven demo songs** to take apart.
+- **Write with it.** Four parts, patterns of 4 to 64 steps, piano roll, step input, even rhythms, variations, ties, swing, chance, automation, scenes and songs. **Twelve songs** to take apart, seventeen phrases and five lessons.
 - **Take it with you.** WAV and MIDI out, MIDI files in, MIDI keyboards with controls you can assign.
-- **Works without 3D.** A flat panel does everything the 3D view does, for keyboards, screen readers and older devices.
+- **Five skins** colour the page and the instrument together.
+- **Works without 3D.** A flat panel plays, patches and edits everything the 3D view does, for keyboards, screen readers and older devices.
 
 ## Four views
 
@@ -45,14 +47,15 @@ Without WebGL, a flat panel takes the place of the 3D view:
 2. Turn a knob: drag up or down with a mouse, sideways with a finger. Press it twice to reset it.
 3. In **Patch**, press an output and then an input to connect them.
 
-**No sound on a phone?** Press the speaker at the top. The Sound page tests the output and says what is wrong. On an iPhone, switch silent mode off if it stays quiet.
+**No sound on a phone?** Open the menu and choose *I hear nothing*. It tests the output and says what is wrong. On an iPhone, switch silent mode off if it stays quiet.
 
 | Key | Action |
 |---|---|
 | A to ; and W E T Y U O P | Play notes |
 | Z, X | Octave down, up |
-| Space | Play or stop |
+| Space / Shift Space | Play or stop / pause |
 | 1 to 4 / Shift 1 to 4 | Choose a part / choose a view |
+| Shift T / Shift C | Tap the tempo / metronome |
 | Shift R / Shift . | Record notes / stop all sound |
 | Ctrl or Cmd Z / S | Undo / save |
 
@@ -70,7 +73,7 @@ The [user guide](docs/USER_GUIDE.md) covers patching, songs, MIDI, recording and
 |---|---|
 | ![Render of the filter, envelopes and effects](docs/images/render-detail.webp) | ![Render of the instrument taken apart](docs/images/render-exploded.webp) |
 
-More in [architecture](docs/ARCHITECTURE.md) and [industrial design](docs/INDUSTRIAL_DESIGN.md).
+More in [architecture](docs/ARCHITECTURE.md), [industrial design](docs/INDUSTRIAL_DESIGN.md) and the [table of all controls](docs/CONTROLS.md).
 
 ## Browsers
 
@@ -84,21 +87,23 @@ Tested automatically in Chromium, Firefox and WebKit, and in simulated phones. *
 
 ## Measured performance
 
-Version 2.0.0 on its public site, 25 December 2026: a desktop PC with a Radeon RX 9070 XT, Chrome without a visible window, 1440 x 900 at 1.5 pixels per CSS pixel, a fast home connection. **The PC was shared with other work during all three runs:** a 3D render kept the graphics card about 73 to 87% busy, and the processor was 79 to 100% busy. So these are not best-case figures.
+Version 2.1.0, 25 December 2026, from a server on the same machine: a desktop PC with a Radeon RX 9070 XT, Chrome without a visible window, 1440 x 900 at 1.5 pixels per CSS pixel, three runs. **The PC was shared with other work,** with the processor close to full load. So these are not best-case figures, and the loading times leave out the internet connection.
 
 | | |
 |---|---|
-| Download | 1.6 MB in 12 files, of which the 3D model is 1.0 MB |
-| Interface usable / 3D instrument ready | 0.3 to 0.4 s / 1.4 to 2.0 s |
-| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 95% within 16.8 ms, 99% within 18.1 ms; the longest frame of each run took 21, 33 and 160 ms |
+| Files | 3.2 MB in 14 files before compression, of which the 3D model is 2.4 MB |
+| Interface usable / 3D instrument ready | 0.2 to 0.3 s / 1.9 to 2.0 s |
+| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 95% within 16.8 ms, 99% within 17.3 ms; the longest frame of each run took 19 to 21 ms |
 | Pointer move to drawn frame | median 17 ms |
 | Audio output delay | 50 ms |
 | Audio dropouts during those 20 s | none |
-| Audio load | 14 to 16% of one processor core |
-| JavaScript memory | 20 MB at the start, 21 MB after the 20 s |
-| WAV export of the opening song (102 s) | 13 to 15 s |
+| Audio load | 11 to 19% of one processor core |
+| JavaScript memory | 21 MB at the start, 22 MB after the 20 s |
+| WAV export of the opening song (102 s) | 13 to 14 s |
 
-When the sound starts for the first time, Chrome counts 0.1 to 0.15 s of missing audio. That is the silence while the sound engine is being built, before the first note.
+An earlier set of three runs the same evening had one with seven frames over 50 ms, the longest 183 ms.
+
+When the sound starts for the first time, Chrome counts 0.14 to 0.17 s of missing audio. That is the silence while the sound engine is being built, before the first note.
 
 For comparison, version 1.0.0 on the same PC with nothing else using the graphics card: 3D instrument ready after 1.2 s, median frame 16.7 ms, 95% within 17.8 ms, no dropouts. In Firefox, without 3D, version 1.0.0 took 23 to 26 s to export a 99 s song; that was not measured again.
 
@@ -136,8 +141,8 @@ Each release was reviewed by AI agents that had not worked on the code. Their fi
 
 ## Licence and credits
 
-Code, 3D model, sounds, songs and images are original and released under the [MIT licence](LICENSE).
+The source code is under the [MIT licence](LICENSE). The original 3D model, textures, pictures, sounds and songs are under [CC BY 4.0](LICENSE-ASSETS.md): use them, also commercially, and name the source. Music you make with SYNTH-01 is yours.
 
-Built with React, Three.js, Zustand, Zod, Dexie (Apache 2.0), meshoptimizer, Phosphor Icons and the typefaces Familjen Grotesk and Departure Mono (SIL Open Font License). Their licences are in [third-party-notices.txt](public/third-party-notices.txt). The headings use the instrument's own engraved alphabet.
+Built with React, Three.js, Zustand, Zod, Dexie (Apache 2.0), meshoptimizer, Phosphor Icons and the typefaces Mattone, Ronzino and Departure Mono (SIL Open Font License). Their licences are in [third-party-notices.txt](public/third-party-notices.txt). The headings use the instrument's own engraved alphabet.
 
 SYNTH-01 is an independent project. It is not connected to any maker of instruments, and no existing product was used as a model.

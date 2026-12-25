@@ -116,14 +116,14 @@ def draw_pcb():
     return save(rgba, 'pcb', 84)
 
 
-PAINT_MM, PAINT_PX = 36.0, 256       # one tile of the paint grain
+PAINT_MM, PAINT_PX = 24.0, 256       # one tile of the paint grain
 
 
 def draw_paint(tiles):
     """Tileable normal map of fine powder-coat grain: band-passed noise, built in the frequency domain so it wraps."""
     n = PAINT_PX
     f = np.hypot(*np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n)) / PAINT_MM         # cycles per mm
-    band = np.exp(-((np.log(np.maximum(f, 1e-6)) - np.log(1.25)) / .42) ** 2)
+    band = np.exp(-((np.log(np.maximum(f, 1e-6)) - np.log(2.6)) / .38) ** 2)
     h = np.fft.ifft2(np.fft.fft2(np.random.default_rng(7).normal(size=(n, n))) * band).real
     h /= h.std()
     dx, dy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
@@ -131,7 +131,7 @@ def draw_paint(tiles):
     yy, xx = np.mgrid[0:n, 0:n] + .5
     u, w = ((c * tiles % 1) * n for c in atlas.OPEN)
     far = np.hypot((xx - u + n / 2) % n - n / 2, (yy - w + n / 2) % n - n / 2)
-    k = np.clip((far - 4) / 4, 0, 1) * .45
+    k = np.clip((far - 4) / 4, 0, 1) * .3
     v = np.stack([-dx * k, -dy * k, np.ones_like(h)], -1)
     v /= np.linalg.norm(v, axis=-1, keepdims=True)
     rgba = np.ones((n, n, 4), np.float32)

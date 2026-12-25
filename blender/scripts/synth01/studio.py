@@ -112,7 +112,7 @@ POSE = {'mixer.b': .55, 'mixer.sub': .4, 'mixer.noise': .12, 'mixer.grains': .62
         'oscA.pwm': .6, 'oscA.fm': .35, 'oscA.width': .35, 'oscA.sub': 1, 'oscB.table': 2, 'oscB.octave': 3, 'oscB.position': .62, 'oscB.scan': .4, 'oscB.fm': .2,
         'noise.slew': .55, 'sampler.sample': 1, 'sampler.mode': 1, 'sampler.start': .2, 'sampler.length': .6, 'grains.size': .25, 'grains.spray': .5, 'grains.scatter': .3,
         'env1.attack': .05, 'env1.decay': 1.2, 'env1.sustain': .45, 'env1.release': .9, 'env2.attack': .2, 'env2.sustain': .8, 'env2.release': 2.4, 'lfo1.shape': 1, 'lfo2.shape': 4,
-        'lfo2.sync': 1, 'util.a': .7, 'util.b': -.4, 'util.offset': .2, 'control.glide': .25, 'control.mode': 3, 'arp.mode': 2, 'arp.rate': 4, 'arp.octaves': 2, 'drive.amount': .25,
+        'lfo2.sync': 1, 'util.a': .7, 'util.b': -.4, 'util.offset': .2, 'control.glide': .25, 'control.mode': 2, 'arp.mode': 2, 'arp.rate': 4, 'arp.octaves': 2, 'drive.amount': .25,
         'phaser.feedback': .7, 'reverb.size': .75, 'reverb.mix': .4, 'delay.mix': .45, 'master.volume': .66}
 LIT = {'led:drive.on', 'led:chorus.on', 'led:delay.on', 'led:reverb.on', 'led:play', 'led:part0', 'led:page0', 'led:out:mixer.out', 'led:out:vca.out', 'led:out:drive.out', 'led:out:chorus.out',
        'led:out:control.pitch', 'led:out:env2.out', 'led:out:noise.hold'}
@@ -135,7 +135,7 @@ def dress(s):
             o.location.y += (v - .5) * 2 * FADER_TRAVEL * MM
         elif k == 'switch':
             o.rotation_euler.x = (14 - 28 * v) * pi / 180
-    D['deck:tempo'].rotation_euler.z = -.4
+    D['deck:tempo'].rotation_euler.z = (135 - 270 * (112 - 40) / 200) * pi / 180  # The 112.0 on the display.
     D['deck:swing'].rotation_euler.z = 1.2
     D['wheel:mod'].rotation_euler.x = .28
     on, amber, sage, off = emissive('Led.on', 'FF6A1A', 5), emissive('Led.play', 'FFD9A0', 6), emissive('Led.sage', '9CCB8B', 2.2), None

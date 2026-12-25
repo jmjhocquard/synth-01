@@ -1,11 +1,14 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
+import type { Cue } from '../dsp/rack.ts'
+import { NEW_COLORS } from '../patch/colors.ts'
 import type { Note, Pattern } from '../dsp/score.ts'
-import type { ChordId, ScaleId } from '../music/theory.ts'
+import type { ChordId, VoicingId, ScaleId } from '../music/theory.ts'
+import { type Macro, macrosFor, reached } from '../music/live.ts'
 import { type Cable, cableId, checkConnection, cleanCables, connect } from '../patch/rules.ts'
 import { type Patch, type Project, type ProjectPart, MAX_NOTES, MAX_PATTERNS, emptyPattern, newProject } from '../project/schema.ts'
-import { PARAMS, mustParam } from '../spec/instrument.ts'
-import { sanitize } from '../spec/values.ts'
+import { PARAMS, moduleById, mustParam, paramById } from '../spec/instrument.ts'
+import { fromNorm, sanitize, toNorm } from '../spec/values.ts'
 
 export type Mode = 'perform' | 'shape' | 'patch' | 'sequence'
 export interface Notice { id: number; kind: 'info' | 'error'; text: string }
@@ -31,8 +34,21 @@ interface State {
   probe: string | null
   page: number
   playing: boolean
+  /** Playback was held and goes on from the same place. */
+  paused: boolean
+  /** Id of the library sound being previewed, or null. */
+  previewing: string | null
+  /** Patterns that take over at a coming place in the song, one entry for each part. */
+  cue: Cue
+  /** While a changed sound is compared: the original that is heard in its place, and the changes it stands in for. The project keeps the changes. */
+  compare: { part: number; patch: Patch; params: Patch['params']; cables: Patch['cables'] } | null
   recording: boolean
   chord: ChordId
+  voicing: VoicingId
+  /** The remembered chord, as distances from its lowest note. */
+  own: number[] | null
+  /** Keys write into the pattern at the cursor while nothing plays. */
+  stepIn: boolean
   lock: boolean
   octave: number
   /** Notes stay down after the key is lifted, until the next press. */
@@ -46,32 +62,51 @@ interface State {
 export const useStore = create<State>()(
   subscribeWithSelector((): State => ({
     project: newProject(), projectId: null, loads: 0, saved: 'clean', past: [], future: [], focus: 0, mode: 'perform', module: 'filter',
-    hover: null, pending: null, cable: null, probe: null, page: 0, playing: false, recording: false, chord: 'off', lock: false,
+    hover: null, pending: null, cable: null, probe: null, page: 0, playing: false, paused: false, previewing: null, cue: [], compare: null, recording: false, chord: 'off', voicing: 'root', own: null, stepIn: false, lock: false,
     octave: 0, hold: false, touchVelocity: 0.8, notices: [], announce: '', learn: null, ccMap: {},
   })),
 )
 const get = useStore.getState
 const set = useStore.setState
 
+// Whatever changes the sound ends the comparison: a turned knob, another sound, Undo.
+useStore.subscribe((s) => s.project, (p) => {
+  const c = get().compare
+  if (c && (p.parts[c.part].params !== c.params || p.parts[c.part].cables !== c.cables)) set({ compare: null })
+})
+let heardFor: [Project, State['compare'], Project] | null = null
+/** The project as it sounds: the same, but for a sound that is being compared with its original. */
+export function heard(): Project {
+  const { project, compare: c } = get()
+  if (!c) return project
+  if (heardFor?.[0] !== project || heardFor[1] !== c) {
+    const { name, params, cables, sampleKey, sampleName } = c.patch
+    heardFor = [project, c, { ...project, parts: project.parts.map((x, i) => (i === c.part ? { ...x, name: `${name}, as it was`, params, cables, ...(sampleKey ? { sampleKey, sampleName: sampleName ?? null } : {}) } : x)) }]
+  }
+  return heardFor[2]
+}
 const HISTORY = 100
-let lastKey = '', lastAt = 0
+/** The gestures under way, and when each last changed something. */
+const recent = new Map<string, number>()
 /**
  * Every change to the project goes through here. Edits sharing a key within 700 ms fold into one
- * undo step, so a knob turn is undone as a turn and not as two hundred values.
+ * undo step, so a knob turn is undone as a turn and not as two hundred values. Two of them at once, such as keys and a wheel, are one step together.
  */
 export function edit(key: string, fn: (p: Project) => Project) {
   const s = get(), next = fn(s.project)
   if (next === s.project) return
-  const now = performance.now(), fold = key !== '' && key === lastKey && now - lastAt < 700
-  lastKey = key
-  lastAt = now
+  const now = performance.now(), fold = key !== '' && now - (recent.get(key) ?? -1e9) < 700
+  if (key) recent.set(key, now)
+  else recent.clear()
   set({
     project: next, future: [],
     past: fold ? s.past : [...s.past.slice(-(HISTORY - 1)), s.project],
   })
 }
 /** Closes the current undo step, called when a gesture ends. */
-export const endGesture = () => { lastKey = '' }
+export const endGesture = () => recent.clear()
+/** Goes on with a change that has its step of Undo already, whatever else is edited meanwhile. */
+export const carry = (i: number, fn: (p: ProjectPart) => ProjectPart) => set((s) => ({ project: { ...s.project, parts: s.project.parts.map((x, k) => (k === i ? fn(x) : x)) } }))
 export function undo() {
   const { past, future, project } = get()
   const p = past.at(-1)
@@ -108,28 +143,63 @@ export function editPart(key: string, fn: (p: ProjectPart) => ProjectPart, i = g
   })
 }
 export function setParam(id: string, value: number, i = get().focus) {
-  const v = sanitize(mustParam(id), value)
-  editPart(`param:${id}`, (p) => (p.params[id] === v ? p : { ...p, params: { ...p.params, [id]: v } }), i)
+  turn(`param:${id}`, { [id]: value }, undefined, i, true)
 }
+let taker: ((p: ProjectPart, was: ProjectPart, ids: string[], i: number) => ProjectPart) | null = null
+/** Lets the recorder add what is turned to the pattern, in the same step of Undo. */
+export const onTurn = (f: typeof taker) => { taker = f }
+/** Moves several controls as one. `more` changes something else of the part with them. Only what is turned `live` can be recorded. */
+export function turn(key: string, values: Record<string, number>, more?: Partial<ProjectPart>, i = get().focus, live = false) {
+  editPart(key, (p) => {
+    const ids = Object.keys(values).filter((id) => p.params[id] !== sanitize(mustParam(id), values[id]))
+    if (!ids.length) return more ? { ...p, ...more } : p
+    const next = { ...p, ...more, params: { ...p.params, ...Object.fromEntries(ids.map((id) => [id, sanitize(mustParam(id), values[id])])) } }
+    return live && taker ? taker(next, p, ids, i) : next
+  }, i)
+}
+export const partMacros = (p: ProjectPart) => p.macros ?? macrosFor(p.params)
+/** Turns a macro, and with it everything it reaches. The first turn writes the macros down, so that they stay what they are. */
+export function setMacro(n: number, value: number, i = get().focus) {
+  const v = Math.max(0, Math.min(1, value)), all = partMacros(get().project.parts[i])
+  turn(`macro:${n}`, reached(all[n], v), { macros: all.map((m, k) => (k === n ? { ...m, value: v } : m)) }, i, true)
+}
+/** Changes a macro's name or what it reaches. What it already reached stays where it is until the next turn. */
+export function editMacro(n: number, change: Partial<Macro>, key = '') {
+  editPart(key, (p) => ({ ...p, macros: partMacros(p).map((m, k) => (k === n ? { ...m, ...change } : m)) }))
+}
+/** A place on the pad, on a controller or anywhere else a control or a macro can be moved from: 0 to 1. */
+export function setSpot(spots: readonly (readonly [string, number])[], key: string, i = get().focus) {
+  const p = get().project.parts[i], all = partMacros(p), values: Record<string, number> = {}
+  let macros = all
+  for (const [id, n] of spots) {
+    const m = macroOf(id)
+    if (m >= 0) { Object.assign(values, reached(all[m], n)); macros = macros.map((x, k) => (k === m ? { ...x, value: n } : x)) } else values[id] = fromNorm(mustParam(id), n)
+  }
+  turn(key, values, macros === all ? undefined : { macros }, i, true)
+}
+export const macroOf = (id: string) => (/^macro:[0-3]$/.test(id) ? Number(id[6]) : -1)
+export const canMove = (id: string) => macroOf(id) >= 0 || paramById.has(id)
+/** Where a control or a macro stands, 0 to 1. */
+export const spotOf = (p: ProjectPart, id: string) => { const m = macroOf(id); return m >= 0 ? partMacros(p)[m].value : toNorm(mustParam(id), p.params[id]) }
+export const spotName = (p: ProjectPart, id: string) => { const m = macroOf(id); return m >= 0 ? partMacros(p)[m].name : `${moduleById.get(mustParam(id).module)!.name}, ${mustParam(id).name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` }
 export function setFocus(focus: number) {
   endGesture()
   set({ focus, page: 0, pending: null, cable: null })
 }
 export function loadPatch(x: Patch) {
   endGesture()
-  editPart('', (p) => ({ ...p, name: x.name.slice(0, 40), params: { ...x.params }, quick: x.quick && [...x.quick], cables: x.cables.map((c) => ({ ...c, id: cableId() })) }))
+  editPart('', (p) => ({ ...p, name: x.name.slice(0, 40), params: { ...x.params }, quick: x.quick && [...x.quick], macros: x.macros && structuredClone(x.macros), cables: x.cables.map((c) => ({ ...c, id: cableId() })), ...(x.sampleKey ? { sampleKey: x.sampleKey, sampleName: x.sampleName ?? null } : {}) }))
   set({ pending: null, cable: null, announce: `Loaded ${x.name} into part ${'ABCD'[get().focus]}` })
 }
 export function openProject(project: Project, projectId: string | null) {
   endGesture()
   set((s) => ({
-    loads: s.loads + 1, project, projectId, past: [], future: [], focus: 0, page: 0, pending: null, cable: null, probe: null, playing: false, recording: false, saved: 'clean',
+    loads: s.loads + 1, project, projectId, past: [], future: [], focus: 0, page: 0, pending: null, cable: null, probe: null, playing: false, paused: false, previewing: null, cue: [], compare: null, recording: false, saved: 'clean',
   }))
 }
 
 // ---- cables -------------------------------------------------------------------
 
-const COLORS = 6
 export function plug(from: string, to: string) {
   const v = checkConnection(from, to, part().cables)
   if (!v.ok) {
@@ -137,7 +207,7 @@ export function plug(from: string, to: string) {
     set({ pending: null, announce: aloud(v.reason) })
     return false
   }
-  const c: Cable = { id: cableId(), from, to, amount: 1, color: part().cables.length % COLORS }
+  const c: Cable = { id: cableId(), from, to, amount: 1, color: NEW_COLORS[part().cables.length % NEW_COLORS.length] }
   endGesture()
   editPart('', (p) => ({ ...p, cables: connect(p.cables, c) }))
   set({ pending: null, cable: c.id, announce: aloud(v.feedback ? 'Connected as a feedback loop' : 'Connected') })
@@ -182,14 +252,14 @@ export function editPatternAt(i: number, at: number, key: string, fn: (p: Patter
 }
 export const editPattern = (key: string, fn: (p: Pattern) => Pattern) => editPatternAt(get().focus, part().active, key, fn)
 export const nextNoteId = (p: Pattern) => p.notes.reduce((m, n) => Math.max(m, n.id), 0) + 1
-export function addNote(n: Partial<Note> & Pick<Note, 'start' | 'pitch'>, key = ''): number {
-  const cur = pattern()
+export function addNote(n: Partial<Note> & Pick<Note, 'start' | 'pitch'>, key = '', at = part().active): number {
+  const cur = part().patterns[at]
   if (cur.notes.length >= MAX_NOTES) {
     notify('error', `A pattern holds ${MAX_NOTES} notes.`)
     return -1
   }
   const id = nextNoteId(cur)
-  editPattern(key, (p) => ({ ...p, notes: [...p.notes, { length: 1, velocity: 0.8, accent: false, probability: 1, ...n, id }] }))
+  editPatternAt(get().focus, at, key, (p) => ({ ...p, notes: [...p.notes, { length: 1, velocity: 0.8, accent: false, probability: 1, ...n, id }] }))
   return id
 }
 /** Adds several notes in one undo step and returns their ids, or none when the pattern is full. */
@@ -217,11 +287,18 @@ export function setPatternLength(length: number) {
   editPattern('len', (p) => ({ ...p, length }))
   if (get().page * 16 >= length) set({ page: 0 })
 }
-export function choosePattern(i: number) {
-  editPart('', (p) => {
-    const patterns = [...p.patterns]
-    while (patterns.length <= Math.min(i, MAX_PATTERNS - 1)) patterns.push(emptyPattern(p.patterns[p.active].length))
-    return { ...p, patterns, active: Math.min(i, MAX_PATTERNS - 1) }
+/** The patterns of a part up to number `n`. New ones are as long as the one that is open. */
+export function upTo(p: ProjectPart, n: number): Pattern[] {
+  return p.patterns.length > n ? p.patterns : [...p.patterns, ...Array.from({ length: n + 1 - p.patterns.length }, () => emptyPattern(p.patterns[p.active].length))]
+}
+/** Opens a pattern in the part being edited, or several parts at once. */
+export function choosePattern(i: number, wanted: ReadonlyMap<number, number> = new Map([[get().focus, i]])) {
+  edit('', (q) => {
+    const parts = q.parts.map((p, k) => {
+      const n = Math.min(wanted.get(k) ?? -1, MAX_PATTERNS - 1)
+      return n < 0 || n === p.active ? p : { ...p, patterns: upTo(p, n), active: n }
+    })
+    return parts.every((p, k) => p === q.parts[k]) ? q : { ...q, parts }
   })
 }
 /** Automating the choice of sample would need another file loaded mid-pattern, so it is not offered. */

@@ -2,13 +2,13 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** The audio thread, replaced by a list of what it was sent. */
-const wire = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[], state: 'running', start: async (): Promise<boolean> => true }))
+const wire = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[], state: 'running', start: async (): Promise<boolean> => true, heard: async (_ms?: number): Promise<boolean> => true }))
 vi.mock('../../src/audio/host.ts', () => ({
   FIREFOX: false,
   host: {
     get state() { return wire.state },
     tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {},
-    start: () => wire.start(), send: (m: Record<string, unknown>) => void wire.sent.push(m),
+    start: () => wire.start(), heard: (ms?: number) => wire.heard(ms), send: (m: Record<string, unknown>) => void wire.sent.push(m),
   },
 }))
 const { chooseMidi, connectMidi, disconnectMidi, receive } = await import('../../src/input/midi.ts')
@@ -25,7 +25,7 @@ const ringing = () => {
   return [...on]
 }
 const ON = 0x90, OFF = 0x80, CC = 0xb0
-beforeEach(() => { openProject(newProject('T'), null); wire.state = 'running'; wire.start = async () => true; setState({ ccMap: {}, learn: null, chord: 'off', lock: false, hold: false } as never); engine.panic(); wire.sent.length = 0 })
+beforeEach(() => { openProject(newProject('T'), null); wire.state = 'running'; wire.start = async () => true; wire.heard = async () => true; setState({ ccMap: {}, learn: null, chord: 'off', lock: false, hold: false } as never); engine.panic(); wire.sent.length = 0 })
 
 describe('held notes', () => {
   it('a note that is let go before the sound has started never hangs', async () => {
@@ -40,6 +40,48 @@ describe('held notes', () => {
     expect(ringing()).toEqual(['0:64'])
     engine.noteOff('touch:2')
     expect(ringing()).toEqual([])
+  })
+  it('a slow start plays the key that is still down, and nothing that was let go or stopped', async () => {
+    let ready = (_: boolean) => {}
+    const slow = () => { wire.state = 'suspended'; wire.heard = (ms) => (ms ? new Promise((r) => { ready = r }) : Promise.resolve(false)) }, wait = () => new Promise((r) => setTimeout(r))
+    slow()
+    engine.noteOn('midi:k:0:60', 60, 0.8)
+    await wait()
+    expect(ringing()).toEqual([])
+    ready(true)
+    await wait()
+    expect(ringing()).toEqual(['0:60'])
+    engine.noteOff('midi:k:0:60')
+    for (const end of [() => engine.noteOff('midi:k:0:62'), () => engine.panic()]) {
+      engine.noteOn('midi:k:0:62', 62, 0.8)
+      await wait()
+      wire.sent.length = 0
+      end()
+      const late = performance.now() + 2000, clock = vi.spyOn(performance, 'now').mockReturnValue(late)
+      ready(true)
+      await wait()
+      clock.mockRestore()
+      expect(notes().filter((x) => x.startsWith('on'))).toEqual([])
+    }
+  })
+  it.each(['Hold', 'the pedal'])('a slow start does not play a key that only %s keeps, with no finger on it', async (by) => {
+    let ready = (_: boolean) => {}
+    wire.state = 'suspended'
+    wire.heard = (ms) => (ms ? new Promise((r) => { ready = r }) : Promise.resolve(false))
+    // Let go before the first wait is over, and in the middle of the long one.
+    for (const early of [true, false]) {
+      if (by === 'Hold') engine.setHold(true); else receive('k', [CC, 64, 127])
+      const source = by === 'Hold' ? 'kb:1' : 'midi:k:0:62'
+      if (by === 'Hold') engine.noteOn(source, 62, 0.8); else receive('k', [ON, 62, 90])
+      const up = () => { if (by === 'Hold') engine.noteOff(source); else receive('k', [OFF, 62, 0]) }
+      if (early) up()
+      await new Promise((r) => setTimeout(r))
+      if (!early) up()
+      ready(true)
+      await new Promise((r) => setTimeout(r))
+      expect(ringing()).toEqual([])
+      if (by === 'Hold') engine.setHold(false); else receive('k', [CC, 64, 0])
+    }
   })
   it('sliding over keys before the sound has started leaves only the last one sounding', async () => {
     let ready = (_: boolean) => {}
@@ -124,6 +166,25 @@ describe('MIDI input', () => {
     receive('x', [OFF | 1, 62, 0])
     expect(ringing()).toEqual([])
     chooseMidi({ midiChannel: 0 })
+  })
+  it('assigns pressure on the keys and a controller to a control and a macro, and a program change picks a sound', async () => {
+    const { PRESETS } = await import('../../src/content/presets.ts')
+    receive('x', [0xd0, 100])
+    expect(part().params).toEqual(newProject().parts[0].params)
+    setState({ learn: 'oscA.fm' })
+    receive('x', [0xd0, 100])
+    setState({ learn: 'macro:3' })
+    receive('x', [CC, 21, 5])
+    expect(state().ccMap).toEqual({ 128: 'oscA.fm', 21: 'macro:3' })
+    receive('x', [0xd0, 127])
+    receive('x', [CC, 21, 127])
+    expect(part().params['oscA.fm']).toBe(1)
+    expect(part().macros![3].value).toBe(1)
+    expect(part().params['reverb.on']).toBe(1)
+    receive('x', [0xc0, 3])
+    expect(part().name).toBe(PRESETS[3].name)
+    receive('x', [0xc0, 127])
+    expect(part().name).toBe(PRESETS[3].name)
   })
   it('says what arrives while the settings are open', () => {
     useUi.setState({ dialog: 'settings', midiHeard: '' })

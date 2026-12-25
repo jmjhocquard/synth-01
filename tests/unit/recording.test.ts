@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const clock = { pos: 0 }, sent: { t: string; id?: number; at?: number }[] = []
-vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'running', tele: new Float32Array(300), position: () => clock.pos, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, send: (m: { t: string }) => { sent.push(m) } } }))
+vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'running', tele: new Float32Array(300), position: () => clock.pos, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, heard: async () => true, send: (m: { t: string }) => { sent.push(m) } } }))
 const { noteOff, noteOn, record, setQuantize, stop } = await import('../../src/state/engine.ts')
 const { swung } = await import('../../src/dsp/score.ts')
 const { newProject } = await import('../../src/project/schema.ts')
@@ -28,6 +28,28 @@ it('tells the engine once to leave out a note that was pressed early, and only t
   press(31.7, 32.4, 64)
   const [a, b, c] = pattern().notes
   expect([a.start, b.start, c.start]).toEqual([4, 6, 0])
-  expect(sent.filter((m) => m.t === 'skip')).toEqual([{ t: 'skip', part: 0, id: a.id, at: 20 }, { t: 'skip', part: 0, id: c.id, at: 32 }])
+  expect(sent.filter((m) => m.t === 'skip')).toEqual([{ t: 'skip', part: 0, pattern: 0, id: a.id, at: 20 }, { t: 'skip', part: 0, pattern: 0, id: c.id, at: 32 }])
   stop()
+})
+it('what is turned while recording is written where it was turned, and the rest keeps the old place', async () => {
+  const { setMacro, setParam, part, undo } = await import('../../src/state/store.ts'), { mustParam } = await import('../../src/spec/instrument.ts'), { toNorm } = await import('../../src/spec/values.ts')
+  const cut = mustParam('filter.cutoff'), was = toNorm(cut, part().params['filter.cutoff'])
+  setParam('filter.cutoff', 500)
+  expect(pattern().lanes).toEqual([])
+  undo()
+  await record()
+  clock.pos = 4.5
+  setParam('filter.cutoff', 1000)
+  clock.pos = 5.2
+  setParam('filter.cutoff', 4000)
+  const lane = pattern().lanes.find((l) => l.param === 'filter.cutoff')!
+  expect(lane.values.slice(0, 16)).toEqual(Array.from({ length: 16 }, (_, i) => (i === 4 ? expect.closeTo(toNorm(cut, 1000), 6) : i === 5 ? expect.closeTo(toNorm(cut, 4000), 6) : expect.closeTo(was, 6))))
+  // The second pass writes over the first; a macro is recorded as the controls it moves.
+  clock.pos = 16 + 4.5
+  setMacro(2, 0.5)
+  expect(pattern().lanes.map((l) => l.param).sort()).toEqual(['env2.decay', 'env2.release', 'filter.cutoff'])
+  stop()
+  const n = pattern().lanes.length
+  setParam('filter.res', 0.6)
+  expect(pattern().lanes).toHaveLength(n)
 })

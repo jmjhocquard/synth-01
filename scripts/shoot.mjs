@@ -25,7 +25,7 @@ const open = async (width, height, scale, more = {}, before = () => {}) => {
   })
   await page.goto(SITE)
   await page.getByRole('button', { name: 'Turn on sound' }).click()
-  await page.getByRole('button', { name: 'I hear it' }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
   await page.waitForTimeout(900)
   return page
 }
@@ -54,7 +54,7 @@ const wide = async () => {
   await still(page)
   console.log(await gpu(page))
   // The loading picture: the opening view alone, on nothing.
-  const bare = await page.addStyleTag({ content: '* { background: transparent !important } .cam, .readout, .top, .side, .strip, .deck, .notices { visibility: hidden !important }' })
+  const bare = await page.addStyleTag({ content: '* { background: transparent !important } body * { visibility: hidden !important } .stage-gl, .stage-gl * { visibility: visible !important }' })
   await page.locator('.stage-gl canvas').screenshot({ path: `${out}/poster.png`, omitBackground: true })
   await bare.evaluate((e) => e.remove())
   await sounding(page, 'perform')

@@ -2,11 +2,12 @@ import type * as React from 'react'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
-import { CABLE_COLORS, CABLE_NAMES } from '../patch/colors.ts'
+import { CABLE_COLORS, CABLE_NAMES, wireColor } from '../patch/colors.ts'
 import { checkConnection } from '../patch/rules.ts'
 import { INPUTS, MODULES, OUTPUTS, inputById, moduleById, outputById } from '../spec/instrument.ts'
 import type { ModuleDef, PortDef } from '../spec/types.ts'
 import { aloud, editPart, plug, say, setCable, setState, state, touchJack, unplug, useStore } from '../state/store.ts'
+import { Glyph } from './Glyph.tsx'
 import { Field, Slide, portName } from './parts.tsx'
 import { GROUPS, refocus, setUi, useNarrow, useUi } from './ui.ts'
 
@@ -48,10 +49,12 @@ export function ModulePorts({ m }: { m: ModuleDef }) {
 
 /** Shape's section of a module, for its colour. */
 const sectionOf = new Map(GROUPS.flatMap((g) => g.of.map((id) => [id as string, g.id] as const)))
-/** Left to right in the direction signals run. The arpeggiator has no jacks. */
-const COLUMNS = [['control', 'lfo1', 'lfo2'], ['env1', 'env2', 'util'], ['oscA', 'oscB', 'noise', 'sampler', 'grains'], ['mixer', 'filter', 'vca'], ['drive', 'phaser', 'chorus'], ['delay', 'reverb', 'master']]
+/** Left to right in the direction signals run, and then the effects in a row below. The arpeggiator has no jacks. */
+const COLUMNS = [['control', 'lfo1'], ['env1', 'env2', 'lfo2', 'util'], ['oscA', 'oscB'], ['noise', 'sampler', 'grains'], ['mixer'], ['filter', 'vca']], CHAIN = ['drive', 'phaser', 'chorus', 'delay', 'reverb', 'master']
 interface Spot { x: number; y: number }
 const bow = (a: Spot, b: Spot) => {
+  // Back to the start of the row below: along the gap between the rows, not across the modules.
+  if (b.x < a.x - 200 && b.y > a.y + 60) { const y = b.y - 59; return `M${a.x} ${a.y}C${a.x + 26} ${a.y} ${a.x + 26} ${y} ${a.x - 8} ${y}H${b.x + 8}C${b.x - 26} ${y} ${b.x - 26} ${b.y} ${b.x} ${b.y}` }
   const dx = b.x - a.x, pull = dx > 24 ? Math.min(90, dx * 0.5) : 46 + Math.min(80, Math.abs(dx) * 0.18), sag = Math.min(26, Math.hypot(dx, b.y - a.y) * 0.08)
   return `M${a.x} ${a.y}C${a.x + pull} ${a.y + sag} ${b.x - pull} ${b.y + sag} ${b.x} ${b.y}`
 }
@@ -66,7 +69,8 @@ function Port({ p, dir, onDrag }: { p: PortDef; dir: 'in' | 'out'; onDrag?: (e: 
 /** The whole patch as a flow diagram. Built-in connections are thin lines; cables are thick, coloured, and brighten with the signal in them. */
 export function Diagram() {
   const cables = useCables(), pending = useStore((s) => s.pending), chosen = useStore((s) => s.cable), module = useStore((s) => s.module), focus = useStore((s) => s.focus)
-  const box = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), ghost = useRef<SVGPathElement>(null), quit = useRef(() => {}), [spots, setSpots] = useState<ReadonlyMap<string, Spot>>(new Map())
+  const box = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), ghost = useRef<SVGPathElement>(null), quit = useRef(() => {}), [spots, setSpots] = useState<ReadonlyMap<string, Spot>>(new Map()), [over, setOver] = useState('')
+  const off = useStore((s) => MODULES.filter((m) => s.project.parts[s.focus].params[`${m.id}.on`] === 0).map((m) => m.id).join()).split(','), near = over || module
   useLayoutEffect(() => {
     const el = box.current!, read = () => {
       const o = el.getBoundingClientRect(), m = new Map<string, Spot>()
@@ -94,16 +98,16 @@ export function Diagram() {
       if (!moved && Math.hypot(q.clientX - x0, q.clientY - y0) < 6) return
       if (!moved) setState({ pending: from })
       moved = true
-const o = box.current!.getBoundingClientRect()
+      const o = box.current!.getBoundingClientRect()
       ghost.current?.setAttribute('d', bow(a, { x: q.clientX - o.left, y: q.clientY - o.top }))
     }
-    const off = () => {
+    const drop = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
     }
     const end = (q: PointerEvent) => {
-      off()
+      drop()
       ghost.current?.setAttribute('d', '')
       if (!moved) return
       // The click that follows a drag must not pick the output up again.
@@ -113,7 +117,7 @@ const o = box.current!.getBoundingClientRect()
       const to = q.type === 'pointerup' ? document.elementFromPoint(q.clientX, q.clientY)?.closest<HTMLElement>('[data-port^="in:"]')?.dataset.port?.slice(3) : undefined
       if (to) plug(from, to); else setState({ pending: null })
     }
-    quit.current = off
+    quit.current = drop
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', end)
@@ -121,14 +125,14 @@ const o = box.current!.getBoundingClientRect()
   return <div className="diagram-wrap">
     <div className={pending ? 'diagram choosing' : 'diagram'} ref={box} role="group" aria-label="Patch diagram">
       <svg ref={svg} className="wires" aria-hidden="true">
-        {built.map((i) => { const a = spots.get(`out:${i.normal}`), b = spots.get(`in:${i.id}`); return a && b && <path key={i.id} className="built" d={bow(a, b)} /> })}
+        {built.map((i) => { const a = spots.get(`out:${i.normal}`), b = spots.get(`in:${i.id}`); return a && b && <path key={i.id} className={[i.id, i.normal!].some((x) => x.startsWith(`${near}.`)) ? 'built near' : 'built'} d={bow(a, b)} /> })}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse; the list beside it does the same from the keyboard */}
         {cables.map((c) => { const a = spots.get(`out:${c.from}`), b = spots.get(`in:${c.to}`), d = a && b && bow(a, b); return d && <g key={`${focus}${c.id}`} className={chosen === c.id ? 'wire on' : 'wire'} onClick={() => setState({ cable: c.id })}>
-          <path className="hit" d={d} /><path className="seen" d={d} data-out={OUTPUTS.findIndex((o) => o.id === c.from)} style={{ stroke: CABLE_COLORS[c.color % 6], strokeWidth: 2 + Math.abs(c.amount) * 3 }} /></g> })}
+          <path className="hit" d={d} /><path className="seen" d={d} data-out={OUTPUTS.findIndex((o) => o.id === c.from)} style={{ stroke: wireColor(c.color), strokeWidth: 2 + Math.abs(c.amount) * 3 }} /></g> })}
         <path ref={ghost} className="ghost" />
       </svg>
-      {COLUMNS.map((ids, i) => <div key={i} className="col">{ids.map((id) => { const m = moduleById.get(id)!; return <div key={id} className={`${module === id ? 'node chosen' : 'node'} group-${sectionOf.get(id)}`}>
-        <button type="button" className="node-name" aria-pressed={module === id} onClick={() => setState({ module: id })}>{m.title}<span className="sr"> {m.name}</span></button>
+      {[...COLUMNS, ...CHAIN.map((id) => [id])].map((ids, i) => <div key={i} className="col">{ids.map((id) => { const m = moduleById.get(id)!, idle = off.includes(id); return <div key={id} className={`node group-${sectionOf.get(id)}${module === id ? ' chosen' : ''}${idle ? ' idle' : ''}`} onPointerEnter={() => setOver(id)} onPointerLeave={() => setOver('')}>
+        <button type="button" className="node-name" aria-pressed={module === id} onClick={() => setState({ module: id })}><Glyph name={id} size={16} />{m.name}{idle && <small>off</small>}</button>
         <div className="node-ports"><div>{m.inputs.map((p) => <Port key={p.id} p={p} dir="in" />)}</div><div>{m.outputs.map((p) => <Port key={p.id} p={p} dir="out" onDrag={drag} />)}</div></div>
       </div> })}</div>)}
     </div>
@@ -140,7 +144,7 @@ export function PatchHead() {
   return <div className="patch-head">
       <div className="bar"><h2>Cables</h2>
         <div className="seg" role="group" aria-label="Show the patch as"><button type="button" aria-pressed={diagram} onClick={() => setUi({ diagram: true })}>Diagram</button><button type="button" aria-pressed={!diagram} onClick={() => setUi({ diagram: false })}>Panel</button></div></div>
-      <p className="help">{pending ? `Holding a cable from ${portName(outputById.get(pending)!.name)}. Press an input that is lit. Press the output again, or Escape, to put it down.` : 'Press an output, then an input. The thin lines are wired in already; a cable replaces them.'}{narrow && diagram && !pending && ' Slide the diagram sideways to see the rest.'}</p>
+      <p className="help">{pending ? `Holding a cable from ${portName(outputById.get(pending)!.name)}. Press an input that is lit. Press the output again, or Escape, to put it down.` : 'Press an output, then an input. The thin lines are wired in already, and those of the module you point at light up. A cable replaces them. The bin in the list takes it out.'}{narrow && diagram && !pending && ' Slide the diagram sideways to see the rest.'}</p>
   </div>
 }
 /** The cable being made, and every cable with its amount. */

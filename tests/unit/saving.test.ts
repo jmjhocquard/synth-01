@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, it, vi } from 'vitest'
 
-vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'off', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, send() {} } }))
+vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'off', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, heard: async () => true, send() {} } }))
 const { copyName, db, dropUnsaved, duplicateProject, keepUnsaved, lastProject, openStored, restoreUnsaved, tidySamples } = await import('../../src/state/db.ts')
 const { saveCopy, saveNow } = await import('../../src/state/engine.ts')
 const { newProject } = await import('../../src/project/schema.ts')

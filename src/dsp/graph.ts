@@ -1,5 +1,5 @@
 import type { Cable } from '../patch/rules.ts'
-import { INPUTS, MODULES, OUTPUTS, moduleById, mustParam, outputById } from '../spec/instrument.ts'
+import { INPUTS, MODULES, OUTPUTS, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
 
 export interface Edge {
   /** Output index, or -1 when nothing arrives. */
@@ -13,10 +13,13 @@ export interface Graph {
   /** Module indices in processing order. */
   order: number[]
   edges: Edge[]
+  /** The patch does not fall silent by itself when a key is lifted: something reaches the effects past the amplifier, or holds it open. */
+  open: boolean
 }
 
 export const MODULE_INDEX = new Map(MODULES.map((m, i) => [m.id, i]))
 export const MODULE_OF_OUTPUT = OUTPUTS.map((o) => MODULE_INDEX.get(o.module)!)
+export const isVoice = MODULES.map((m) => m.domain === 'voice')
 export const MODULE_OF_INPUT = INPUTS.map((o) => MODULE_INDEX.get(o.module)!)
 
 /** Inputs that do nothing while this parameter is zero. Lets the kernel skip unheard modules. */
@@ -58,7 +61,12 @@ export function compile(cables: readonly Cable[]): Graph {
   }
   visit(MODULE_INDEX.get('master')!)
   for (let m = 0; m < MODULES.length; m++) if (state[m] === 0) visit(m)
-  return { order, edges }
+  return { order, edges, open: isOpen(edges) }
 }
-
-export const isVoice = MODULES.map((m) => moduleById.get(m.id)!.domain === 'voice')
+/** A voice closes by itself when all it sends out comes from the amplifier, opened by an envelope that follows the key. */
+function isOpen(edges: readonly Edge[]) {
+  const from = (input: string) => { const { src } = edges[inputById.get(input)!.index]; return src < 0 ? '' : OUTPUTS[src].id }
+  const env = from('vca.cv').replace('.out', '')
+  return !['env1', 'env2'].includes(env) || from(`${env}.gate`) !== 'control.gate' ||
+    INPUTS.some((i) => i.type === 'audio' && moduleById.get(i.module)!.domain === 'global' && edges[i.index].src >= 0 && isVoice[MODULE_OF_OUTPUT[edges[i.index].src]] && from(i.id) !== 'vca.out')
+}

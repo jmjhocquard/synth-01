@@ -2,17 +2,21 @@ import { useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { getSetting, putSetting } from '../state/db.ts'
-import { setQuantize } from '../state/engine.ts'
-import { paramById } from '../spec/instrument.ts'
-import { setState, state, useStore } from '../state/store.ts'
+import { CLICK, CLICKS, type ClickSettings } from '../dsp/monitor.ts'
+import { type Launch, setClick, setMuted, setQuantize } from '../state/engine.ts'
+import { canMove, edit, setState, state, useStore } from '../state/store.ts'
+import { Tap } from '../music/tap.ts'
 import type { Stage } from '../three/stage.ts'
 
-export type DialogId = 'presets' | 'projects' | 'export' | 'settings' | 'help' | 'sound' | 'save'
+export type PreviewAs = 'phrase' | 'note' | 'chord'
+export type Sort = 'kind' | 'name' | 'newest'
+export type DialogId = 'presets' | 'projects' | 'export' | 'settings' | 'help' | 'sound' | 'save' | 'explore' | 'macros' | 'snaps'
 export type MidiState = 'off' | 'asking' | 'on' | 'denied' | 'unsupported'
 interface Ui {
   dialog: DialogId | null
   /** Letter keys play notes. Can be switched off so they never surprise anyone. */
   typing: boolean
+  skin: Skin
   /** Flat drawing instead of the 3D model, by choice or because WebGL is missing. */
   flat: boolean
   stage: 'loading' | 'ready' | 'failed'
@@ -46,19 +50,55 @@ interface Ui {
   /** Which half of Patch is shown: the diagram, or the panel with its jacks. */
   diagram: boolean
   surface: 'keys' | 'pads'
+  /** What lies beside the display in Perform, and the beats a snapshot takes to arrive. */
+  live: 'knobs' | 'macros' | 'pad' | 'snaps' | 'patterns'
+  /** Patterns chosen while playing: when they take over, and whether every part changes. */
+  launch: Launch
+  launchAll: boolean
+  glideTo: number
   /** Playing nearer the front edge of a key is louder. */
   dynamic: boolean
-  /** Choosing a sound plays it, unless the song is playing. */
-  audition: boolean
+  /** Choosing a sound previews it, unless the song is playing. Off until the player wants it. */
+  autoPreview: boolean
+  previewLevel: number
+  /** What a preview plays. */
+  previewAs: PreviewAs
+  /** The metronome, always off at the start, and the bars counted before a recording. */
+  click: ClickSettings
+  countBars: number
+  clickWhen: 'playing' | 'recording'
+  muted: boolean
   /** Ids of favourite sounds, and of those used last, newest first. */
   favourites: string[]
   recent: string[]
+  /** Order of the sounds. */
+  sort: Sort
+  /** The saved sound whose name and place are being changed, while the Save dialog is open for that. */
+  editing: string | null
+  /** The open page of songs, phrases and lessons, and the lesson being followed in the project that was opened for it. */
+  explore: 'songs' | 'phrases' | 'lessons'
+  lesson: { id: string; step: number; loads: number } | null
 }
 export const useUi = create<Ui>()(subscribeWithSelector((): Ui => ({
-  dialog: null, typing: true, flat: false, stage: 'loading', stageError: '', progress: 0, midi: 'off', midiInputs: [], quantize: 1, zoom: 1, taping: false, exporting: null, exported: '', silent: null, midiChannel: 0, midiDevice: '', midiHeard: '', explain: false,
-  inside: false, swapping: false, look: false, diagram: true, surface: 'keys', dynamic: true, audition: true, favourites: [], recent: [],
+  dialog: null, typing: true, skin: 'signal', flat: false, stage: 'loading', stageError: '', progress: 0, midi: 'off', midiInputs: [], quantize: 1, zoom: 1, taping: false, exporting: null, exported: '', silent: null, midiChannel: 0, midiDevice: '', midiHeard: '', explain: false,
+  inside: false, swapping: false, look: false, diagram: true, surface: 'keys', live: 'knobs', glideTo: 0, launch: 'bar', launchAll: false, dynamic: true, autoPreview: false, previewLevel: 0.7, previewAs: 'phrase', click: CLICK, countBars: 1, clickWhen: 'playing', muted: false, favourites: [], recent: [], sort: 'kind', editing: null, explore: 'songs', lesson: null,
 })))
 export const setUi = useUi.setState
+
+/** Colour schemes, each a block in skins.css. Kept in localStorage, which can be read before anything is drawn. */
+export const SKINS = [{ id: 'signal', name: 'Signal', head: '#f2601c' }, { id: 'ivory', name: 'Ivory', head: '#1a1c19' }, { id: 'graphite', name: 'Graphite', head: '#131617' }, { id: 'olive', name: 'Olive', head: '#4f5a34' }, { id: 'cobalt', name: 'Cobalt', head: '#1c3f9c' }] as const
+export type Skin = (typeof SKINS)[number]['id']
+export function setSkin(id: Skin) {
+  document.documentElement.dataset.skin = id
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', SKINS.find((s) => s.id === id)!.head)
+  setUi({ skin: id })
+  try { localStorage.setItem('skin', id) } catch { /* Storage is blocked: the choice lasts until the page closes. */ }
+}
+export function restoreSkin() {
+  let id: string | null = null
+  try { id = localStorage.getItem('skin') } catch { /* The first skin, then. */ }
+  setSkin(SKINS.find((s) => s.id === id)?.id ?? 'signal')
+}
 /** After something in a list is removed, puts focus on what took its place, or on the list itself. */
 export function refocus(list: HTMLElement | null, selector: string, i: number) {
   requestAnimationFrame(() => {
@@ -69,7 +109,7 @@ export function refocus(list: HTMLElement | null, selector: string, i: number) {
 /** When the button that was pressed goes away with its press, gives the focus to what comes next. Only after a press with the keyboard. */
 export function landOn(e: { detail: number }, ...selectors: string[]) {
   if (e.detail) return
-  requestAnimationFrame(() => { for (const s of selectors) { const el = document.querySelector<HTMLElement>(s); if (el) return el.focus() } })
+  requestAnimationFrame(() => { for (const s of selectors) { const el = document.querySelector<HTMLElement>(s); if (el?.checkVisibility()) return el.focus() } })
 }
 export const openDialog = (dialog: DialogId | null) => setUi({ dialog })
 
@@ -82,9 +122,23 @@ const media = typeof matchMedia === 'undefined' ? null : matchMedia(NARROW)
 export const useNarrow = () => useSyncExternalStore((f) => { media?.addEventListener('change', f); return () => media?.removeEventListener('change', f) }, () => !!media?.matches)
 
 /** What is remembered on this device between visits, besides the projects. */
-const KEPT = ['typing', 'flat', 'quantize', 'zoom', 'midiChannel', 'midiDevice', 'surface', 'dynamic', 'audition', 'diagram', 'favourites', 'recent'] as const
+const KEPT = ['typing', 'flat', 'quantize', 'zoom', 'midiChannel', 'midiDevice', 'surface', 'live', 'glideTo', 'launch', 'launchAll', 'dynamic', 'autoPreview', 'previewLevel', 'previewAs', 'sort', 'click', 'countBars', 'clickWhen', 'diagram', 'favourites', 'recent'] as const
 type Kept = Pick<Ui, (typeof KEPT)[number]>
 const pick = (u: Ui): Kept => Object.fromEntries(KEPT.map((k) => [k, u[k]])) as unknown as Kept
+const cleanClick = (c: Partial<ClickSettings>): ClickSettings => {
+  const n = (v: unknown, def: number, lo: number, hi: number) => (typeof v === 'number' && v >= lo && v <= hi ? v : def)
+  return { on: false, level: n(c.level, CLICK.level, 0, 1), accent: n(c.accent, CLICK.accent, 0, 1), divide: Math.round(n(c.divide, 1, 1, 4)), sound: Math.round(n(c.sound, 0, 0, CLICKS.length - 1)) }
+}
+function tellClick() {
+  const { click, countBars, clickWhen } = useUi.getState()
+  setClick({ ...click, on: click.on && (clickWhen === 'playing' || state().recording) }, countBars)
+}
+const taps = new Tap()
+export const setTempo = (v: number) => edit('tempo', (p) => ({ ...p, tempo: Math.max(40, Math.min(240, Math.round(v * 10) / 10)) }))
+export function tapTempo() {
+  const v = taps.tap(performance.now())
+  if (v !== null) setTempo(v)
+}
 export async function restoreSettings() {
   // Version 1 writes only three of these under `ui`, so they have a place of their own since version 2.
   const s = await getSetting<Partial<Kept>>('ui2').then((x) => x ?? getSetting<Partial<Kept>>('ui')).catch(() => undefined)
@@ -92,11 +146,19 @@ export async function restoreSettings() {
     const now = pick(useUi.getState())
     // Only what has the right kind of value is taken over: another version may have written this.
     setUi(Object.fromEntries(KEPT.filter((k) => typeof s[k] === typeof now[k] && Array.isArray(s[k]) === Array.isArray(now[k])).map((k) => [k, s[k]])))
+    setUi((u) => ({ click: cleanClick(u.click), countBars: Math.max(0, Math.min(4, Math.round(u.countBars))) }))
+    if (!['knobs', 'macros', 'pad', 'snaps', 'patterns'].includes(useUi.getState().live)) setUi({ live: 'knobs' })
+    if (!['bar', 'top', 'now'].includes(useUi.getState().launch)) setUi({ launch: 'bar' })
+    if (!['playing', 'recording'].includes(useUi.getState().clickWhen)) setUi({ clickWhen: 'playing' })
     setQuantize(useUi.getState().quantize)
+    tellClick()
   }
   const cc = await getSetting<Record<number, string>>('ccMap').catch(() => undefined)
-  if (cc) setState({ ccMap: Object.fromEntries(Object.entries(cc).filter(([k, id]) => Number(k) < 128 && paramById.has(id))) })
+  if (cc) setState({ ccMap: Object.fromEntries(Object.entries(cc).filter(([k, id]) => Number(k) <= 128 && canMove(id))) })
   useUi.subscribe(pick, (now) => { setQuantize(now.quantize); void putSetting('ui2', now).catch(() => {}) }, { equalityFn: (a, b) => KEPT.every((k) => a[k] === b[k]) })
+  useUi.subscribe((u) => u, (a, b) => { if (a.click !== b.click || a.countBars !== b.countBars || a.clickWhen !== b.clickWhen) tellClick() })
+  useStore.subscribe((x) => x.recording, tellClick)
+  useUi.subscribe((u) => u.muted, setMuted)
   useStore.subscribe((x) => x.ccMap, () => void putSetting('ccMap', state().ccMap).catch(() => {}))
 }
 

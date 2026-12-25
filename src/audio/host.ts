@@ -82,6 +82,7 @@ class AudioHost {
   /** Everything heard passes here on its way to the speaker, and is measured here. */
   private bus: GainNode | null = null
   onEnded: () => void = () => {}
+  onPreviewed: (id: number) => void = () => {}
   private node: AudioWorkletNode | null = null
   private watchers = new Set<() => void>()
   private frames = new Set<() => void>()
@@ -127,6 +128,17 @@ class AudioHost {
   /** Call from a user gesture. Resolves true once the engine takes messages, which may be before the browser lets it be heard. */
   start(): Promise<boolean> {
     return this.life.start()
+  }
+  /** Resolves true once the browser lets sound out, false when it has not after `ms`: whatever was asked for is then too late to be played. */
+  heard(ms = 1500): Promise<boolean> {
+    const c = this.ctx
+    if (!c || c.state === 'running') return Promise.resolve(!!c)
+    return new Promise((resolve) => {
+      const done = (ok: boolean) => { clearTimeout(t); c.removeEventListener('statechange', see); resolve(ok) }
+      const see = () => { if (c.state === 'running') done(true); else if (c.state === 'closed') done(false) }
+      const t = setTimeout(() => done(c.state === 'running'), ms)
+      c.addEventListener('statechange', see)
+    })
   }
   private async build(ctx: AudioContext) {
     await ctx.audioWorklet.addModule(workletUrl)
@@ -196,6 +208,7 @@ class AudioHost {
       if (this.teleCount++ > 0) this.node?.port.postMessage({ t: 'recycle', buf: old } satisfies ToKernel, [old.buffer])
       for (const f of this.frames) f()
     } else if (m.t === 'ended') this.onEnded()
+    else if (m.t === 'previewed') this.onPreviewed(m.id)
     else if (this.tape) {
       this.tape.l.push(m.l)
       this.tape.r.push(m.r)

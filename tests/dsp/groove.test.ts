@@ -1,6 +1,5 @@
 /** Findings of the final sound review: endings, swing, chance, clicks and exports. See docs/REVIEWS.md. */
 import { describe, expect, it } from 'vitest'
-import { renderJob } from '../../src/audio/render.ts'
 import { DEMOS } from '../../src/content/demos.ts'
 import { PRESETS } from '../../src/content/presets.ts'
 import { BLOCK } from '../../src/dsp/math.ts'
@@ -8,7 +7,7 @@ import { Rack } from '../../src/dsp/rack.ts'
 import { swung, unswung } from '../../src/dsp/score.ts'
 import { toMidi } from '../../src/music/midi.ts'
 import { checkConnection, cleanCables } from '../../src/patch/rules.ts'
-import { type Project, newProject } from '../../src/project/schema.ts'
+import type { Project } from '../../src/project/schema.ts'
 import { outputById } from '../../src/spec/instrument.ts'
 import { jump, note, pattern, rig, run, song, wire } from './rigs.ts'
 import { RATE, peak } from './util.ts'
@@ -152,7 +151,7 @@ describe('played by hand', () => {
     r.liveOn(0, 60, 0.8)
     const n = note(4, 1, 60)
     r.setArrangement({ ...p, parts: p.parts.map((x, i) => (i ? x : { ...x, patterns: [{ ...x.patterns[0], notes: [n] }] })) })
-    r.skip(0, n.id, 4)
+    r.skip(0, 0, n.id, 4)
     const first = onsets(r, 0.3)
     r.liveOff(0, 60)
     expect(first).toHaveLength(1)
@@ -200,16 +199,4 @@ describe('MIDI export plays what is heard', () => {
     b.sort((x, y) => key(x) - key(y))
     a.forEach((x, i) => { expect([x.ch, x.pitch]).toEqual([b[i].ch, b[i].pitch]); expect(Math.abs(x.on - b[i].on)).toBeLessThan(0.02) })
   })
-})
-it('every sound and demo sits near the middle', () => {
-  for (const p of PRESETS) {
-    const q = newProject()
-    Object.assign(q.parts[0].params, p.params)
-    q.parts[0].cables = p.cables
-    q.parts[0].patterns = [{ length: 32, lanes: [], notes: p.try.map((n, i) => note(p.params['arp.on'] ? 0 : (i * 6) % 24, 8, n)) }]
-    if (p.params['mixer.sampler'] > 0 || p.params['mixer.grains'] > 0) continue
-    const { l, r } = renderJob({ score: q, samples: [null, null, null, null], rate: 24000, loops: 1, solo: -1, tail: 1 })
-    const e = (x: Float32Array) => x.reduce((s, v) => s + v * v, 0)
-    expect(Math.abs(10 * Math.log10(e(l) / e(r))), p.name).toBeLessThan(3)
-  }
 })

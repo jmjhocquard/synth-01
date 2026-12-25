@@ -53,6 +53,7 @@ const drift = compare(before, snapshot())
 const main = root.listNodes().find((n) => n.getName() === 'SYNTH01')
 if (!main) throw new Error('SYNTH01 root missing')
 main.setRotation([-Math.SQRT1_2, 0, 0, Math.SQRT1_2])
+root.getAsset().copyright = '2026 jmjhocquard, SYNTH-01, CC BY 4.0, https://creativecommons.org/licenses/by/4.0/'
 root.getAsset().generator = 'SYNTH-01 build (Blender 5.3.1, glTF-Transform 4.5.1)'
 
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER })

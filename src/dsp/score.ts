@@ -49,12 +49,20 @@ export interface Scene {
   /** Pattern per part, -1 to rest. */
   patterns: number[]
 }
+/** Length of a bar and of a beat in sixteenths. Six, nine and twelve eighths are felt in groups of three. */
+export const METERS = {
+  '2/4': { bar: 8, beat: 4 }, '3/4': { bar: 12, beat: 4 }, '4/4': { bar: 16, beat: 4 }, '5/4': { bar: 20, beat: 4 },
+  '6/8': { bar: 12, beat: 6 }, '7/8': { bar: 14, beat: 2 }, '9/8': { bar: 18, beat: 6 }, '12/8': { bar: 24, beat: 6 },
+} as const
+export type MeterId = keyof typeof METERS
+export const barSteps = (s: Pick<Score, 'meter'>) => METERS[s.meter ?? '4/4'].bar
 export interface Score {
   tempo: number
   swing: number
   seed: number
   volume: number
-  metronome: boolean
+  /** Counting only: patterns keep their own lengths. Absent means 4/4. */
+  meter?: MeterId
   mode: 'pattern' | 'song'
   loopSong: boolean
   scenes: Scene[]

@@ -1,6 +1,6 @@
-import { noteOff, noteOn, panic, record, releaseSources, saveNow, toggle } from '../state/engine.ts'
+import { noteOff, noteOn, panic, pause, play, record, releaseSources, saveNow, toggle } from '../state/engine.ts'
 import { aloud, type Mode, redo, say, setFocus, setState, state, undo, unplug } from '../state/store.ts'
-import { useUi } from '../ui/ui.ts'
+import { setUi, tapTempo, useUi } from '../ui/ui.ts'
 
 /** Physical key positions, so the layout is a piano on every keyboard language. */
 export const PIANO: Record<string, number> = {
@@ -18,6 +18,9 @@ export function shiftOctave(by: number) {
 let pressed: Node | null = null
 const typesText = (t: HTMLElement) => t.matches('input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, [contenteditable]')
 
+/** Space plays or stops. With Shift it pauses, and goes on from there. */
+const space = (hold: boolean) => (!hold ? toggle() : state().playing ? pause() : void play())
+
 export function listenKeyboard() {
   window.addEventListener('pointerdown', (e) => { pressed = e.target as Node }, true)
   // After choosing from a menu by hand, letters play notes again instead of changing the menu.
@@ -31,7 +34,7 @@ export function listenKeyboard() {
     e.preventDefault()
     e.stopPropagation()
     taken = true
-    if (!e.repeat) toggle()
+    if (!e.repeat) space(e.shiftKey)
   }, true)
   window.addEventListener('keyup', (e) => { if (e.code === 'Space' && taken) { taken = false; e.preventDefault(); e.stopPropagation() } }, true)
   window.addEventListener('keydown', (e) => {
@@ -55,7 +58,7 @@ export function listenKeyboard() {
     }
     if (writing || t.matches('select')) return
     if (e.defaultPrevented) return
-    if (e.code === 'Space' && !e.repeat && !t.closest('button, a, summary, input:not([type=range]), [role=slider], [role=application], label')) { e.preventDefault(); return toggle() }
+    if (e.code === 'Space' && !e.repeat && !t.closest('button, a, summary, input:not([type=range]), [role=slider], [role=application], label')) { e.preventDefault(); return space(e.shiftKey) }
     if ((e.key === 'Delete' || e.key === 'Backspace') && state().cable && t.closest('.stage')) return unplug(state().cable!)
     // Everything below is a bare letter, digit or sign, which Settings can switch off.
     if (!useUi.getState().typing) return
@@ -66,9 +69,14 @@ export function listenKeyboard() {
       return
     }
     if (e.repeat) return
-    if (e.code === 'KeyZ') return shiftOctave(-1)
-    if (e.code === 'KeyX') return shiftOctave(1)
-    if (e.code === 'KeyR' && e.shiftKey) return void record()
+    if (e.code === 'KeyZ' && !e.shiftKey) return shiftOctave(-1)
+    if (e.code === 'KeyX' && !e.shiftKey) return shiftOctave(1)
+    if (e.shiftKey) {
+      if (e.code === 'KeyR') return void record()
+      if (e.code === 'KeyT') return tapTempo()
+      if (e.code === 'KeyM') return setUi((u) => ({ muted: !u.muted }))
+      if (e.code === 'KeyC') return setUi((u) => ({ click: { ...u.click, on: !u.click.on } }))
+    }
     if (e.code === 'Period' && e.shiftKey) return panic()
     if (/^Digit[1-4]$/.test(e.code)) {
       const i = Number(e.code[5]) - 1

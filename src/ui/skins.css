@@ -1,0 +1,62 @@
+/*
+ * Colours by what they are for. A skin sets the first block; everything below it follows from those.
+ *   ground     the bench around the instrument       surface, raised   plates and fields
+ *   ink        lettering                              head, frame       header and dock; editors and notices
+ *   signal     what plays, records or is being moved  accent            the one main button, dial rings
+ *   mod        modulation, notes, "all is well"       alarm             errors and clipping
+ *   source, tone, motion, effects                     the plate of each stage of the sound
+ * three/skins.ts gives the case, the plates and the caps of the 3D instrument the finish that belongs to each skin.
+ */
+:root { --cap: #20221f; --cap-mark: #f0eee5; }
+/* The nameplate is signal orange, as on machinery; everything worked with lies on cool grey plates and black editors. */
+:root, [data-skin='signal'] {
+  color-scheme: light;
+  --ground: #b9bdbb; --surface: #dadddb; --surface-2: #cbcfcc; --raised: #ebeeec; --ink: #121413; --ink-2: #3a3f3c;
+  --head: #f2601c; --on-head: #120a05; --head-signal: #fff; --head-focus: #120a05;
+  --frame: #171918; --on-frame: #eceeec; --signal: #f2601c; --on-signal: #120a05; --accent: #a53203; --on-accent: #fff; --mod: #a4cfa0; --focus: #1f5140; --alarm: #a3140a;
+  --source: #a8c0cf; --tone: #b2cea3; --motion: #e3c064; --effects: #e2a993;
+  --glass: #0c0e0d; --trace: #ff8a45; --trace-2: #a4cfa0;
+}
+[data-skin='ivory'] {
+  color-scheme: light;
+  --ground: #c3c7bd; --surface: #d9dcd3; --surface-2: #cbcfc4; --raised: #e8eae3; --ink: #151713; --ink-2: #3f443c;
+  --head: #1a1c19; --on-head: #edebe2; --head-signal: #f2601c; --head-focus: #ffb48a;
+  --frame: #1a1c19; --on-frame: #edebe2; --signal: #f2601c; --on-signal: #120a05; --accent: #a23607; --on-accent: #fff; --mod: #a9cb98; --focus: #37552f; --alarm: #a3140a;
+  --source: #a9becc; --tone: #b5cda4; --motion: #e0c069; --effects: #dcaa97;
+  --glass: #0d0f0d; --trace: #ff8a45; --trace-2: #a9cb98;
+}
+[data-skin='graphite'] {
+  color-scheme: dark;
+  --ground: #34383a; --surface: #24282a; --surface-2: #1d2022; --raised: #30363a; --ink: #e8ecea; --ink-2: #aab3b1;
+  --head: #131617; --on-head: #e8ecea; --head-signal: #ff7a3d; --head-focus: #ffb48a; --cap: #414a4d;
+  --frame: #131617; --on-frame: #e8ecea; --signal: #ff7a3d; --on-signal: #160a03; --accent: #ff8a52; --on-accent: #160a03; --mod: #8fd0b4; --focus: #a5e2c8; --alarm: #ff8f7d;
+  --source: #26343d; --tone: #263a31; --motion: #3f3720; --effects: #42302b;
+  --glass: #070909; --trace: #ff8a52; --trace-2: #8fd0b4;
+}
+/* A field instrument: olive body, pale lichen plates, mustard for what is live. */
+[data-skin='olive'] {
+  color-scheme: light;
+  --ground: #b9bca6; --surface: #d9dbc9; --surface-2: #c9ccb5; --raised: #e9eadd; --ink: #16180f; --ink-2: #3d412f;
+  --head: #4f5a34; --on-head: #f7f5e6; --head-signal: #f0b429; --head-focus: #ffe08f;
+  --frame: #1c2015; --on-frame: #eeeddd; --signal: #e8ab22; --on-signal: #181204; --accent: #4a5a1f; --on-accent: #fff; --mod: #b6cf8e; --focus: #3a4a18; --alarm: #9c1d0a;
+  --source: #a9bdb9; --tone: #bccb93; --motion: #dcbf63; --effects: #d3ab8d;
+  --glass: #0f110a; --trace: #f0b429; --trace-2: #b6cf8e;
+}
+/* Enamel blue and white with one yellow. */
+[data-skin='cobalt'] {
+  color-scheme: light;
+  --ground: #b4bccb; --surface: #dce1e9; --surface-2: #cbd3df; --raised: #eef1f6; --ink: #0e1424; --ink-2: #364058;
+  --head: #1c3f9c; --on-head: #fff; --head-signal: #ffc928; --head-focus: #ffe38c;
+  --frame: #111a33; --on-frame: #eaeef8; --signal: #ffc928; --on-signal: #171102; --accent: #1c3f9c; --on-accent: #fff; --mod: #8fd3d0; --focus: #12307f; --alarm: #a3140a;
+  --source: #a3bdea; --tone: #a5d2c8; --motion: #f0cf6d; --effects: #e4abb5;
+  --glass: #080d1c; --trace: #ffc928; --trace-2: #8fd3d0;
+}
+.top, .dock { --frame: var(--head); --on-frame: var(--on-head); --signal: var(--head-signal); }
+:root, [data-skin], .top, .dock {
+  --frame-2: color-mix(in srgb, var(--frame) 92%, var(--on-frame)); --frame-3: color-mix(in srgb, var(--frame) 78%, var(--on-frame));
+  --on-frame-2: color-mix(in srgb, var(--on-frame) 74%, var(--frame)); --frame-line: color-mix(in srgb, var(--frame) 60%, var(--on-frame));
+  --focus-frame: color-mix(in srgb, var(--signal) 50%, var(--on-frame));
+  --line: color-mix(in srgb, var(--surface) 68%, var(--ink)); --edge: color-mix(in srgb, var(--surface) 45%, var(--ink));
+  --on-ink: var(--surface); --on-ink-2: color-mix(in srgb, var(--surface) 84%, var(--ink)); --raised-0: var(--raised); --well: color-mix(in srgb, var(--on-frame) 3%, var(--frame));
+}
+.top, .dock { --focus-frame: var(--head-focus); }

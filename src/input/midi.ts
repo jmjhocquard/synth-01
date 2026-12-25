@@ -1,6 +1,6 @@
 import { type MidiMessage, parseMidi } from '../music/midi.ts'
 import { noteName } from '../music/theory.ts'
-import { bend, controlChange, noteOff, noteOn, play, releaseSources, stop } from '../state/engine.ts'
+import { PRESSURE, bend, ccName, controlChange, noteOff, noteOn, play, program, rest, resume, releaseSources, stop } from '../state/engine.ts'
 import { notify } from '../state/store.ts'
 import { setUi, useUi } from '../ui/ui.ts'
 
@@ -15,7 +15,7 @@ function heard(m: MidiMessage) {
   const now = performance.now()
   if (now - lastHeard < 80) return
   lastHeard = now
-  const what = { on: `note ${noteName(m.a)}`, off: `note ${noteName(m.a)} let go`, cc: `controller ${m.a}`, bend: 'pitch bend', start: 'start', continue: 'continue', stop: 'stop', clock: '' }[m.type]
+  const what = { on: `note ${noteName(m.a)}`, off: `note ${noteName(m.a)} let go`, cc: ccName(m.a), pressure: 'aftertouch', program: `program ${m.a + 1}`, bend: 'pitch bend', start: 'start', continue: 'continue', stop: 'stop', clock: '' }[m.type]
   setUi({ midiHeard: ['start', 'continue', 'stop'].includes(m.type) ? what : `${what}, channel ${m.channel + 1}` })
 }
 export function receive(device: string, bytes: ArrayLike<number>) {
@@ -24,7 +24,7 @@ export function receive(device: string, bytes: ArrayLike<number>) {
   const { midiChannel, dialog } = useUi.getState()
   if (dialog === 'settings' && m.type !== 'clock') heard(m)
   // Letting go is always obeyed, so changing the channel cannot leave a note hanging. Transport messages have no channel.
-  if (midiChannel && m.channel !== midiChannel - 1 && ['on', 'bend', 'cc'].includes(m.type)) return
+  if (midiChannel && m.channel !== midiChannel - 1 && ['on', 'bend', 'cc', 'pressure', 'program'].includes(m.type)) return
   const line = `midi:${device}:${m.channel}`, src = `${line}:${m.a}`
   switch (m.type) {
     case 'on':
@@ -32,7 +32,7 @@ export function receive(device: string, bytes: ArrayLike<number>) {
       noteOn(src, m.a, Math.max(0.02, m.b))
       break
     case 'off':
-      if (pedal.has(line)) waiting.set(line, (waiting.get(line) ?? new Set()).add(src))
+      if (pedal.has(line)) { waiting.set(line, (waiting.get(line) ?? new Set()).add(src)); rest(src) }
       else noteOff(src)
       break
     case 'bend': bend(m.b); break
@@ -42,8 +42,10 @@ export function receive(device: string, bytes: ArrayLike<number>) {
         else { pedal.delete(line); for (const s of waiting.get(line) ?? []) noteOff(s); waiting.delete(line) }
       } else controlChange(m.a, m.b)
       break
+    case 'pressure': controlChange(PRESSURE, m.b); break
+    case 'program': program(m.a); break
     case 'start': void play(0); break
-    case 'continue': void play(null); break
+    case 'continue': void resume(); break
     case 'stop': stop(); break
   }
 }

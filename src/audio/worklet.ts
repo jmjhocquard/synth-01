@@ -21,6 +21,8 @@ class Synth01 extends AudioWorkletProcessor {
   private capL: Float32Array | null = null
   private capR: Float32Array | null = null
   private capN = 0
+  /** The preview last reported to be in progress. */
+  private previewed = 0
   private now: () => number
 
   constructor(o?: AudioWorkletNodeOptions) {
@@ -36,22 +38,36 @@ class Synth01 extends AudioWorkletProcessor {
   private send(m: FromKernel, transfer: Transferable[] = []) {
     this.port.postMessage(m, transfer)
   }
+  private sampleOf(m: Extract<ToKernel, { t: 'sample' | 'previewSample' }>) {
+    return m.data ? { data: m.data, rate: m.rate, root: m.root, ...(m.slices ? { slices: m.slices } : {}) } : null
+  }
   private receive(m: ToKernel) {
     const r = this.rack
     switch (m.t) {
       case 'score': r.setScore(m.score, m.instant); break
       case 'arrange': r.setArrangement(m.score); break
+      case 'cue': r.setCue(m.cue); break
       case 'cables': r.parts[m.part].setCables(m); break
       case 'param': r.parts[m.part].setParam(m.index, m.value); break
-      case 'sample': r.setSample(m.part, m.data ? { data: m.data, rate: m.rate, root: m.root, ...(m.slices ? { slices: m.slices } : {}) } : null); break
+      case 'sample': r.setSample(m.part, this.sampleOf(m)); break
+      case 'swap': r.swap(m.part, m); break
       case 'on': r.liveOn(m.part, m.note, m.vel); break
       case 'off': r.liveOff(m.part, m.note); break
-      case 'skip': r.skip(m.part, m.id, m.at); break
+      case 'skip': r.skip(m.part, m.pattern, m.id, m.at); break
       case 'bend': r.parts[m.part].bend = m.value; break
       case 'wheel': r.parts[m.part].wheel = m.value; break
       case 'play': r.play(m.from ?? undefined, m.countIn); break
       case 'stop': r.stop(); break
       case 'panic': r.panic(); break
+      case 'click':
+        if (!m.settings.on) r.metronome.hush()
+        r.metronome.settings = m.settings
+        break
+      case 'mute': r.muted = m.on; break
+      case 'preview': r.preview.start(m.job); break
+      case 'previewSample': r.preview.setSample(m.id, this.sampleOf(m)); break
+      case 'previewLevel': r.preview.setLevel(m.level); break
+      case 'previewStop': r.preview.stop(); break
       case 'focus': r.focus = m.part; r.parts[m.part].peaks.fill(0); break
       case 'probe': r.probe = m.output; break
       case 'capture':
@@ -74,8 +90,8 @@ class Synth01 extends AudioWorkletProcessor {
     const n = main[0].length, r = this.rack
     for (let at = 0; at < n; at += BLOCK) {
       r.render(true)
-      main[0].set(r.L, at)
-      ;(main[1] ?? main[0]).set(r.R, at)
+      main[0].set(r.outL, at)
+      ;(main[1] ?? main[0]).set(r.outR, at)
       const tap = r.tap()
       if (tap && probe) probe[0].set(tap, at)
       if (this.capL && this.capR) {
@@ -86,6 +102,10 @@ class Synth01 extends AudioWorkletProcessor {
       }
     }
     if (r.ended) { r.ended = false; this.send({ t: 'ended' }) }
+    if (r.preview.id !== this.previewed) {
+      if (this.previewed) this.send({ t: 'previewed', id: this.previewed })
+      this.previewed = r.preview.id
+    }
     this.since += n
     this.span += n
     if (this.since >= this.interval) this.report()
@@ -111,6 +131,9 @@ class Synth01 extends AudioWorkletProcessor {
     b[TELE.load] = this.load
     b[TELE.scene] = r.score.mode === 'song' ? r.sceneAt(r.pos).index : -1
     b[TELE.countIn] = r.remainingCountIn
+    b[TELE.allVoices] = r.parts.reduce((n, p) => n + p.voiceCount, r.preview.part.voiceCount)
+    b[TELE.held] = r.parts.reduce((n, p) => n + p.heldCount, 0)
+    b[TELE.preview] = r.preview.id
     r.peak.fill(0)
     r.limiter.reduction = 1
     for (let i = 0; i < PARTS; i++) { b[TELE.parts + i] = r.partPeak[i]; r.partPeak[i] = 0 }

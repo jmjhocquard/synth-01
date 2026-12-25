@@ -20,20 +20,32 @@ export class Drive {
   private x = new Float64Array(2)
   private lp = new Float64Array(2)
   private dc = new Float64Array(4)
+  /** Nothing has gone through yet, so the curve starts at its resting point. Anywhere else makes a thump. */
+  private fresh = true
   private rate: number
   constructor(rate: number) {
     this.rate = rate
+  }
+  clear() {
+    this.fresh = true
   }
   process(p: Params, inL: Buf, inR: Buf, outL: Buf, outR: Buf) {
     const m0 = p.a[D.on] * p.a[D.mix], m1 = wet(p, D.on, D.mix)
     if (m0 === 0 && m1 === 0) {
       outL.set(inL); outR.set(inR)
+      this.fresh = true
       return
     }
     const amt = p.b[D.amt]
     const pre = exp2(amt * 5.5)
     const post = 1 / pre ** 0.62
     const bias = amt * 0.18, rest = Math.tanh(bias)
+    if (this.fresh) {
+      this.x.fill(bias)
+      this.lp.fill(0)
+      this.dc.fill(0)
+      this.fresh = false
+    }
     const c = 1 - Math.exp((-2 * Math.PI * Math.min(0.45 * this.rate, 500 * exp2(p.b[D.tone] * 5.4))) / this.rate)
     for (let ch = 0; ch < 2; ch++) {
       const inp = ch ? inR : inL, out = ch ? outR : outL
@@ -70,6 +82,10 @@ export class Phaser {
   private rate: number
   constructor(rate: number) {
     this.rate = rate
+  }
+  clear() {
+    this.s.fill(0)
+    this.fb.fill(0)
   }
   process(p: Params, inL: Buf, inR: Buf, outL: Buf, outR: Buf) {
     const m0 = p.a[H.on] * p.a[H.mix], m1 = wet(p, H.on, H.mix)
@@ -145,6 +161,10 @@ export class Chorus {
     this.l = new Line(rate * 0.05)
     this.r = new Line(rate * 0.05)
   }
+  clear() {
+    this.l.clear()
+    this.r.clear()
+  }
   process(p: Params, inL: Buf, inR: Buf, outL: Buf, outR: Buf) {
     const m0 = p.a[C.on] * p.a[C.mix], m1 = wet(p, C.on, C.mix)
     const inc = p.b[C.rate] / this.rate
@@ -180,6 +200,7 @@ export class Delay {
   private d = -1
   private lp = new Float64Array(2)
   private hp = new Float64Array(2)
+  private empty = true
   private rate: number
   constructor(rate: number) {
     this.rate = rate
@@ -191,6 +212,7 @@ export class Delay {
     this.r.clear()
     this.lp.fill(0)
     this.hp.fill(0)
+    this.empty = true
   }
   /** Current target spacing in seconds. */
   static seconds(p: Params, bpm: number): number {
@@ -198,12 +220,21 @@ export class Delay {
     while (s > DELAY_MAX_S - 0.01) s *= 0.5
     return s
   }
-  process(p: Params, bpm: number, inL: Buf, inR: Buf, outL: Buf, outR: Buf) {
+  /** `keep` scales the feedback, so that echoes nobody plays into any more come to an end. */
+  process(p: Params, bpm: number, keep: number, inL: Buf, inR: Buf, outL: Buf, outR: Buf) {
     const s0 = p.a[E.on], s1 = p.b[E.on], m0 = p.a[E.mix], m1 = p.b[E.mix]
     const target = Delay.seconds(p, bpm) * this.rate
     if (this.d < 0) this.d = target
+    if (s0 === 0 && s1 === 0) {
+      // Switched off, it forgets: old echoes must not come back when it is switched on again.
+      if (!this.empty) this.clear()
+      this.d = target
+      outL.set(inL); outR.set(inR)
+      return
+    }
+    this.empty = false
     const slide = 1 - Math.exp(-1 / (0.09 * this.rate))
-    const fb = p.b[E.fb]
+    const fb = p.b[E.fb] * keep
     const tone = p.b[E.tone]
     const cl = 1 - Math.exp((-2 * Math.PI * Math.min(0.45 * this.rate, 900 * exp2(tone * 4.4))) / this.rate)
     const ch = 1 - Math.exp((-2 * Math.PI * (30 + 260 * Math.max(0, tone - 0.4))) / this.rate)

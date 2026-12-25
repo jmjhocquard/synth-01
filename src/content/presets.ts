@@ -1,5 +1,6 @@
 import type { Cable } from '../patch/rules.ts'
 import { type Patch, cleanParams } from '../project/schema.ts'
+import { type Card, cardOf } from './catalog.ts'
 import trims from './trims.json' with { type: 'json' }
 
 export const CATEGORIES = ['Bass', 'Keys', 'Lead', 'Pluck', 'Arp', 'Pad', 'Texture', 'Effect', 'Drums'] as const
@@ -8,7 +9,8 @@ export interface Preset extends Patch {
   id: string
   category: Category
   about: string
-  /** A few words to find it by: character, material, style. */
+  card: Card
+  /** Words shown beside it: what it is and what it sounds like. */
   tags: readonly string[]
   /** Notes that show the patch at its best, for previews and level checks. */
   try: number[]
@@ -22,97 +24,8 @@ export const wires = (s: string): Cable[] =>
     return { id: `p${i}`, from, to, amount: amt === undefined ? 1 : Number(amt), color: i % 6 }
   })
 const make = (id: string, name: string, category: Category, about: string, notes: number[], params: Record<string, number>, w = ''): Preset => ({
-  id, name, category, about, tags: (TAGS[id] ?? '').split(' ').filter(Boolean), try: notes, params: levelled(id, cleanParams(params)), cables: wires(w),
+  id, name, category, about, card: cardOf(id), tags: [cardOf(id).kind, ...cardOf(id).character], try: notes, params: levelled(id, cleanParams(params)), cables: wires(w),
 })
-const TAGS: Record<string, string> = {
-  init: 'basic bright start',
-  cellar: 'house round warm',
-  squelch: 'acid techno sliding',
-  girder: 'electro metallic FM',
-  reese: 'techno dark moving',
-  felt: 'soft acoustic ambient',
-  stage: 'electric warm soul',
-  chapel: 'organ sacred warm',
-  clav: 'funk bright percussive',
-  kite: 'synthwave singing expressive',
-  sync: 'bright aggressive electro',
-  whistle: 'pure ambient expressive',
-  unison: 'big wide synthwave',
-  lantern: 'glassy ambient soft',
-  nightbus: 'synthwave echo bright',
-  kalimba: 'metallic soft acoustic',
-  arpeggio: 'electro moving echo',
-  harbour: 'dark ambient wide',
-  choir: 'voices sacred wide',
-  strings: 'tape vintage warm',
-  pump: 'house rhythmic wide',
-  cloud: 'granular ambient voices',
-  shards: 'granular IDM bright',
-  drone: 'drone dark feedback',
-  static: 'noise experimental rhythmic',
-  kit: 'acoustic basic dry',
-  boom: 'basic house round',
-  hats: 'basic noise bright',
-  floor: 'sub ambient sliding',
-  copper: 'acid techno aggressive',
-  elastic: 'funk round percussive',
-  lowtalk: 'vowel rhythmic electro',
-  corner: 'house organ percussive',
-  traffic: 'electro dry sub',
-  longneck: 'fretless sliding warm',
-  toyshop: 'metallic soft vintage',
-  eleventh: 'house organ percussive',
-  reedbox: 'electric soul expressive',
-  market: 'bells ambient long',
-  quill: 'acoustic bright vintage',
-  cassette: 'tape vintage lo-fi',
-  lamppost: 'soft warm echo',
-  motorway: 'synthwave wide echo',
-  bottleflute: 'breath acoustic soft',
-  grinder: 'aggressive feedback techno',
-  hands: 'pure sliding cinematic',
-  smalltalk: 'vowel IDM expressive',
-  doorbell: 'metallic experimental ring',
-  fence: 'string bright dry',
-  steps: 'wooden acoustic soft',
-  fogchord: 'dub techno echo',
-  saturday: 'house chord bright',
-  icicles: 'glassy ambient echo',
-  muted: 'funk dry rhythmic',
-  arcade: 'chip bright retro',
-  nightdrive: 'synthwave bass moving',
-  gutter: 'random ambient echo',
-  conveyor: 'acid techno moving',
-  townclock: 'bells ambient slow',
-  relay: 'random IDM metallic',
-  windows: 'synthwave vintage wide',
-  lake: 'glassy ambient slow',
-  murmur: 'vowel voices dark',
-  longtide: 'moving wide slow',
-  station: 'organ sacred long',
-  twosuns: 'cinematic dark wide',
-  attic: 'noise wind ambient',
-  shingle: 'noise sea slow',
-  powerlines: 'drone dark electric',
-  foundreel: 'granular tape dark',
-  dust: 'granular soft ambient',
-  ice: 'voices cinematic dark',
-  hull: 'metallic cinematic drone',
-  machineshop: 'granular IDM rhythmic',
-  liftoff: 'riser noise techno',
-  lastfloor: 'fall cinematic long',
-  toyray: 'retro laser bright',
-  crossing: 'alarm rhythmic retro',
-  answering: 'random retro IDM',
-  hatch: 'impact cinematic dark',
-  insects: 'nature noise bright',
-  snare: 'basic noise electro',
-  tom: 'round tuned electro',
-  concrete: 'techno dark aggressive',
-  ride: 'metallic noise bright',
-  change: 'random IDM dry',
-  warehouse: 'techno aggressive dark',
-}
 /** Measured gain that brings each patch to its category's loudness (scripts/measure-content.ts). */
 function levelled(id: string, p: Record<string, number>) {
   const db = (trims as Record<string, number>)[id] ?? 0
@@ -492,6 +405,100 @@ const ALL: readonly Preset[] = [
     'oscA.wave': SINE, 'mixer.a': 1, 'filter.cutoff': 700, 'filter.res': 0, 'filter.env': 0.5, 'filter.drive': 0.55, 'env1.attack': 0.001, 'env1.decay': 0.05, 'env1.sustain': 0, 'env2.attack': 0.001, 'env2.decay': 0.44, 'env2.sustain': 0, 'env2.release': 0.24, 'control.mode': MONO, 'vca.spread': 0, 'util.a': 1, 'util.b': 1, 'oscA.tune': -3, 'oscA.octave': 2,
     ...dirt(0.5, 0.4, 0.6), ...echo(2, 0.45, 0.3, 0.1), ...hall(0.75, 0.3, 0.95),
   }, bent),
+  // ==== Added for 2.1: kinds of sound that were missing
+  // ---- Bass
+  make('steelcap', 'Steel cap', 'Bass', 'Short, hard and always on the beat. Play straight sixteenths.', [36, 39], {
+    'oscA.wave': PULSE, 'oscA.octave': 1, 'oscA.width': 0.34, 'oscA.fine': -5, 'oscB.table': PRISM, 'oscB.position': 1, 'oscB.octave': 1, 'oscB.fine': 6, 'mixer.a': 0.75, 'mixer.b': 0.6, 'filter.cutoff': 420, 'filter.res': 0.38, 'filter.env': 0.5, 'filter.drive': 0.6,
+    'env1.attack': 0.001, 'env1.decay': 0.09, 'env1.sustain': 0.05, 'env2.attack': 0.001, 'env2.decay': 0.22, 'env2.sustain': 0.2, 'env2.release': 0.04, 'control.mode': MONO, 'vca.spread': 0, ...dirt(0.4, 0.6, 0.7),
+  }, 'control.velocity>filter.cv*0.3'),
+  make('vinylseat', 'Vinyl seat', 'Bass', 'Made for octaves: low note, high note, all the way down the coast.', [36, 48], {
+    'oscA.wave': SAW, 'oscA.octave': 1, 'mixer.a': 0.8, 'mixer.sub': 0.35, 'oscA.sub': 1, 'filter.cutoff': 700, 'filter.res': 0.22, 'filter.env': 0.36, 'filter.track': 0.5, 'env1.attack': 0.001, 'env1.decay': 0.16, 'env1.sustain': 0.1, 'env2.attack': 0.001, 'env2.decay': 0.35, 'env2.sustain': 0.35, 'env2.release': 0.07,
+    'control.mode': MONO, 'vca.spread': 0, ...chor(0.22, 0.3, 0.5),
+  }),
+  make('wasp', 'Wasp in a jar', 'Bass', 'FM growl behind a moving notch. Hold it and it changes shape.', [36, 34], {
+    'oscA.wave': SAW, 'oscA.octave': 1, 'oscA.fm': 0.3, 'oscB.table': VOWEL, 'oscB.position': 0.3, 'oscB.scan': 0.5, 'oscB.octave': 1, 'oscB.fine': 7, 'mixer.a': 0.8, 'mixer.b': 0.55, 'mixer.sub': 0.5, 'filter.mode': 4, 'filter.cutoff': 620, 'filter.res': 0.5, 'filter.env': 0, 'filter.drive': 0.7,
+    'env2.attack': 0.004, 'env2.sustain': 0.95, 'env2.release': 0.1, 'control.mode': LEGATO, 'control.glide': 0.12, 'vca.spread': 0, 'lfo1.sync': 1, 'lfo1.rate': syncRate(4), 'lfo2.sync': 1, 'lfo2.rate': syncRate(7), ...dirt(0.6, 0.5, 0.8),
+  }, 'lfo1.out>filter.cv*0.32'),
+  make('trunk', 'Trunk lid', 'Bass', 'A long falling boom with a click on top. Tuned, so it plays the bass line too.', [36, 31], {
+    'oscA.wave': SINE, 'oscA.octave': 1, 'mixer.a': 1, 'filter.cutoff': 2600, 'filter.res': 0, 'filter.env': 0.2, 'filter.drive': 0.35, 'env1.attack': 0.001, 'env1.decay': 0.045, 'env1.sustain': 0, 'env2.attack': 0.001, 'env2.decay': 1.9, 'env2.sustain': 0, 'env2.release': 0.4, 'control.mode': MONO, 'vca.spread': 0, 'util.a': 1, 'util.b': 0.8,
+    ...dirt(0.3, 0.35, 0.6),
+  }, bent),
+  // ---- Keys, leads and plucks
+  make('motel', 'Motel lobby', 'Keys', 'Metal bars and a slow fan. The tremolo never stops.', [53, 60, 64, 67, 71], {
+    'oscA.wave': SINE, 'oscA.fm': 0.05, 'oscB.table': PRISM, 'oscB.position': 0, 'oscB.octave': 4, 'oscB.fine': 0, 'mixer.a': 0.85, 'mixer.b': 0.16, 'filter.cutoff': 4800, 'filter.env': 0.18, 'filter.res': 0, 'env1.attack': 0.001, 'env1.decay': 0.12, 'env1.sustain': 0, 'env2.attack': 0.001, 'env2.decay': 3.2, 'env2.sustain': 0, 'env2.release': 1.1, 'vca.velocity': 0.7, 'vca.spread': 0.6,
+    'lfo1.rate': 3.8, 'lfo1.depth': 0.4, ...hall(0.5, 0.26),
+  }, 'lfo1.out>vca.am'),
+  make('loadingbay', 'Loading bay', 'Lead', 'The rave hoover: detuned pulses that dive into every note.', [57, 60], {
+    'oscA.wave': PULSE, 'oscA.width': 0.5, 'oscA.pwm': 0.42, 'oscB.table': PRISM, 'oscB.position': 1, 'oscB.octave': 1, 'oscB.fine': 12, 'mixer.a': 0.7, 'mixer.b': 0.6, 'mixer.sub': 0.4, 'oscA.sub': 1, 'filter.cutoff': 4200, 'filter.res': 0.1, 'filter.env': 0.1, 'env1.attack': 0.001, 'env1.decay': 0.14, 'env1.sustain': 0, 'env2.attack': 0.004, 'env2.sustain': 0.9, 'env2.release': 0.22,
+    'control.mode': UNISON, 'control.detune': 0.55, 'control.glide': 0.14, 'vca.spread': 0.7, 'lfo1.shape': TRI, 'lfo1.rate': 5.6, 'util.a': 1, 'util.b': 0.42, ...chor(0.45, 0.5, 0.9), ...dirt(0.25, 0.7, 0.5), ...hall(0.45, 0.18),
+  }, bent),
+  make('rosin', 'Rosin', 'Lead', 'One bowed string. Slur the notes; the vibrato is already there.', [62, 69], {
+    'oscA.wave': SAW, 'mixer.a': 0.72, 'mixer.b': 0.4, 'oscB.table': REED, 'oscB.position': 0.35, 'oscB.fine': 0, 'mixer.noise': 0.03, 'noise.color': 1, 'filter.mode': LP12, 'filter.cutoff': 1500, 'filter.res': 0.18, 'filter.env': 0.16, 'filter.track': 0.55, 'env1.attack': 0.14, 'env1.decay': 0.7, 'env1.sustain': 0.6, 'env2.attack': 0.09, 'env2.sustain': 0.9, 'env2.release': 0.24,
+    'control.mode': LEGATO, 'control.glide': 0.1, 'vca.spread': 0, 'lfo1.rate': 5.7, 'util.a': 1, 'util.b': 0.011, ...hall(0.55, 0.28),
+  }, 'control.pitch>util.a lfo1.out>util.b util.sum>oscA.pitch control.velocity>filter.cv*0.2'),
+  make('tinsoldier', 'Tin soldier', 'Lead', 'A small trumpet. Play harder and it opens up.', [67, 72], {
+    'oscA.wave': SAW, 'mixer.a': 0.85, 'filter.cutoff': 700, 'filter.res': 0.12, 'filter.env': 0.46, 'filter.track': 0.7, 'filter.drive': 0.2, 'env1.attack': 0.045, 'env1.decay': 0.28, 'env1.sustain': 0.55, 'env2.attack': 0.018, 'env2.decay': 0.3, 'env2.sustain': 0.85, 'env2.release': 0.12, 'control.mode': LEGATO, 'control.glide': 0.05, 'vca.spread': 0, 'vca.velocity': 0.7,
+    'lfo1.rate': 5.2, ...echo(4, 0.25, 0.12), ...hall(0.45, 0.22),
+  }, 'control.velocity>filter.cv*0.3 lfo1.out>vca.am*0.1'),
+  make('bluehour', 'Blue hour', 'Pluck', 'Wide and bright, with an echo that answers a beat and a half later.', [60, 64, 67, 72], {
+    'oscA.wave': SAW, 'oscA.fine': -11, 'oscB.table': PRISM, 'oscB.position': 1, 'oscB.fine': 12, 'mixer.a': 0.65, 'mixer.b': 0.65, 'filter.cutoff': 1500, 'filter.drive': 0.45, 'filter.res': 0.15, 'filter.env': 0.34, 'filter.track': 0.4, 'env1.attack': 0.001, 'env1.decay': 0.34, 'env1.sustain': 0.1, 'env2.attack': 0.003, 'env2.decay': 0.9, 'env2.sustain': 0.12, 'env2.release': 0.4, 'vca.spread': 0.9, 'vca.velocity': 0.6,
+    ...dirt(0.3, 0.7, 0.6), ...chor(0.35, 0.4), ...echo(7, 0.45, 0.3), ...hall(0.6, 0.24),
+  }),
+  make('pinched', 'Pinched string', 'Pluck', 'A string section using its fingertips.', [55, 62, 67, 70], {
+    'oscA.wave': TRI, 'mixer.a': 0.8, 'mixer.b': 0.34, 'oscB.table': REED, 'oscB.position': 0.25, 'oscB.fine': 4, 'mixer.noise': 0.06, 'noise.color': 1, 'filter.mode': LP12, 'filter.cutoff': 900, 'filter.res': 0.2, 'filter.env': 0.36, 'filter.track': 0.6, 'env1.attack': 0.001, 'env1.decay': 0.07, 'env1.sustain': 0, 'env2.attack': 0.002, 'env2.decay': 0.3, 'env2.sustain': 0, 'env2.release': 0.24, 'vca.spread': 0.7, 'vca.velocity': 0.8,
+    ...hall(0.5, 0.3),
+  }, 'control.velocity>filter.cv*0.25'),
+  // ---- Arp, pads
+  make('ladder', 'Ladder truck', 'Arp', 'A sequence that climbs for hours while the filter opens and closes.', [36, 43, 48, 51, 55], {
+    'oscA.wave': SAW, 'oscA.fine': -5, 'oscB.table': PRISM, 'oscB.position': 0.7, 'oscB.fine': 6, 'mixer.a': 0.7, 'mixer.b': 0.55, 'filter.cutoff': 620, 'filter.res': 0.42, 'filter.env': 0.3, 'filter.track': 0.3, 'filter.drive': 0.3, 'env1.attack': 0.001, 'env1.decay': 0.13, 'env1.sustain': 0, 'env2.attack': 0.002, 'env2.decay': 0.28, 'env2.sustain': 0.1, 'env2.release': 0.12, 'vca.spread': 0.3,
+    'arp.on': 1, 'arp.mode': 3, 'arp.rate': 2, 'arp.octaves': 1, 'arp.gate': 0.6, 'lfo2.rate': 0.06, ...echo(5, 0.5, 0.3), ...phase(0.08, 0.6, 0.3), ...hall(0.5, 0.18),
+  }, 'lfo2.out>filter.cv*0.3'),
+  make('railing', 'Brass railing', 'Pad', 'Slow synthetic brass. Each chord rises like a curtain.', [46, 53, 58, 62, 65], {
+    'oscA.wave': SAW, 'oscA.fine': -6, 'oscB.table': PRISM, 'oscB.position': 1, 'oscB.fine': 7, 'mixer.a': 0.7, 'mixer.b': 0.65, 'filter.cutoff': 480, 'filter.res': 0.08, 'filter.env': 0.46, 'filter.track': 0.4, 'env1.attack': 0.32, 'env1.decay': 1.4, 'env1.sustain': 0.55, 'env1.release': 0.6, 'env2.attack': 0.06, 'env2.sustain': 0.9, 'env2.release': 0.5, 'vca.spread': 0.7, 'vca.velocity': 0.6,
+    ...chor(0.3, 0.35), ...hall(0.6, 0.26),
+  }, 'control.velocity>filter.cv*0.25'),
+  make('blanket', 'Blanket', 'Pad', 'A wall of bent guitars with the amplifier in the next room.', [45, 52, 57, 61, 64], {
+    'oscA.wave': SAW, 'oscA.fine': -16, 'oscB.table': PRISM, 'oscB.position': 0.9, 'oscB.fine': 18, 'mixer.a': 0.7, 'mixer.b': 0.7, 'mixer.noise': 0.05, 'noise.color': 1, 'filter.mode': LP12, 'filter.cutoff': 2300, 'filter.res': 0.05, 'filter.env': 0, 'filter.drive': 0.4, 'env2.attack': 0.35, 'env2.sustain': 1, 'env2.release': 1.3, 'vca.spread': 0.9, 'lfo1.rate': 0.7, 'util.a': 1, 'util.b': 0.028,
+    ...dirt(0.75, 0.38, 0.85), ...chor(0.5, 0.6, 0.35), ...hall(0.82, 0.42, 0.55),
+  }, 'control.pitch>util.a lfo1.out>util.b util.sum>oscA.pitch'),
+  make('thread', 'Loose thread', 'Pad', 'Soft triangles on a tape that is not quite flat.', [52, 59, 64, 68], {
+    'oscA.wave': TRI, 'mixer.a': 0.85, 'mixer.b': 0.25, 'oscB.table': GLASS, 'oscB.position': 0.1, 'oscB.fine': 0, 'filter.cutoff': 2100, 'filter.res': 0, 'filter.env': 0, 'env2.attack': 0.25, 'env2.decay': 2, 'env2.sustain': 0.7, 'env2.release': 1, 'vca.spread': 0.6, 'lfo1.shape': 4, 'lfo1.rate': 1.6, 'noise.slew': 0.8, 'util.a': 1, 'util.b': 0.016, 'lfo2.rate': 0.45,
+    ...dirt(0.2, 0.4, 0.5), ...chor(0.4, 0.5, 0.4), ...hall(0.55, 0.3),
+  }, 'control.pitch>util.a lfo2.out>util.b util.sum>oscA.pitch lfo1.out>vca.am*0.08'),
+  // ---- Effects
+  make('siren', 'Street corner siren', 'Effect', 'Hold a key: it wails. The echo does the rest.', [69], {
+    'oscA.wave': PULSE, 'mixer.a': 0.7, 'filter.cutoff': 2600, 'filter.res': 0.2, 'filter.env': 0, 'env2.attack': 0.005, 'env2.sustain': 1, 'env2.release': 0.08, 'control.mode': MONO, 'vca.spread': 0, 'lfo1.shape': 1, 'lfo1.rate': 1.6, 'util.a': 1, 'util.b': 0.42, ...echo(5, 0.62, 0.42, 0.35), ...hall(0.4, 0.15),
+  }, 'control.pitch>util.a lfo1.out>util.b util.sum>oscA.pitch'),
+  make('inhale', 'Breath in', 'Effect', 'Air rushes in, then stops. Hold it for a bar before a new part.', [60], {
+    'mixer.a': 0, 'mixer.noise': 0.9, 'noise.color': 0, 'filter.mode': BAND, 'filter.cutoff': 300, 'filter.res': 0.35, 'filter.env': 0.85, 'filter.track': 0, 'env1.attack': 2.2, 'env1.sustain': 1, 'env2.attack': 2.4, 'env2.sustain': 1, 'env2.release': 0.03, 'control.mode': MONO, 'vca.spread': 0, ...phase(0.3, 0.7, 0.4), ...hall(0.4, 0.15),
+  }),
+  // ---- Drums
+  make('clap', 'Patched clap', 'Drums', 'Several hands, never quite together: a fast ramp chops the noise.', [60], {
+    'mixer.a': 0, 'mixer.noise': 1, 'noise.color': 0, 'filter.mode': BAND, 'filter.cutoff': 1500, 'filter.res': 0.12, 'filter.drive': 0.7, 'filter.env': 0, 'filter.track': 0, 'env1.attack': 0.001, 'env1.decay': 0.05, 'env1.sustain': 0, 'env2.attack': 0.001, 'env2.decay': 0.3, 'env2.sustain': 0, 'env2.release': 0.16, 'vca.velocity': 0.7, 'vca.spread': 0.2, 'vca.level': 1, 'lfo1.shape': 2, 'lfo1.rate': 40,
+    ...dirt(0.6, 0.8, 1), ...hall(0.3, 0.2),
+  }, 'control.gate>lfo1.reset lfo1.out>vca.am*-0.85'),
+  make('rim', 'Stick on rim', 'Drums', 'A dry tick with a little wood in it.', [60, 65], {
+    'oscA.wave': TRI, 'oscA.octave': 3, 'mixer.a': 1, 'mixer.b': 0.9, 'oscB.table': ALLOY, 'oscB.position': 0.4, 'oscB.octave': 3, 'oscB.tune': 5, 'oscB.fine': 0, 'filter.mode': BAND, 'filter.cutoff': 1900, 'filter.res': 0.3, 'filter.drive': 0.8, 'filter.env': 0, 'filter.track': 0.5, 'env2.attack': 0.001, 'env2.decay': 0.055, 'env2.sustain': 0, 'env2.release': 0.03, 'vca.velocity': 0.7, 'vca.spread': 0.2, 'vca.level': 1,
+    ...dirt(0.55, 0.75, 1), ...hall(0.2, 0.1),
+  }),
+  make('openhat', 'Patched open hat', 'Drums', 'The same noise as the closed one, with six bits of metal and more time.', [60, 63], {
+    'oscA.wave': PULSE, 'oscA.octave': 4, 'oscA.fm': 0.7, 'oscB.table': ALLOY, 'oscB.position': 0.7, 'oscB.octave': 4, 'oscB.tune': 7, 'oscB.fine': 31, 'mixer.a': 0.4, 'mixer.noise': 0.9, 'noise.color': 0, 'filter.mode': HIGH, 'filter.cutoff': 8200, 'filter.res': 0.2, 'filter.env': 0, 'filter.track': 0, 'env2.attack': 0.001, 'env2.decay': 0.42, 'env2.sustain': 0, 'env2.release': 0.1, 'control.mode': MONO, 'vca.velocity': 0.7, 'vca.spread': 0, 'vca.level': 1,
+  }),
+  make('cowbell', 'Patched cowbell', 'Drums', 'Two square waves a little more than a fifth apart. More is always possible.', [72], {
+    'oscA.wave': PULSE, 'oscB.table': PRISM, 'oscB.position': 1, 'oscB.tune': 7, 'oscB.fine': 34, 'mixer.a': 0.75, 'mixer.b': 0.7, 'filter.mode': BAND, 'filter.cutoff': 1700, 'filter.res': 0.25, 'filter.env': 0.15, 'filter.track': 0.5, 'env1.attack': 0.001, 'env1.decay': 0.03, 'env1.sustain': 0, 'env2.attack': 0.001, 'env2.decay': 0.32, 'env2.sustain': 0, 'env2.release': 0.2, 'control.mode': MONO, 'vca.velocity': 0.6, 'vca.spread': 0,
+    ...dirt(0.35, 0.65, 0.6),
+  }),
+  make('ricebox', 'Rice box', 'Drums', 'A shaker: the grains need a moment to reach the other side.', [60, 64], {
+    'mixer.a': 0, 'mixer.noise': 1, 'noise.color': 1, 'filter.mode': BAND, 'filter.cutoff': 6200, 'filter.res': 0.1, 'filter.drive': 0.5, 'filter.env': 0, 'filter.track': 0.1, 'env2.attack': 0.03, 'env2.decay': 0.11, 'env2.sustain': 0, 'env2.release': 0.05, 'vca.velocity': 0.9, 'vca.spread': 0.5, 'vca.level': 1, ...dirt(0.5, 0.9, 1),
+  }, 'control.random>filter.cv*0.08'),
+  make('tray', 'Dropped tray', 'Drums', 'A crash cymbal from the canteen.', [60], {
+    'oscA.wave': PULSE, 'oscA.octave': 4, 'oscA.fm': 1, 'oscB.table': ALLOY, 'oscB.position': 1, 'oscB.octave': 4, 'oscB.tune': 5, 'oscB.fine': 37, 'mixer.a': 0.5, 'mixer.b': 0.25, 'mixer.noise': 0.8, 'noise.color': 0, 'filter.mode': HIGH, 'filter.cutoff': 3000, 'filter.res': 0.05, 'filter.env': 0.1, 'filter.track': 0, 'env1.attack': 0.001, 'env1.decay': 0.4, 'env1.sustain': 0,
+    'env2.attack': 0.001, 'env2.decay': 1.9, 'env2.sustain': 0, 'env2.release': 1.5, 'vca.spread': 0, 'vca.velocity': 0.6, ...hall(0.6, 0.25, 0.3),
+  }),
+  make('bulkhead', 'Bulkhead', 'Drums', 'A hammer on a steel door, two decks down.', [48, 43], {
+    'oscA.wave': SINE, 'oscA.octave': 2, 'oscA.fm': 0.8, 'oscB.table': ALLOY, 'oscB.position': 0.85, 'oscB.octave': 2, 'oscB.tune': 6, 'oscB.fine': 22, 'mixer.a': 1, 'mixer.b': 0.3, 'mixer.noise': 0.25, 'noise.color': 2, 'filter.mode': LP12, 'filter.cutoff': 2600, 'filter.res': 0.25, 'filter.env': 0.3, 'filter.drive': 0.7, 'env1.attack': 0.001, 'env1.decay': 0.06, 'env1.sustain': 0,
+    'env2.attack': 0.001, 'env2.decay': 0.5, 'env2.sustain': 0, 'env2.release': 0.35, 'vca.velocity': 0.7, 'vca.spread': 0.3, ...dirt(0.6, 0.55, 0.8), ...hall(0.65, 0.28, 0.5),
+  }),
 ]
 /** Shelf by shelf, so that stepping through them stays with one kind of sound. */
 export const PRESETS: readonly Preset[] = CATEGORIES.flatMap((c) => ALL.filter((p) => p.category === c))

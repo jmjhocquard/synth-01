@@ -35,7 +35,7 @@ test('messages show inside an open dialog', async ({ page }) => {
   await openFlat(page)
   await page.setViewportSize({ width: 800, height: 700 })
   await page.getByRole('button', { name: /^Choose a sound/ }).click()
-  await page.locator('dialog input[aria-label="Open a sound file"]').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"nope":1}') })
+  await page.locator('dialog input[aria-label="Import sounds"]').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"nope":1}') })
   await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
 })
 test('the rows of the step grid stay while a beat is written', async ({ page }) => {
@@ -112,4 +112,42 @@ test('leaving the window releases the letter keys', async ({ page }) => {
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
   await expect(page.locator('.keys .on')).toHaveCount(0)
   await page.keyboard.up('a')
+})
+test('between a phone and a wide window every button of the top bar is whole and in reach', async ({ page }) => {
+  await openFlat(page)
+  for (const width of [1440, 1301, 1300, 1280, 1181, 1180, 1121, 1120, 1024, 905]) {
+    await page.setViewportSize({ width, height: 768 })
+    const cut = await page.evaluate(() => {
+      const all = [...document.querySelectorAll('.top button, .top input, .quick-bar .seg button')].filter((e) => e.checkVisibility() && !e.closest('.menu, .pop')), out = [...document.querySelectorAll('.quick')].map((q) => q.getBoundingClientRect().right)[0]
+      return all.flatMap((e) => { const r = e.getBoundingClientRect(); return r.right > (e.closest('.quick') ? out : innerWidth) + 1 || r.left < 0 ? [e.textContent || e.getAttribute('aria-label')] : [] })
+    })
+    expect(cut, `at ${width}`).toEqual([])
+    await expect(page.locator('.top .vol button')).toBeVisible()
+    expect((await page.locator('.proj > span:not(.sr)').boundingBox())!.width, `name at ${width}`).toBeGreaterThan(60)
+  }
+})
+test('choosing a chord moves nothing, and its voicing is one press away', async ({ page }) => {
+  await openFlat(page)
+  const bar = page.locator('.deck-bar'), before = await bar.boundingBox()
+  await page.getByLabel('Chord', { exact: true }).selectOption('triad')
+  expect(await bar.boundingBox()).toEqual(before)
+  await page.getByRole('button', { name: 'More about the chord' }).click()
+  await expect(page.getByLabel('Voicing')).toBeEnabled()
+})
+test('the keyboard keeps its place when a button has done its last work', async ({ page }) => {
+  await openFlat(page)
+  await page.getByRole('slider', { name: 'Cutoff', exact: true }).first().press('ArrowDown')
+  await page.getByRole('button', { name: 'Undo', exact: true }).press('Enter')
+  await expect(page.getByRole('button', { name: 'Redo', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeFocused()
+})
+test('another song opens Sequence at its top', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Sequence')
+  await page.locator('.sequence').evaluate((e) => e.scrollTo(0, 600))
+  await menu(page, 'Songs, phrases and lessons')
+  await page.getByRole('dialog').getByRole('button', { name: /^Third Shift/ }).click()
+  await expect(page.locator('.proj')).toContainText('Third Shift')
+  await expect.poll(() => page.locator('.sequence').evaluate((e) => e.scrollTop)).toBe(0)
 })

@@ -83,7 +83,7 @@ Every press has a source name, so a note ends when the last key holding it does.
 
 ## State
 The project is one immutable object. Every edit makes a new one, which is what undo keeps. `engine.ts` compares the old and the new object and sends the audio thread
-only the difference, so turning a knob costs one small message. Files and stored projects are validated by a versioned schema before they are used. Version 2.0 keeps the format of version 1.0: what it adds is optional, and version 1.0 leaves it out.
+only the difference, so turning a knob costs one small message. Files and stored projects are validated by a versioned schema before they are used. Version 2.0 keeps the format of version 1.0: what it adds is optional, and version 1.0 leaves it out. Version 2.1 does the same: macros, the pad, snapshots and the time signature are optional. Automation is stored as a place on a control's travel, so the arpeggiator order, which gained two positions, is converted when a project without a `made` field is opened.
 
 Projects, sounds and imported audio are kept in IndexedDB. Saves run one after another. If another tab changed the same project, this tab saves a copy. A page being left writes unsaved work to localStorage in one step, and the next start puts it into the database.
 
@@ -92,7 +92,7 @@ Projects, sounds and imported audio are kept in IndexedDB. Saves run one after a
 - `route.ts` lays patch cables: each is one arch, raised until it clears the controls, the plugs and the cables below it.
 - `tone.ts` gives the browser the same view transform as the Blender renders.
 - The camera goes to the whole instrument, the panel, the keys, the back or any module by name (`lookAt`).
-- Frames are drawn only when something moves. That includes the light that runs along a cable while its signal does. Without WebGL 2 the app shows the flat panel, which does everything the 3D view does.
+- Frames are drawn only when something moves. That includes the light that runs along a cable while its signal does. Without WebGL 2 the app shows the flat panel, which plays, patches and edits everything the 3D view does; only the walk around and into the instrument is missing.
 
 ## Security and privacy
 A content security policy allows only the page's own files. Imported projects are data: they are checked against the schema and never executed. No analytics.

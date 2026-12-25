@@ -72,13 +72,8 @@ export async function menu(page: Page, name: string) {
 export const look = (page: Page) => page.getByRole('button', { name: '3D', exact: true }).click()
 /** How far the middle of the page is scrolled. The page itself never is, except at extreme zoom. */
 export const scrolled = (page: Page) => page.evaluate(() => Math.max(document.querySelector('#main')!.scrollTop, scrollY))
-/** Lit part of the output meter, 0 to 1. */
-export const level = (page: Page) => page.evaluate(() => {
-  const c = document.querySelector<HTMLCanvasElement>('.meter canvas')!, d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
-  let lit = 0
-  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128 && d[i + 1] > 140 && d[i] < 200) lit++
-  return lit / (d.length / 4)
-})
-export const heard = (page: Page) => expect.poll(() => level(page), { intervals: [50] }).toBeGreaterThan(0.02)
-export const silent = (page: Page) => expect.poll(() => level(page), { intervals: [100] }).toBe(0)
+/** What the output meter shows, 0 to 1. */
+export const level = (page: Page) => page.evaluate(() => Number(document.querySelector<HTMLCanvasElement>('.meter canvas')!.dataset.level ?? 0))
+export const heard = (page: Page) => expect.poll(() => level(page), { intervals: [50] }).toBeGreaterThan(0.004)
+export const silent = (page: Page) => expect.poll(() => level(page), { intervals: [100] }).toBeLessThan(0.002)
 export const view = (page: Page, name: string) => page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name, exact: true }).click()

@@ -100,7 +100,7 @@ function Display() {
     }
     const live = () => { if (document.visibilityState === 'visible' && performance.now() - at > 40) paint() }
     paint()
-    document.fonts.load('600 34px "Familjen Grotesk Variable"').then(paint, () => {})
+    document.fonts.load('600 34px Ronzino').then(paint, () => {})
     const offs = [host.onTele(live), useStore.subscribe((s) => [s.project, s.focus, s.module, s.probe] as const, paint, { equalityFn: (a, b) => a.every((v, i) => v === b[i]) })]
     return () => { for (const f of offs) f(); clearTimeout(timer) }
   }, [])

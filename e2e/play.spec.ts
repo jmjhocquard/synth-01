@@ -3,11 +3,11 @@ import { expect, heard, level, menu, openFlat, test, view } from './app.ts'
 
 test('sound starts only when asked, plays and stops', async ({ page }) => {
   await openFlat(page)
-  await expect(page.locator('.top .snd')).toHaveText('Sound off')
+  await expect(page.locator('.mute').first()).toHaveAttribute('data-sound', 'off')
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await heard(page)
   await expect(page.locator('.pos')).not.toHaveText('1.1')
-  await expect(page.locator('.top .snd')).toHaveText('Sound on')
+  await expect(page.locator('.mute').first()).toHaveAttribute('data-sound', 'running')
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect.poll(() => level(page), { timeout: 20000 }).toBe(0)
 })
@@ -48,7 +48,7 @@ test('cables can be added, refused choices are not offered, and cables can be re
   await view(page, 'Patch')
   await page.getByRole('button', { name: 'Remove all cables' }).click()
   const from = page.getByLabel('From output'), to = page.getByLabel('To input')
-  await from.selectOption({ label: await from.locator('option', { hasText: 'Low-frequency oscillator 2' }).first().textContent() as string })
+  await from.selectOption({ label: await from.locator('option', { hasText: 'LFO 2' }).first().textContent() as string })
   await to.selectOption({ label: await to.locator('option', { hasText: 'Cutoff CV' }).first().textContent() as string })
   // Choosing with the arrow keys must not plug anything in by itself.
   await expect(page.getByRole('heading', { name: 'No cables' })).toBeVisible()

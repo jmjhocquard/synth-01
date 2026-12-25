@@ -54,29 +54,55 @@ export function copyName(name: string, taken: readonly string[]): string {
   const base = name.replace(/ copy( \d+)?$/, '').slice(0, 68) || 'Untitled'
   for (let n = 1; ; n++) { const x = `${base} copy${n > 1 ? ` ${n}` : ''}`; if (!taken.includes(x)) return x }
 }
-/** Deletes a project and any imported audio that no other project uses. `open` is the one on screen, which may not be saved yet. */
+/** "Late stage", then "Late stage 2": the library finds a sound by its name, so no two have the same. */
+export function freshName(name: string, taken: readonly string[]): string {
+  if (!taken.includes(name)) return name
+  const base = name.replace(/ \d+$/, '').slice(0, 36)
+  for (let n = 2; ; n++) if (!taken.includes(`${base} ${n}`)) return `${base} ${n}`
+}
+/** Adds sounds to the ones on this device. One that is there already, by name and content, is left out; another of the same name gets a number. */
+export async function addSounds(sounds: readonly Patch[], taken: readonly string[] = []): Promise<number> {
+  return db.transaction('rw', db.patches, async () => {
+    const rows = await db.patches.toArray(), names = [...taken, ...rows.map((r) => r.name)], print = (p: Patch) => JSON.stringify([Object.entries(p.params).sort(), p.cables.map((c) => [c.from, c.to, c.amount])])
+    const own = (p: Patch, name: string) => `${name.replace(/ \d+$/, '').slice(0, 36)}${print(p)}`
+    // Also under the number it was given when it came in before.
+    const have = new Set(rows.map((r) => own(r.data, r.name)))
+    let n = 0
+    for (const s of sounds) {
+      if (have.has(own(s, s.name))) continue
+      const name = freshName(s.name.slice(0, 40) || 'Untitled', names)
+      names.push(name)
+      await db.patches.put({ id: crypto.randomUUID(), name, updated: stamp(), data: { ...s, name } })
+      n++
+    }
+    return n
+  })
+}
+/** Deletes a project and any imported audio that no other project and no saved sound uses. `open` is the one on screen, which may not be saved yet. */
 export async function deleteProject(id: string, open: Project) {
-  await db.transaction('rw', db.projects, db.samples, async () => {
-    const keys = (p?: Project) => (p?.parts ?? []).flatMap((x) => x.sampleKey ?? [])
+  await db.transaction('rw', db.projects, db.samples, db.patches, async () => {
+    const keys = (p?: Project) => (p?.parts ?? []).flatMap((x) => [x.sampleKey, ...(x.snaps ?? []).map((s) => s.sampleKey)].flatMap((k) => k ?? []))
     const mine = new Set(keys((await db.projects.get(id))?.data))
     await db.projects.delete(id)
     if (!mine.size) return
     await db.projects.each((r) => { for (const k of keys(r.data)) mine.delete(k) })
+    await db.patches.each((r) => { if (r.data?.sampleKey) mine.delete(r.data.sampleKey) })
     for (const k of keys(open)) mine.delete(k)
     await db.samples.bulkDelete([...mine])
   })
 }
 /**
- * Deletes imported audio that no stored project uses, for instance after it was replaced. Runs at start-up, and only when
+ * Deletes imported audio that no stored project or sound uses, for instance after it was replaced. Runs at start-up, and only when
  * no other tab is open, because another tab may still bring a sound back with Undo.
  */
 export async function tidySamples(): Promise<void> {
   const locks = globalThis.navigator?.locks
   if (!locks) return
   await locks.request(HOME, { ifAvailable: true }, async (alone) => {
-    if (alone) await db.transaction('rw', db.projects, db.samples, async () => {
+    if (alone) await db.transaction('rw', db.projects, db.samples, db.patches, async () => {
       const used = new Set<string>()
-      await db.projects.each((r) => { for (const x of r.data?.parts ?? []) if (x.sampleKey) used.add(x.sampleKey) })
+      await db.projects.each((r) => { for (const x of r.data?.parts ?? []) for (const k of [x.sampleKey, ...(x.snaps ?? []).map((s) => s.sampleKey)]) if (k) used.add(k) })
+      await db.patches.each((r) => { if (r.data?.sampleKey) used.add(r.data.sampleKey) })
       const spare = (await db.samples.toCollection().primaryKeys()).filter((k) => !used.has(k))
       if (spare.length) await db.samples.bulkDelete(spare)
     })
