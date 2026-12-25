@@ -77,3 +77,8 @@ export const level = (page: Page) => page.evaluate(() => Number(document.querySe
 export const heard = (page: Page) => expect.poll(() => level(page), { intervals: [50] }).toBeGreaterThan(0.004)
 export const silent = (page: Page) => expect.poll(() => level(page), { intervals: [100] }).toBeLessThan(0.002)
 export const view = (page: Page, name: string) => page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name, exact: true }).click()
+/** Turns the sound on and waits for it: what is pressed earlier may be dropped when a machine is slow to start. */
+export async function turnOn(page: Page) {
+  await page.getByRole('button', { name: 'Turn on sound' }).click()
+  await expect(page.locator('.mute').first()).toHaveAttribute('data-sound', 'running')
+}

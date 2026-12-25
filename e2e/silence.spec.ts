@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, openFlat, test, view } from './app.ts'
+import { expect, openFlat, test, turnOn, view } from './app.ts'
 
 /** Quieter than -80 dBFS counts as silence. */
 const SILENT = 1e-4
@@ -48,10 +48,6 @@ const sounds = async (page: Page, what: string) => {
   await expect.poll(async () => (await since(page, from - 350)).top, { message: what, intervals: [80] }).toBeGreaterThan(0.01)
 }
 const go = (page: Page) => page.locator('.go:visible')
-const turnOn = async (page: Page) => {
-  await page.getByRole('button', { name: 'Turn on sound' }).click()
-  await expect(page.locator('.mute').first()).toHaveAttribute('data-sound', 'running')
-}
 const sound = (page: Page, name: string) => page.locator('.browser .sound', { has: page.getByText(name, { exact: true }) })
 const hear = (page: Page, name: string) => page.locator('.browser').getByRole('button', { name: `Preview ${name}`, exact: true })
 

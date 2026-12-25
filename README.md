@@ -87,12 +87,12 @@ Tested automatically in Chromium, Firefox and WebKit, and in simulated phones. *
 
 ## Measured performance
 
-Version 2.1.0, 25 December 2026, from a server on the same machine: a desktop PC with a Radeon RX 9070 XT, Chrome without a visible window, 1440 x 900 at 1.5 pixels per CSS pixel, three runs. **The PC was shared with other work,** with the processor close to full load. So these are not best-case figures, and the loading times leave out the internet connection.
+Version 2.1.0, 25 December 2026, from a server on the same machine: a desktop PC with a Radeon RX 9070 XT, Chrome without a visible window, 1440 x 900 at 1.5 pixels per CSS pixel, three runs. **The PC was shared with other work,** with the processor close to full load. So these are not best-case figures. Download and loading were measured on the public site over a fast home connection, once.
 
 | | |
 |---|---|
-| Files | 3.2 MB in 14 files before compression, of which the 3D model is 2.4 MB |
-| Interface usable / 3D instrument ready | 0.2 to 0.3 s / 1.9 to 2.0 s |
+| Download | 1.7 MB in 14 files, of which the 3D model is 1.0 MB |
+| Interface usable / 3D instrument ready | 0.4 s / 1.9 s |
 | Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 95% within 16.8 ms, 99% within 17.3 ms; the longest frame of each run took 19 to 21 ms |
 | Pointer move to drawn frame | median 17 ms |
 | Audio output delay | 50 ms |
