@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.2.0 (MK II), 2026-12-26
+
+### Touch
+- Knobs turn with a finger that moves up, down, sideways or at a slant, everywhere, and the page no longer scrolls away under them. Touching a knob does not change it.
+- The value stands above the finger while it turns. A tap on a knob opens large controls for it: steps, a slider, a field to type in, and the default.
+- Holding a finger on the instrument no longer selects its text or opens a menu, and fields no longer make an iPhone zoom in. Texts can still be selected, and the page can still be zoomed.
+- The same goes for the knobs of the 3D instrument, the flat drawing and the filter curve. Sliders move from where they stand.
+
+### Keyboard
+- As many keys as fit at a width that can be played, from one octave to five, and every octave within reach. The bar names the keys that show.
+- A key stays down while another finger turns a knob. A finger may leave the keyboard and come back. Nothing on the page moves while you play.
+- With Hold or the pedal, a key let go before the sound had started no longer stays lit in silence.
+
+### Phones and tablets
+- Shape shows one module at a time, two taps away, with the graph beside the knobs when the phone is held sideways.
+- Sequence is divided into Steps, eight a page, Roll, Mix, Automation and Song, with the transport in view when the phone is upright. Patch says what you are holding and has a button to put it down, and the cable you press is set or removed there too, however far the diagram is scrolled.
+- A tablet held sideways has a keyboard with keys as wide as a finger, also in Perform. All sixteen pads fit on every phone, and the octave can be changed in Shape and Patch.
+- Several notes can be selected with a finger. The piano roll stays where it is when a note is added; on an iPhone it used to jump to its highest notes.
+- Held sideways, a phone has record, metronome and tempo above the keys.
+- Dialogs and small panels come up from the lower edge. Undo, redo and the hand are at the top.
+
+### Sounds
+- A compact display: previous, name, next, favourite, details and save. A lamp on Save tells that something is not kept yet.
+- Details of every sound: what it is good for, its character, how it is made and what is worth moving, on the display and in the list.
+
+### Look
+- Menus and lists look the same in every browser and skin. Movements share one timing and stop when the system asks for less motion.
+
+### Also corrected
+- The bars for velocity stand under their notes at every zoom.
+- A number typed for a frequency without its unit is taken as kilohertz where hertz cannot be meant.
+- With the keyboard, the list of sounds is one stop: Tab enters and leaves it, the arrow keys go through it.
+
 ## 2.1.0 (MK II), 2026-12-25
 
 ### Sound nobody asked for

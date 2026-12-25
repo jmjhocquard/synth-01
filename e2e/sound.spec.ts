@@ -111,7 +111,8 @@ test('a context with a frozen clock is replaced on a tap, and the song waits for
   await expect(trouble(page)).toHaveText('Bring the sound back')
   // One repair without a tap comes first; it cannot help here.
   await page.waitForTimeout(2600)
-  await page.locator('.scope').click()
+  // Beside the knobs, where there is nothing to press and the notice about the sound does not lie.
+  await page.locator('.quick').click({ position: { x: 2, y: 2 } })
   await expect(status(page)).toHaveAttribute('data-sound', 'running')
   expect(await count(page)).toBe(2)
   await expect(page.locator('.go:visible')).toHaveText('Play')

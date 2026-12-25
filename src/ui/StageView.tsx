@@ -19,7 +19,7 @@ import { setUi, useNarrow, useUi, view } from './ui.ts'
 function Three() {
   const box = useRef<HTMLDivElement>(null), [attempt, setAttempt] = useState(0)
   const stage = useUi((u) => u.stage), error = useUi((u) => u.stageError), progress = useUi((u) => u.progress)
-  const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), inside = useUi((u) => u.inside), look = useUi((u) => u.look), octave = useStore((s) => s.octave), narrow = useNarrow()
+  const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), inside = useUi((u) => u.inside), look = useUi((u) => u.look), narrow = useNarrow()
   const patching = mode === 'patch' && !diagram
   const pose: Pose = narrow && !look && !patching ? 'studio' : narrow && patching ? 'patch' : inside ? 'inside' : patching ? 'patch' : mode === 'perform' ? 'instrument' : 'studio'
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is what "Try 3D again" changes
@@ -48,7 +48,7 @@ function Three() {
     <div className="flat-wrap">
       <p className="flat-note">The 3D instrument is not available. {error} This drawing works the same way.
         <button type="button" onClick={() => setAttempt((n) => n + 1)}>Try 3D again</button></p>
-      <FlatPanel /><Keys from={48 + octave * 12} count={25} />
+      <FlatPanel /><Keys />
     </div>
   )
   return <>
@@ -82,10 +82,10 @@ function Readout() {
   return text ? <p className="readout" aria-hidden="true">{text}</p> : null
 }
 export function StageView() {
-  const flat = useUi((u) => u.flat), octave = useStore((s) => s.octave)
+  const flat = useUi((u) => u.flat), narrow = useNarrow()
   return (
     <section className="stage" aria-label="Instrument">
-      {flat ? <div className="flat-wrap"><FlatPanel /><Keys from={48 + octave * 12} count={25} /></div> : <Three />}
+      {flat ? <div className="flat-wrap">{narrow && <p className="flat-note">Slide the drawing sideways to see the rest of it.</p>}<FlatPanel /><Keys /></div> : <Three />}
       <Readout />
     </section>
   )

@@ -76,12 +76,25 @@ for (const [w, h, v] of [[1024, 600, 'Sequence'], [390, 700, 'Sequence'], [390, 
       const e = document.activeElement as HTMLElement, r = e?.getBoundingClientRect()
       if (!e || e === document.body || !r.width || r.height > 200) return ''
       // The middle of what has the focus, or a part of it, must be what a finger would touch there.
-      const top = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), r.top + r.height / 2), bar = top?.closest('.dock, .deck, .groups, .top')
+      const top = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), r.top + r.height / 2), bar = top?.closest('.dock, .deck, .groups, .top, .transport, .patch-line')
       return bar && !bar.contains(e) ? `${e.tagName} ${e.getAttribute('aria-label') ?? e.textContent?.slice(0, 30)} under ${bar.className}` : ''
     })
     if (bad) hidden.push(bad)
   }
   expect(hidden).toEqual([])
+})
+test('the list of sounds is one stop for Tab, and the arrow keys go through it', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Safari tabs to buttons only when the reader asks for it')
+  await openFlat(page)
+  await page.locator('#find').focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('.sounds li').nth(1).locator('.sound')).toBeFocused()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab')
+  await expect(page.locator('.sounds :focus')).toHaveCount(0)
+  // Back in, at the sound where it was left.
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.locator('.sounds li').nth(1).locator(':focus')).toHaveCount(1)
 })
 test('deleting a project keeps the focus in its list', async ({ page }) => {
   await openFlat(page)

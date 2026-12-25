@@ -33,8 +33,8 @@ export function Header() {
         {!narrow && <Transport />}
         <div className="tools">
           <button type="button" className="icon" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!past} onClick={(e) => { undo(); if (!state().past.length) landOn(e, '[aria-label="Redo"]', '.proj') }}><ArrowCounterClockwise size={20} /></button>
-          <button type="button" className="icon wide-only" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!future} onClick={(e) => { redo(); if (!state().future.length) landOn(e, '[aria-label="Undo"]') }}><ArrowClockwise size={20} /></button>
-          {!narrow && <Panic />}
+          <button type="button" className="icon redo" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!future} onClick={(e) => { redo(); if (!state().future.length) landOn(e, '[aria-label="Undo"]') }}><ArrowClockwise size={20} /></button>
+          <Panic />
           <SoundTrouble />
         </div>
       </div>

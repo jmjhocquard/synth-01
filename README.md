@@ -11,7 +11,7 @@ Nothing to install, no account, no tracking. Your music stays on your device.
 ## What it does
 
 - **Play at once.** Turn on the sound, choose one of **110 sounds** by name, genre or character, and play keys or pads. Listen to a sound before you load it. Choosing one is silent unless you switch previews on.
-- **Shape it.** 21 modules, 98 controls, 68 jacks: two oscillators, wavetables, FM, sub, noise, sampler, granular cloud, multimode filter, envelopes, LFOs, arpeggiator and five effects. Pictures show what the main ones do.
+- **Shape it.** 21 modules, 98 controls, 68 jacks: two oscillators, wavetables, FM, sub, noise, sampler, granular cloud, multimode filter, envelopes, LFOs, arpeggiator and five effects. Pictures show what the main ones do. On a touch screen, knobs turn under your finger and a tap opens large controls for exact values.
 - **Play it live.** Four quick knobs, four macros that move several controls each, a pad for two at once, and snapshots of a sound that arrive over some beats.
 - **Patch it.** Any sensible pair of jacks can be connected, on a diagram, in a list or with cables in 3D. Modules are already wired inside, and a cable replaces that wiring.
 - **Write with it.** Four parts, patterns of 4 to 64 steps, piano roll, step input, even rhythms, variations, ties, swing, chance, automation, scenes and songs. **Twelve songs** to take apart, seventeen phrases and five lessons.
@@ -87,23 +87,23 @@ Tested automatically in Chromium, Firefox and WebKit, and in simulated phones. *
 
 ## Measured performance
 
-Version 2.1.0, 25 December 2026, from a server on the same machine: a desktop PC with a Radeon RX 9070 XT, Chrome without a visible window, 1440 x 900 at 1.5 pixels per CSS pixel, three runs. **The PC was shared with other work,** with the processor close to full load. So these are not best-case figures. Download and loading were measured on the public site over a fast home connection, once.
+Version 2.2.0, 26 December 2026, from a server on the same machine: a desktop PC with a Radeon RX 9070 XT, Chrome without a visible window, 1440 x 900 at 1.5 pixels per CSS pixel, three runs. **The PC was shared with other work,** with the processor close to full load. So these are not best-case figures. The download size was measured on the public site with 2.1.0; it has hardly changed.
 
 | | |
 |---|---|
 | Download | 1.7 MB in 14 files, of which the 3D model is 1.0 MB |
-| Interface usable / 3D instrument ready | 0.4 s / 1.9 s |
-| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 95% within 16.8 ms, 99% within 17.3 ms; the longest frame of each run took 19 to 21 ms |
+| Interface usable / 3D instrument ready | 0.3 to 0.7 s / 1.5 to 2.3 s |
+| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 99% within 16.9 ms; the longest frame took 19 ms in two runs and 1.9 s in one, see below |
 | Pointer move to drawn frame | median 17 ms |
 | Audio output delay | 50 ms |
 | Audio dropouts during those 20 s | none |
-| Audio load | 11 to 19% of one processor core |
-| JavaScript memory | 21 MB at the start, 22 MB after the 20 s |
-| WAV export of the opening song (102 s) | 13 to 14 s |
+| Audio load | 9 to 19% of one processor core |
+| JavaScript memory | 22 MB at the start and after the 20 s |
+| WAV export of the opening song (102 s) | 14 to 17 s |
 
-An earlier set of three runs the same evening had one with seven frames over 50 ms, the longest 183 ms.
+In two of the three runs the picture stood still once for 1.9 s, while the sound went on. Version 2.1.0, measured in turn with it, did the same in one of two runs. The cause is not established; other programs were using the graphics card at the time.
 
-When the sound starts for the first time, Chrome counts 0.14 to 0.17 s of missing audio. That is the silence while the sound engine is being built, before the first note.
+When the sound starts for the first time, Chrome counts 0.12 to 0.17 s of missing audio. That is the silence while the sound engine is being built, before the first note.
 
 For comparison, version 1.0.0 on the same PC with nothing else using the graphics card: 3D instrument ready after 1.2 s, median frame 16.7 ms, 95% within 17.8 ms, no dropouts. In Firefox, without 3D, version 1.0.0 took 23 to 26 s to export a 99 s song; that was not measured again.
 

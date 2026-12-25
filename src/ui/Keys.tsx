@@ -1,44 +1,56 @@
 import type * as React from 'react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { create } from 'zustand'
 import { DRUMS, isKit } from '../music/kit.ts'
 import { degree, inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
 import { noteOff, noteOn, onKeys, releaseSources } from '../state/engine.ts'
 import { state, useStore } from '../state/store.ts'
-import { useUi } from './ui.ts'
+import { useSolid } from './gesture.ts'
+import { useCoarse, useLow, useUi } from './ui.ts'
 
 const BLACK = new Set([1, 3, 6, 8, 10])
 let press = 0
-/** Everything keys and pads have in common: several fingers, sliding, holding, and how hard. */
-function Surface({ label, className, children }: { label: string; className: string; children: (on: ReadonlySet<number>, touch: (n: number) => React.ButtonHTMLAttributes<HTMLButtonElement>) => ReactNode }) {
+/**
+ * Everything keys and pads have in common: several fingers, sliding, holding, and how hard. The surface keeps each finger until it is lifted, wherever it
+ * goes, so the end of a touch can never be missed. Outside the keys a finger is silent; when it comes back, it plays again.
+ */
+function Surface({ label, className, box, children }: { label: string; className: string; box: React.RefObject<HTMLDivElement | null>; children: (on: ReadonlySet<number>, touch: (n: number) => React.ButtonHTMLAttributes<HTMLButtonElement>) => ReactNode }) {
   const [on, setOn] = useState<ReadonlySet<number>>(new Set())
-  const box = useRef<HTMLDivElement>(null), held = useRef(new Map<number, { note: number; src: string }>())
+  /** Every finger that started here, with the note it plays now, if any. */
+  const held = useRef(new Map<number, { note: number; src: string; finger: boolean }>())
+  useSolid(box)
   useEffect(() => onKeys(setOn), [])
-  useEffect(() => () => releaseSources('flat:'), [])
+  useEffect(() => () => { held.current.clear(); releaseSources('flat:') }, [])
   const under = (e: React.PointerEvent) => {
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-note]')
     if (!el || !box.current?.contains(el)) return null
     const r = el.getBoundingClientRect(), base = state().touchVelocity
     return { note: Number(el.dataset.note), vel: useUi.getState().dynamic ? Math.max(0.05, Math.min(1, base * (0.55 + 0.6 * ((e.clientY - r.top) / r.height)))) : base }
   }
-  const play = (id: number, x: { note: number; vel: number }, src = `flat:${++press}`) => {
-    held.current.set(id, { note: x.note, src })
-    noteOn(src, x.note, x.vel)
-  }
-  const lift = (e: React.PointerEvent) => { const h = held.current.get(e.pointerId); if (held.current.delete(e.pointerId)) noteOff(h!.src) }
+  const lift = (id: number) => { const h = held.current.get(id); held.current.delete(id); if (h && h.note >= 0) noteOff(h.src) }
+  const end = (e: React.PointerEvent) => lift(e.pointerId)
   return (
     <div ref={box} className={className} role="group" aria-label={label}
       onPointerDown={(e) => {
         const x = under(e)
         if (!x || e.button) return
         e.preventDefault()
-        ;(e.target as HTMLElement).releasePointerCapture?.(e.pointerId)
-        play(e.pointerId, x)
+        // The first finger on the glass: whatever another finger still holds here was never reported as lifted.
+        if (e.pointerType === 'touch' && e.isPrimary) for (const [id, h] of held.current) if (h.finger) lift(id)
+        try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* Lifted already. */ }
+        const src = `flat:${++press}`
+        held.current.set(e.pointerId, { note: x.note, src, finger: e.pointerType === 'touch' })
+        noteOn(src, x.note, x.vel)
       }}
       onPointerMove={(e) => {
-        const was = held.current.get(e.pointerId), x = was && under(e)
-        if (x && x.note !== was.note) play(e.pointerId, x, was.src)
+        const was = held.current.get(e.pointerId)
+        if (!was) return
+        const x = under(e), note = x?.note ?? -1
+        if (note === was.note) return
+        was.note = note
+        if (x) noteOn(was.src, x.note, x.vel); else noteOff(was.src)
       }}
-      onPointerUp={lift} onPointerCancel={lift} onPointerLeave={lift}>
+      onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
       {children(on, (n) => ({
         type: 'button', 'data-note': n, 'aria-label': noteSpoken(n),
         onKeyDown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); noteOn(`flat:k${n}`, n, state().touchVelocity) } },
@@ -54,11 +66,34 @@ const useScale = () => {
   const key = useStore((s) => s.project.key), raw = useStore((s) => s.project.scale)
   return { key, scale: isScale(raw) ? raw : 'chromatic' as const }
 }
+/** Semitones from a C to each of its white keys. */
+const WHITE = [0, 2, 4, 5, 7, 9, 11]
+/** How wide a white key should be: a fingertip on a touch screen, less for a mouse. */
+const KEY = { touch: 43, mouse: 41 }
+/**
+ * What the keyboard on the screen shows: as many keys as fit at a width that can be played, one to five octaves, from a C to a white key. Where there is
+ * room for more than three octaves, it starts one lower, so that the letter keys stay near the middle.
+ */
+export function span(width: number, octave: number, touch: boolean) {
+  const whites = Math.max(7, Math.min(36, Math.round(width / (touch ? KEY.touch : KEY.mouse)))), count = Math.floor((whites - 1) / 7) * 12 + WHITE[(whites - 1) % 7] + 1
+  const from = Math.max(0, 48 + octave * 12 - (whites > 24 ? 12 : 0))
+  return { from, count: Math.min(count, 128 - from) }
+}
+/** Which keys are on the screen, for those who name them. */
+export const useShown = create<{ from: number; count: number }>()(() => ({ from: 48, count: 15 }))
 /** Flat keyboard for touch screens and for browsers without WebGL. Fingers can slide across it. */
-export function Keys({ from, count }: { from: number; count: number }) {
-  const { key, scale } = useScale()
+export function Keys() {
+  const octave = useStore((s) => s.octave), box = useRef<HTMLDivElement>(null), [width, setWidth] = useState(0), touch = useCoarse()
+  useLayoutEffect(() => {
+    const el = box.current!, w = new ResizeObserver(() => setWidth(el.clientWidth))
+    w.observe(el)
+    setWidth(el.clientWidth)
+    return () => w.disconnect()
+  }, [])
+  const { key, scale } = useScale(), { from, count } = span(width || 390, octave, touch)
+  useEffect(() => useShown.setState({ from, count }), [from, count])
   const notes = Array.from({ length: count }, (_, i) => from + i), whites = notes.filter((n) => !BLACK.has(n % 12))
-  return <Surface label="Keyboard" className="keys">{(on, touch) => notes.map((n) => {
+  return <Surface label="Keyboard" className="keys" box={box}>{(on, touch) => notes.map((n) => {
     const black = BLACK.has(n % 12), w = whites.filter((x) => x < n).length, fits = scale !== 'chromatic' && inScale(n, key, scale)
     return (
       <button key={n} {...touch(n)} className={`${black ? 'bk' : 'wk'}${on.has(n) ? ' on' : ''}${fits ? ' fits' : ''}${(n - key + 120) % 12 === 0 ? ' root' : ''}`}
@@ -68,13 +103,13 @@ export function Keys({ from, count }: { from: number; count: number }) {
     )
   })}</Surface>
 }
-/** Sixteen notes of the project's scale, or the twelve drums when the sound is the kit. Low notes are at the bottom. */
+/** Sixteen notes of the project's scale, or the twelve drums when the sound is the kit. Low notes are at the bottom. Two rows on a phone on its side, four elsewhere. */
 export function Pads({ from }: { from: number }) {
-  const { key, scale } = useScale(), kit = useStore((s) => isKit(s.project.parts[s.focus]))
+  const { key, scale } = useScale(), kit = useStore((s) => isKit(s.project.parts[s.focus])), box = useRef<HTMLDivElement>(null), low = useLow(), wide = low ? (kit ? 6 : 8) : 4
   const root = from + ((key - from) % 12 + 12) % 12
   const notes = kit ? Array.from({ length: 12 }, (_, i) => 60 + i) : Array.from({ length: 16 }, (_, i) => degree(root, i, key, scale))
-  const rows = Array.from({ length: Math.ceil(notes.length / 4) }, (_, r) => notes.slice(r * 4, r * 4 + 4)).reverse()
-  return <Surface label={kit ? 'Drum pads' : 'Pads'} className="pads">{(on, touch) => rows.flat().map((n) => (
+  const rows = Array.from({ length: Math.ceil(notes.length / wide) }, (_, r) => notes.slice(r * wide, r * wide + wide)).reverse()
+  return <Surface label={kit ? 'Drum pads' : 'Pads'} className={`pads by${wide}`} box={box}>{(on, touch) => rows.flat().map((n) => (
     <button key={n} {...touch(n)} aria-label={kit ? DRUMS[n % 12] : noteSpoken(n)} className={`${on.has(n) ? 'on' : ''}${!kit && (n - key + 120) % 12 === 0 ? ' root' : ''}`}>{kit ? DRUMS[n % 12] : noteName(n)}</button>
   ))}</Surface>
 }

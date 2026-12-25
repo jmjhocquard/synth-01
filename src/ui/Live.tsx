@@ -1,16 +1,17 @@
 import { ArrowsLeftRight } from '@phosphor-icons/react/dist/csr/ArrowsLeftRight'
 import { PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { type Macro, REACH, SNAPS, reached, variation } from '../music/live.ts'
 import { MAX_PATTERNS, quickFor } from '../project/schema.ts'
 import { MODULES, mustParam } from '../spec/instrument.ts'
 import { formatValue, fromNorm } from '../spec/values.ts'
 import { type Launch, keepSnap, launch, recall } from '../state/engine.ts'
 import { edit, editMacro, editPart, endGesture, macroOf, part, partMacros, say, setMacro, setSpot, setState, spotName, spotOf, turn, useStore } from '../state/store.ts'
+import { useSolid } from './gesture.ts'
 import { Dial, ParamDial } from './Knob.tsx'
 import { Dialog, Field, Pop, Slide } from './parts.tsx'
-import { GROUPS, landOn, openDialog, refocus, setUi, useNarrow, useUi } from './ui.ts'
+import { GROUPS, landOn, openDialog, refocus, setUi, useNarrow, useUi, useTight } from './ui.ts'
 
 /** What lies under the hands beside the display. */
 const PAGES = { knobs: 'Knobs', macros: 'Macros', pad: 'Pad', snaps: 'Snapshots', patterns: 'Patterns' } as const
@@ -40,22 +41,23 @@ function Learn({ id, name }: { id: string; name: string }) {
 function Macros() {
   const p = useStore((s) => s.project.parts[s.focus]), all = partMacros(p)
   return <div className="quick-dials">{all.map((m, i) => <div key={i} className="quick-one">
-    <Dial name={m.name} label={m.name} norm={m.value} text={`${Math.round(m.value * 100)}%`} size="l" help={m.to.length ? `Moves ${reach(m)}` : 'Moves nothing yet'} onNorm={(v) => setMacro(i, v)}
+    <Dial id={`macro:${i}`} name={m.name} label={m.name} norm={m.value} text={`${Math.round(m.value * 100)}%`} size="l" help={m.to.length ? `Moves ${reach(m)}` : 'Moves nothing yet'} onNorm={(v) => setMacro(i, v)}
       onReset={() => { endGesture(); setMacro(i, 0); endGesture(); say(`${m.name} back to 0%`) }} onType={(t) => { const v = Number.parseFloat(t.replace(',', '.')); if (!Number.isFinite(v)) return false; endGesture(); setMacro(i, v / 100); endGesture(); return true }}><Learn id={`macro:${i}`} name={m.name} /></Dial>
     <small className="reach" aria-hidden="true" title={reach(m)}>{reach(m) || 'Nothing yet'}</small></div>)}</div>
 }
 /** One finger for two controls. Each direction is any control or macro. The two sliders do the same from the keyboard. */
 function Pad() {
-  const p = useStore((s) => s.project.parts[s.focus]), all = partMacros(p), xy = p.xy ?? ['filter.cutoff', 'filter.res'], down = useRef(-1), [x, y] = xy.map((id) => spotOf(p, id))
+  const p = useStore((s) => s.project.parts[s.focus]), all = partMacros(p), xy = p.xy ?? ['filter.cutoff', 'filter.res'], down = useRef(-1), box = useRef<HTMLDivElement>(null), [x, y] = xy.map((id) => spotOf(p, id))
   const move = (e: React.PointerEvent) => {
     const r = e.currentTarget.getBoundingClientRect(), n = (v: number) => Math.max(0, Math.min(1, v))
     setSpot([[xy[0], n((e.clientX - r.left) / r.width)], [xy[1], n(1 - (e.clientY - r.top) / r.height)]], 'pad')
   }
-  const off = () => { down.current = -1; endGesture() }
+  const off = (e: React.PointerEvent) => { if (down.current === e.pointerId) { down.current = -1; endGesture() } }
+  useSolid(box)
   const text = (k: number) => { const id = xy[k]; return macroOf(id) >= 0 ? `${Math.round(spotOf(p, id) * 100)}%` : formatValue(mustParam(id), p.params[id]) }
   return <div className="xy">
-    <div className="xy-pad" onPointerDown={(e) => { if (e.button || down.current >= 0) return; e.currentTarget.setPointerCapture(e.pointerId); endGesture(); down.current = e.pointerId; move(e) }}
-      onPointerMove={(e) => { if (down.current === e.pointerId) move(e) }} onPointerUp={(e) => { if (down.current === e.pointerId) off() }} onPointerCancel={off}>
+    <div ref={box} className="xy-pad" onPointerDown={(e) => { if (e.button || down.current >= 0) return; e.currentTarget.setPointerCapture(e.pointerId); endGesture(); down.current = e.pointerId; move(e) }}
+      onPointerMove={(e) => { if (down.current === e.pointerId) move(e) }} onPointerUp={off} onPointerCancel={off} onLostPointerCapture={off}>
       <i style={{ left: `clamp(11px, ${x * 100}%, 100% - 11px)`, top: `clamp(11px, ${(1 - y) * 100}%, 100% - 11px)` }} aria-hidden="true" />
       {[x, y].map((v, k) => <input key={k} type="range" className="sr" min={0} max={1} step={0.01} value={v} aria-label={`Pad, ${k ? 'up' : 'across'}: ${spotName(p, xy[k])}`} aria-valuetext={text(k)} onChange={(e) => setSpot([[xy[k], Number(e.target.value)]], `pad${k}`)} onBlur={endGesture} />)}
     </div>
@@ -88,22 +90,14 @@ function Patterns() {
 }
 export function Quick() {
   const page = useUi((u) => u.live), narrow = useNarrow()
-  // Where the page is taller than the window, a finger moving up or down on a knob scrolls instead of turning it.
-  const box = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const el = box.current!, main = document.getElementById('main')!, look = () => { el.classList.toggle('scrolls', getComputedStyle(main).overflowY === 'auto' && main.scrollHeight > main.clientHeight + 2) }
-    const w = new ResizeObserver(look)
-    for (const x of [main, ...main.children]) w.observe(x)
-    return () => w.disconnect()
-  }, [])
-  return <section ref={box} className={`quick quick-${page}`} aria-label="Quick controls">
+  return <section className={`quick quick-${page}`} aria-label="Quick controls">
     {page === 'knobs' ? <Knobs /> : page === 'macros' ? <Macros /> : page === 'pad' ? <Pad /> : page === 'snaps' ? <Snaps /> : <Patterns />}
     {!narrow && <div className="quick-bar"><div className="seg" role="group" aria-label="Under your hands">{Object.entries(PAGES).map(([k, n]) => <button key={k} type="button" aria-pressed={k === page} onClick={() => setUi({ live: k as LivePage, swapping: false })}>{n}</button>)}</div><Change /></div>}
   </section>
 }
 /** Opens what the page is made of: other knobs, what a macro reaches, the names of snapshots. */
 function Change() {
-  const page = useUi((u) => u.live), on = useUi((u) => u.swapping), some = useStore((s) => !!s.project.parts[s.focus].snaps?.length), narrow = useNarrow()
+  const page = useUi((u) => u.live), on = useUi((u) => u.swapping), some = useStore((s) => !!s.project.parts[s.focus].snaps?.length), narrow = useTight()
   const text = page === 'knobs' ? (on ? 'Done' : 'Swap knobs') : page === 'macros' ? 'Edit macros' : 'Edit snapshots'
   if (page === 'pad' || page === 'patterns' || (page === 'snaps' && !some)) return null
   return <button type="button" className={narrow ? 'icon' : 'quick-edit'} aria-label={text} aria-pressed={page === 'knobs' ? on : undefined} onClick={() => (page === 'knobs' ? setUi({ swapping: !on }) : openDialog(page === 'macros' ? 'macros' : 'snaps'))}>{narrow ? <PencilSimple size={18} /> : text}</button>

@@ -10,39 +10,39 @@ import { editPart, endGesture, say, setParam, setState, state, useStore } from '
 import { Glyph, PICTURES, plain } from './Glyph.tsx'
 import { ModulePorts } from './Patch.tsx'
 import * as draw from './graphs.ts'
+import { useSolid } from './gesture.ts'
 import { ParamDial } from './Knob.tsx'
 import { Vary } from './Live.tsx'
 import { useParam } from './parts.tsx'
-import { useNarrow , GROUPS } from './ui.ts'
+import { GROUPS, useNarrow, usePhone } from './ui.ts'
 
 /** The settings of one module. Turning a knob elsewhere leaves its picture alone. */
 const useOwn = (m: ModuleDef) => useStore(useShallow((s) => { const v = s.project.parts[s.focus].params; return Object.fromEntries(m.params.map((p) => [p.id, v[p.id]])) }))
 
 /** The filter's curve, which is also a pad: across for the cutoff, up for the resonance. The two dials do the same from the keyboard. */
 function FilterPad() {
-  const p = useOwn(moduleById.get('filter')!), down = useRef<{ x: number; y: number; on: boolean } | null>(null), cut = mustParam('filter.cutoff'), res = mustParam('filter.res')
-  const move = (e: React.PointerEvent) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    setParam(cut.id, fromNorm(cut, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))))
-    setParam(res.id, fromNorm(res, Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height))))
-  }
+  const p = useOwn(moduleById.get('filter')!), box = useRef<HTMLDivElement>(null), down = useRef<{ id: number; x: number; y: number; cut: number; res: number; on: boolean } | null>(null), cut = mustParam('filter.cutoff'), res = mustParam('filter.res')
+  useSolid(box)
+  const put = (x: number, y: number) => { setParam(cut.id, fromNorm(cut, Math.max(0, Math.min(1, x)))); setParam(res.id, fromNorm(res, Math.max(0, Math.min(1, y)))) }
+  const move = (e: React.PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); put((e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height) }
   const x = toNorm(cut, p['filter.cutoff']) * 100, y = 40 - p['filter.res'] * 40
-  return <div className="graph pad" title="Drag across for the cutoff, up for the resonance" onPointerDown={(e) => {
+  const off = (e: React.PointerEvent) => { if (down.current?.id === e.pointerId) { down.current = null; endGesture() } }
+  return <div ref={box} className="graph pad" title="Drag across for the cutoff, up for the resonance" onPointerDown={(e) => {
     if (e.button || down.current) return
     e.currentTarget.setPointerCapture(e.pointerId)
     endGesture()
-    // A finger may be about to scroll: it has to move sideways first, or be lifted where it was put down.
-    down.current = { x: e.clientX, y: e.clientY, on: e.pointerType !== 'touch' }
+    // A mouse takes the point where it is. A finger moves it from where it stood, and sets it with a plain tap.
+    down.current = { id: e.pointerId, x: e.clientX, y: e.clientY, cut: toNorm(cut, p['filter.cutoff']), res: p['filter.res'], on: e.pointerType !== 'touch' }
     if (down.current.on) move(e)
   }}
     onPointerMove={(e) => {
       const d = down.current
-      if (!d) return
-      const dx = Math.abs(e.clientX - d.x)
-      if (!d.on && dx > 6 && dx > Math.abs(e.clientY - d.y)) d.on = true
-      if (d.on) move(e)
+      if (!d || d.id !== e.pointerId) return
+      if (e.pointerType !== 'touch') return move(e)
+      const r = e.currentTarget.getBoundingClientRect(), dx = e.clientX - d.x, dy = d.y - e.clientY
+      if (d.on || Math.hypot(dx, dy) > 7) { d.on = true; put(d.cut + dx / r.width, d.res + dy / (r.height * 1.6)) }
     }}
-    onPointerUp={(e) => { const d = down.current; down.current = null; if (d && !d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) move(e); endGesture() }} onPointerCancel={() => { down.current = null; endGesture() }}>
+    onPointerUp={(e) => { const d = down.current; if (!d || d.id !== e.pointerId) return; if (!d.on) move(e); off(e) }} onPointerCancel={off} onLostPointerCapture={off}>
     <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path className="g-grid" d="M0 14H100M33 0V40M66.5 0V40" /><path className="g-line" d={draw.response(p)} /></svg>
     <i style={{ left: `clamp(9px, ${x}%, 100% - 9px)`, top: `clamp(9px, ${y * 2.5}%, 100% - 9px)` }} />
     <Flow m={moduleById.get('filter')!} />
@@ -95,9 +95,17 @@ function Toggle({ p, short }: { p: ParamDef; short?: boolean }) {
 export function Control({ p, size }: { p: ParamDef; size?: 'l' | 'm' | 's' }) {
   return p.options?.length === 2 ? <Toggle p={p} /> : p.options ? <Choice p={p} /> : <ParamDial p={p} size={size} />
 }
+/** Names that fit under a pictogram. */
+const SHORT: Record<string, string> = { oscA: 'Osc A', oscB: 'Osc B', env1: 'Env 1', env2: 'Env 2', arp: 'Arp', master: 'Output' }
+/** On a phone one module fills the view, and these lead to the others of its section. A lamp shows which ones are switched on. */
+function Chips({ of }: { of: readonly string[] }) {
+  const module = useStore((s) => s.module), params = useStore((s) => s.project.parts[s.focus].params)
+  return <nav className="chips" aria-label="Module">{of.map((id) => { const m = moduleById.get(id)!, on = params[`${id}.on`]; return <button key={id} type="button" aria-current={module === id ? 'true' : undefined} onClick={() => { setState({ module: id }); document.getElementById('main')?.scrollTo(0, 0) }}>
+    <Glyph name={id} size={22} /><span>{SHORT[id] ?? m.name}{SHORT[id] && SHORT[id] !== m.name && <span className="sr">, {m.name}</span>}</span>{on !== undefined && <i className={on > 0.5 ? 'on' : ''}><span className="sr">{on > 0.5 ? ', on' : ', off'}</span></i>}</button> })}</nav>
+}
 function Module({ m }: { m: ModuleDef }) {
   const on = m.params.find((p) => p.id === `${m.id}.on`), live = useStore((s) => !on || s.project.parts[s.focus].params[on.id] > 0.5), chosen = useStore((s) => s.module === m.id)
-  const [wires, setWires] = useState(false), rest = m.params.filter((p) => p !== on), picks = rest.filter((p) => p.options), dials = rest.filter((p) => !p.options)
+  const [wires, setWires] = useState(false), narrow = useNarrow(), rest = m.params.filter((p) => p !== on), picks = rest.filter((p) => p.options), dials = rest.filter((p) => !p.options)
   return <section className={`mod mod-${m.id}${live ? '' : ' off'}${chosen ? ' chosen' : ''}`} style={{ '--n': dials.length + (m.id === 'filter' ? 2 : picks.length > 2 || (on && dials.length < 4) ? 1 : 0) } as React.CSSProperties} aria-label={m.name} onPointerDown={() => setState({ module: m.id })} onFocus={() => setState({ module: m.id })}>
     <header><Glyph name={m.id} /><h3>{plain(m.title)}</h3>{on && <Toggle p={on} short />}
       <button type="button" className="small reset" aria-label={`Reset ${m.name}`} title="Back to its defaults" onClick={() => { editPart('', (x) => ({ ...x, params: { ...x.params, ...Object.fromEntries(rest.map((p) => [p.id, p.def])) } })); say(`${m.name} back to its defaults`) }}><ArrowCounterClockwise size={16} /></button>
@@ -105,12 +113,12 @@ function Module({ m }: { m: ModuleDef }) {
     {on && <p className="about">{m.help}</p>}
     <Graph m={m} />
     {picks.length > 0 && <div className="picks">{picks.map((p) => <Control key={p.id} p={p} />)}</div>}
-    <div className="dials">{dials.map((p) => <ParamDial key={p.id} p={p} label={m.id === 'mixer' ? p.name.replace(' level', '').replace('Oscillator', 'Osc') : undefined} size={p.id === 'filter.cutoff' || p.id === 'master.volume' ? 'l' : 'm'} />)}</div>
+    <div className="dials">{dials.map((p) => <ParamDial key={p.id} p={p} label={m.id === 'mixer' ? p.name.replace(' level', '').replace('Oscillator', 'Osc') : undefined} size={!narrow && (p.id === 'filter.cutoff' || p.id === 'master.volume') ? 'l' : 'm'} />)}</div>
     {wires && <ModulePorts m={m} />}
   </section>
 }
 export function Shape() {
-  const narrow = useNarrow(), module = useStore((s) => s.module), here = GROUPS.find((g) => (g.of as readonly string[]).includes(module)) ?? GROUPS[0]
+  const narrow = useNarrow(), phone = usePhone(), last = useRef<Record<string, string>>({}), module = useStore((s) => s.module), here = GROUPS.find((g) => (g.of as readonly string[]).includes(module)) ?? GROUPS[0]
   const box = useRef<HTMLDivElement>(null), [top, setTop] = useState<string | null>(null), shown = narrow ? here.id : top ?? here.id, first = useRef(here.id)
   // Opens at the module chosen elsewhere, for instance on the 3D panel.
   useEffect(() => { if (!narrow && first.current !== GROUPS[0].id) document.getElementById(`g-${first.current}`)?.scrollIntoView({ block: 'start' }) }, [narrow])
@@ -123,18 +131,22 @@ export function Shape() {
     return () => { for (const t of ['pointerover', 'pointerdown', 'focusin']) el.removeEventListener(t, point); setState({ hover: null }) }
   }, [])
   const go = (g: (typeof GROUPS)[number]) => {
-    if (narrow) { setState({ module: g.of[0] }); return document.getElementById('main')?.scrollTo(0, 0) }
+    // Each section opens again at the module that was used last.
+    if (narrow) { setState({ module: phone ? last.current[g.id] ?? g.of[0] : g.of[0] }); return document.getElementById('main')?.scrollTo(0, 0) }
     document.getElementById(`g-${g.id}`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
   const scrolled = () => {
     const el = box.current!, y = el.scrollTop + 80, end = el.scrollTop + el.clientHeight >= el.scrollHeight - 2
     setTop(end ? GROUPS[GROUPS.length - 1].id : (GROUPS.findLast((g) => (document.getElementById(`g-${g.id}`)?.offsetTop ?? 0) <= y) ?? GROUPS[0]).id)
   }
-  return <div className="shape" ref={box} onScroll={narrow ? undefined : scrolled}>
-    <div className="groups"><div className="seg" role="group" aria-label="Section">{GROUPS.map((g) => <button key={g.id} type="button" aria-pressed={g.id === shown} onClick={() => go(g)}>{g.name}</button>)}</div><Vary /><Explain /></div>
+  const known = (here.of as readonly string[]).includes(module) ? module : here.of[0]
+  last.current[here.id] = known
+  return <div className={phone ? 'shape one' : 'shape'} ref={box} onScroll={narrow ? undefined : scrolled}>
+    <div className="groups"><div className="seg" role="group" aria-label="Section">{GROUPS.map((g) => <button key={g.id} type="button" aria-pressed={g.id === shown} onClick={() => go(g)}>{g.name}</button>)}</div><Vary />{!narrow && <Explain />}</div>
+    {phone && <Chips of={here.of} />}
     {GROUPS.filter((g) => !narrow || g === here).map((g) => <section key={g.id} id={`g-${g.id}`} className={`group group-${g.id}`} aria-labelledby={`h-${g.id}`}>
       <h2 id={`h-${g.id}`}>{g.name}</h2>
-      <div className="mods">{g.of.map((id) => <Module key={id} m={moduleById.get(id)!} />)}</div>
+      <div className="mods">{g.of.filter((id) => !phone || id === known).map((id) => <Module key={id} m={moduleById.get(id)!} />)}</div>
     </section>)}
   </div>
 }

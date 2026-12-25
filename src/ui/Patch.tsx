@@ -1,4 +1,5 @@
 import type * as React from 'react'
+import { Question } from '@phosphor-icons/react/dist/csr/Question'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
@@ -8,8 +9,8 @@ import { INPUTS, MODULES, OUTPUTS, inputById, moduleById, outputById } from '../
 import type { ModuleDef, PortDef } from '../spec/types.ts'
 import { aloud, editPart, plug, say, setCable, setState, state, touchJack, unplug, useStore } from '../state/store.ts'
 import { Glyph } from './Glyph.tsx'
-import { Field, Slide, portName } from './parts.tsx'
-import { GROUPS, refocus, setUi, useNarrow, useUi } from './ui.ts'
+import { Field, Pop, Slide, portName } from './parts.tsx'
+import { GROUPS, landOn, refocus, setUi, useNarrow, useUi } from './ui.ts'
 
 const useCables = () => useStore((s) => s.project.parts[s.focus].cables)
 /** As short as on the panel, for the diagram. */
@@ -138,14 +139,26 @@ export function Diagram() {
     </div>
   </div>
 }
+const HOW = 'Press an output, then an input. The thin lines are wired in already, and those of the module you point at light up. A cable replaces them.'
+const HOLDING = (from: string) => `Holding a cable from ${portName(outputById.get(from)!.name)}. Press an input that is lit.`
+/** On a phone the list is far below the diagram, so what is in hand, or was pressed, is dealt with here. */
+function PatchLine() {
+  const pending = useStore((s) => s.pending), cables = useCables(), chosen = useStore((s) => s.cable), c = cables.find((x) => x.id === chosen)
+  if (pending) return <div className="patch-line"><p role="status">{HOLDING(pending)}</p><button type="button" onClick={(e) => { setState({ pending: null, announce: aloud('Cable put down') }); landOn(e, '.port.out', '.patch-head button') }}>Put down</button></div>
+  if (!c) return <div className="patch-line"><p>Press an output, then an input.</p></div>
+  const a = portName(outputById.get(c.from)!.name), b = portName(inputById.get(c.to)!.name)
+  return <div className="patch-line on"><Slide label={`${a} to ${b}`} value={c.amount} min={-1} max={1} step={0.01} text={`${Math.round(c.amount * 100)}%`} def={1} onChange={(amount) => setCable(c.id, { amount })} />
+    <button type="button" className="icon" aria-label={`Remove this cable, from ${a} to ${b}`} onClick={(e) => { unplug(c.id); landOn(e, '.port.out', '.patch-head button') }}><Trash size={20} /></button></div>
+}
 /** What this view is for and how it works. Beside the diagram on a large screen, above it on a phone. */
 export function PatchHead() {
   const pending = useStore((s) => s.pending), diagram = useUi((u) => u.diagram), narrow = useNarrow()
-  return <div className="patch-head">
+  return <><div className="patch-head">
       <div className="bar"><h2>Cables</h2>
-        <div className="seg" role="group" aria-label="Show the patch as"><button type="button" aria-pressed={diagram} onClick={() => setUi({ diagram: true })}>Diagram</button><button type="button" aria-pressed={!diagram} onClick={() => setUi({ diagram: false })}>Panel</button></div></div>
-      <p className="help">{pending ? `Holding a cable from ${portName(outputById.get(pending)!.name)}. Press an input that is lit. Press the output again, or Escape, to put it down.` : 'Press an output, then an input. The thin lines are wired in already, and those of the module you point at light up. A cable replaces them. The bin in the list takes it out.'}{narrow && diagram && !pending && ' Slide the diagram sideways to see the rest.'}</p>
-  </div>
+        <div className="seg" role="group" aria-label="Show the patch as"><button type="button" aria-pressed={diagram} onClick={() => setUi({ diagram: true })}>Diagram</button><button type="button" aria-pressed={!diagram} onClick={() => setUi({ diagram: false })}>Panel</button></div>
+        {narrow && <Pop label="How cables work" icon={<Question size={20} />}><p className="help">{HOW} Press a cable to change or remove it. Slide the diagram sideways to see the rest of it.</p></Pop>}</div>
+      {narrow ? null : pending ? <p className="help">{HOLDING(pending)} Press the output again, or Escape, to put it down.</p> : <p className="help">{HOW} The bin in the list takes it out.</p>}
+  </div>{narrow && <PatchLine />}</>
 }
 /** The cable being made, and every cable with its amount. */
 export function PatchList() {

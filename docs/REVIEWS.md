@@ -2,6 +2,44 @@
 
 The reviewers were AI agents that had not worked on the code. No person has judged the sound by ear.
 
+## Before v2.2.0
+Two reviews of the finished touch and layout work: one read the code, the other used the app in Chromium with an emulated finger at phone, tablet and desktop sizes. Neither had a real phone.
+
+### Code
+| Finding | Fix | Test |
+|---|---|---|
+| High. Two fingers on plus or minus left a row of steps that nothing ended | The first finger counts, and only its own end stops it | `touch-hands` |
+| High. Looking at the value field without typing put the old value back after the next step | Only what was typed is applied | `touch-hands` |
+| A typed value was lost when the next press was outside the panel or on another knob | It is applied first; Escape drops it | `touch-hands` |
+| "2.4" typed for a cutoff became 20 Hz, and a phone's number pad has no k | Read as kilohertz where hertz cannot be meant | `values` |
+| A macro set to its own value added a step to Undo and cleared Redo | Nothing happens | `gesture` |
+| A 3D view closed with a finger on a knob left its value on the screen | The turn ends with the view | |
+| The panel for a knob neither took nor returned the focus | It does both | |
+| The step grid could be left without a place for Tab, or open on the wrong half | Both reset with the part and the pattern | |
+| The end of a second finger could end the turn of the first; a turn could go on in another part | Each turn belongs to one finger and one part | |
+| A key held while the sound failed to start stayed lit with Hold | It is let go | `input` |
+
+### Use, layout and accessibility
+| Finding | Fix | Test |
+|---|---|---|
+| A tablet on its side could only play the small keys of the 3D instrument | A keyboard in Perform, Shape and Patch, and one bar above it | `touch-hands` |
+| The piano roll moved 240 pixels when a note was selected | It stays under the finger. While testing this, WebKit was found to throw the roll to its highest notes at the first touch, already in v2.1.0; corrected | `touch-hands` |
+| Velocity bars did not line up with their notes | Same width as the grid | `touch-hands` |
+| Chord and Key could not be reached with the phone on its side | The panel ends where the view begins | `touch-hands` |
+| The lowest pads were behind the bottom bar | Four rows fit upright, two rows of eight sideways | `touch-hands` |
+| The line about the cable in hand scrolled away | It stays at the top | `touch-hands` |
+| No way to select several notes with a finger | **Select several** | `touch-hands` |
+| Some menus in Shape showed no value | The name stands above the menu | `touch-hands` |
+| No Record, metronome or tempo in Perform at 320 by 568 | Under **More** | `touch-hands` |
+| Help gave touch users the instructions for a mouse | Their own, with the computer keys folded away | |
+| 460 presses of Tab to pass the list of sounds | One stop | `hands` |
+| Sequence was eleven screens long on a phone | Five sections, with the transport in view when the phone is upright | `touch` |
+| Messages covered the keys | They lie over the wave | `touch-hands` |
+| No octave control in Shape and Patch on a phone | At the ends of the keyboard | `touch-hands` |
+| Cut-off texts, faint icons in Graphite, no sounds in view when the list opens sideways, narrow buttons | Corrected. On phones narrower than 420 pixels the arrow beside the metronome is 32 pixels wide, not 44 | |
+
+Left as they are: Shift makes a drag finer but arrow keys coarser, and **Mix** in the reverb module is called **Reverb mix** among the four quick knobs, where its module is not in sight.
+
 ## Before v2.1.0
 Four reviews: one of the sound fixes as soon as they were written, and three of the finished version (sound and saving; the journeys of a newcomer in a browser on four screen sizes; 3D, licences and texts).
 

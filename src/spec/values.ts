@@ -56,6 +56,22 @@ export function formatValue(p: ParamDef, value: number, synced = false): string 
   }
 }
 
+/**
+ * The next value up or down that is worth hearing, for buttons with a plus and a minus: one per cent, one semitone, one cent, one division,
+ * and about two per cent of a frequency or a time, on round numbers.
+ */
+export function nudge(p: ParamDef, value: number, by: 1 | -1, synced = false): number {
+  if (synced) return fromNorm(p, clamp(divisionFromNorm(toNorm(p, value)) + by, 0, DIVISIONS.length - 1) / (DIVISIONS.length - 1))
+  if (isStepped(p)) return clamp(Math.round(value) + by, p.min, p.max)
+  const grid = (g: number, steps = 1) => Number(clamp(((by > 0 ? Math.floor(value / g + 1e-6) : Math.ceil(value / g - 1e-6)) + by * steps) * g, p.min, p.max).toPrecision(9))
+  // From the figure that is shown, which may be rounded: a press always shows the next one.
+  if (p.unit === '%' || p.unit === 'ct') { const g = p.unit === '%' ? 0.01 : 1; return Number(clamp((Math.round(value / g) + by) * g, p.min, p.max).toPrecision(9)) }
+  // Two figures say most of what is heard. Where the display shows fewer, the step grows until it can be read there.
+  const unit = 10 ** (Math.floor(Math.log10(Math.abs(value) || (p.max - p.min) / 100)) - 1), now = formatValue(p, value)
+  for (const k of [0.2, 0.5, 1, 2, 5, 10]) for (const steps of [1, 2]) { const v = grid(unit * k, steps); if (Math.abs(v - value) > Math.abs(value) * 0.009 && formatValue(p, v) !== now) return v }
+  return by > 0 ? p.max : p.min
+}
+
 const SCALE: Record<string, number> = { khz: 1000, k: 1000, hz: 1, ms: 0.001, s: 1, sec: 1, '%': 0.01 }
 /**
  * Reads what someone typed for a control: "2.4k", "350 ms", "60%", "-7", "Saw", "1/8". A bare number means what the control shows:
@@ -81,6 +97,7 @@ export function parseValue(p: ParamDef, typed: string, now: number, synced = fal
   const n = Number(m[1]), unit = m[2]
   if (p.unit === '%') return sanitize(p, n / 100)
   if (p.unit === 's') return sanitize(p, n * (SCALE[unit] ?? (unit ? 1 : now < 1 ? 0.001 : 1)))
-  if (p.unit === 'Hz') return sanitize(p, n * (SCALE[unit] ?? 1))
+  // "2.4" where hertz start at 20 can only mean kilohertz, and a phone's number pad has no k.
+  if (p.unit === 'Hz') return sanitize(p, n * (SCALE[unit] ?? (n > 0 && n < p.min && n * 1000 <= p.max ? 1000 : 1)))
   return sanitize(p, n)
 }

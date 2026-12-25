@@ -30,6 +30,7 @@ for (const [n, o] of Object.entries(all)) {
   }
   if (n === 'phone') {
     await p.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Sequence' }).click()
+    await p.getByRole('button', { name: 'Roll', exact: true }).click()
     await p.locator('.roll').evaluate((e) => e.scrollIntoView({ block: 'center' }))
     await p.screenshot({ path: `${out}/${n}-roll.png` })
     await p.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Perform' }).click()

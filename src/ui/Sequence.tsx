@@ -1,6 +1,8 @@
 import type * as React from 'react'
 import { ArrowDown } from '@phosphor-icons/react/dist/csr/ArrowDown'
 import { ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp'
+import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft'
+import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { Copy } from '@phosphor-icons/react/dist/csr/Copy'
 import { Plus } from '@phosphor-icons/react/dist/csr/Plus'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
@@ -18,7 +20,7 @@ import { toTop } from './Header.tsx'
 import { Field, Slide } from './parts.tsx'
 import { KeyAndScale } from './Perform.tsx'
 import { Ideas, NoteEdit, PhraseTools, PianoRoll, hear, nowPlaying, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
-import { refocus, useNarrow } from './ui.ts'
+import { refocus, setUi, useNarrow, usePhone, useSlim, useUi } from './ui.ts'
 
 /** The peak that leaves a part or the instrument, from -54 dB to full scale. It falls slowly; the number is the highest of the last two seconds. */
 function Level({ read, name }: { read: (tele: ArrayLike<number>) => number; name: string }) {
@@ -111,19 +113,25 @@ function keepOf(p: ReturnType<typeof usePart>) {
 }
 /** Sixteen steps a page. A press adds a note, a second accents it, a third clears it. */
 function Steps() {
-  const p = usePart(), pat = p.patterns[p.active], sel = useSel((x) => x.ids), page = useStore((s) => s.page), kit = isKit(p)
+  const p = usePart(), pat = p.patterns[p.active], sel = useSel((x) => x.ids), page = useStore((s) => s.page), kit = isKit(p), phone = useSlim(), wide = phone ? 8 : 16, [half, setHalf] = useState(0)
   const key = useStore((s) => s.project.key), scale = useStore((s) => s.project.scale)
   const [added, setAdded] = useState(0), [choice, setChoice] = useState(''), [cell, setCell] = useState('0:0'), keep = keepOf(p)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `added` stands for changes inside the set
   const rows = useMemo(() => [...new Set([...pat.notes.map((n) => n.pitch), ...keep])].sort((a, b) => b - a), [pat.notes, keep, added])
+  const pages = Math.ceil(pat.length / wide), first = page * 16 + (phone && page * 16 + 8 < pat.length ? half * 8 : 0), last = Math.min(pat.length, first + wide)
   const head = useRef<HTMLDivElement>(null), grid = useRef<HTMLDivElement>(null)
+  // Another part or pattern opens at its first step.
+  const which = useStore((s) => `${s.focus}:${s.project.parts[s.focus].active}`)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `which` is what changes
+  useLayoutEffect(() => setHalf(0), [which])
+  const turnTo = (n: number) => { setState({ page: Math.floor(n / 16) }); setHalf((n % 16) / 8) }
   useEffect(() => host.onTele(() => {
     const el = head.current
     if (!el) return
-    const at = Math.floor(patternHead()) - page * 16
-    el.style.opacity = at >= 0 && at < 16 ? '1' : '0'
+    const at = Math.floor(patternHead()) - first
+    el.style.opacity = at >= 0 && at < wide ? '1' : '0'
     el.style.setProperty('--at', String(Math.max(0, at)))
-  }), [page])
+  }), [first, wide])
   // Notes drawn in the piano roll can add a row up here. The page then scrolls along, so the roll stays under the pointer.
   const tall = useRef(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured whenever the number of rows changes
@@ -131,10 +139,9 @@ function Steps() {
     const h = grid.current!.offsetHeight, by = tall.current ? h - tall.current : 0, box = grid.current!.closest('.sequence')!
     tall.current = h
     if (!by || document.activeElement?.getAttribute('role') !== 'application') return
-    if (getComputedStyle(box).overflowY === 'visible') window.scrollBy({ top: by, behavior: 'instant' }); else box.scrollTop += by
+    (getComputedStyle(box).overflowY === 'visible' ? document.getElementById('main')! : box).scrollTop += by
   }, [rows.length])
-  const pages = Math.ceil(pat.length / 16), first = page * 16
-  const here = Number(cell.split(':')[0]) < rows.length && first + Number(cell.split(':')[1]) < pat.length
+  const here = Number(cell.split(':')[0]) < rows.length && Number(cell.split(':')[1]) < wide && first + Number(cell.split(':')[1]) < pat.length
   const press = (step: number, pitch: number) => {
     const n = pat.notes.find((x) => Math.floor(x.start) === step && x.pitch === pitch)
     endGesture()
@@ -165,14 +172,15 @@ function Steps() {
   </>
   return <section aria-labelledby="steps-h">
     <div className="bar"><h2 id="steps-h">Steps</h2>
-      {pages > 1 && <div className="seg" role="group" aria-label="Step page">{Array.from({ length: pages }, (_, i) => <button key={i} type="button" aria-pressed={i === page} onClick={() => setState({ page: i })}>{i * 16 + 1}–{Math.min(pat.length, i * 16 + 16)}</button>)}</div>}
+      {pages > 1 && phone && <div className="pager" role="group" aria-label="Step page"><button type="button" className="icon" aria-label="Steps before" disabled={first === 0} onClick={() => turnTo(first - 8)}><CaretLeft size={18} /></button><span role="status">{first + 1}–{last}<span> of {pat.length}</span></span><button type="button" className="icon" aria-label="Steps after" disabled={last >= pat.length} onClick={() => turnTo(first + 8)}><CaretRight size={18} /></button></div>}
+      {pages > 1 && !phone && <div className="seg" role="group" aria-label="Step page">{Array.from({ length: pages }, (_, i) => <button key={i} type="button" aria-pressed={i === page} onClick={() => setState({ page: i })}>{i * 16 + 1}–{Math.min(pat.length, i * 16 + 16)}</button>)}</div>}
       {!narrow && adding}
     </div>
-    <div className="scroll-x"><div className="steps" ref={grid} role="group" aria-label="Step grid. Press once for a note, again for an accent, again to clear.">
+    <div className="scroll-x"><div className={phone ? 'steps eight' : 'steps'} ref={grid} role="group" aria-label="Step grid. Press once for a note, again for an accent, again to clear.">
       <div className="steps-head" ref={head} aria-hidden="true" />
       {rows.map((pitch, r) => <div className="steps-row" key={pitch}>
         <button type="button" className="steps-name" onClick={() => hear(pitch)} aria-label={`Hear ${kit ? DRUMS[pitch % 12] : noteName(pitch)}`}>{kit ? DRUMS[pitch % 12] : noteName(pitch)}</button>
-        {Array.from({ length: 16 }, (_, c) => {
+        {Array.from({ length: wide }, (_, c) => {
           const step = first + c, n = pat.notes.find((x) => Math.floor(x.start) === step && x.pitch === pitch), off = step >= pat.length
           const held = !n && !off && pat.notes.some((x) => x.pitch === pitch && x.start < step && x.start + x.length > step + 0.3)
           return <button key={c} type="button" data-cell={`${r}:${c}`} disabled={off} className={`step${c % 4 === 0 ? ' beat' : ''}${n && sel.has(n.id) ? ' sel' : ''}`} aria-pressed={!!n} data-on={n ? (n.accent ? 2 : 1) : 0} data-held={held || undefined}
@@ -284,11 +292,25 @@ function Song() {
   </section>
 }
 
+const SECTIONS = [['steps', 'Steps'], ['roll', 'Roll'], ['mix', 'Mix'], ['lanes', 'Automation'], ['song', 'Song']] as const
 export function Sequence() {
   // Another song starts at the top.
   const loads = useStore((s) => s.loads)
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each song
   useEffect(() => toTop(), [loads])
+  // What was selected belongs to the pattern it was in.
+  const which = useStore((s) => `${s.loads}:${s.focus}:${s.project.parts[s.focus].active}`), phone = usePhone(), at = useUi((u) => u.section)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `which` is what changes
+  useEffect(() => select([]), [which])
+  // On a phone, one section at a time: all of them together are eleven screens long.
+  if (phone) return <div className="sequence">
+    <nav className="sections" aria-label="Sections of Sequence">{SECTIONS.map(([id, name]) => <button key={id} type="button" aria-current={id === at ? 'true' : undefined} onClick={() => { setUi({ section: id }); toTop() }}>{name}</button>)}</nav>
+    {at === 'steps' && <div className="plate"><PatternBar /><Steps /><NoteEdit /><PhraseTools /><Ideas /></div>}
+    {at === 'roll' && <div className="plate first"><PianoRoll /><NoteEdit /><PatternBar /><div className="bar"><KeyAndScale /></div></div>}
+    {at === 'mix' && <Mixer />}
+    {at === 'lanes' && <div className="plate"><Automation /></div>}
+    {at === 'song' && <div className="plate"><Song /></div>}
+  </div>
   // The music comes first: the mixer alone would fill most of the screen.
   return <div className="sequence">
     <div className="plate">

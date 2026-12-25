@@ -19,13 +19,13 @@ SYNTH-01 is a synthesizer in a web page. Open it, press **Turn on sound**, and p
 | **Sequence** | Steps, piano roll, automation, scenes and the mixer. |
 
 The four parts **A to D** are four complete instruments, each with its own sound, patterns, level and pan. On a phone, Play and the four views are at the bottom,
-and **3D** opens the instrument.
+and **3D** opens the instrument. Shape shows one module at a time there: choose a section, then a module; a small lamp shows which effects are on. Sequence has five sections there: Steps, eight at a time, Roll, Mix, Automation and Song.
 
 ## Finding a sound
 There are 110 sounds. Search by name, genre or character, such as *techno*, *warm* or *metallic*, press a family such as Bass or Pad, or open **Filter** to combine genre, character, bank and the way a sound is made.
 Pressing a sound loads it and plays nothing, unless **Preview a sound when I choose it** is on. The small play button beside it previews it as a phrase, a note or a chord, without loading it. **Previews** sets how loud and with what.
 
-- The star keeps a sound under **Favourites**.
+- The star keeps a sound under **Favourites**. The **i** beside it tells what a sound is good for, how it is made, and what is worth moving.
 - **Compare** lets you hear the sound as it was. Your changes stay; press again to go back to them. **Undo changes** drops them.
 - **Save sound** keeps your own version under **Yours**, with a family and tags. There you can rename, duplicate, replace and delete it, and under **Files** export all your sounds as one file.
 
@@ -39,19 +39,24 @@ Pressing a sound loads it and plays nothing, unless **Preview a sound when I cho
 ## Controls
 - **Transport:** Play, Pause, Stop and Record are at the top. **Stop** ends the song and held notes and lets echoes ring out. The hand, or Shift and the full stop key, ends all sound at once.
 - **Metronome:** press it to switch it on; the arrow beside it sets time signature, sound, subdivision, volume and count-in. **Tap** takes the tempo from your taps.
-- **Knobs:** drag up or down with a mouse, sideways with a finger. Shift makes it finer. Press twice for the default.
+- **Knobs:** drag up or down, or sideways. A knob turns from where it stands, so touching it changes nothing, and the page stays still while you turn. To scroll, start beside the knob.
+- **With a finger:** the value stands above your finger while you turn. **Tap a knob** for its large controls: minus and plus, which repeat while held, a slider, a field to type in, and the way back to the default. The keys stay in reach meanwhile.
+- A second finger on the same knob makes the movement finer.
+- **With a mouse:** Shift makes it finer, and pressing twice brings the default back.
 - **Exact values:** press the number under a knob and type, for instance `2.4k`, `350 ms` or `1/8`.
+- **Sliders:** with a finger, slide to move from where the slider stands, or tap to set it.
 - **Filter curve in Shape:** drag across for the cutoff, up for the resonance.
 - **3D instrument:** its knobs, faders, keys and jacks work. On a phone it opens with **3D**, or from the menu when the phone is held sideways. Drag beside it to turn it, scroll or pinch to zoom.
 - **Without 3D:** Settings can show a flat drawing with the same functions. Devices without WebGL 2 get it by themselves.
 
 ## Playing
-- **Octave, chord, key and scale** sit above the keys. On a phone, chord, key and scale are under **More**, with the bend and mod wheels. **Stay in key** moves every note to the nearest one in the key.
+- **The keys** on the screen are as many as fit at a width you can play. Several fingers play chords, and a finger may slide from key to key. On a phone the bar above names the keys that show; minus and plus move them by an octave. In Shape and Patch the same two buttons stand at the ends of the keyboard.
+- **Octave, chord, key and scale** sit above the keys. On a phone, and on a tablet held sideways, chord, key and scale are under **More**, with the bend and mod wheels. **Stay in key** moves every note to the nearest one in the key.
 - The small arrow beside **Chord** opens its **Voicing**: inversions or a wide spread. To teach the keys a chord of your own, press **Hold**, play it, and press **Remember the chord I hold** there.
 - **Hold** keeps notes sounding after you let go, until your next press or **Stop**. It works for screen keys, letter keys, the 3D keys and MIDI.
 - **Arp** switches the arpeggiator on and stays lit while it is. Order (Up, Down, Up-down, Down-up, Played, Random, Chord), rate, range and length are in Shape, under Motion.
 - **Pads** show sixteen notes of the scale, or the drums when the sound is a drum kit.
-- On a very short phone screen, tempo, metronome and record are in Sequence only.
+- With the phone held sideways, record, metronome and tempo are in the bar above the keys, and **Tap the tempo** is with the metronome. On a very short upright screen they are under **More** and in Sequence.
 
 ## Playing live
 Beside the display in Perform, choose what lies under your hands.
@@ -68,14 +73,14 @@ Beside the display in Perform, choose what lies under your hands.
 
 ## Patching
 In **Patch**, press an output, then an input. Inputs that fit light up, and the others say why they do not fit. On the 3D instrument, drag from an output
-(solid ring) to an input (thin ring). Each cable has a strength, which may be negative.
+(solid ring) to an input (thin ring). On a phone, the line above the diagram says what you are holding, puts it down, and sets or removes the cable you press. Each cable has a strength, which may be negative.
 
 Modules are already wired inside, and a cable replaces that wiring. An input takes one cable. A sound led past the amplifier, for instance from an oscillator
 straight to an effect, sounds while a key is down and then fades with the release of envelope 2. An LFO led into an effect is heard only while the part plays.
 
 ## Making a song
 1. Choose a part and a sound.
-2. Tap steps, draw notes in the piano roll, or press **Record notes** and play. From a standstill, recording starts with one bar of count-in.
+2. Tap steps, draw notes in the piano roll, or press **Record notes** and play. From a standstill, recording starts with one bar of count-in. **Select several**, above the roll, lets each note you press join the selection or leave it, and a drag over empty space select what it covers. That is the way to do it with a finger.
    Knobs and macros you turn while recording are written into the automation of the pattern.
 3. Collect patterns into scenes and play them as a song.
 

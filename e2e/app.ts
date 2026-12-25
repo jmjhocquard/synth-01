@@ -82,3 +82,6 @@ export async function turnOn(page: Page) {
   await page.getByRole('button', { name: 'Turn on sound' }).click()
   await expect(page.locator('.mute').first()).toHaveAttribute('data-sound', 'running')
 }
+
+/** Phones show one section of Sequence at a time. */
+export const section = (page: Page, name: string) => page.getByRole('navigation', { name: 'Sections of Sequence' }).getByRole('button', { name, exact: true }).tap()

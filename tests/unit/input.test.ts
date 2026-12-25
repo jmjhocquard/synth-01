@@ -80,8 +80,23 @@ describe('held notes', () => {
       ready(true)
       await new Promise((r) => setTimeout(r))
       expect(ringing()).toEqual([])
+      // Nor does it stay lit, as if it were sounding.
+      expect([...engine.soundingNotes()]).toEqual([])
       if (by === 'Hold') engine.setHold(false); else receive('k', [CC, 64, 0])
     }
+  })
+  it('a key still held when the sound could not start is not kept by Hold when it is let go', async () => {
+    let ready = (_: boolean) => {}
+    wire.state = 'suspended'
+    wire.heard = (ms) => (ms ? new Promise((r) => { ready = r }) : Promise.resolve(false))
+    engine.setHold(true)
+    engine.noteOn('kb:1', 62, 0.8)
+    await new Promise((r) => setTimeout(r))
+    ready(false)
+    await new Promise((r) => setTimeout(r))
+    engine.noteOff('kb:1')
+    expect([...engine.soundingNotes()]).toEqual([])
+    engine.setHold(false)
   })
   it('sliding over keys before the sound has started leaves only the last one sounding', async () => {
     let ready = (_: boolean) => {}

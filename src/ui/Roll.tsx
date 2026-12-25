@@ -5,7 +5,9 @@ import { ArrowRight } from '@phosphor-icons/react/dist/csr/ArrowRight'
 import { ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { MagnifyingGlassMinus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassMinus'
 import { MagnifyingGlassPlus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassPlus'
+import { SelectionPlus } from '@phosphor-icons/react/dist/csr/SelectionPlus'
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { create } from 'zustand'
 import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
@@ -18,7 +20,7 @@ import { clamp } from '../spec/values.ts'
 import { noteOff, noteOn, onKeys, struck } from '../state/engine.ts'
 import { addNote, addNotes, changeNotes, editPattern, endGesture, notify, pattern, removeNotes, say, setState, state, useStore } from '../state/store.ts'
 import { Field, Slide } from './parts.tsx'
-import { setUi, useUi } from './ui.ts'
+import { setUi, useCoarse, useNarrow, useUi } from './ui.ts'
 
 export const usePart = () => useStore((s) => s.project.parts[s.focus])
 /** The notes being edited, shared by the step grid, the piano roll and the tools between them. */
@@ -63,9 +65,11 @@ export function useHead(ref: React.RefObject<HTMLElement | null>, len: number) {
   }), [ref, len])
 }
 
+/** Pixels per step, from a whole pattern at a glance to single ticks. */
+const ZOOMS = [10, 17, 28, 44, 64]
 /** One bar per note, as tall as the note is loud. A mouse draws across them; a finger taps, so that it can still scroll. */
 function Velocities({ len, notes, ids }: { len: number; notes: readonly Note[]; ids: ReadonlySet<number> }) {
-  const box = useRef<HTMLDivElement>(null), draw = useRef(false), tap = useRef<{ x: number; y: number } | null>(null)
+  const zoom = useUi((u) => u.zoom), box = useRef<HTMLDivElement>(null), draw = useRef(false), tap = useRef<{ x: number; y: number } | null>(null)
   const set = (e: React.PointerEvent) => {
     const r = box.current!.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * len, velocity = clamp(1 - (e.clientY - r.top) / r.height, 0.05, 1)
     const near = notes.filter((n) => n.start < len).reduce<Note | null>((b, n) => (Math.abs(n.start + 0.25 - x) < Math.abs((b?.start ?? 1e9) + 0.25 - x) ? n : b), null)
@@ -74,7 +78,7 @@ function Velocities({ len, notes, ids }: { len: number; notes: readonly Note[]; 
     changeNotes(new Set((some.length ? some : stack).map((n) => n.id)), (n) => ({ ...n, velocity }), 'vel')
   }
   // The slider named Velocity below the grid does the same for the keyboard and for screen readers.
-  return <div className="vel" ref={box} aria-hidden="true"
+  return <div className="vel" ref={box} aria-hidden="true" style={{ minWidth: len * ZOOMS[zoom] }}
     onPointerDown={(e) => { if (e.button) return; endGesture(); if (e.pointerType === 'touch') { tap.current = { x: e.clientX, y: e.clientY }; return } e.currentTarget.setPointerCapture(e.pointerId); draw.current = true; set(e) }}
     onPointerMove={(e) => { if (draw.current) set(e) }}
     onPointerUp={(e) => { if (tap.current && Math.hypot(e.clientX - tap.current.x, e.clientY - tap.current.y) < 8) set(e); tap.current = null; draw.current = false; endGesture() }}
@@ -108,7 +112,7 @@ export function NoteEdit() {
   // Moved as a group from where they stand, so chords and rhythms keep their shape at the ends.
   const lift = (v: number) => { const by = pitchRoom(chosen.map((n) => n.pitch), v - one.pitch); set('pitch', (n) => ({ ...n, pitch: n.pitch + by })) }
   const slide = (v: number) => { const by = shiftRoom(chosen.map((n) => n.start), v - one.start, len); set('start', (n) => ({ ...n, start: n.start + by })) }
-  const name = (n: number) => (kit && n >= 60 && n < 72 ? DRUMS[n % 12] : noteName(n)), times = one?.repeat ?? 1
+  const name = (n: number) => (kit && n >= 60 && n < 72 ? DRUMS[n % 12] : noteName(n)), times = one?.repeat ?? 1, coarse = useCoarse()
   return <div className="note-edit" role="group" aria-label="Selected notes">
     {one ? <>
       <p>{chosen.length === 1 ? `${name(one.pitch)} at step ${Math.round((one.start + 1) * 100) / 100}` : `${chosen.length} notes`}</p>
@@ -122,7 +126,7 @@ export function NoteEdit() {
         <button type="button" aria-pressed={one.accent} onClick={() => { endGesture(); set('', (n) => ({ ...n, accent: !one.accent })) }}>Accent</button>
         <button type="button" onClick={(e) => { say(`Deleted ${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`); removeNotes(sel); select([]); e.currentTarget.closest('.plate')?.querySelector<SVGElement>('[role="application"]')?.focus({ preventScroll: true }) }}>Delete</button>
       </div>
-    </> : <p>Press a step or the piano roll to add a note, then change it here. Drag across empty space in the roll to select several.</p>}
+    </> : <p>Press a step or the piano roll to add a note, then change it here. {coarse ? 'Select several, above the roll, lets you choose more than one.' : 'Drag across empty space in the roll to select several.'}</p>}
   </div>
 }
 /** Changes to the selected notes, or to the whole pattern when nothing is selected. */
@@ -227,8 +231,6 @@ function useStepInput() {
 }
 
 const LOW = 24, HIGH = 96
-/** Pixels per step, and whether one is small enough to see a whole pattern. */
-const ZOOMS = [10, 17, 28, 44, 64]
 const GRIDS = [[4, '1/4'], [2, '1/8'], [4 / 3, '1/8 triplet'], [1, '1/16'], [2 / 3, '1/16 triplet'], [0.5, '1/32'], [0, 'Free']] as const
 type Grab = { kind: 'move' | 'size' | 'box'; x: number; y: number; from: Note[]; step: number; pitch: number; moved: boolean; where: string }
 /** The pattern on screen. A drag that began in another one must not go on in this one. */
@@ -247,7 +249,6 @@ export function PianoRoll() {
   useEffect(() => {
     const ns = pat.notes.map((n) => n.pitch), mid = ns.length ? (Math.min(...ns) + Math.max(...ns)) / 2 : 62, el = scroller.current
     if (el) el.scrollTop = (HIGH - mid) * ROW - el.clientHeight / 2
-    select([])
   }, [p.active, focus, loads])
   // A pattern may have become shorter than where the cursor stood.
   const cur = { step: Math.min(here, lastPlace(len, unit)), pitch: spot }
@@ -257,16 +258,27 @@ export function PianoRoll() {
     const r = svg.current!.getBoundingClientRect()
     return { step: ((e.clientX - r.left) / r.width) * len, pitch: HIGH - Math.floor((e.clientY - r.top) / ROW) }
   }
+  /** What opens above the roll for a selected note must not move the roll from under the finger. */
+  const narrow = useNarrow(), still = (f: () => void) => {
+    const el = scroller.current!, y = el.getBoundingClientRect().top
+    flushSync(f)
+    const by = el.getBoundingClientRect().top - y
+    if (by && narrow) document.getElementById('main')!.scrollTop += by
+  }
+  /** Each press adds a note to the selection or takes it out, and a drag over empty space selects what it covers, also with a finger. */
+  const [several, setSeveral] = useState(false), many = useRef(false), out = useRef(-1)
+  many.current = several
   const snapTo = (v: number) => (quant ? Math.round(v / quant) * quant : v)
   const down = (e: React.PointerEvent) => {
     if (e.button) return
     const q = at(e), el = (e.target as Element).closest<SVGElement>('[data-id]'), n = el && pat.notes.find((x) => x.id === Number(el.dataset.id))
     svg.current!.setPointerCapture(e.pointerId)
-    svg.current!.focus()
+    svg.current!.focus({ preventScroll: true })
     endGesture()
     if (n) {
-      const next = sel.has(n.id) ? sel : e.shiftKey ? new Set([...sel, n.id]) : new Set([n.id])
-      setSel(next)
+      const next = sel.has(n.id) ? sel : e.shiftKey || several ? new Set([...sel, n.id]) : new Set([n.id])
+      out.current = several && sel.has(n.id) ? n.id : -1
+      still(() => setSel(next))
       const edge = (e.target as Element).classList.contains('grip')
       grab.current = { kind: edge ? 'size' : 'move', x: q.step, y: q.pitch, from: pat.notes.filter((x) => next.has(x.id)), step: q.step, pitch: q.pitch, moved: false, where: place() }
       setCur({ step: Math.floor(n.start), pitch: n.pitch })
@@ -295,12 +307,16 @@ export function PianoRoll() {
     grab.current = null
     endGesture()
     if (!g || g.where !== place()) return setBox(null)
+    if (g.kind !== 'box' && !g.moved && out.current >= 0) still(() => setSel(new Set([...sel].filter((id) => id !== out.current))))
     if (g.kind === 'box') {
-      if (box) setSel(new Set(pat.notes.filter((n) => n.start < Math.min(len, box[2]) && n.start + n.length > box[0] && n.pitch >= box[1] && n.pitch <= box[3]).map((n) => n.id)))
-      else if (sel.size > 1 && !e.shiftKey) setSel(new Set())
+      if (box) still(() => setSel(new Set([...(several ? sel : []), ...pat.notes.filter((n) => n.start < Math.min(len, box[2]) && n.start + n.length > box[0] && n.pitch >= box[1] && n.pitch <= box[3]).map((n) => n.id)])))
+      else if (several) { /* A press beside the notes changes nothing: that would lose the whole selection. */ }
+      else if (sel.size > 1 && !e.shiftKey) still(() => setSel(new Set()))
       else {
-        const start = quant ? Math.floor(g.step / quant) * quant : g.step, id = addNote({ start, pitch: g.pitch, length: (quant || 1) * 0.95 })
-        if (id > 0) { setSel(new Set([id])); setCur({ step: Math.floor(start), pitch: g.pitch }); hear(g.pitch) }
+        const start = quant ? Math.floor(g.step / quant) * quant : g.step
+        let id = 0
+        still(() => { id = addNote({ start, pitch: g.pitch, length: (quant || 1) * 0.95 }); if (id > 0) setSel(new Set([id])) })
+        if (id > 0) { setCur({ step: Math.floor(start), pitch: g.pitch }); hear(g.pitch) }
       }
       setBox(null)
     }
@@ -315,7 +331,7 @@ export function PianoRoll() {
   }
   // A finger on a note moves the note; anywhere else it scrolls. Only a cancelled touchstart does that in every browser.
   useEffect(() => {
-    const el = svg.current!, f = (e: TouchEvent) => { if ((e.target as Element).closest('[data-id]')) e.preventDefault() }
+    const el = svg.current!, f = (e: TouchEvent) => { if (many.current || (e.target as Element).closest('[data-id]')) e.preventDefault() }
     el.addEventListener('touchstart', f, { passive: false })
     return () => el.removeEventListener('touchstart', f)
   }, [])
@@ -364,6 +380,7 @@ export function PianoRoll() {
       <button type="button" disabled={!pat.notes.length || !quant} onClick={() => { const own = pat.notes.filter((n) => n.start < len), some = own.filter((n) => sel.has(n.id)); endGesture(); changeNotes(new Set((some.length ? some : own).map((n) => n.id)), (n) => ({ ...n, start: Math.max(0, Math.min(len - unit, Math.round(n.start / unit) * unit)) }), '') }}>Quantize</button>
       <button type="button" aria-pressed={stepping} title="While nothing plays, every key you press is written at the cursor, which then moves on by one grid step" onClick={() => setState({ stepIn: !stepping })}>Step input</button>
       {stepping && <button type="button" onClick={() => { const next = cur.step + (quant || 1); useSel.setState({ at: next >= len - 0.01 ? 0 : next }) }}>Rest</button>}
+      <button type="button" aria-pressed={several} title="Each note you press joins the selection or leaves it, and a drag over empty space selects what it covers" onClick={() => setSeveral(!several)}><SelectionPlus size={18} /> Select several</button>
       <div className="row zoom" role="group" aria-label="Zoom">
         <button type="button" className="icon" aria-label="Zoom out" disabled={zoom === 0} onClick={() => setUi({ zoom: zoom - 1 })}><MagnifyingGlassMinus size={18} /></button>
         <button type="button" className="icon" aria-label="Zoom in" disabled={zoom === ZOOMS.length - 1} onClick={() => setUi({ zoom: zoom + 1 })}><MagnifyingGlassPlus size={18} /></button>
@@ -373,7 +390,7 @@ export function PianoRoll() {
       <div className="roll-keys" aria-hidden="true">{Array.from({ length: HIGH - LOW + 1 }, (_, i) => HIGH - i).map((n) => <div key={n} className={[1, 3, 6, 8, 10].includes(n % 12) ? 'b' : ''}>{kit && n >= 60 && n < 72 ? DRUMS[n % 12] : n % 12 === 0 ? noteName(n) : ''}</div>)}</div>
       <div className="roll-grid" style={{ minWidth: len * ZOOMS[zoom] }}>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the editor is one composite widget */}
-        <svg ref={svg} width="100%" height={H} viewBox={`0 0 ${len} ${HIGH - LOW + 1}`} preserveAspectRatio="none" tabIndex={0} role="application"
+        <svg ref={svg} style={several ? { touchAction: 'none' } : undefined} width="100%" height={H} viewBox={`0 0 ${len} ${HIGH - LOW + 1}`} preserveAspectRatio="none" tabIndex={0} role="application"
           aria-label="Piano roll. Arrow keys move the cursor, Enter adds or selects a note, Shift with arrows moves it, Delete removes it, Control C and V copy and paste."
           onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={() => { grab.current = null; setBox(null); endGesture() }} onKeyDown={keyed}>
           {Array.from({ length: HIGH - LOW + 1 }, (_, i) => HIGH - i).map((n) => <rect key={n} x={0} y={HIGH - n} width={len} height={1} className={`rr${inScale(n, key, scale) ? ' in' : ''}${(n - key + 120) % 12 === 0 ? ' root' : ''}`} />)}
