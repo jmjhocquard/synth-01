@@ -239,7 +239,8 @@ export const previewLevel = (level: number) => host.send({ t: 'previewLevel', le
 // ---- live notes -------------------------------------------------------------------
 
 /** What each finger, key or MIDI note is holding, so releases always match their presses. */
-interface Held { part: number; notes: number[]; over: boolean; velocity: number }
+/** `up`: no finger is on it any more, only Hold or the pedal keeps it. */
+interface Held { part: number; notes: number[]; over: boolean; velocity: number; up?: boolean }
 const heldBy = new Map<string, Held>()
 /** Notes being recorded, by pitch, with where they were written. */
 const open = new Map<number, { id: number; start: number; len: number; part: number; pattern: number }>()
@@ -283,8 +284,9 @@ export function noteOn(source: string, note: number, velocity: number) {
   if (host.state !== 'running') {
     const pressed = performance.now(), asked = epoch
     void power().then(async (ok) => {
-      // Too late for a tap, but not for a key that is still down.
-      if (!ok && heldBy.get(source) === held) ok = await host.heard(30000)
+      // Too late for a tap, but not for a key that a finger is still on.
+      const down = () => heldBy.get(source) === held && !held.up
+      if (!ok) ok = down() && await host.heard(30000) && down()
       const still = heldBy.get(source) === held
       // A tap already over is still played if the sound was quick to start, unless the finger has slid on.
       if (!ok || held.over || asked !== epoch || (!still && (heldBy.has(source) || performance.now() - pressed > 1500))) return
@@ -300,8 +302,10 @@ export function noteOn(source: string, note: number, velocity: number) {
 function lift(h: { part: number; notes: number[] }) {
   for (const n of h.notes) if (![...heldBy.values()].some((x) => x.part === h.part && x.notes.includes(n))) host.send({ t: 'off', part: h.part, note: n })
 }
+/** The finger has gone, while something else keeps the note. */
+export function rest(source: string) { const h = heldBy.get(source); if (h) h.up = true }
 export function noteOff(source: string) {
-  if (state().hold && byHand(source) && heldBy.has(source)) kept.add(source)
+  if (state().hold && byHand(source) && heldBy.has(source)) { kept.add(source); rest(source) }
   else drop(source)
 }
 function drop(source: string) {

@@ -1,6 +1,6 @@
 import { type MidiMessage, parseMidi } from '../music/midi.ts'
 import { noteName } from '../music/theory.ts'
-import { PRESSURE, bend, ccName, controlChange, noteOff, noteOn, play, program, resume, releaseSources, stop } from '../state/engine.ts'
+import { PRESSURE, bend, ccName, controlChange, noteOff, noteOn, play, program, rest, resume, releaseSources, stop } from '../state/engine.ts'
 import { notify } from '../state/store.ts'
 import { setUi, useUi } from '../ui/ui.ts'
 
@@ -32,7 +32,7 @@ export function receive(device: string, bytes: ArrayLike<number>) {
       noteOn(src, m.a, Math.max(0.02, m.b))
       break
     case 'off':
-      if (pedal.has(line)) waiting.set(line, (waiting.get(line) ?? new Set()).add(src))
+      if (pedal.has(line)) { waiting.set(line, (waiting.get(line) ?? new Set()).add(src)); rest(src) }
       else noteOff(src)
       break
     case 'bend': bend(m.b); break

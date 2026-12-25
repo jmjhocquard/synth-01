@@ -64,6 +64,25 @@ describe('held notes', () => {
       expect(notes().filter((x) => x.startsWith('on'))).toEqual([])
     }
   })
+  it.each(['Hold', 'the pedal'])('a slow start does not play a key that only %s keeps, with no finger on it', async (by) => {
+    let ready = (_: boolean) => {}
+    wire.state = 'suspended'
+    wire.heard = (ms) => (ms ? new Promise((r) => { ready = r }) : Promise.resolve(false))
+    // Let go before the first wait is over, and in the middle of the long one.
+    for (const early of [true, false]) {
+      if (by === 'Hold') engine.setHold(true); else receive('k', [CC, 64, 127])
+      const source = by === 'Hold' ? 'kb:1' : 'midi:k:0:62'
+      if (by === 'Hold') engine.noteOn(source, 62, 0.8); else receive('k', [ON, 62, 90])
+      const up = () => { if (by === 'Hold') engine.noteOff(source); else receive('k', [OFF, 62, 0]) }
+      if (early) up()
+      await new Promise((r) => setTimeout(r))
+      if (!early) up()
+      ready(true)
+      await new Promise((r) => setTimeout(r))
+      expect(ringing()).toEqual([])
+      if (by === 'Hold') engine.setHold(false); else receive('k', [CC, 64, 0])
+    }
+  })
   it('sliding over keys before the sound has started leaves only the last one sounding', async () => {
     let ready = (_: boolean) => {}
     wire.state = 'off'
