@@ -76,19 +76,19 @@ Tested automatically in Chromium, Firefox and WebKit, and in simulated phones. *
 
 ## Measured performance
 
-On a desktop PC with a Radeon RX 9070 XT, in Chrome, at 1440 x 900 and 1.5 pixels per CSS pixel. The files came from the same machine, so network time is not included. Four runs on a computer that was also doing other work; the slowest loading was in the first run, with nothing cached.
+On a desktop PC with a Radeon RX 9070 XT, in Chrome, at 1440 x 900 and 1.5 pixels per CSS pixel. Four runs with the files on the same machine, while it was also doing other work, and one run (25 December 2026) against the public site over a fast home connection, with nothing else using the graphics card.
 
 | | |
 |---|---|
-| Download | 3.0 MB in 9 files, of which the 3D model is 2.4 MB |
-| Interface usable / 3D instrument ready | 0.14 to 0.41 s / 0.8 to 2.3 s |
-| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 95% within 17.8 ms; at most one frame of 50 ms per run |
+| Download from the public site | 1.5 MB in 9 files, of which the 3D model is 1.0 MB (3.0 and 2.4 MB unpacked) |
+| Interface usable / 3D instrument ready | public site 0.2 s / 1.2 s; same machine 0.14 to 0.41 s / 0.8 to 2.3 s |
+| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 95% within 17.8 ms; at most one frame of 50 ms per run, none on the public site |
 | Pointer move to drawn frame | median 17 ms |
 | Audio output delay | 50 ms |
 | Audio dropouts during those 20 s | none |
 | Audio load | 10 to 21% of one processor core |
 | JavaScript memory | 18 MB at the start, 20 MB after the 20 s |
-| WAV export of a 99 s song | 13 to 23 s in Chrome, 23 to 26 s in Firefox (without 3D) |
+| WAV export of a 99 s song | 8 to 23 s in Chrome, 23 to 26 s in Firefox (without 3D) |
 
 Slower machines get fewer pixels instead of fewer frames. These are figures from one fast computer; other graphics cards were not measured.
 
