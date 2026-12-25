@@ -3,7 +3,7 @@
 ## 2.0.0 (MK II), not released yet
 
 ### Sound on phones
-- The page asks iOS to treat it as a music player, so that silent mode does not mute it. Older versions of iOS get the same through a silent media element.
+- The page asks iOS to treat it as a music player, which should keep silent mode from muting it. Older versions of iOS are asked through a silent media element. This has not been confirmed on a real iPhone yet.
 - After a call, the lock screen or another app, the page checks whether the audio clock really moves, and repairs or restarts the sound engine if it does not.
 - A start that hangs ends after a few seconds with a message, and can be tried again.
 - A new **Sound** page tests the output, says what is wrong in plain words, and has a report to copy. The volume is there on phones too.

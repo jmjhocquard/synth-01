@@ -325,11 +325,12 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 .ctl-range output { font-weight: 600; } .ctl-range input { grid-column: 1 / -1; }
 
 /* ---- flat drawing and touch keys */
-.flat-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 10px; overflow: auto; }
+.flat-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 10px; overflow: auto; container-type: size; }
 .flat-note { background: var(--plate); padding: 10px 14px; border-radius: var(--r); }
 .flat-note button { margin-left: 10px; }
 .flat-scroll { overflow-x: auto; flex: none; }
-.flat { position: relative; width: 100%; min-width: 760px; max-width: 1100px; margin-inline: auto; user-select: none; }
+/* As wide as leaves room for the note above and the keys below: the panel is 636 by 280. */
+.flat { position: relative; width: 100%; min-width: 760px; max-width: clamp(760px, (100cqh - 194px) * 2.27, 1100px); margin-inline: auto; user-select: none; }
 .flat svg { display: block; width: 100%; }
 .fp-screen { position: absolute; box-shadow: 0 0 0 5px #1d1f1c; border-radius: 2px; pointer-events: none; }
 .fp-screen canvas { display: block; width: 100%; height: 100%; }

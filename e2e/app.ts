@@ -29,11 +29,18 @@ export const test = base.extend<{ problems: string[] }, { browser: Browser }>({
       addEventListener('unhandledrejection', (e) => note('rejection', e.reason))
       addEventListener('error', (e) => note(`error ${e.filename}:${e.lineno}`, e.error))
       addEventListener('pagehide', () => note('page left', ''))
+      addEventListener('pageshow', () => note('page shown', ''))
     })
     // Reloading while a page still works makes Firefox report this once, after `pagehide`, with no script, line or reason: it is the old page being taken down.
-    const torn = (text: string, url: string) => browserName === 'firefox' && !url && /^\[JavaScript Error: "uncaught exception: undefined"\]$/.test(text) && trail.at(-1)?.startsWith('trail page left')
+    // One such report is let through for each page left, and only until the next page shows.
+    let leaving = false
+    const torn = (text: string, url: string) => {
+      const yes = leaving && browserName === 'firefox' && !url && text === '[JavaScript Error: "uncaught exception: undefined"]'
+      if (yes) leaving = false
+      return yes
+    }
     page.on('console', (m) => {
-      if (m.text().startsWith('trail ')) trail.push(m.text())
+      if (m.text().startsWith('trail ')) { trail.push(m.text()); leaving = m.text().startsWith('trail page left') }
       if (m.type() === 'error' && !torn(m.text(), m.location().url)) { list.push(m.text()); trail.push(`logged from ${JSON.stringify(m.location())}`) }
     })
     page.on('pageerror', (e) => list.push(`${e} at ${page.url()} ${e.stack ?? ''}`))

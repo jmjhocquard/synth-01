@@ -124,17 +124,11 @@ jobs:
       site: ${{ steps.deploy.outputs.page_url }}${{ contains(github.ref, '-preview.') && 'mk2/' || '' }}
     env:
       PREVIEW: ${{ contains(github.ref, '-preview.') && 'yes' || '' }}
-      # The release that stays at the front door while a preview is shown beside it, and its commit.
-      RELEASED: v1.0.0
-      RELEASED_COMMIT: 4b20ad901238f8cafea141679a4d3a8724e5e5da
       SITE: https://jmjhocquard.github.io/synth-01/
     steps:
       - name: Refuse a tag that is neither a release nor a preview
         run: |
-          case "$GITHUB_REF_NAME" in
-            v*-preview.[0-9]*) ;;
-            *-*) echo "$GITHUB_REF_NAME is neither vX.Y.Z nor vX.Y.Z-preview.N"; exit 1 ;;
-          esac
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]] || { echo "$GITHUB_REF_NAME is neither vX.Y.Z nor vX.Y.Z-preview.N"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -145,11 +139,18 @@ jobs:
       - if: ${{ !env.PREVIEW }}
         run: mv dist site
       # A preview (v2.0.0-preview.1) never replaces the release: the released version is built again for the root, and the preview goes into mk2/.
+      - name: Find the release that is live, the one with the highest number
+        if: env.PREVIEW
+        id: released
+        run: |
+          tag=$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY" | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          echo "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - if: env.PREVIEW
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ env.RELEASED }}
+          ref: refs/tags/${{ steps.released.outputs.tag }}
           path: released
       - if: env.PREVIEW
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -160,7 +161,6 @@ jobs:
       - name: Put the preview beside the release, and stop if the release would change
         if: env.PREVIEW
         run: |
-          [ "$(git -C released rev-parse HEAD)" = "$RELEASED_COMMIT" ]
           (cd released && pnpm install --frozen-lockfile && pnpm build)
           mv released/dist site
           cd site

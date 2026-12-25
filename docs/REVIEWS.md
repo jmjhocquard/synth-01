@@ -41,12 +41,17 @@ Two more reviewers, who had not seen the project before, read everything written
 | High. The new offset filter kept a bad number for ever: one damaged sample would have silenced all four parts while the page said the sound was on | The bad block is dropped, and imported audio is cleaned | `sound` |
 | A preview shared its projects with the release, and the older version would have dropped what it does not know | The preview has a store of its own | |
 | Closing the case in Patch aimed the camera at the raised panel | It is aimed again once the case is closed | |
-| A mistyped tag could have published a test build as a release | Only `v1.2.3` and `v1.2.3-preview.1` are accepted, one at a time | |
+| A mistyped tag could have published a test build as a release | Only `v1.2.3` and `v1.2.3-preview.1` are accepted, one at a time. The first fix still let tags such as `v2.0` through; the release review found that | |
 | Patch on a phone began as an unexplained tangle, and cables ended behind modules | The explanation comes first, and cables show through | `touch` |
 | Play and the current view looked the same, and the first visit left hardly any keys on a phone | Different marks; the keys keep their room | `touch` |
 | Empty beats looked like notes, the playhead was hard to see, the mixer stood before the music, camera buttons covered the display | Changed | |
 
 The visual reviewer gave 27 of 40 points on the Impeccable scale before these changes; it was not scored again.
+
+### Release review
+Another new reviewer read everything changed after the second round and checked the public texts against the code. No defect in the sound, storage, camera or interface code. Fixed: tags that were neither a release nor a preview could still publish;
+previews would have stopped working after 2.0.0; the changelog called the effect on iPhones certain, although no real iPhone has confirmed it; the test exception for Firefox was wider than its description; one test depended on the speed of the machine;
+the flat panel hid its keys on a desktop until it was scrolled; six small errors in the guide, the architecture page and the README.
 
 ### Found by the tests themselves
 - 12 of 60 sounds with random extreme settings carried a constant offset, up to 88% of full scale. A 5 Hz filter before the limiter removes it (`tests/dsp/extremes.test.ts`).
@@ -125,7 +130,7 @@ Found while writing those tests, and fixed:
 ## Industrial design and 3D
 | # | Finding | Fix | Status |
 |---|---|---|---|
-| 1 | Blocker. Cables pass through the keyboard, and fold sharply at the lower plug | New `src/three/route.ts`: a lead passes over the controls, other plugs and earlier leads, and stays above the panel's lower edge. `tests/unit/cable.test.ts` checks all 904 possible connections against the keys, deck, cheeks, controls and display at three slacks, plus crowded panels and every preset. The same check on the old curve found 135 of 904 at rest hitting the keyboard (116) or deck controls (19). The arch is raised from its two ends to clear what lies below, short leads lie underneath, and each lead picks the side it hangs on. With 8, 16 or 24 random leads: no bend under 8 mm on runs over 60 mm (1.7 mm before), no kinks, no leads through each other. A lead pushed aside glides to its new place. Dense patches viewed from three angles on a real GPU | done |
+| 1 | Blocker. Cables pass through the keyboard, and fold sharply at the lower plug | New `src/three/route.ts`: a lead passes over the controls, other plugs and earlier leads, and stays above the panel's lower edge. `tests/unit/cable.test.ts` checks every possible connection (904 then, 889 now) against the keys, deck, cheeks, controls and display at three slacks, plus crowded panels and every preset. The same check on the old curve found 135 of 904 at rest hitting the keyboard (116) or deck controls (19). The arch is raised from its two ends to clear what lies below, short leads lie underneath, and each lead picks the side it hangs on. With 8, 16 or 24 random leads: no bend under 8 mm on runs over 60 mm (1.7 mm before), no kinks, no leads through each other. A lead pushed aside glides to its new place. Dense patches viewed from three angles on a real GPU | done |
 | 2 | Shadows stay behind when a control moves | `stage.ts` `tick()` redraws the shadow map whenever a part has moved | done, seen on a real GPU |
 | 3 | Output jacks look blocked by their printed disc | Blender `layout.py` line 97: a ring with inner radius about 3.0; check the clearance code | done in the rebuild, seen in renders and in the browser on a real GPU |
 | 4 | In Inside the floor cuts the case | `model.ts` `explode()`: chassis stays at 0, every other layer 0.06 higher, `keys` forward as far as `deck`; check the shadow camera | done, seen on a real GPU |

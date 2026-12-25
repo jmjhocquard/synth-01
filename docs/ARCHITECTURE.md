@@ -1,6 +1,6 @@
 # Architecture
 
-SYNTH-01 is a static web app. There is no server, no account and no network request after the page has loaded.
+SYNTH-01 is a static web app. There is no server, no account and no request to any other server. The 3D view, the export worker and the sound engine are loaded from the same site when they are needed.
 
 ```mermaid
 flowchart LR
@@ -34,7 +34,7 @@ drawing, the 3D view and the Blender scripts all read it. A control cannot exist
 | Perform | `Perform.tsx`, `Keys.tsx`, `StageView.tsx` | Choosing a sound, four quick controls, playing; the 3D instrument |
 | Shape | `Shape.tsx`, `Knob.tsx`, `graphs.ts` | Every control, in the order the sound passes through them |
 | Patch | `Patch.tsx` | Cables, as a diagram or on the 3D panel |
-| Sequence | `Sequence.tsx`, `Roll.tsx` | Mixer, step grid, piano roll, automation, song |
+| Sequence | `Sequence.tsx`, `Roll.tsx` | Step grid, piano roll, mixer, automation, song |
 
 Windows up to 900 px wide or 480 px high get a layout of their own, with the views at the lower edge, or at the left on a phone held sideways. `ui.ts` and
 `styles.css` use the same query. There the 3D instrument loads only when it is asked for.

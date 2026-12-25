@@ -163,7 +163,7 @@ test('says so when MIDI is refused or missing', async ({ page }) => {
   await page.getByRole('button', { name: 'Connect MIDI' }).click()
   await expect(page.getByRole('dialog')).toContainText(/refused|denied|blocked|not allowed/i)
 })
-test('the pattern a song plays is marked, and its steps show the place', async ({ page }) => {
+test('the pattern a song plays is marked, and the editor shows the place', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
   const third = page.getByRole('button', { name: 'Pattern 3', exact: true }), place = page.locator('.steps-head')
@@ -171,9 +171,16 @@ test('the pattern a song plays is marked, and its steps show the place', async (
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
   await expect(third).toHaveAttribute('aria-current', 'true')
   await expect(place).toHaveCSS('opacity', '0')
+  // The steps show one bar of four and the piano roll all of them, so only the roll shows the place however late this looks.
   await third.click()
-  await expect(place).toHaveCSS('opacity', '1')
+  await expect(page.locator('.roll-grid .head')).toHaveCSS('opacity', '1')
   await page.getByRole('button', { name: 'Stop', exact: true }).first().click()
   await expect(third).toHaveAttribute('aria-current', 'false')
   await expect(place).toHaveCSS('opacity', '0')
+})
+test('the flat panel shows its keys without scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openFlat(page)
+  const [keys, box] = await page.evaluate(() => ['.flat-wrap .keys', '.flat-wrap'].map((q) => document.querySelector(q)!.getBoundingClientRect().bottom))
+  expect(keys).toBeLessThanOrEqual(box + 1)
 })

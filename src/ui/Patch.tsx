@@ -46,9 +46,9 @@ export function ModulePorts({ m }: { m: ModuleDef }) {
   </div>
 }
 
-/** Left to right in the direction signals run. The arpeggiator has no jacks. */
 /** Shape's section of a module, for its colour. */
 const sectionOf = new Map(GROUPS.flatMap((g) => g.of.map((id) => [id as string, g.id] as const)))
+/** Left to right in the direction signals run. The arpeggiator has no jacks. */
 const COLUMNS = [['control', 'lfo1', 'lfo2'], ['env1', 'env2', 'util'], ['oscA', 'oscB', 'noise', 'sampler', 'grains'], ['mixer', 'filter', 'vca'], ['drive', 'phaser', 'chorus'], ['delay', 'reverb', 'master']]
 interface Spot { x: number; y: number }
 const bow = (a: Spot, b: Spot) => {

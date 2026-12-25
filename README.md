@@ -77,14 +77,14 @@ More in [architecture](docs/ARCHITECTURE.md) and [industrial design](docs/INDUST
 | Browser | Works | Notes |
 |---|---|---|
 | Chrome, Edge | Everything | |
-| Firefox | Everything | Exports take up to twice as long as in Chrome |
+| Firefox | Everything | Exports can take longer than in Chrome |
 | Safari | Everything but MIDI input | Safari has no Web MIDI |
 
 Tested automatically in Chromium, Firefox and WebKit, and in simulated phones. **Not tested on a physical iPhone, iPad or Android device, or in Safari itself.** Sound needs a click, tap or key press first; browsers require it. Without WebGL 2 you get the flat panel.
 
 ## Measured performance
 
-On a desktop PC with a Radeon RX 9070 XT, in Chrome, at 1440 x 900 and 1.5 pixels per CSS pixel. Four runs with the files on the same machine, while it was also doing other work, and one run (25 December 2026) against the public site over a fast home connection, with nothing else using the graphics card.
+**These speed figures were measured with version 1.0.0** and have not been repeated for 2.0.0; the 3D scene and the way sound is computed are nearly the same, the interface around them is new. On a desktop PC with a Radeon RX 9070 XT, in Chrome, at 1440 x 900 and 1.5 pixels per CSS pixel. Four runs with the files on the same machine, while it was also doing other work, and one run (25 December 2026) against the public site over a fast home connection, with nothing else using the graphics card.
 
 | | |
 |---|---|
@@ -126,7 +126,7 @@ pnpm measure                              # loudness of every sound and song
 
 ### Publishing and going back
 
-Pushing a version tag (`v1.2.3`) builds, tests and publishes that commit to GitHub Pages, then runs the browser tests again on the public site; nothing else publishes. To go back to an earlier release, give its commit a new, higher version tag and push that: `git tag -a v1.2.4 'v1.2.2^{}' -m 'Go back to 1.2.2' && git push origin v1.2.4`. A tag such as `v2.1.0-preview.1` publishes that version at `mk2/` beside the release, which stays as it is. Existing tags are never moved. Projects stay in each visitor's browser and are not touched by publishing.
+Pushing a version tag (`v1.2.3`) builds, tests and publishes that commit to GitHub Pages, then runs the browser tests again on the public site; nothing else publishes. To go back to an earlier release, give its commit a new, higher version tag and push that: `git tag -a v1.2.4 'v1.2.2^{}' -m 'Go back to 1.2.2' && git push origin v1.2.4`. A tag such as `v2.1.0-preview.1` publishes that version at `mk2/` beside the release, which stays as it is. Push one tag at a time: a newer one takes the place of one that is still waiting. Existing tags are never moved. Projects stay in each visitor's browser and are not touched by publishing.
 
 Each release was reviewed by AI agents that had not worked on the code. Their findings and fixes are in [docs/REVIEWS.md](docs/REVIEWS.md).
 

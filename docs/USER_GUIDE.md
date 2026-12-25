@@ -35,7 +35,7 @@ The star keeps it under **Favourites**. **Undo changes** brings back the sound a
 - **Without 3D:** Settings can show a flat drawing with the same functions. Devices without WebGL 2 get it by themselves.
 
 ## Playing
-- **Octave, chord, key and scale** sit above the keys, on a phone under **More**, with the bend and mod wheels. **Stay in key** moves every note to the nearest one in the key.
+- **Octave, chord, key and scale** sit above the keys. On a phone, chord, key and scale are under **More**, with the bend and mod wheels. **Stay in key** moves every note to the nearest one in the key.
 - **Hold** keeps notes sounding after you let go, until your next press. It works for screen keys, letter keys, the 3D keys and MIDI.
 - **Pads** show sixteen notes of the scale, or the drums when the sound is a drum kit.
 - On a very short phone screen, tempo, metronome and record are in Sequence only.
