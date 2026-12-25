@@ -1,6 +1,9 @@
 import { host } from '../audio/host.ts'
+import { TELE } from '../audio/protocol.ts'
 import { type RenderJob, jobSeconds } from '../audio/render.ts'
 import type { WavFormat } from '../audio/wav.ts'
+import { MidiError, readMidi } from '../music/midifile.ts'
+import { fromMidi } from '../project/frommidi.ts'
 import { USER_SAMPLE } from '../dsp/samples.ts'
 import { PARTS, type Score, swung, unswung } from '../dsp/score.ts'
 import type { SampleData } from '../dsp/voice.ts'
@@ -8,7 +11,7 @@ import { voicing, isScale } from '../music/theory.ts'
 import { type Project, ProjectError, parsePatch, parseProject } from '../project/schema.ts'
 import { mustParam, outputById } from '../spec/instrument.ts'
 import { fromNorm } from '../spec/values.ts'
-import { lastProject, loadSample, saveProject, storeSample, tidySamples } from './db.ts'
+import { copyName, db, lastProject, loadSample, saveProject, storeSample, tidySamples } from './db.ts'
 import { addNote, edit, editPatternAt, editPart, endGesture, loadPatch, notify, openProject, say, setParam, setState, state, useStore } from './store.ts'
 
 const lean = (p: Project): Score => ({ ...p, parts: p.parts.map((x) => ({ ...x, params: {}, cables: [] })) })
@@ -132,7 +135,7 @@ export function noteOn(source: string, note: number, velocity: number) {
     void power().then((ok) => {
       const still = heldBy.get(source) === held
       // A tap already over is still played if the sound was quick to start, unless the finger has slid on.
-      if (!ok || (!still && (heldBy.has(source) || performance.now() - pressed > 500))) return
+      if (!ok || (!still && (heldBy.has(source) || performance.now() - pressed > 1500))) return
       for (const n of notes) host.send({ t: 'on', part: held.part, note: n, vel: velocity })
       if (!still) lift(held)
     })
@@ -265,12 +268,17 @@ export const fileName = (s: string) => s.replace(/[^\p{L}\p{N} _-]+/gu, '').trim
 export async function openFile(file: File) {
   if (file.size > 10 * 1024 * 1024) return notify('error', 'That file is too large to be a SYNTH-01 project or sound.')
   try {
+    if (/\.midi?$/i.test(file.name)) {
+      const { project, left } = fromMidi(readMidi(new Uint8Array(await file.arrayBuffer())), file.name)
+      openProject(project, null)
+      return notify('info', left ? `${file.name} opened as a new project. It did not all fit: left out ${left}.` : `${file.name} opened as a new project.`)
+    }
     const raw: unknown = JSON.parse(await file.text())
     if ((raw as { format?: string })?.format === 'synth-01-patch') return loadPatch(parsePatch(raw))
     openProject(parseProject(raw), null)
     say('Project opened')
   } catch (e) {
-    notify('error', e instanceof ProjectError ? e.message : 'That file could not be read.')
+    notify('error', e instanceof ProjectError || e instanceof MidiError ? e.message : 'That file could not be read.')
   }
 }
 
@@ -321,13 +329,26 @@ function save(): Promise<boolean> {
 }
 export const saveNow = () => { clearTimeout(timer); return save() }
 
-let started = false
+/** Keeps the stored project as it is and goes on in a copy. False when nothing could be stored; the project is then unchanged. */
+export async function saveCopy(): Promise<boolean> {
+  if (!(await saveNow())) return false
+  const { loads, project, projectId } = state(), old = rows.get(loads) ?? projectId
+  const name = copyName(project.name, (await db.projects.toArray()).map((r) => r.name))
+  rows.delete(loads)
+  setState({ projectId: null, project: { ...state().project, name } })
+  if (await saveNow()) { notify('info', `You are now working in ${name}.`); return true }
+  if (old) rows.set(loads, old)
+  setState({ projectId: old, project: { ...state().project, name: project.name } })
+  return false
+}
+
+let started = false, songAt = 0
 export function boot(fallback: () => Project) {
   if (started) return
   started = true
   host.configure({
     score: () => state().project,
-    ready: () => {
+    ready: (again) => {
       wheels.mod.forEach((value, part) => { if (value) host.send({ t: 'wheel', part, value }) })
       sent.fill(null)
       host.send({ t: 'score', score: state().project, instant: true })
@@ -335,6 +356,8 @@ export function boot(fallback: () => Project) {
       const pr = state().probe
       host.send({ t: 'probe', output: pr ? outputById.get(pr)!.index : -1 })
       sendAllSamples()
+      // A new engine after a frozen one goes on where the song was.
+      if (again && state().playing) host.send({ t: 'play', from: songAt, countIn: 0 })
     },
     failed: () => {
       heldBy.clear()
@@ -343,6 +366,7 @@ export function boot(fallback: () => Project) {
       finishRecording()
     },
   })
+  host.onTele(() => { if (host.tele[TELE.playing]) songAt = host.tele[TELE.pos] })
   host.onEnded = () => setState({ playing: false })
   let loads = state().loads
   useStore.subscribe((s) => s.project, (b, a) => {
@@ -375,7 +399,7 @@ export function boot(fallback: () => Project) {
   window.addEventListener('blur', () => releaseSources('kb:'))
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
-      releaseSources('kb:')
+      for (const by of ['kb:', 'flat:', '3d:']) releaseSources(by)
       if (state().saved === 'pending') void saveNow()
     }
   })

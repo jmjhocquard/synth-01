@@ -2,6 +2,7 @@ import { USER_SAMPLE } from '../dsp/samples.ts'
 import type { Score } from '../dsp/score.ts'
 import type { SampleData } from '../dsp/voice.ts'
 import { PARAMS } from '../spec/instrument.ts'
+import { type AudioState, Life } from './life.ts'
 import { type FromKernel, TELE, type ToKernel } from './protocol.ts'
 import type { RenderJob } from './render.ts'
 import type { WavFormat } from './wav.ts'
@@ -11,7 +12,7 @@ import workletUrl from './worklet.ts?worker&url'
 /** Reading outputLatency in Firefox can deadlock the whole tab while an AudioWorklet starts, so a typical value stands in for it. */
 export const FIREFOX = typeof window !== 'undefined' && 'mozInnerScreenX' in window
 
-export type AudioState = 'off' | 'starting' | 'running' | 'suspended' | 'unsupported' | 'error'
+export type { AudioState }
 /** Longest live recording. Fifteen minutes of raw stereo is already about 350 MB. */
 export const TAPE_LIMIT = 900
 type Pending = { resolve: (r: Reply) => void; reject: (e: Error) => void; progress?: (f: number) => void }
@@ -61,15 +62,25 @@ class Crew {
 
 /** Owns the audio context, the worklet and the background worker. Nothing here touches React. */
 class AudioHost {
-  state: AudioState = 'off'
-  error = ''
-  ctx: AudioContext | null = null
+  readonly life = new Life({
+    build: (ctx) => this.build(ctx),
+    drop: () => this.close(),
+    ready: (again) => this.onReady(again),
+    reports: () => this.teleCount,
+    changed: () => { for (const f of this.watchers) f() },
+    failed: () => this.onFailed(),
+  })
+  get state(): AudioState { return this.life.state }
+  get error() { return this.life.error }
+  get ctx() { return this.life.ctx }
   /** Latest telemetry. Read it inside a frame; it is replaced, never mutated. */
   tele: Float32Array = new Float32Array(TELE.params + PARAMS.length)
   teleAt = 0
   teleCount = 0
   scope: AnalyserNode | null = null
   probe: AnalyserNode | null = null
+  /** Everything heard passes here on its way to the speaker, and is measured here. */
+  private bus: GainNode | null = null
   onEnded: () => void = () => {}
   private node: AudioWorkletNode | null = null
   private watchers = new Set<() => void>()
@@ -77,26 +88,21 @@ class AudioHost {
   /** Samples and live recordings. Never cancelled, so stopping an export cannot lose a take. */
   private helper = new Crew()
   private renderer = new Crew()
-  private booting: Promise<boolean> | null = null
   private samples = new Map<number, Promise<SampleData | null>>()
   private tape: (Take & { n: number; full: boolean; cut: boolean; done: ((x: Take) => void) | null }) | null = null
   private getScore: () => Score = () => { throw new Error('No project') }
-  private onReady: () => void = () => {}
+  private onReady: (again: boolean) => void = () => {}
   private onFailed: () => void = () => {}
   /** Called once when a recording reaches its limit. */
   onTapeFull: () => void = () => {}
 
-  configure(o: { score: () => Score; ready: () => void; failed: () => void }) {
+  configure(o: { score: () => Score; ready: (again: boolean) => void; failed: () => void }) {
     this.getScore = o.score
     this.onReady = o.ready
     this.onFailed = o.failed
-    // A finger going down does not count as a user gesture, only lifting it does. So a page whose
-    // first touch is a key starts its sound here.
-    const wake = () => this.wake()
-    for (const t of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(t, wake, { capture: true, passive: true })
-  }
-  private wake() {
-    if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {})
+    this.life.listen()
+    // Loaded ahead, so the first tap only has to start it.
+    void fetch(workletUrl).then((r) => r.arrayBuffer()).catch(() => {})
   }
   /** Called whenever `state` changes. */
   watch = (f: () => void) => {
@@ -108,11 +114,6 @@ class AudioHost {
     this.frames.add(f)
     return () => void this.frames.delete(f)
   }
-  private set(s: AudioState, error = '') {
-    this.state = s
-    this.error = error
-    for (const f of this.watchers) f()
-  }
   get rate() {
     return this.ctx?.sampleRate ?? 48000
   }
@@ -121,64 +122,65 @@ class AudioHost {
     return this.ctx ? this.ctx.baseLatency + (FIREFOX ? 0.05 : this.ctx.outputLatency || 0) : 0
   }
 
-  /**
-   * Call from a user gesture. Resolves true once the sound engine takes messages, which may be before
-   * the browser lets it be heard; every caller during start-up shares the same attempt.
-   */
+  /** Call from a user gesture. Resolves true once the engine takes messages, which may be before the browser lets it be heard. */
   start(): Promise<boolean> {
-    this.wake()
-    if (this.booting) return this.booting
-    if (this.node) return Promise.resolve(true)
-    this.booting = this.boot().finally(() => { this.booting = null })
-    return this.booting
+    return this.life.start()
   }
-  private async boot(): Promise<boolean> {
-    if (typeof AudioContext === 'undefined' || typeof AudioWorkletNode === 'undefined') {
-      this.set('unsupported', 'This browser cannot run live audio here. Open the page over localhost or HTTPS in a current browser. WAV and MIDI export still work.')
-      return false
-    }
-    this.set('starting')
-    try {
-      const ctx = new AudioContext({ latencyHint: 'interactive' })
-      this.ctx = ctx
-      this.wake()
-      await ctx.audioWorklet.addModule(workletUrl)
-      const node = new AudioWorkletNode(ctx, 'synth-01', {
-        numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 1], processorOptions: { score: this.getScore() },
-      })
-      node.port.onmessage = (e: MessageEvent<FromKernel>) => this.receive(e.data)
-      node.onprocessorerror = () => {
-        if (this.node !== node) return
-        this.close()
-        this.set('error', 'The sound engine stopped. Press Play to start it again.')
-        this.onFailed()
-      }
-      this.node = node
-      this.scope = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: 0.72 })
-      this.probe = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: 0.72 })
-      node.connect(ctx.destination, 0)
-      node.connect(this.scope, 0)
-      node.connect(this.probe, 1)
-      ctx.onstatechange = () => { if (this.ctx === ctx) this.set(ctx.state === 'running' ? 'running' : 'suspended') }
-      if (ctx.state === 'running') this.set('running')
-      // Resuming takes a moment even when allowed, so only call it paused if it stays that way.
-      else setTimeout(() => { if (this.ctx === ctx && this.state === 'starting') this.set(ctx.state === 'running' ? 'running' : 'suspended') }, 600)
-      this.onReady()
-      return true
-    } catch (e) {
-      this.close()
-      this.set('error', `Audio could not start: ${e instanceof Error ? e.message : String(e)}`)
-      return false
-    }
+  private async build(ctx: AudioContext) {
+    await ctx.audioWorklet.addModule(workletUrl)
+    if (this.life.ctx !== ctx) return
+    const node = new AudioWorkletNode(ctx, 'synth-01', {
+      numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 1], processorOptions: { score: this.getScore() },
+    })
+    node.port.onmessage = (e: MessageEvent<FromKernel>) => { if (this.node === node) this.receive(e.data) }
+    node.onprocessorerror = () => { if (this.node === node) this.life.fail('The sound engine stopped.') }
+    this.node = node
+    this.bus = new GainNode(ctx)
+    this.scope = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: 0.72 })
+    this.probe = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: 0.72 })
+    node.connect(this.bus, 0)
+    this.bus.connect(ctx.destination)
+    this.bus.connect(this.scope)
+    node.connect(this.probe, 1)
   }
   private close() {
-    void this.ctx?.close().catch(() => {})
-    this.ctx = this.node = this.scope = this.probe = null
+    this.node = this.scope = this.probe = this.bus = null
     this.teleCount = 0
     this.tele = new Float32Array(TELE.params + PARAMS.length)
     // A take that was running keeps what it has. The next engine knows nothing of it.
     if (this.tape) this.tape.cut = true
     if (this.tape?.done) this.finishTape()
+  }
+  /** Highest sample on the output bus in the last 4096, as a level from 0 to 1. This is the digital signal, not what a speaker does with it. */
+  peak(): number {
+    if (!this.scope) return 0
+    const x = new Float32Array(this.scope.fftSize)
+    this.scope.getFloatTimeDomainData(x)
+    let p = 0
+    for (const v of x) p = Math.max(p, Math.abs(v))
+    return p
+  }
+  /** Two soft tones made by the browser itself, past the instrument and its volume. Resolves with the highest level measured on the output bus. */
+  async testSound(): Promise<number> {
+    if (!(await this.start()) || !this.ctx || !this.bus) return 0
+    const ctx = this.ctx, bus = this.bus, t = ctx.currentTime + 0.05
+    for (const [i, hz] of [523.25, 783.99].entries()) {
+      const o = new OscillatorNode(ctx, { type: 'triangle', frequency: hz }), g = new GainNode(ctx, { gain: 0 }), at = t + i * 0.28
+      g.gain.setValueAtTime(0, at)
+      g.gain.linearRampToValueAtTime(0.32, at + 0.012)
+      g.gain.setTargetAtTime(0, at + 0.09, 0.12)
+      o.connect(g).connect(bus)
+      o.start(at)
+      o.stop(at + 0.9)
+      o.onended = () => g.disconnect()
+    }
+    let top = 0
+    for (let i = 0; i < 24; i++) {
+      await new Promise((r) => setTimeout(r, 50))
+      top = Math.max(top, this.peak())
+    }
+    this.life.note(`test sound measured ${top.toFixed(3)} on the output bus`)
+    return top
   }
   send(m: ToKernel) {
     this.node?.port.postMessage(m)

@@ -1,10 +1,11 @@
 import { X } from '@phosphor-icons/react/dist/csr/X'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import { host } from '../audio/host.ts'
 import { power } from '../state/engine.ts'
 import { dismiss, useStore } from '../state/store.ts'
 import { tape } from './jobs.ts'
-import { useUi } from './ui.ts'
+import { useAudio } from './Sound.tsx'
+import { openDialog, useUi } from './ui.ts'
 
 function Taping() {
   const [s, setS] = useState(0)
@@ -14,13 +15,13 @@ function Taping() {
 /** Messages and spoken announcements. An open dialog shows its own copy, because nothing outside a modal can be seen or read. */
 export function Notices() {
   const list = useStore((s) => s.notices), announce = useStore((s) => s.announce), taping = useUi((u) => u.taping)
-  const audio = useSyncExternalStore(host.watch, () => host.state)
+  const audio = useAudio()
   return <>
     <div className="sr" role="status" aria-live="polite">{announce}</div>
     <div className="notices">
       {taping && <Taping />}
-      {audio === 'suspended' && <div className="notice"><p>The browser paused the sound.</p><button type="button" onClick={() => void power()}>Resume</button></div>}
-      {(audio === 'error' || audio === 'unsupported') && <div className="notice err" role="alert"><p>{host.error}</p></div>}
+      {(audio === 'suspended' || audio === 'interrupted') && <div className="notice"><p>{audio === 'suspended' ? 'The browser paused the sound.' : 'Something else took over the sound.'}</p><button type="button" onClick={() => void power()}>Turn on sound</button></div>}
+      {(audio === 'error' || audio === 'unsupported') && <div className="notice err" role="alert"><p>{host.error}</p>{audio === 'error' && <button type="button" onClick={() => void power()}>Try again</button>}<button type="button" onClick={() => openDialog('sound')}>Details</button></div>}
       {list.map((n) => <div key={n.id} className={`notice ${n.kind === 'error' ? 'err' : ''}`} role={n.kind === 'error' ? 'alert' : 'status'}><p>{n.text}</p><button type="button" className="icon" aria-label="Dismiss" onClick={() => dismiss(n.id)}><X size={16} /></button></div>)}
     </div>
   </>

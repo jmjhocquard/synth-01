@@ -69,6 +69,12 @@ describe('MIDI files', () => {
     expect(tempo).toBe(600000)
     expect(notes).toEqual([[0, 0x91, 60, 127], [119, 0x81, 60, 0], [480, 0x91, 64, 64], [719, 0x81, 64, 0]])
   })
+  it('writes every strike of a repeated note', () => {
+    const p = newProject('Roll')
+    p.parts[0].patterns = [{ length: 16, lanes: [], notes: [{ id: 1, start: 0, length: 1, pitch: 60, velocity: 1, accent: false, probability: 1, repeat: 3 }, { id: 2, start: 15, length: 2, pitch: 62, velocity: 1, accent: false, probability: 1, repeat: 4 }] }]
+    const b = [...toMidi(p)], count = (pitch: number) => b.filter((x, i) => x === 0x90 && b[i + 1] === pitch && b[i + 2] === 127).length
+    expect([count(60), count(62)]).toEqual([3, 2])
+  })
   it('reads channel messages and ignores what it does not know', () => {
     expect(parseMidi([0x92, 60, 127])).toEqual({ type: 'on', channel: 2, a: 60, b: 1 })
     expect(parseMidi([0x90, 60, 0])?.type).toBe('off')

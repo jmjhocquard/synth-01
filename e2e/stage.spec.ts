@@ -11,7 +11,12 @@ test('the 3D instrument loads, answers the pointer and changes view', async ({ p
     if (t[0]) seen.add(t[0])
   }
   expect(seen.size).toBeGreaterThan(15)
-  for (const v of ['Inside', 'Patch Lab']) { await view(page, v); await expect(page.locator('.cam')).toBeVisible() }
+  await page.getByRole('button', { name: 'Look inside' }).click()
+  await expect(page.locator('.stats')).toContainText('draw calls')
+  await page.getByRole('button', { name: 'Close it up' }).click()
+  await view(page, 'Patch')
+  await page.getByRole('button', { name: 'Panel', exact: true }).click()
+  await expect(page.locator('.cam')).toBeVisible()
 })
 
 test('the picture is never empty while the window changes size', async ({ page }) => {

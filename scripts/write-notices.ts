@@ -17,8 +17,8 @@ function visit(name: string, from: string) {
   found.set(p.name, `${p.name} ${p.version}\nLicence: ${p.license}\n${p.homepage ?? ''}\n\n${readFileSync(join(at, file), 'utf8').trim()}\n${notice ? `\nNOTICE\n\n${readFileSync(join(at, notice), 'utf8').trim()}\n` : ''}`)
   for (const d of Object.keys(p.dependencies ?? {})) visit(d, at)
 }
-// The font is a build dependency, but its files are published.
-for (const d of [...Object.keys(own.dependencies), '@fontsource-variable/familjen-grotesk']) visit(d, root)
+// The fonts are build dependencies, but their files are published.
+for (const d of [...Object.keys(own.dependencies), ...Object.keys(own.devDependencies).filter((d) => d.startsWith('@fontsource'))]) visit(d, root)
 const line = `\n${'-'.repeat(78)}\n\n`
 writeFileSync(`${root}public/third-party-notices.txt`, `SYNTH-01 is released under the MIT licence. It includes the following third-party work, each under its own licence.\n${line}${[...found.values()].join(line)}`)
 console.log([...found.keys()].join(', '))

@@ -5,19 +5,22 @@ import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { MagnifyingGlassMinus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassMinus'
 import { MagnifyingGlassPlus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassPlus'
+import type { Pose } from '../three/stage.ts'
+import { Stack } from '@phosphor-icons/react/dist/csr/Stack'
 import { inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
 import { formatValue } from '../spec/values.ts'
 import { useStore } from '../state/store.ts'
 import { FlatPanel } from './FlatPanel.tsx'
 import { Keys } from './Keys.tsx'
 import { portName, useSynced } from './parts.tsx'
-import { setUi, useUi, view } from './ui.ts'
+import { setUi, useNarrow, useUi, view } from './ui.ts'
 
 /** Loads Three.js and the model after the page is usable, and falls back to the drawing if either fails. */
 function Three() {
   const box = useRef<HTMLDivElement>(null), [attempt, setAttempt] = useState(0)
   const stage = useUi((u) => u.stage), error = useUi((u) => u.stageError), progress = useUi((u) => u.progress)
-  const mode = useStore((s) => s.mode), octave = useStore((s) => s.octave)
+  const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), inside = useUi((u) => u.inside), look = useUi((u) => u.look), octave = useStore((s) => s.octave), narrow = useNarrow()
+  const pose: Pose = narrow && !look ? 'studio' : inside ? 'inside' : mode === 'patch' && !diagram ? 'patch' : mode === 'perform' ? 'instrument' : 'studio'
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is what "Try 3D again" changes
   useEffect(() => {
     let gone = false
@@ -31,11 +34,15 @@ function Three() {
     import('../three/stage.ts').then(async ({ Stage, openDrawing }) => {
       const drawing = await openDrawing()
       if (gone || !box.current) return drawing.context.getExtension('WEBGL_lose_context')?.loseContext()
-      view.stage = new Stage(box.current, drawing, { ready: () => setUi({ stage: 'ready' }), failed, progress: (f) => setUi({ progress: f }) })
+      const s = new Stage(box.current, drawing, { ready: () => setUi({ stage: 'ready' }), failed, progress: (f) => setUi({ progress: f }) })
+      s.setMode(now.current)
+      view.stage = s
     }).catch((e: unknown) => failed(e instanceof Error ? e.message : 'This browser could not start WebGL.'))
     return () => { gone = true; view.stage?.dispose(); view.stage = null }
   }, [attempt])
-  useEffect(() => { if (mode !== 'studio') view.stage?.setMode(mode) }, [mode])
+  const now = useRef(pose)
+  now.current = pose
+  useEffect(() => { view.stage?.setMode(pose) }, [pose])
   if (stage === 'failed') return (
     <div className="flat-wrap">
       <p className="flat-note">The 3D instrument is not available. {error} This drawing works the same way.
@@ -53,6 +60,7 @@ function Three() {
       <button type="button" className="icon" aria-label="Zoom out" title="Zoom out" onClick={() => view.stage?.nudge(0, 0, 1.25)}><MagnifyingGlassMinus size={18} /></button>
       <button type="button" className="icon" aria-label="See the other side" title="See the other side" onClick={() => view.stage?.turnAround()}><ArrowUDownLeft size={18} /></button>
       <button type="button" className="icon" aria-label="Reset the camera" title="Reset the camera" onClick={() => view.stage?.resetView()}><ArrowsClockwise size={18} /></button>
+      <button type="button" aria-pressed={inside} onClick={() => setUi({ inside: !inside })}><Stack size={18} /> Look inside</button>
     </div>}
   </>
 }

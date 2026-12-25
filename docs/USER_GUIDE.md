@@ -1,60 +1,111 @@
 # User guide
 
-Open the page and press **Play**. Browsers allow sound only after a click, a tap or a key.
+SYNTH-01 is a synthesizer in a web page. Open it, press **Turn on sound**, and play the keys. Browsers allow sound only after a click, a tap or a key press.
+
+## No sound?
+1. Press the speaker at the top of the page. It opens the **Sound** page, which says whether the sound engine is running.
+2. Press **Test sound**. The page plays two notes and measures what it sends to your device.
+3. If the page sends a signal and you hear nothing, the cause is on the device: its volume, silent mode, or headphones and speakers over Bluetooth.
+   On an **iPhone**, switch silent mode off. The page asks iOS to play in silent mode too, but older versions may refuse.
+4. After a call, or after another app has used the sound, press **Turn on sound** or **Start again**.
+5. **Technical details** has a report you can copy when you ask for help. The page never sends it anywhere.
 
 ## The four views
 | View | For |
 |---|---|
-| **Instrument** | Playing. Turn knobs, press keys and step buttons on the 3D instrument or in the side panel. |
-| **Patch Lab** | Cables. The side panel lists them and lets you connect two jacks without dragging. |
-| **Studio** | Steps, piano roll, automation, scenes and the mixer. |
-| **Inside** | The instrument taken apart, with live levels and the engine's load. |
+| **Perform** | Playing: choose a sound, turn its four quick controls, play keys or pads. The 3D instrument is here. |
+| **Shape** | Every control of the sound, from source to effects. Pictures show what the controls do. |
+| **Patch** | Cables between modules, as a diagram or as a list. |
+| **Sequence** | Steps, piano roll, automation, scenes and the mixer. |
 
-The four parts **A to D** are four complete instruments, each with its own sound, patterns, level and pan.
+The four parts **A to D** are four complete instruments, each with its own sound, patterns, level and pan. On a phone, Play and the four views are at the bottom,
+and **3D** opens the instrument.
+
+## Finding a sound
+There are 87 sounds. Search by name or by character, such as *warm*, *acid* or *metallic*, or choose a shelf. Pressing a sound loads it and plays it.
+The star keeps it under **Favourites**. **Undo changes** brings back the sound as it was, and **Save sound** keeps your own version under **Yours**.
+
+**Swap knobs** puts other controls of your choice in the four quick places. They are stored with the project.
 
 ## Controls
-- **Knobs and faders:** drag up or down. Shift makes it finer. Double-press restores the default.
-- **Camera:** drag beside the instrument. Scroll or pinch to zoom. Buttons at the top right turn, zoom, show the back and reset.
-- **Cables:** drag from an output (solid ring) to an input (thin ring). Pull a plug to move it. The side panel sets each cable's strength, which may be negative. A sound led past the amplifier, for instance from an oscillator straight to an effect, never ends by itself: pull the cable or press Stop all sound (Shift full stop).
-- **Flat panel:** Settings can swap the 3D view for a flat drawing with the same functions. Devices without WebGL 2 get it by themselves.
+- **Knobs:** drag up or down with a mouse, sideways with a finger. Shift makes it finer. Press twice for the default.
+- **Exact values:** press the number under a knob and type, for instance `2.4k`, `350 ms` or `1/8`.
+- **Filter curve in Shape:** drag across for the cutoff, up for the resonance.
+- **3D instrument:** its knobs, faders, keys and jacks work. Drag beside it to turn it, scroll or pinch to zoom.
+- **Without 3D:** Settings can show a flat drawing with the same functions. Devices without WebGL 2 get it by themselves.
 
-## Keyboard
-| Key | Action |
-|---|---|
-| A to ; (W E T Y U O P are the black keys) | Play notes |
-| Z, X | Octave down, up |
-| Space | Play or stop |
-| 1 to 4 | Part A to D |
-| Shift 1 to 4 | Instrument, Patch Lab, Studio, Inside |
-| Shift R | Record notes |
-| Shift . | Stop all sound |
-| Ctrl or Cmd Z | Undo. Add Shift, or press Ctrl Y, to redo |
-| Ctrl or Cmd S | Save now |
-| Delete on a slider | Back to its default |
-| Escape | Put down a cable |
+## Patching
+In **Patch**, press an output, then an input. Inputs that fit light up, and the others say why they do not fit. On the 3D instrument, drag from an output
+(solid ring) to an input (thin ring). Each cable has a strength, which may be negative.
 
-Letter, number and Shift shortcuts can be switched off in Settings. In the piano roll, arrows move the cursor, Enter adds or selects a note, Shift with arrows moves
-the selection, and Delete removes it.
+Modules are already wired inside, and a cable replaces that wiring. An input takes one cable. A sound led past the amplifier, for instance from an oscillator
+straight to an effect, never ends by itself: pull the cable or press Shift and full stop.
 
 ## Making a song
 1. Choose a part and a sound.
-2. Write steps, draw notes in the piano roll, or press Record and play. Recording from a standstill starts with one bar of count-in.
-3. Patterns are 16 to 64 steps long, and each part has eight. A step can have an accent, a velocity and a chance of playing.
-4. In automation, draw how a control moves over the pattern.
-5. Collect patterns into scenes and play them as a song.
+2. Tap steps, draw notes in the piano roll, or press **Record notes** and play. From a standstill, recording starts with one bar of count-in.
+3. Collect patterns into scenes and play them as a song.
 
-Projects save themselves on this device. Clearing the browser's data deletes them, so export a project file to keep one.
+Each part has eight patterns of 16 to 64 steps. A note has a velocity, a length and a chance of playing. It can carry an accent, and **Repeats** plays it up to eight
+times within its length, for rolls and ratchets.
 
-## MIDI
-Settings, then **Connect MIDI**. Notes, velocity, pitch bend, mod wheel and the sustain pedal work at once. Press **Assign** beside a control and move a knob on your
-hardware to link the two. Safari has no Web MIDI.
+| For the selected notes, or the whole pattern | |
+|---|---|
+| Lower, Higher | By semitone, step of the scale or octave |
+| Earlier, Later | By one step of the grid. What leaves at one end comes back at the other |
+| **Tie** | Holds each note until the next. Voices in Legato mode slide between them |
+| **Reverse** | Plays them backwards |
+| **Copy**, **Paste** | Also into another pattern or part |
+| **Double length** | Repeats the pattern behind itself |
+
+The roll has triplet grids and a zoom. The strip below it shows how hard each note is played. In automation, draw how a control moves over the pattern.
+
+Seven demo songs are in **Projects**. Each shows something different, and all of them can be taken apart and changed.
+
+## Projects
+Projects save themselves on this device. **Save a copy** keeps the project as it is and goes on in a copy. **Duplicate** copies a stored one.
+Clearing the browser's data deletes everything, so export a project file of what you want to keep.
 
 ## Files
 | Export | Content |
 |---|---|
 | WAV | Full mix, one part, or one file per part. 16, 24 or 32-bit; 44.1, 48 or 96 kHz; up to 15 minutes |
 | Live recording | Exactly what you hear, up to 15 minutes |
-| MIDI | The parts you hear as tracks, with tempo, swing and the notes that chance let through. Muted parts are left out |
+| MIDI | The parts you hear as tracks, with tempo, swing, repeats and the notes that chance let through. Muted parts are left out |
 | Project, sound | JSON. Audio you imported is not included |
 
-You can load your own audio into the sampler and the grains (WAV up to 80 MB, compressed files up to 20 MB, first 60 seconds). It never leaves your device.
+If an export would be silent, SYNTH-01 says why and does not save the file unless you ask for it.
+
+You can open project files, sound files and **MIDI files**. A MIDI file becomes a new project: up to four tracks and 32 bars, with a message about anything that did not fit.
+You can also load your own audio into the sampler and the grains (WAV up to 80 MB, compressed files up to 20 MB, first 60 seconds). It never leaves your device.
+
+## MIDI keyboards
+Open Settings and press **Connect MIDI**. Notes, velocity, pitch bend, mod wheel and the sustain pedal work at once. You can listen to one device or one channel, and
+**Last received** shows what arrives. Press **Assign** beside a control and move a knob on your hardware to link the two. Safari has no Web MIDI.
+
+## Computer keyboard
+| Key | Action |
+|---|---|
+| A to ; (W E T Y U O P are the black keys) | Play notes |
+| Z, X | Octave down, up |
+| Space | Play or stop |
+| 1 to 4 | Part A to D |
+| Shift 1 to 4 | Perform, Shape, Patch, Sequence |
+| Shift R | Record notes |
+| Shift . | Stop all sound |
+| Ctrl or Cmd Z | Undo. Add Shift, or press Ctrl Y, to redo |
+| Ctrl or Cmd S | Save now |
+| Arrows on a knob | Turn it. Add Shift for bigger steps |
+| Enter on a knob | Type a value |
+| Delete on a knob | Back to its default |
+| Escape | Put down a cable |
+
+| In the piano roll | |
+|---|---|
+| Arrows, Enter | Move the cursor, add or select a note |
+| Shift with arrows | Move the selected notes |
+| Delete | Remove them |
+| Ctrl or Cmd A, D | Select all, duplicate |
+| Ctrl or Cmd C, X, V | Copy, cut, paste at the cursor |
+
+Letter, number and Shift shortcuts can be switched off in Settings.

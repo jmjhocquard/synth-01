@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'off', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, send() {} } }))
-const { db, tidySamples } = await import('../../src/state/db.ts')
-const { saveNow } = await import('../../src/state/engine.ts')
+const { copyName, db, duplicateProject, tidySamples } = await import('../../src/state/db.ts')
+const { saveCopy, saveNow } = await import('../../src/state/engine.ts')
 const { newProject } = await import('../../src/project/schema.ts')
 const { edit, openProject, setState, state } = await import('../../src/state/store.ts')
 
@@ -75,4 +75,38 @@ it('imported audio that nothing uses is cleared at the next start, but not while
   await tidySamples()
   expect((await db.samples.toArray()).map((r) => r.key)).toEqual(['used'])
   vi.unstubAllGlobals()
+})
+it('saving a copy keeps the original as it was and goes on in the copy', async () => {
+  rename('Song')
+  await saveNow()
+  const first = state().projectId
+  rename('Song with a twist')
+  expect(await saveCopy()).toBe(true)
+  expect(state().projectId).not.toBe(first)
+  expect(await names()).toEqual(['Song with a twist', 'Song with a twist copy'])
+  rename('Elsewhere')
+  await saveNow()
+  expect(await names()).toEqual(['Elsewhere', 'Song with a twist'])
+})
+it('a copy that cannot be stored leaves the project in its own place', async () => {
+  rename('Kept')
+  await saveNow()
+  const id = state().projectId, real = db.projects.put.bind(db.projects)
+  let n = 0
+  const put = vi.spyOn(db.projects, 'put').mockImplementation(((r: never) => (++n > 1 ? Promise.reject(new Error('full')) : real(r))) as never)
+  expect(await saveCopy()).toBe(false)
+  put.mockRestore()
+  expect([state().projectId, state().project.name]).toEqual([id, 'Kept'])
+  await saveNow()
+  expect(await names()).toEqual(['Kept'])
+})
+it('stored projects can be duplicated, and names count on', async () => {
+  rename('Loop')
+  await saveNow()
+  expect(await duplicateProject(state().projectId!)).toBe('Loop copy')
+  expect(await duplicateProject(state().projectId!)).toBe('Loop copy 2')
+  expect((await db.projects.toArray()).map((r) => r.data.name).sort()).toEqual(['Loop', 'Loop copy', 'Loop copy 2'])
+  expect(await duplicateProject('nowhere')).toBeNull()
+  expect(copyName('Loop copy 2', ['Loop copy'])).toBe('Loop copy 2')
+  expect(copyName('x'.repeat(80), []).length).toBeLessThanOrEqual(80)
 })

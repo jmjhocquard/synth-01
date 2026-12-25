@@ -7,49 +7,17 @@ import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
-import type { Note, Scene } from '../dsp/score.ts'
-import { SCALES, inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
+import type { Scene } from '../dsp/score.ts'
+import { DRUMS, isKit } from '../music/kit.ts'
+import { inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
 import { MAX_PATTERNS } from '../project/schema.ts'
 import { moduleById, mustParam } from '../spec/instrument.ts'
-import { clamp, formatValue, fromNorm, toNorm } from '../spec/values.ts'
-import { noteOff, noteOn } from '../state/engine.ts'
-import { AUTOMATABLE as PARAMS, addNote, changeNotes, choosePattern, edit, editPart, editPattern, endGesture, pattern, removeNotes, say, setFocus, setLane, setPatternLength, setState, state, useStore } from '../state/store.ts'
+import { formatValue, fromNorm, toNorm } from '../spec/values.ts'
+import { AUTOMATABLE as PARAMS, addNote, changeNotes, choosePattern, edit, editPart, editPattern, endGesture, removeNotes, say, setFocus, setLane, setPatternLength, setState, state, useStore } from '../state/store.ts'
 import { Field, Slide } from './parts.tsx'
-import { refocus, useUi } from './ui.ts'
-
-const usePart = () => useStore((s) => s.project.parts[s.focus])
-const DRUMS: Record<number, string> = { 0: 'Kick', 1: 'Rim', 2: 'Snare', 3: 'Clap', 4: 'Low tom', 5: 'Mid tom', 6: 'Closed hat', 7: 'High tom', 8: 'Shaker', 9: 'Crash', 10: 'Open hat', 11: 'Bell' }
-const isKit = (p: { params: Record<string, number> }) => p.params['mixer.sampler'] > 0 && p.params['sampler.sample'] === 4
-let previewed = 0
-function hear(pitch: number, velocity = 0.7) {
-  if (state().playing || host.state !== 'running') return
-  const id = `edit:${++previewed}`
-  noteOn(id, pitch, velocity)
-  setTimeout(() => noteOff(id), 180)
-}
-/** Position in the active pattern, or -1. Mirrors the kernel, including song mode. */
-export function patternHead(): number {
-  const f = host.tele, s = state(), p = s.project.parts[s.focus]
-  if (!s.playing || f[TELE.countIn] > 0) return -1
-  const pos = host.position(s.project.tempo)
-  if (s.project.mode === 'pattern') return pos % p.patterns[p.active].length
-  let at = 0
-  for (const sc of s.project.scenes) {
-    if (pos < at + sc.steps) return sc.patterns[s.focus] === p.active ? (pos - at) % p.patterns[p.active].length : -1
-    at += sc.steps
-  }
-  return -1
-}
-/** Moves a line across an editor without re-rendering it. */
-function useHead(ref: React.RefObject<HTMLElement | null>, len: number) {
-  useEffect(() => host.onTele(() => {
-    const el = ref.current
-    if (!el) return
-    const p = patternHead()
-    el.style.opacity = p < 0 ? '0' : '1'
-    el.style.left = `${(p / len) * 100}%`
-  }), [ref, len])
-}
+import { KeyAndScale } from './Perform.tsx'
+import { NoteEdit, PhraseTools, PianoRoll, hear, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
+import { refocus } from './ui.ts'
 
 function Mixer() {
   const parts = useStore((s) => s.project.parts), focus = useStore((s) => s.focus)
@@ -98,7 +66,7 @@ function keepOf(p: ReturnType<typeof usePart>) {
 }
 /** Sixteen steps a page. A press adds a note, a second accents it, a third clears it. */
 function Steps() {
-  const p = usePart(), pat = p.patterns[p.active], page = useStore((s) => s.page), kit = isKit(p)
+  const p = usePart(), pat = p.patterns[p.active], sel = useSel((x) => x.ids), page = useStore((s) => s.page), kit = isKit(p)
   const key = useStore((s) => s.project.key), scale = useStore((s) => s.project.scale)
   const [added, setAdded] = useState(0), [choice, setChoice] = useState(''), [cell, setCell] = useState('0:0'), keep = keepOf(p)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `added` stands for changes inside the set
@@ -122,7 +90,7 @@ function Steps() {
   const tall = useRef(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured whenever the number of rows changes
   useLayoutEffect(() => {
-    const h = grid.current!.offsetHeight, by = tall.current ? h - tall.current : 0, box = grid.current!.closest('.studio')!
+    const h = grid.current!.offsetHeight, by = tall.current ? h - tall.current : 0, box = grid.current!.closest('.sequence')!
     tall.current = h
     if (!by || document.activeElement?.getAttribute('role') !== 'application') return
     if (getComputedStyle(box).overflowY === 'visible') window.scrollBy({ top: by, behavior: 'instant' }); else box.scrollTop += by
@@ -133,8 +101,9 @@ function Steps() {
     const n = pat.notes.find((x) => Math.floor(x.start) === step && x.pitch === pitch)
     endGesture()
     keep.add(pitch)
-    if (!n) { addNote({ start: step, pitch, length: 0.9 }); hear(pitch) } else if (!n.accent) changeNotes(new Set([n.id]), (x) => ({ ...x, accent: true }), '')
-    else removeNotes(new Set([n.id]))
+    useSel.setState({ at: step })
+    if (!n) { const id = addNote({ start: step, pitch, length: 0.9 }); if (id > 0) select([id]); hear(pitch) } else if (!n.accent) { changeNotes(new Set([n.id]), (x) => ({ ...x, accent: true }), ''); select([n.id]) }
+    else { removeNotes(new Set([n.id])); select([]) }
   }
   const move = (e: React.KeyboardEvent, r: number, c: number) => {
     const d = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key]
@@ -155,169 +124,14 @@ function Steps() {
         <button type="button" className="steps-name" onClick={() => hear(pitch)} aria-label={`Hear ${kit ? DRUMS[pitch % 12] : noteName(pitch)}`}>{kit ? DRUMS[pitch % 12] : noteName(pitch)}</button>
         {Array.from({ length: 16 }, (_, c) => {
           const step = first + c, n = pat.notes.find((x) => Math.floor(x.start) === step && x.pitch === pitch), off = step >= pat.length
-          return <button key={c} type="button" data-cell={`${r}:${c}`} disabled={off} className={`step${c % 4 === 0 ? ' beat' : ''}`} aria-pressed={!!n} data-on={n ? (n.accent ? 2 : 1) : 0}
+          const held = !n && !off && pat.notes.some((x) => x.pitch === pitch && x.start < step && x.start + x.length > step + 0.3)
+          return <button key={c} type="button" data-cell={`${r}:${c}`} disabled={off} className={`step${c % 4 === 0 ? ' beat' : ''}${n && sel.has(n.id) ? ' sel' : ''}`} aria-pressed={!!n} data-on={n ? (n.accent ? 2 : 1) : 0} data-held={held || undefined}
             tabIndex={`${r}:${c}` === cell || (r + c === 0 && !here) ? 0 : -1} onFocus={() => setCell(`${r}:${c}`)} onKeyDown={(e) => move(e, r, c)} onClick={() => press(step, pitch)}
             style={n ? { '--v': n.velocity } as React.CSSProperties : undefined}
-            aria-label={`${kit ? DRUMS[pitch % 12] : noteSpoken(pitch)}, step ${step + 1}${n ? (n.accent ? ', accented' : ', on') : ''}`} />
+            aria-label={`${kit ? DRUMS[pitch % 12] : noteSpoken(pitch)}, step ${step + 1}${n ? (n.accent ? ', accented' : ', on') : held ? ', held' : ''}${(n?.repeat ?? 1) > 1 ? `, ${n!.repeat} times` : ''}`}>{(n?.repeat ?? 1) > 1 ? n!.repeat : null}</button>
         })}
       </div>)}
     </div></div>
-  </section>
-}
-
-const LOW = 24, HIGH = 96, ROW = 14
-type Grab = { kind: 'move' | 'size' | 'box'; x: number; y: number; from: Note[]; step: number; pitch: number; moved: boolean }
-function PianoRoll() {
-  const p = usePart(), pat = p.patterns[p.active], quant = useUi((u) => u.quantize)
-  const key = useStore((s) => s.project.key), raw = useStore((s) => s.project.scale), scale = isScale(raw) ? raw : 'chromatic', kit = isKit(p)
-  const [sel, setSel] = useState<ReadonlySet<number>>(new Set()), [cur, setCur] = useState({ step: 0, pitch: 60 }), [box, setBox] = useState<[number, number, number, number] | null>(null)
-  const grab = useRef<Grab | null>(null), svg = useRef<SVGSVGElement>(null), head = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null)
-  useHead(head, pat.length)
-  const H = (HIGH - LOW + 1) * ROW, len = pat.length, unit = quant || 0.25
-  const focus = useStore((x) => x.focus), loads = useStore((x) => x.loads)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: centre once per pattern, not after every note
-  useEffect(() => {
-    const ns = pat.notes.map((n) => n.pitch), mid = ns.length ? (Math.min(...ns) + Math.max(...ns)) / 2 : 62, el = scroller.current
-    if (el) el.scrollTop = (HIGH - mid) * ROW - el.clientHeight / 2
-    setSel(new Set())
-  }, [p.active, focus, loads])
-  const chosen = pat.notes.filter((n) => sel.has(n.id)), one = chosen[0]
-  const at = (e: React.PointerEvent) => {
-    const r = svg.current!.getBoundingClientRect()
-    return { step: ((e.clientX - r.left) / r.width) * len, pitch: HIGH - Math.floor((e.clientY - r.top) / ROW) }
-  }
-  const snapTo = (v: number) => (quant ? Math.round(v / quant) * quant : v)
-  const down = (e: React.PointerEvent) => {
-    if (e.button) return
-    const q = at(e), el = (e.target as Element).closest<SVGElement>('[data-id]'), n = el && pat.notes.find((x) => x.id === Number(el.dataset.id))
-    svg.current!.setPointerCapture(e.pointerId)
-    svg.current!.focus()
-    endGesture()
-    if (n) {
-      const next = sel.has(n.id) ? sel : e.shiftKey ? new Set([...sel, n.id]) : new Set([n.id])
-      setSel(next)
-      const edge = (e.target as Element).classList.contains('grip')
-      grab.current = { kind: edge ? 'size' : 'move', x: q.step, y: q.pitch, from: pat.notes.filter((x) => next.has(x.id)), step: q.step, pitch: q.pitch, moved: false }
-      setCur({ step: Math.floor(n.start), pitch: n.pitch })
-      hear(n.pitch, n.velocity)
-    } else grab.current = { kind: 'box', x: q.step, y: q.pitch, from: [], step: q.step, pitch: q.pitch, moved: false }
-  }
-  const drag = (e: React.PointerEvent) => {
-    const g = grab.current
-    if (!g) return
-    const q = at(e), dx = q.step - g.x, dy = q.pitch - g.y
-    if (Math.abs(dx) * (svg.current!.clientWidth / len) > 4 || dy) g.moved = true
-    if (!g.moved) return
-    if (g.kind === 'box') return setBox([Math.min(g.x, q.step), Math.min(g.y, q.pitch), Math.max(g.x, q.step), Math.max(g.y, q.pitch)])
-    const was = new Map(g.from.map((n) => [n.id, n])), lo = -Math.min(...g.from.map((n) => n.start))
-    const ds = Math.max(lo, snapTo(dx))
-    changeNotes(new Set(was.keys()), (n) => {
-      const o = was.get(n.id)!
-      return g.kind === 'size' ? { ...n, length: Math.min(64, Math.max(unit / 2, o.length + snapTo(dx))) }
-        : { ...n, start: Math.min(len - 0.05, o.start + ds), pitch: Math.max(0, Math.min(127, o.pitch + dy)) }
-    }, 'roll')
-  }
-  const up = (e: React.PointerEvent) => {
-    const g = grab.current
-    grab.current = null
-    endGesture()
-    if (!g) return
-    if (g.kind === 'box') {
-      if (box) setSel(new Set(pat.notes.filter((n) => n.start < box[2] && n.start + n.length > box[0] && n.pitch >= box[1] && n.pitch <= box[3]).map((n) => n.id)))
-      else if (sel.size > 1 && !e.shiftKey) setSel(new Set())
-      else {
-        const start = quant ? Math.floor(g.step / quant) * quant : g.step, id = addNote({ start, pitch: g.pitch, length: Math.max(unit, 1) * 0.95 })
-        if (id > 0) { setSel(new Set([id])); setCur({ step: Math.floor(start), pitch: g.pitch }); hear(g.pitch) }
-      }
-      setBox(null)
-    }
-  }
-  const describe = (step: number, pitch: number) => {
-    const n = pattern().notes.find((x) => x.pitch === pitch && x.start < step + 1 && x.start + x.length > step)
-    say(`${noteSpoken(pitch)}, step ${step + 1}, ${n ? 'note' : 'empty'}`)
-  }
-  const show = (pitch: number) => {
-    const el = scroller.current, y = (HIGH - pitch) * ROW
-    if (el && (y < el.scrollTop || y > el.scrollTop + el.clientHeight - ROW * 2)) el.scrollTop = y - el.clientHeight / 2
-  }
-  // A finger on a note moves the note; anywhere else it scrolls. Only a cancelled touchstart does that in every browser.
-  useEffect(() => {
-    const el = svg.current!, f = (e: TouchEvent) => { if ((e.target as Element).closest('[data-id]')) e.preventDefault() }
-    el.addEventListener('touchstart', f, { passive: false })
-    return () => el.removeEventListener('touchstart', f)
-  }, [])
-  const shift = (key: string, by: (n: Note) => Partial<Note>) => changeNotes(sel, (n) => ({ ...n, ...by(n) }), key)
-  const keyed = (e: React.KeyboardEvent) => {
-    const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]
-    if (arrow) {
-      e.preventDefault()
-      if (sel.size && e.shiftKey) {
-        const k = one!.id, starts = chosen.map((n) => n.start), pitches = chosen.map((n) => n.pitch)
-        // The group stops at an edge as a whole, so its rhythm and its chords survive.
-        const right = clamp(arrow[0] * unit, -Math.min(...starts), Math.max(0, len - 0.05 - Math.max(...starts))), up = clamp(arrow[1], -Math.min(...pitches), 127 - Math.max(...pitches))
-        changeNotes(sel, (n) => ({ ...n, start: n.start + right, pitch: n.pitch + up }), 'roll')
-        const n = pattern().notes.find((x) => x.id === k)!
-        setCur({ step: Math.floor(n.start), pitch: n.pitch })
-        show(n.pitch)
-        return say(`${sel.size > 1 ? `${sel.size} notes, first at ` : ''}${noteSpoken(n.pitch)}, step ${Math.round((n.start + 1) * 100) / 100}`)
-      }
-      const step = Math.max(0, Math.min(len - 1, cur.step + arrow[0])), pitch = Math.max(LOW, Math.min(HIGH, cur.pitch + arrow[1]))
-      setCur({ step, pitch })
-      describe(step, pitch)
-      return show(pitch)
-    }
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault()
-      const n = pat.notes.find((x) => x.pitch === cur.pitch && x.start < cur.step + 1 && x.start + x.length > cur.step)
-      if (n) { setSel(new Set([n.id])); say(`Selected ${noteSpoken(n.pitch)}`) } else { const id = addNote({ start: cur.step, pitch: cur.pitch, length: 0.95 }); setSel(new Set([id])); hear(cur.pitch); say(`Added ${noteSpoken(cur.pitch)}`) }
-    } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (sel.size) { say(`Deleted ${sel.size}`); removeNotes(sel); setSel(new Set()) } }
-    else if (e.key === 'Escape') setSel(new Set())
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(new Set(pat.notes.map((n) => n.id))); say(`${pat.notes.length} selected`) }
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && chosen.length) {
-      e.preventDefault()
-      const lo = Math.min(...chosen.map((n) => n.start)), hi = Math.max(...chosen.map((n) => n.start + n.length)), by = Math.max(1, Math.ceil(hi - lo)), ids: number[] = []
-      for (const n of chosen) if (n.start + by < len) ids.push(addNote({ ...n, start: n.start + by }, 'dup'))
-      endGesture()
-      if (ids.length) setSel(new Set(ids))
-    }
-  }
-  const set = (k: string, f: (n: Note) => Note) => changeNotes(sel, f, k)
-  return <section aria-labelledby="roll-h">
-    <div className="bar"><h2 id="roll-h">Piano roll</h2>
-      <Field label="Grid">{(id) => <select id={id} value={quant} onChange={(e) => useUi.setState({ quantize: Number(e.target.value) })}><option value={4}>1/4</option><option value={2}>1/8</option><option value={1}>1/16</option><option value={0.5}>1/32</option><option value={0}>Free</option></select>}</Field>
-      <button type="button" disabled={!pat.notes.length || !quant} onClick={() => { const ids = sel.size ? sel : new Set(pat.notes.map((n) => n.id)); endGesture(); changeNotes(ids, (n) => ({ ...n, start: Math.min(len - unit, Math.round(n.start / unit) * unit) }), '') }}>Quantize</button>
-    </div>
-    <div className="roll" ref={scroller} style={{ '--h': `${H}px` } as React.CSSProperties}>
-      <div className="roll-keys" aria-hidden="true">{Array.from({ length: HIGH - LOW + 1 }, (_, i) => HIGH - i).map((n) => <div key={n} className={[1, 3, 6, 8, 10].includes(n % 12) ? 'b' : ''}>{kit && n >= 60 && n < 72 ? DRUMS[n % 12] : n % 12 === 0 ? noteName(n) : ''}</div>)}</div>
-      <div className="roll-grid" style={{ minWidth: len * 17 }}>
-        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the editor is one composite widget */}
-        <svg ref={svg} width="100%" height={H} viewBox={`0 0 ${len} ${HIGH - LOW + 1}`} preserveAspectRatio="none" tabIndex={0} role="application"
-          aria-label="Piano roll. Arrow keys move the cursor, Enter adds or selects a note, Shift with arrows moves it, Delete removes it."
-          onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={() => { grab.current = null; setBox(null); endGesture() }} onKeyDown={keyed}>
-          {Array.from({ length: HIGH - LOW + 1 }, (_, i) => HIGH - i).map((n) => <rect key={n} x={0} y={HIGH - n} width={len} height={1} className={`rr${inScale(n, key, scale) ? ' in' : ''}${(n - key + 120) % 12 === 0 ? ' root' : ''}`} />)}
-          {Array.from({ length: len + 1 }, (_, i) => <line key={i} x1={i} x2={i} y1={0} y2={HIGH - LOW + 1} className={i % 16 === 0 ? 'l1' : i % 4 === 0 ? 'l2' : 'l3'} vectorEffect="non-scaling-stroke" />)}
-          <rect x={cur.step} y={HIGH - cur.pitch} width={1} height={1} className="cur" vectorEffect="non-scaling-stroke" />
-          {pat.notes.filter((n) => n.pitch >= LOW && n.pitch <= HIGH && n.start < len).map((n) => <g key={n.id} data-id={n.id}>
-            <rect x={n.start} y={HIGH - n.pitch + 0.06} width={Math.min(n.length, len - n.start)} height={0.88} className={`nt${sel.has(n.id) ? ' sel' : ''}${n.accent ? ' acc' : ''}`} style={{ opacity: 0.45 + n.velocity * 0.55 }} vectorEffect="non-scaling-stroke" />
-            <rect x={n.start + Math.max(n.length * 0.6, n.length - 0.35)} y={HIGH - n.pitch} width={Math.min(0.45, n.length * 0.4)} height={1} className="grip" />
-          </g>)}
-          {box && <rect x={box[0]} y={HIGH - box[3]} width={box[2] - box[0]} height={box[3] - box[1] + 1} className="lasso" vectorEffect="non-scaling-stroke" />}
-        </svg>
-        <div className="head" ref={head} aria-hidden="true" />
-      </div>
-    </div>
-    <div className="note-edit" role="group" aria-label="Selected notes">
-      {one ? <>
-        <p>{sel.size === 1 ? `${noteName(one.pitch)} at step ${Math.round((one.start + 1) * 100) / 100}` : `${sel.size} notes`}</p>
-        <Slide label="Pitch" value={one.pitch} min={0} max={127} step={1} text={noteName(one.pitch)} onChange={(v) => shift('pitch', (n) => ({ pitch: Math.max(0, Math.min(127, n.pitch + v - one.pitch)) }))} />
-        <Slide label="Start" value={one.start} min={0} max={Math.max(unit, len - unit)} step={unit} text={`step ${Math.round((one.start + 1) * 100) / 100}`} onChange={(v) => shift('start', (n) => ({ start: Math.max(0, Math.min(len - 0.05, n.start + v - one.start)) }))} />
-        <Slide label="Velocity" value={one.velocity} min={0.05} max={1} step={0.01} text={`${Math.round(one.velocity * 127)}`} onChange={(velocity) => set('vel', (n) => ({ ...n, velocity }))} />
-        <Slide label="Length" value={Math.min(16, one.length)} min={0.1} max={16} step={0.05} text={`${one.length.toFixed(2)} steps`} onChange={(length) => set('len', (n) => ({ ...n, length }))} />
-        <Slide label="Chance" value={one.probability} min={0} max={1} step={0.05} text={`${Math.round(one.probability * 100)}%`} onChange={(probability) => set('prob', (n) => ({ ...n, probability }))} />
-        <button type="button" aria-pressed={one.accent} onClick={() => { endGesture(); set('', (n) => ({ ...n, accent: !one.accent })) }}>Accent</button>
-        <button type="button" onClick={() => { say(`Deleted ${sel.size} ${sel.size === 1 ? 'note' : 'notes'}`); removeNotes(sel); setSel(new Set()); svg.current?.focus() }}>Delete</button>
-      </> : <p>Press the grid to add a note. Drag across empty space to select several.</p>}
-    </div>
   </section>
 }
 
@@ -419,19 +233,16 @@ function Song() {
   </section>
 }
 
-export function Studio() {
-  const key = useStore((s) => s.project.key), scale = useStore((s) => s.project.scale)
-  return <div className="studio">
+export function Sequence() {
+  return <div className="sequence">
     <Mixer />
     <div className="plate">
       <PatternBar />
       <Steps />
-    </div>
-    <div className="plate"><PianoRoll />
-      <div className="bar">
-        <Field label="Key">{(id) => <select id={id} value={key} onChange={(e) => edit('', (p) => ({ ...p, key: Number(e.target.value) }))}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i}>{noteName(i + 60).replace(/\d/, '')}</option>)}</select>}</Field>
-        <Field label="Scale">{(id) => <select id={id} value={scale} onChange={(e) => edit('', (p) => ({ ...p, scale: e.target.value }))}>{Object.entries(SCALES).map(([k, s]) => <option key={k} value={k}>{s.name}</option>)}</select>}</Field>
-      </div>
+      <NoteEdit />
+      <PhraseTools />
+      <PianoRoll />
+      <div className="bar"><KeyAndScale /></div>
     </div>
     <div className="plate"><Automation /></div>
     <div className="plate"><Song /></div>

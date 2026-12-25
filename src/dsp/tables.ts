@@ -126,6 +126,9 @@ const FAMILIES: Spectrum[] = [
   },
 ]
 
+/** Strength of partial `h` at place `x` of a wavetable, for drawing it. */
+export const partial = (family: number, h: number, x: number) => FAMILIES[family](h, x)
+
 const banks: (MipTable[] | undefined)[] = []
 export function wavetable(family: number): MipTable[] {
   return (banks[family] ??= Array.from({ length: FRAMES }, (_, f) => {

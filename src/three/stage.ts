@@ -11,7 +11,7 @@ import { type Cable, checkConnection } from '../patch/rules.ts'
 import { BODY, INPUTS, OUTPUTS, PARAMS, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
 import { clamp, fromNorm, isStepped, toNorm } from '../spec/values.ts'
 import * as engine from '../state/engine.ts'
-import { type Mode, edit, endGesture, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
+import { edit, endGesture, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
 import { drawDisplay, touched } from '../ui/display.ts'
 import { CABLE_COLORS } from '../patch/colors.ts'
 import { CableGeometry, cableMaterial } from './cable.ts'
@@ -93,6 +93,9 @@ function contact(b: Box3): Mesh {
   return m
 }
 
+/** What the camera shows. `studio` means out of sight: nothing is drawn. */
+export type Pose = 'instrument' | 'patch' | 'inside' | 'studio'
+
 export class Stage {
   readonly renderer: WebGLRenderer
   readonly scene = new Scene()
@@ -115,7 +118,7 @@ export class Stage {
   private goal: View | null = null
   private open = 0
   private openGoal = 0
-  private mode: Mode = 'instrument'
+  private mode: Pose = 'instrument'
   private env: ReturnType<typeof studio>
   private key: DirectionalLight
   private reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -239,7 +242,7 @@ export class Stage {
     )
     turn()
     m.step(1, true)
-    this.setMode(s.mode, true)
+    this.setMode(this.mode, true)
     void document.fonts.load('500 34px "Familjen Grotesk Variable"').then(() => this.paint(true))
     this.lights()
     this.paint(true)
@@ -265,7 +268,7 @@ export class Stage {
   private get narrow() {
     return this.el.clientWidth < 620
   }
-  private view(mode: Mode): View {
+  private view(mode: Pose): View {
     const tall = this.camera.aspect < 1
     const v = (x: number, y: number, z: number) => new Vector3(x, y, z).normalize()
     if (mode === 'patch') {
@@ -299,7 +302,7 @@ export class Stage {
     }
     return { target, dir, dist }
   }
-  setMode(mode: Mode, instant = false) {
+  setMode(mode: Pose, instant = false) {
     this.mode = mode
     if (!this.model) return
     this.userMoved = false

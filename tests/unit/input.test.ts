@@ -11,7 +11,7 @@ vi.mock('../../src/audio/host.ts', () => ({
     start: () => wire.start(), send: (m: Record<string, unknown>) => void wire.sent.push(m),
   },
 }))
-const { connectMidi, disconnectMidi, receive } = await import('../../src/input/midi.ts')
+const { chooseMidi, connectMidi, disconnectMidi, receive } = await import('../../src/input/midi.ts')
 const engine = await import('../../src/state/engine.ts')
 const { newProject } = await import('../../src/project/schema.ts')
 const { openProject, part, setFocus, setState, state } = await import('../../src/state/store.ts')
@@ -85,6 +85,26 @@ describe('held notes', () => {
   })
 })
 describe('MIDI input', () => {
+  it('listens to one channel when asked, but always lets notes go', () => {
+    receive('x', [ON | 2, 60, 100])
+    chooseMidi({ midiChannel: 2 })
+    expect(ringing()).toEqual([])
+    receive('x', [ON | 2, 61, 100])
+    receive('x', [CC | 2, 1, 127])
+    expect(wire.sent.filter((m) => m.t === 'wheel')).toEqual([])
+    receive('x', [ON | 1, 62, 100])
+    expect(ringing()).toEqual(['0:62'])
+    receive('x', [OFF | 1, 62, 0])
+    expect(ringing()).toEqual([])
+    chooseMidi({ midiChannel: 0 })
+  })
+  it('says what arrives while the settings are open', () => {
+    useUi.setState({ dialog: 'settings', midiHeard: '' })
+    receive('x', [ON | 9, 60, 100])
+    receive('x', [OFF | 9, 60, 0])
+    expect(useUi.getState().midiHeard).toBe('note C4, channel 10')
+    useUi.setState({ dialog: null, midiHeard: '' })
+  })
   it('plays and releases, with a silent note-on as a release', () => {
     receive('x', [ON, 60, 100])
     receive('x', [ON, 62, 1])

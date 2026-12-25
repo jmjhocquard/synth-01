@@ -1,14 +1,13 @@
 import { readFile } from 'node:fs/promises'
-import { expect, heard, level, openFlat, test, view } from './app.ts'
+import { expect, heard, level, menu, openFlat, test, view } from './app.ts'
 
 test('sound starts only when asked, plays and stops', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Inside')
-  await expect(page.locator('.stats')).toContainText('Audio is off')
+  await expect(page.locator('.top .snd')).toHaveText('Sound off')
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await heard(page)
   await expect(page.locator('.pos')).not.toHaveText('1.1')
-  await expect(page.locator('.stats')).not.toContainText('Audio is off')
+  await expect(page.locator('.top .snd')).toHaveText('Sound on')
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect.poll(() => level(page), { timeout: 20000 }).toBe(0)
 })
@@ -46,7 +45,7 @@ test('knobs turn by mouse and keyboard, and undo restores them', async ({ page }
 })
 test('cables can be added, refused choices are not offered, and cables can be removed', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Patch Lab')
+  await view(page, 'Patch')
   await page.getByRole('button', { name: 'Remove all cables' }).click()
   const from = page.getByLabel('From output'), to = page.getByLabel('To input')
   await from.selectOption({ label: await from.locator('option', { hasText: 'Low-frequency oscillator 2' }).first().textContent() as string })
@@ -60,7 +59,7 @@ test('cables can be added, refused choices are not offered, and cables can be re
 })
 test('steps, piano roll and pattern length edit the sequence', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Studio')
+  await view(page, 'Sequence')
   await page.getByRole('button', { name: /^Pattern 5/ }).click()
   const cell = page.locator('.step').nth(3)
   await cell.click()
@@ -85,6 +84,7 @@ test('work survives a reload', async ({ page }) => {
   await page.getByRole('button', { name: /^Project:/ }).click()
   await page.getByLabel('Name').fill('Reload check')
   await page.keyboard.press('Escape')
+  await view(page, 'Shape')
   const res = page.getByRole('slider', { name: 'Resonance', exact: true })
   await res.focus()
   for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight')
@@ -93,19 +93,20 @@ test('work survives a reload', async ({ page }) => {
   await expect(page.locator('.proj small')).not.toHaveText('Saving')
   await page.reload()
   await expect(page.getByRole('button', { name: /Reload check/ })).toBeVisible()
+  await view(page, 'Shape')
   await expect(res).toHaveValue(value)
 })
 test('exports real audio, MIDI and a project that opens again', async ({ page }) => {
   test.slow()
   await openFlat(page)
   // One pass of the current patterns; the whole song takes Firefox most of a minute.
-  await view(page, 'Studio')
+  await view(page, 'Sequence')
   await page.getByRole('button', { name: 'Loop patterns' }).click()
   const save = async (name: string) => {
     const [d] = await Promise.all([page.waitForEvent('download', { timeout: 50000 }), page.getByRole('button', { name, exact: true }).click()])
     return { name: d.suggestedFilename(), path: await d.path(), bytes: await readFile(await d.path()) }
   }
-  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await menu(page, 'Export and record')
   await page.getByLabel('Format').selectOption('16')
   await page.getByLabel('Repeats').selectOption('1')
   const wav = await save('Export WAV')
@@ -120,7 +121,7 @@ test('exports real audio, MIDI and a project that opens again', async ({ page })
   await page.getByRole('button', { name: /^Project:/ }).click()
   await page.getByRole('button', { name: 'New project' }).click()
   await page.getByRole('button', { name: /^Project:/ }).click()
-  await page.locator('input[type=file][aria-label="Open a project file"]').setInputFiles(file.path)
+  await page.locator('input[type=file][aria-label="Open a project or MIDI file"]').setInputFiles(file.path)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('.proj')).toContainText('Paper Lanterns')
 })
@@ -131,7 +132,7 @@ test('a MIDI keyboard plays, and its knobs can be assigned', async ({ page }) =>
     Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async () => ({ inputs: new Map([['k', input]]), onstatechange: null }) })
   })
   await openFlat(page)
-  await page.getByRole('button', { name: 'Settings and MIDI' }).click()
+  await menu(page, 'Settings and MIDI')
   await page.getByRole('button', { name: 'Connect MIDI' }).click()
   await expect(page.getByRole('dialog')).toContainText('Test keys')
   await page.keyboard.press('Escape')
@@ -145,7 +146,7 @@ test('a MIDI keyboard plays, and its knobs can be assigned', async ({ page }) =>
 test('says so when MIDI is refused or missing', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: () => Promise.reject(new DOMException('no', 'NotAllowedError')) }))
   await openFlat(page)
-  await page.getByRole('button', { name: 'Settings and MIDI' }).click()
+  await menu(page, 'Settings and MIDI')
   await page.getByRole('button', { name: 'Connect MIDI' }).click()
   await expect(page.getByRole('dialog')).toContainText(/refused|denied|blocked|not allowed/i)
 })

@@ -42,6 +42,9 @@ importers:
       '@fontsource-variable/familjen-grotesk':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource/departure-mono':
+        specifier: 5.2.2
+        version: 5.2.2
       '@gltf-transform/core':
         specifier: 4.5.1
         version: 4.5.1
@@ -173,6 +176,9 @@ packages:
 
   '@fontsource-variable/familjen-grotesk@5.3.1':
     resolution: {integrity: sha512-BePmNYuVVU2kAVccQLLwEFksm/yCPQr8AElWWJ8Jt/O7sU+tTLNFRBpru4wd5JzGTLvh3jULAQ6dCsY08+t+eA==}
+
+  '@fontsource/departure-mono@5.2.2':
+    resolution: {integrity: sha512-P0rjcBES8Z8PoARaNOaIEc68ReTV+7Ed7qOOhrA0zlKLuVlRONzLKxV0Q1zjS+TjJXSON+OQtOBoEmKYbS/e7g==}
 
   '@gltf-transform/core@4.5.1':
     resolution: {integrity: sha512-OWgBYssKHKoXMIrMb2N20jXqWRnMP9HdtcTFQBEAJtz4P+OOxx5fozl5eAeK7nktIs5uDE/lu4NbkE5VCZaR9g==}
@@ -1114,6 +1120,8 @@ snapshots:
     optional: true
 
   '@fontsource-variable/familjen-grotesk@5.3.1': {}
+
+  '@fontsource/departure-mono@5.2.2': {}
 
   '@gltf-transform/core@4.5.1':
     dependencies:

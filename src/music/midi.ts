@@ -1,5 +1,5 @@
 import { hash01 } from '../dsp/math.ts'
-import { type Note, type PartScore, type Pattern, type Score, type Scene, swung } from '../dsp/score.ts'
+import { type Note, type PartScore, type Pattern, type Score, type Scene, strikeGap, swung } from '../dsp/score.ts'
 
 const PPQ = 480
 const STEP = PPQ / 4
@@ -43,11 +43,15 @@ export function toMidi(s: Omit<Score, 'parts'> & { name: string; parts: (PartSco
     scenes.forEach((sc, k) => {
       const idx = sc.patterns[ch], pat: Pattern | undefined = p.patterns[idx], hits: { at: number; until: number; n: Note }[] = []
       if (pat) for (let loop = 0; loop * pat.length < sc.steps; loop++) for (const n of pat.notes) {
-        const at = loop * pat.length + swung(n.start, s.swing)
-        if (n.start >= pat.length || at >= sc.steps) continue
+        if (n.start >= pat.length) continue
         if (n.probability < 1 && hash01(s.seed, ch * 64 + idx, n.id, loop + (song ? k : -1) * 1024) >= n.probability) continue
-        if (--left < 0) throw new Error('This song has more than 200,000 notes, which is too many for a MIDI file.')
-        hits.push({ at, until: at + swung(Math.min(n.start + n.length, n.start + pat.length), s.swing) - swung(n.start, s.swing), n })
+        const times = n.repeat ?? 1, gap = strikeGap(n)
+        for (let hit = 0; hit < times; hit++) {
+          const start = n.start + hit * gap, at = loop * pat.length + swung(start, s.swing)
+          if (start >= pat.length || at >= sc.steps) break
+          if (--left < 0) throw new Error('This song has more than 200,000 notes, which is too many for a MIDI file.')
+          hits.push({ at, until: at + swung(Math.min(start + n.length / times, start + pat.length), s.swing) - swung(start, s.swing), n })
+        }
       }
       for (const { at, until, n } of hits.sort((x, y) => x.at - y.at)) {
         const on = Math.round((origin + at) * STEP), off = Math.min(end, Math.max(on + 1, Math.round((origin + until) * STEP) - 1))

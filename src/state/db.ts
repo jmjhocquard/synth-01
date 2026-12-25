@@ -38,6 +38,19 @@ export async function saveProject(id: string | null, data: Project): Promise<{ i
     return { id: use, name: next.name, forked }
   })
 }
+/** Stores a second copy of a project under a name of its own. */
+export async function duplicateProject(id: string): Promise<string | null> {
+  const row = await db.projects.get(id)
+  if (!row) return null
+  const name = copyName(row.name, (await db.projects.toArray()).map((r) => r.name))
+  await db.projects.put({ id: crypto.randomUUID(), name, updated: stamp(), data: { ...row.data, name } })
+  return name
+}
+/** "Song copy", then "Song copy 2" and so on. A copy of a copy counts on instead of growing a tail. */
+export function copyName(name: string, taken: readonly string[]): string {
+  const base = name.replace(/ copy( \d+)?$/, '').slice(0, 68) || 'Untitled'
+  for (let n = 1; ; n++) { const x = `${base} copy${n > 1 ? ` ${n}` : ''}`; if (!taken.includes(x)) return x }
+}
 /** Deletes a project and any imported audio that no other project uses. `open` is the one on screen, which may not be saved yet. */
 export async function deleteProject(id: string, open: Project) {
   await db.transaction('rw', db.projects, db.samples, async () => {

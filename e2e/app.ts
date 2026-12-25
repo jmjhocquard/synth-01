@@ -39,8 +39,19 @@ export async function openFlat(page: Page) {
     } as typeof real
   })
   await page.goto('./')
-  await expect(page.locator('.flat-note')).toBeVisible({ timeout: 30000 })
+  // A small screen opens on the display and loads the instrument's picture only when asked.
+  const small = await page.evaluate(() => matchMedia('(max-width: 900px), (max-height: 480px)').matches)
+  await expect(page.locator(small ? '.screen' : '.flat-note')).toBeVisible({ timeout: 30000 })
 }
+/** Presses an entry of the menu in the top bar. */
+export async function menu(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await page.locator('.menu').getByRole('button', { name, exact: true }).click()
+}
+/** Opens the drawing of the instrument on a small screen. */
+export const look = (page: Page) => page.getByRole('button', { name: '3D', exact: true }).click()
+/** How far the middle of the page is scrolled. The page itself never is, except at extreme zoom. */
+export const scrolled = (page: Page) => page.evaluate(() => Math.max(document.querySelector('#main')!.scrollTop, scrollY))
 /** Lit part of the output meter, 0 to 1. */
 export const level = (page: Page) => page.evaluate(() => {
   const c = document.querySelector<HTMLCanvasElement>('.meter canvas')!, d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data

@@ -1,4 +1,5 @@
-import { parseMidi } from '../music/midi.ts'
+import { type MidiMessage, parseMidi } from '../music/midi.ts'
+import { noteName } from '../music/theory.ts'
 import { bend, controlChange, noteOff, noteOn, play, releaseSources, stop } from '../state/engine.ts'
 import { notify } from '../state/store.ts'
 import { setUi, useUi } from '../ui/ui.ts'
@@ -8,9 +9,22 @@ const pedal = new Set<string>()
 /** Keys lifted while the pedal was down, per device and channel. */
 const waiting = new Map<string, Set<string>>()
 
+let lastHeard = 0
+/** Shows what arrives while the settings are open, which tells a silent cable from a wrong channel. */
+function heard(m: MidiMessage) {
+  const now = performance.now()
+  if (now - lastHeard < 80) return
+  lastHeard = now
+  const what = { on: `note ${noteName(m.a)}`, off: `note ${noteName(m.a)} let go`, cc: `controller ${m.a}`, bend: 'pitch bend', start: 'start', continue: 'continue', stop: 'stop', clock: '' }[m.type]
+  setUi({ midiHeard: ['start', 'continue', 'stop'].includes(m.type) ? what : `${what}, channel ${m.channel + 1}` })
+}
 export function receive(device: string, bytes: ArrayLike<number>) {
   const m = parseMidi(bytes)
   if (!m) return
+  const { midiChannel, dialog } = useUi.getState()
+  if (dialog === 'settings' && m.type !== 'clock') heard(m)
+  // Letting go is always obeyed, so changing the channel cannot leave a note hanging. Transport messages have no channel.
+  if (midiChannel && m.channel !== midiChannel - 1 && ['on', 'bend', 'cc'].includes(m.type)) return
   const line = `midi:${device}:${m.channel}`, src = `${line}:${m.a}`
   switch (m.type) {
     case 'on':
@@ -47,9 +61,18 @@ function attach() {
     if (i.state !== 'connected') { release(i.id); continue }
     names.push(i.name || 'MIDI input')
     known.add(i.id)
-    i.onmidimessage = (e) => { if (e.data) receive(i.id, e.data) }
+    const only = useUi.getState().midiDevice
+    if (only && only !== (i.name || 'MIDI input')) { i.onmidimessage = null; release(i.id) } else i.onmidimessage = (e) => { if (e.data) receive(i.id, e.data) }
   }
   setUi({ midi: 'on', midiInputs: names })
+}
+/** Listens to one device or channel, or to all. Whatever is held ends first. */
+export function chooseMidi(change: { midiChannel?: number; midiDevice?: string }) {
+  releaseSources('midi:')
+  pedal.clear()
+  waiting.clear()
+  setUi(change)
+  attach()
 }
 export async function connectMidi() {
   if (!('requestMIDIAccess' in navigator)) return setUi({ midi: 'unsupported' })
@@ -69,5 +92,5 @@ export function disconnectMidi() {
   if (access) for (const i of access.inputs.values()) { i.onmidimessage = null; release(i.id) }
   if (access) access.onstatechange = null
   access = null
-  setUi({ midi: 'off', midiInputs: [] })
+  setUi({ midi: 'off', midiInputs: [], midiHeard: '' })
 }

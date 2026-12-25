@@ -3,7 +3,7 @@ import { fromNorm } from '../spec/values.ts'
 import { Limiter } from './fx.ts'
 import { BLOCK, hash01, sin1 } from './math.ts'
 import { Part } from './part.ts'
-import { type Note, PARTS, type Pattern, type Score, songSteps, swung } from './score.ts'
+import { type Note, PARTS, type Pattern, type Score, songSteps, strikeGap, swung } from './score.ts'
 import type { SampleData } from './voice.ts'
 
 interface Off { note: number; at: number }
@@ -201,16 +201,21 @@ export class Rack {
       for (let loop = Math.floor(rel0 / len); loop * len < rel1; loop++) {
         for (const n of pat.notes) {
           if (n.start >= len) continue
-          const t = loop * len + swung(n.start, s.swing)
-          if (t < rel0 - 1e-9 || t >= rel1 - 1e-9) continue
-          if (n.probability < 1 && hash01(s.seed, i * 64 + idx, n.id, loop + scene * 1024) >= n.probability) continue
-          if (this.skips.length && this.skipped(i, n.id, origin + t)) continue
-          this.fire(i, n, origin + t, frame(origin + t), len, s.swing)
+          const times = n.repeat ?? 1, gap = times > 1 ? strikeGap(n) : 0
+          for (let hit = 0; hit < times; hit++) {
+            const start = n.start + hit * gap
+            if (start >= len) break
+            const t = loop * len + swung(start, s.swing)
+            if (t < rel0 - 1e-9 || t >= rel1 - 1e-9) continue
+            if (n.probability < 1 && hash01(s.seed, i * 64 + idx, n.id, loop + scene * 1024) >= n.probability) continue
+            if (hit === 0 && this.skips.length && this.skipped(i, n.id, origin + t)) continue
+            this.fire(i, n, start, n.length / times, origin + t, frame(origin + t), len, s.swing)
+          }
         }
       }
     }
   }
-  private fire(i: number, n: Note, at: number, off: number, len: number, swing: number) {
+  private fire(i: number, n: Note, start: number, length: number, at: number, off: number, len: number, swing: number) {
     const part = this.parts[i], list = this.offs[i]
     // Same pitch again before its end: close the first note so the second is not cut short.
     const k = list.findIndex((o) => o.note === n.pitch)
@@ -220,7 +225,7 @@ export class Rack {
     }
     const vel = Math.min(1, n.accent ? n.velocity * 1.2 + 0.2 : n.velocity)
     part.noteOn(n.pitch, vel, 1, off)
-    const end = swung(Math.min(n.start + n.length, n.start + len), swing) - swung(n.start, swing)
+    const end = swung(Math.min(start + length, start + len), swing) - swung(start, swing)
     list.push({ note: n.pitch, at: at + Math.max(0.05, end - 0.02) })
   }
   /** `last` is where this scene or the export ends. A glide holds there instead of turning back towards the first step. */

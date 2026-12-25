@@ -9,7 +9,13 @@ export interface Note {
   velocity: number
   accent: boolean
   probability: number
+  /** Strikes inside the note, for rolls. Absent means one. */
+  repeat?: number
 }
+/** Most strikes one note can hold. */
+export const REPEATS = 8
+/** Steps between the strikes of a note: they divide the grid space it fills, so a roll stays in time however short its strikes are. */
+export const strikeGap = (n: Pick<Note, 'length' | 'repeat'>) => Math.max(0.5, Math.round(n.length * 2) / 2) / (n.repeat ?? 1)
 export interface Lane {
   /** Parameter id. */
   param: string

@@ -1,4 +1,4 @@
-import { expect, openFlat, test, view } from './app.ts'
+import { expect, menu, openFlat, test, view } from './app.ts'
 
 /** Pixels of one colour family on the flat panel's display. */
 const lit = (page: import('@playwright/test').Page) => page.evaluate(() => {
@@ -22,7 +22,7 @@ test('the flat panel carries the live display and names what moves', async ({ pa
 })
 test('Space works a focused switch instead of the transport', async ({ page }) => {
   await openFlat(page)
-  await page.getByRole('button', { name: 'Settings and MIDI' }).click()
+  await menu(page, 'Settings and MIDI')
   const sw = page.getByRole('switch', { name: /^Use the flat drawing/ }), was = await sw.isChecked()
   await sw.focus()
   await page.keyboard.press('Space')
@@ -33,13 +33,14 @@ test('Space works a focused switch instead of the transport', async ({ page }) =
 })
 test('messages show inside an open dialog', async ({ page }) => {
   await openFlat(page)
+  await page.setViewportSize({ width: 800, height: 700 })
   await page.getByRole('button', { name: /^Choose a sound/ }).click()
   await page.locator('dialog input[aria-label="Open a sound file"]').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"nope":1}') })
   await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
 })
 test('the rows of the step grid stay while a beat is written', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Studio')
+  await view(page, 'Sequence')
   const names = () => page.locator('.steps .steps-name').allTextContents(), before = await names()
   const row = page.locator('.step[data-cell^="2:"]')
   for (const i of [1, 5, 9]) await row.nth(i).click()
@@ -50,14 +51,14 @@ test('the rows of the step grid stay while a beat is written', async ({ page }) 
 })
 test('moving a scene keeps the focus on its button', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Studio')
+  await view(page, 'Sequence')
   await page.getByRole('button', { name: 'Move scene 1 later' }).click()
   await expect(page.locator(':focus')).toHaveAccessibleName(/^Move scene 2 (later|earlier)$/)
 })
 test('a saved sound asks before it is deleted', async ({ page }) => {
   await openFlat(page)
-  await page.getByRole('button', { name: /^Choose a sound/ }).click()
-  await page.getByRole('button', { name: /^Save/ }).first().click()
+  await page.getByRole('button', { name: 'Save sound' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Save sound' }).click()
   await page.getByRole('button', { name: 'Yours', exact: true }).click()
   const mine = page.getByRole('button', { name: /^Delete / })
   await expect(mine).toHaveCount(1)
@@ -74,13 +75,13 @@ test('forced colours keep sliders, switches and steps readable', async ({ page, 
   test.skip(browserName !== 'chromium', 'only Chromium can emulate forced colours')
   await page.emulateMedia({ forcedColors: 'active' })
   await openFlat(page)
-  await view(page, 'Studio')
+  await view(page, 'Sequence')
   const [on, off] = await page.evaluate(() => ['1', '0'].map((v) => getComputedStyle(document.querySelector(`.step[data-on="${v}"]`)!).backgroundColor))
   expect(on).not.toBe(off)
-  await view(page, 'Instrument')
+  await view(page, 'Perform')
   const s = page.getByRole('slider', { name: 'Cutoff', exact: true })
   await s.focus()
-  // The slider is drawn, not left as an invisible track: its picture holds clearly different tones.
+  // The dial is drawn, not left as an invisible slider: its picture holds clearly different tones.
   const tones = await page.evaluate(async (png) => {
     const i = new Image()
     i.src = `data:image/png;base64,${png}`
@@ -94,7 +95,7 @@ test('forced colours keep sliders, switches and steps readable', async ({ page, 
     for (let k = 0; k < d.length; k += 4) { const v = Math.round((d[k] + d[k + 1] + d[k + 2]) / 96); n.set(v, (n.get(v) ?? 0) + 1) }
     const real = [...n].filter(([, x]) => x > 30).map(([v]) => v)
     return Math.max(...real) - Math.min(...real)
-  }, (await s.screenshot()).toString('base64'))
+  }, (await page.locator('.dial-face', { has: s }).screenshot()).toString('base64'))
   expect(tones).toBeGreaterThan(3)
   await page.screenshot({ path: 'test-results/fit/forced-colours.png' })
 })

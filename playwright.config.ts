@@ -16,7 +16,7 @@ export default defineConfig({
     { name: 'chromium', testIgnore: /touch/, use: { browserName: 'chromium' } },
     { name: 'firefox', testIgnore: /touch/, use: { browserName: 'firefox' } },
     { name: 'webkit', testIgnore: /touch/, use: { browserName: 'webkit' } },
-    { name: 'phone-chromium', testMatch: /touch/, use: { ...devices['Pixel 7'] } },
-    { name: 'phone-webkit', testMatch: /touch/, use: { ...devices['iPhone 14'] } },
+    { name: 'phone-chromium', testMatch: /touch|sound/, use: { ...devices['Pixel 7'] } },
+    { name: 'phone-webkit', testMatch: /touch|sound/, use: { ...devices['iPhone 14'] } },
   ],
 })

@@ -4,7 +4,7 @@ import { jobSeconds, renderJob } from '../../src/audio/render.ts'
 import { DEMOS } from '../../src/content/demos.ts'
 import { BLOCK } from '../../src/dsp/math.ts'
 import { Rack } from '../../src/dsp/rack.ts'
-import { newProject } from '../../src/project/schema.ts'
+import { type Project, newProject } from '../../src/project/schema.ts'
 import { LEGATO, MONO, POLY, UNISON, note, pattern, rig, run, set, song } from './rigs.ts'
 import { PLAIN, RATE, peak } from './util.ts'
 
@@ -130,6 +130,32 @@ describe('the transport never drops or adds an event', () => {
     for (; block < 200 * 1500; block++) r.render()
     expect(at.length).toBeGreaterThan(90)
     at.forEach((x, i) => { expect(Math.abs(x - (i * 16 * 15 * RATE) / tempo)).toBeLessThan(1.5) })
+  })
+  /** When each note starts, in samples, while the engine runs for some steps at 120 BPM (6000 samples a step). */
+  const strikes = (notes: ReturnType<typeof note>[], steps: number, edit: (p: Project) => void = () => {}) => {
+    const r = rig({}, '', (p) => { pattern(16, notes)(p); edit(p) }), at: number[] = [], p = r.parts[0]
+    let block = 0
+    p.noteOn = (_n, _v, _s, off = 0) => { at.push(block * BLOCK + off) }
+    r.play(0)
+    for (; block * BLOCK < steps * 6000 - 64; block++) r.render()
+    return at
+  }
+  it('repeats divide the space a note fills, evenly and on time', () => {
+    const at = strikes([{ ...note(0, 0.9, 60), repeat: 4 }, { ...note(4, 2, 62), repeat: 3 }, note(8, 1, 64)], 16)
+    expect(at).toHaveLength(8)
+    ;[0, 1500, 3000, 4500, 24000, 28000, 32000, 48000].forEach((x, i) => { expect(Math.abs(at[i] - x)).toBeLessThan(1.5) })
+  })
+  it('swing moves the strikes with the beat, never past the next step', () => {
+    const at = strikes([{ ...note(0, 1, 60), repeat: 2 }, { ...note(1, 1, 62), repeat: 2 }, note(2, 1, 64)], 4, (p) => { p.swing = 0.75 })
+    ;[0, 4500, 9000, 10500, 12000].forEach((x, i) => { expect(Math.abs(at[i] - x)).toBeLessThan(1.5) })
+  })
+  it('a repeated note plays all its strikes or none, and none past the end of the pattern', () => {
+    // Two strikes lie in the last step. The other two would sound in the next pass.
+    expect(strikes([{ ...note(15, 2, 60), repeat: 4 }], 64)).toHaveLength(8)
+    const some = strikes(Array.from({ length: 16 }, (_, i) => ({ ...note(i, 1, 60), repeat: 2, probability: 0.5 })), 64)
+    expect(some.length % 2).toBe(0)
+    expect(some.length).toBeGreaterThan(30)
+    expect(some.length).toBeLessThan(98)
   })
   it('a note held over the end of the song stops on time in the next pass', () => {
     const r = rig({}, '', song(16, [note(14, 4, 60)], 123))

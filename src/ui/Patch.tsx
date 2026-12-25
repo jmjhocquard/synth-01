@@ -1,0 +1,161 @@
+import type * as React from 'react'
+import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { host } from '../audio/host.ts'
+import { CABLE_COLORS, CABLE_NAMES } from '../patch/colors.ts'
+import { checkConnection } from '../patch/rules.ts'
+import { INPUTS, MODULES, OUTPUTS, inputById, moduleById, outputById } from '../spec/instrument.ts'
+import type { ModuleDef, PortDef } from '../spec/types.ts'
+import { aloud, editPart, plug, say, setCable, setState, state, touchJack, unplug, useStore } from '../state/store.ts'
+import { Field, Slide, portName } from './parts.tsx'
+import { refocus, setUi, useUi } from './ui.ts'
+
+const useCables = () => useStore((s) => s.project.parts[s.focus].cables)
+/** As short as on the panel, for the diagram. */
+const tiny = (p: PortDef) => { const n = shortName(p).replace(' channel', '').replace('Sample-and-hold trigger', 'Trigger').replace('Sample-and-hold input', 'Input').replace('Sample-and-hold', 'Hold').replace('Amplitude modulation', 'AM').replace('Sixteenth clock', 'Clock').replace('Random per note', 'Random'); return n === 'output' ? 'Out' : n }
+const shortName = (p: PortDef) => portName(p.name).split(', ')[1]
+
+/** Chooses what feeds an input. Same action as plugging a cable into the panel. */
+function Source({ port }: { port: PortDef }) {
+  const cables = useCables(), cable = cables.find((c) => c.to === port.id)
+  const options = useMemo(() => OUTPUTS.filter((o) => checkConnection(o.id, port.id, cables).ok), [cables, port.id])
+  const own = port.normal ? `${portName(outputById.get(port.normal)!.name)} (built in)` : 'Nothing'
+  return (
+    <Field label={shortName(port)}>{(id) => (
+      <select id={id} value={cable?.from ?? ''} onChange={(e) => { if (e.target.value) plug(e.target.value, port.id); else if (cable) unplug(cable.id) }}>
+        <option value="">{own}</option>
+        {options.map((o) => <option key={o.id} value={o.id}>{portName(o.name)}</option>)}
+      </select>
+    )}</Field>
+  )
+}
+/** What feeds a module and where it goes, beside its controls. */
+export function ModulePorts({ m }: { m: ModuleDef }) {
+  const cables = useCables(), probe = useStore((s) => s.probe)
+  return <div className="ports">
+    {m.inputs.map((p) => <Source key={p.id} port={p} />)}
+    {m.outputs.length > 0 && <ul className="outs">{m.outputs.map((o) => {
+      const to = cables.filter((c) => c.from === o.id).map((c) => portName(inputById.get(c.to)!.name))
+      return <li key={o.id}>
+        <span><b>{shortName(o)}</b> {to.length ? `goes to ${to.join(' and ')}` : 'has no cable'}</span>
+        <button type="button" className="small" aria-pressed={probe === o.id} onClick={() => setState({ probe: probe === o.id ? null : o.id })}>Show on display<span className="sr">: {portName(o.name)}</span></button>
+      </li>
+    })}</ul>}
+  </div>
+}
+
+/** Left to right in the direction signals run. The arpeggiator has no jacks. */
+const COLUMNS = [['control', 'lfo1', 'lfo2'], ['env1', 'env2', 'util'], ['oscA', 'oscB', 'noise', 'sampler', 'grains'], ['mixer', 'filter', 'vca'], ['drive', 'phaser', 'chorus'], ['delay', 'reverb', 'master']]
+interface Spot { x: number; y: number }
+const bow = (a: Spot, b: Spot) => {
+  const dx = b.x - a.x, pull = dx > 24 ? Math.min(90, dx * 0.5) : 46 + Math.min(80, Math.abs(dx) * 0.18), sag = Math.min(26, Math.hypot(dx, b.y - a.y) * 0.08)
+  return `M${a.x} ${a.y}C${a.x + pull} ${a.y + sag} ${b.x - pull} ${b.y + sag} ${b.x} ${b.y}`
+}
+function Port({ p, dir, onDrag }: { p: PortDef; dir: 'in' | 'out'; onDrag?: (e: React.PointerEvent, id: string) => void }) {
+  const pending = useStore((s) => s.pending), cables = useCables(), cable = dir === 'in' ? cables.find((c) => c.to === p.id) : undefined
+  const verdict = useMemo(() => (dir === 'in' && pending ? checkConnection(pending, p.id, cables) : null), [dir, pending, p.id, cables])
+  const fed = cable ? `from ${portName(outputById.get(cable.from)!.name)}` : p.normal ? `built in, from ${portName(outputById.get(p.normal)!.name)}` : 'free'
+  return <button type="button" className={`port ${dir} sig-${p.type}${pending === p.id ? ' held' : ''}${verdict ? (verdict.ok ? ' fits' : ' no') : ''}${cable ? ' wired' : ''}`} data-port={`${dir}:${p.id}`}
+    title={verdict && !verdict.ok ? verdict.reason : undefined} aria-pressed={dir === 'out' ? pending === p.id : undefined} aria-label={dir === 'out' ? `${portName(p.name)}, take a cable from here` : `${portName(p.name)}, ${fed}`}
+    onPointerDown={dir === 'out' ? (e) => onDrag?.(e, p.id) : undefined} onClick={() => touchJack(dir, p.id)}><i />{tiny(p)}</button>
+}
+/** The whole patch as a flow diagram. Built-in connections are thin lines; cables are thick, coloured, and brighten with the signal in them. */
+export function Diagram() {
+  const cables = useCables(), pending = useStore((s) => s.pending), chosen = useStore((s) => s.cable), module = useStore((s) => s.module), focus = useStore((s) => s.focus)
+  const box = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), ghost = useRef<SVGPathElement>(null), [spots, setSpots] = useState<ReadonlyMap<string, Spot>>(new Map())
+  useLayoutEffect(() => {
+    const el = box.current!, read = () => {
+      const o = el.getBoundingClientRect(), m = new Map<string, Spot>()
+      for (const b of el.querySelectorAll<HTMLElement>('[data-port]')) { const r = b.querySelector('i')!.getBoundingClientRect(); m.set(b.dataset.port!, { x: r.left - o.left + r.width / 2, y: r.top - o.top + r.height / 2 }) }
+      setSpots(m)
+    }
+    read()
+    const w = new ResizeObserver(read)
+    w.observe(el)
+    void document.fonts.ready.then(read)
+    return () => w.disconnect()
+  }, [])
+  const built = useMemo(() => INPUTS.filter((i) => i.normal && !cables.some((c) => c.to === i.id)), [cables])
+  useEffect(() => host.onTele(() => {
+    svg.current?.querySelectorAll<SVGPathElement>('[data-out]').forEach((p) => { p.style.setProperty('--v', String(Math.min(1, Math.sqrt(host.jack(Number(p.dataset.out)))))) })
+  }), [])
+  /** Dragging from an output to an input does in one move what two presses do. */
+  const drag = (e: React.PointerEvent, from: string) => {
+    if (e.button || e.pointerType === 'touch') return
+    const a = spots.get(`out:${from}`)!, x0 = e.clientX, y0 = e.clientY
+    let moved = false
+    const move = (q: PointerEvent) => {
+      if (!moved && Math.hypot(q.clientX - x0, q.clientY - y0) < 6) return
+      if (!moved) setState({ pending: from })
+      moved = true
+const o = box.current!.getBoundingClientRect()
+      ghost.current?.setAttribute('d', bow(a, { x: q.clientX - o.left, y: q.clientY - o.top }))
+    }
+    const end = (q: PointerEvent) => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      ghost.current?.setAttribute('d', '')
+      if (!moved) return
+      // The click that follows a drag must not pick the output up again.
+      const eat = (c: MouseEvent) => { c.stopPropagation(); c.preventDefault() }
+      window.addEventListener('click', eat, { capture: true, once: true })
+      setTimeout(() => window.removeEventListener('click', eat, true), 0)
+      const to = q.type === 'pointerup' ? document.elementFromPoint(q.clientX, q.clientY)?.closest<HTMLElement>('[data-port^="in:"]')?.dataset.port?.slice(3) : undefined
+      if (to) plug(from, to); else setState({ pending: null })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
+  return <div className="diagram-wrap">
+    <div className={pending ? 'diagram choosing' : 'diagram'} ref={box} role="group" aria-label="Patch diagram">
+      <svg ref={svg} className="wires" aria-hidden="true">
+        {built.map((i) => { const a = spots.get(`out:${i.normal}`), b = spots.get(`in:${i.id}`); return a && b && <path key={i.id} className="built" d={bow(a, b)} /> })}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse; the list beside it does the same from the keyboard */}
+        {cables.map((c) => { const a = spots.get(`out:${c.from}`), b = spots.get(`in:${c.to}`), d = a && b && bow(a, b); return d && <g key={`${focus}${c.id}`} className={chosen === c.id ? 'wire on' : 'wire'} onClick={() => setState({ cable: c.id })}>
+          <path className="hit" d={d} /><path className="seen" d={d} data-out={OUTPUTS.findIndex((o) => o.id === c.from)} style={{ stroke: CABLE_COLORS[c.color % 6], strokeWidth: 2 + Math.abs(c.amount) * 3 }} /></g> })}
+        <path ref={ghost} className="ghost" />
+      </svg>
+      {COLUMNS.map((ids, i) => <div key={i} className="col">{ids.map((id) => { const m = moduleById.get(id)!; return <div key={id} className={module === id ? 'node chosen' : 'node'}>
+        <button type="button" className="node-name" aria-pressed={module === id} onClick={() => setState({ module: id })}>{m.title}<span className="sr"> {m.name}</span></button>
+        <div className="node-ports"><div>{m.inputs.map((p) => <Port key={p.id} p={p} dir="in" />)}</div><div>{m.outputs.map((p) => <Port key={p.id} p={p} dir="out" onDrag={drag} />)}</div></div>
+      </div> })}</div>)}
+    </div>
+  </div>
+}
+/** Beside the diagram or the panel: the cable being made, and every cable with its amount. */
+export function PatchList() {
+  const cables = useCables(), pending = useStore((s) => s.pending), chosen = useStore((s) => s.cable), diagram = useUi((u) => u.diagram)
+  const [to, setTo] = useState(''), list = useRef<HTMLUListElement>(null)
+  const targets = useMemo(() => (pending ? MODULES.flatMap((m) => m.inputs).filter((i) => checkConnection(pending, i.id, cables).ok) : []), [pending, cables])
+  return (
+    <section className="side" aria-label="Patch cables">
+      <div className="bar"><h2>Cables</h2>
+        <div className="seg" role="group" aria-label="Show the patch as"><button type="button" aria-pressed={diagram} onClick={() => setUi({ diagram: true })}>Diagram</button><button type="button" aria-pressed={!diagram} onClick={() => setUi({ diagram: false })}>Panel</button></div></div>
+      <p className="help">{pending ? `Holding a cable from ${portName(outputById.get(pending)!.name)}. Press an input that is lit, or Escape to put it down.` : 'Press an output, then an input. The thin lines are wired in already; a cable replaces them.'}</p>
+      <div className="add">
+        <Field label="From output">{(id) => (
+          <select id={id} value={pending ?? ''} onChange={(e) => setState({ pending: e.target.value || null })}>
+            <option value="">Choose an output</option>{OUTPUTS.map((o) => <option key={o.id} value={o.id}>{portName(o.name)}</option>)}
+          </select>)}</Field>
+        <Field label="To input">{(id) => (
+          <select id={id} value={targets.some((t) => t.id === to) ? to : ''} disabled={!pending} onChange={(e) => setTo(e.target.value)}>
+            <option value="">{pending ? 'Choose an input' : 'Choose an output first'}</option>{targets.map((o) => <option key={o.id} value={o.id}>{portName(o.name)}</option>)}
+          </select>)}</Field>
+        <button type="button" aria-disabled={!pending || !targets.some((t) => t.id === to)} onClick={() => { if (!pending || !targets.some((t) => t.id === to)) return say('Choose an output and an input first'); plug(pending, to); setTo('') }}>Connect</button>
+      </div>
+      <h3>{cables.length === 0 ? 'No cables' : `${cables.length} ${cables.length === 1 ? 'cable' : 'cables'}`}</h3>
+      <ul className="cables" ref={list} tabIndex={-1} aria-label="Cables">{cables.map((c, i) => {
+        const a = portName(outputById.get(c.from)!.name), b = portName(inputById.get(c.to)!.name)
+        return <li key={c.id} className={chosen === c.id ? 'on' : ''} onPointerEnter={() => { if (state().cable !== c.id) setState({ cable: c.id }) }} onFocus={() => setState({ cable: c.id })}>
+          <div className="cable-top"><i style={{ background: CABLE_COLORS[c.color % 6] }} /><span>{a}<br />to {b}</span>
+            <button type="button" className="icon" aria-label={`Remove cable from ${a} to ${b}`} onClick={() => { unplug(c.id); refocus(list.current, '.cable-top button', i) }}><Trash size={18} /></button></div>
+          <Slide label="Amount" value={c.amount} min={-1} max={1} step={0.01} text={`${Math.round(c.amount * 100)}%`} def={1} onChange={(amount) => setCable(c.id, { amount })} />
+          <Field label="Colour">{(id) => <select id={id} value={c.color % 6} onChange={(e) => setCable(c.id, { color: Number(e.target.value) })}>{CABLE_NAMES.map((n, k) => <option key={n} value={k}>{n}</option>)}</select>}</Field>
+        </li>
+      })}</ul>
+      {cables.length > 0 && <button type="button" onClick={() => { editPart('', (p) => ({ ...p, cables: [] })); setState({ cable: null, announce: aloud('All cables removed') }); refocus(list.current, '.cable-top button', 0) }}>Remove all cables</button>}
+    </section>
+  )
+}
