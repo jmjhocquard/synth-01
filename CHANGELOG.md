@@ -9,7 +9,7 @@
 - The same goes for the knobs of the 3D instrument, the flat drawing and the filter curve. Sliders move from where they stand.
 
 ### Keyboard
-- As many keys as fit at a width that can be played, from one octave to five, and every octave within reach. The bar names the keys that show.
+- As many keys as fit at a width that can be played, from one octave to five, and every octave within reach. The bar names the keys that show. They have their right width from the first frame of a view.
 - A key stays down while another finger turns a knob. A finger may leave the keyboard and come back. Nothing on the page moves while you play.
 - With Hold or the pedal, a key let go before the sound had started no longer stays lit in silence.
 

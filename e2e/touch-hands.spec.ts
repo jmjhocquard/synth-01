@@ -381,6 +381,20 @@ test('no field is so small in print that iOS would zoom into it, and nothing on 
 
 /** Whether something can be pressed where it stands: on the screen, and with nothing over it. */
 const reachable = (l: Locator) => l.evaluate((e) => { const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && (e === at || e.contains(at)) })
+test('the keys have their right width from the first frame of a view', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 700 })
+  await openFlat(page)
+  for (const v of ['Shape', 'Patch', 'Shape', 'Perform']) {
+    const [first, later] = await page.evaluate((v) => new Promise<number[]>((done) => {
+      const width = () => [...document.querySelectorAll('.keys [data-note="50"]')].find((k) => k.checkVisibility())!.getBoundingClientRect().width
+      const tab = [...document.querySelectorAll<HTMLElement>('nav button')].find((b) => b.textContent!.trim() === v && b.checkVisibility())!
+      tab.click()
+      requestAnimationFrame(() => { const w = width(); setTimeout(() => done([w, width()]), 300) })
+    }), v)
+    expect(first, v).toBeCloseTo(later!, 1)
+    expect(first, v).toBeGreaterThan(38)
+  }
+})
 test('a tablet on its side has keys as wide as a finger, in Perform too', async ({ page }) => {
   for (const [width, height] of [[1024, 768], [1024, 690], [1180, 700], [1194, 834], [1366, 1024]]) {
     await page.setViewportSize({ width, height })

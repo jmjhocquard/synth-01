@@ -83,15 +83,17 @@ export function span(width: number, octave: number, touch: boolean) {
 export const useShown = create<{ from: number; count: number }>()(() => ({ from: 48, count: 15 }))
 /** Flat keyboard for touch screens and for browsers without WebGL. Fingers can slide across it. */
 export function Keys() {
-  const octave = useStore((s) => s.octave), box = useRef<HTMLDivElement>(null), [width, setWidth] = useState(0), touch = useCoarse()
+  const octave = useStore((s) => s.octave), box = useRef<HTMLDivElement>(null), [width, setWidth] = useState(0), touch = useCoarse(), mode = useStore((s) => s.mode)
   useLayoutEffect(() => {
     const el = box.current!, w = new ResizeObserver(() => setWidth(el.clientWidth))
     w.observe(el)
-    setWidth(el.clientWidth)
     return () => w.disconnect()
   }, [])
+  // Views leave different room for the keys. The observer alone answers one frame late, and that frame showed the old number of keys squeezed or stretched.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the view is the reason to measure again
+  useLayoutEffect(() => setWidth(box.current!.clientWidth), [mode])
   const { key, scale } = useScale(), { from, count } = span(width || 390, octave, touch)
-  useEffect(() => useShown.setState({ from, count }), [from, count])
+  useLayoutEffect(() => useShown.setState({ from, count }), [from, count])
   const notes = Array.from({ length: count }, (_, i) => from + i), whites = notes.filter((n) => !BLACK.has(n % 12))
   return <Surface label="Keyboard" className="keys" box={box}>{(on, touch) => notes.map((n) => {
     const black = BLACK.has(n % 12), w = whites.filter((x) => x < n).length, fits = scale !== 'chromatic' && inScale(n, key, scale)
