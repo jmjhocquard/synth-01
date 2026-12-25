@@ -1,7 +1,7 @@
 /**
  * Takes the loading picture and the README screenshots from the built app. Run `pnpm preview` first, then `node scripts/shoot.mjs <folder>`.
  * Writes PNGs; the README uses them as WebP. No graphics card is needed: the page is told that it has one and that every frame came on time, so the 3D view
- * keeps its full sharpness however long a frame takes. SYNTH_BROWSER=bundled uses Playwright's own Chromium. Name `wide`, `phone` or `flat` to take only those.
+ * keeps its full sharpness however long a frame takes. SYNTH_BROWSER=bundled uses Playwright's own Chromium. Name `wide`, `phone`, `flat` or `hero` to take only those.
  */
 import { mkdirSync } from 'node:fs'
 import { SITE, chrome, gpu } from './lib-browser.mjs'
@@ -85,6 +85,15 @@ const phone = async () => {
   for (const name of ['Shape', 'Patch', 'Sequence']) { await go(page, name); await save(page, `phone-${name.toLowerCase()}`) }
   await save(await open(844, 390, 2, { isMobile: true, hasTouch: true }), 'phone-sideways')
 }
+/** The instrument alone, large, on its own ground: for the top of the README and for links shared elsewhere. */
+const hero = async () => {
+  const page = await open(1200, 630, 2)
+  await page.addStyleTag({ content: 'body * { visibility: hidden } .stage-gl, .stage-gl * { visibility: visible } .stage-gl { position: fixed !important; inset: 0; z-index: 99 }' })
+  await page.locator('.stage-gl canvas').waitFor({ timeout: 60000 })
+  await page.waitForTimeout(4000)
+  await still(page)
+  await save(page, 'hero')
+}
 /** The drawing that takes over in a browser without WebGL. */
 const flat = async () => {
   const page = await open(1440, 900, 1.5, {}, () => {
@@ -95,7 +104,7 @@ const flat = async () => {
   await sounding(page, 'flat-panel')
 }
 try {
-  for (const [name, take] of Object.entries({ wide, phone, flat })) if (!only || only === name) await take()
+  for (const [name, take] of Object.entries({ wide, phone, flat, hero })) if (!only || only === name) await take()
 } finally {
   await browser.close()
 }

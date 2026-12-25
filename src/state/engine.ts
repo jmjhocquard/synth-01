@@ -11,7 +11,7 @@ import { voicing, isScale } from '../music/theory.ts'
 import { type Project, ProjectError, parsePatch, parseProject } from '../project/schema.ts'
 import { mustParam, outputById } from '../spec/instrument.ts'
 import { fromNorm } from '../spec/values.ts'
-import { copyName, db, lastProject, loadSample, saveProject, storeSample, tidySamples } from './db.ts'
+import { copyName, db, dropUnsaved, keepUnsaved, lastProject, loadSample, restoreUnsaved, saveProject, storeSample, tidySamples } from './db.ts'
 import { addNote, edit, editPatternAt, editPart, endGesture, loadPatch, notify, openProject, say, setParam, setState, state, useStore } from './store.ts'
 
 const lean = (p: Project): Score => ({ ...p, parts: p.parts.map((x) => ({ ...x, params: {}, cables: [] })) })
@@ -336,6 +336,7 @@ function save(): Promise<boolean> {
       if (r.forked) notify('info', 'Another tab changed this project, so this version was saved as a copy.')
       if (here()) {
         setState({ projectId: r.id, saved: state().project === data ? 'clean' : 'pending' })
+        if (state().saved === 'clean') dropUnsaved()
         if (r.forked) rename(r.name)
       }
       return true
@@ -423,13 +424,21 @@ export function boot(fallback: () => Project) {
   window.addEventListener('beforeunload', (e) => { if (state().saved === 'failed') e.preventDefault() })
   // Fingers cannot lift keys the page no longer sees.
   window.addEventListener('blur', () => { for (const k of [...heldBy.keys()]) if (k.startsWith('kb:')) noteOff(k) })
+  let left = false
+  window.addEventListener('pagehide', () => {
+    const { saved, project, projectId, loads } = state()
+    left = saved !== 'clean' && keepUnsaved(rows.get(loads) ?? projectId, project)
+  })
+  // Back from the browser's memory, with everything as it was.
+  window.addEventListener('pageshow', () => { if (left) { left = false; void saveNow() } })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       for (const by of ['kb:', 'flat:', '3d:']) releaseSources(by)
-      if (state().saved === 'pending') void saveNow()
+      // A page being left has written its work down already.
+      if (state().saved === 'pending' && !left) void saveNow()
     }
   })
-  return tidySamples().then(lastProject)
+  return restoreUnsaved().catch(() => {}).then(tidySamples).then(lastProject)
     .catch((e) => {
       notify('error', e instanceof ProjectError ? `Your last project could not be opened. ${e.message} It is still listed under Projects.` : 'This browser is blocking storage, so projects cannot be kept here.')
       return null

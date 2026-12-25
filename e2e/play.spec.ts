@@ -96,6 +96,19 @@ test('work survives a reload', async ({ page }) => {
   await view(page, 'Shape')
   await expect(res).toHaveValue(value)
 })
+test('a change made just before a reload is not lost', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Shape')
+  const res = page.getByRole('slider', { name: 'Resonance', exact: true })
+  for (let round = 0; round < 3; round++) {
+    await res.focus()
+    await page.keyboard.press('Shift+ArrowRight')
+    const value = await res.inputValue()
+    await page.reload()
+    await view(page, 'Shape')
+    await expect(res).toHaveValue(value)
+  }
+})
 test('exports real audio, MIDI and a project that opens again', async ({ page }) => {
   test.slow()
   await openFlat(page)

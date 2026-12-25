@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'off', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, send() {} } }))
-const { copyName, db, duplicateProject, tidySamples } = await import('../../src/state/db.ts')
+const { copyName, db, dropUnsaved, duplicateProject, keepUnsaved, lastProject, openStored, restoreUnsaved, tidySamples } = await import('../../src/state/db.ts')
 const { saveCopy, saveNow } = await import('../../src/state/engine.ts')
 const { newProject } = await import('../../src/project/schema.ts')
 const { edit, openProject, setState, state, undo } = await import('../../src/state/store.ts')
@@ -112,4 +112,61 @@ it('stored projects can be duplicated, and names count on', async () => {
   expect(await duplicateProject('nowhere')).toBeNull()
   expect(copyName('Loop copy 2', ['Loop copy'])).toBe('Loop copy 2')
   expect(copyName('x'.repeat(80), []).length).toBeLessThanOrEqual(80)
+})
+
+const shelf = new Map<string, string>()
+const storage = () => {
+  shelf.clear()
+  const s = { getItem: (k: string) => shelf.get(k) ?? null, setItem: (k: string, v: string) => { shelf.set(k, v); Object.assign(s, { [k]: v }) }, removeItem: (k: string) => { shelf.delete(k); Reflect.deleteProperty(s, k) } }
+  vi.stubGlobal('localStorage', s)
+}
+it('work written down while leaving is there at the next start', async () => {
+  storage()
+  rename('Stored')
+  await saveNow()
+  const id = state().projectId!
+  await openStored(id)
+  expect(keepUnsaved(id, { ...state().project, name: 'Changed at the last moment' })).toBe(true)
+  await restoreUnsaved()
+  expect(await names()).toEqual(['Changed at the last moment'])
+  expect((await lastProject())?.id).toBe(id)
+  expect(shelf.size).toBe(0)
+  dropUnsaved()
+})
+it('work of a project never stored before is kept too', async () => {
+  storage()
+  keepUnsaved(null, newProject('Never stored'))
+  await restoreUnsaved()
+  expect(await names()).toEqual(['Never stored'])
+  expect((await lastProject())?.project.name).toBe('Never stored')
+  dropUnsaved()
+})
+it('work written down never replaces a project saved since, and is not doubled when the save was in time', async () => {
+  storage()
+  rename('Mine')
+  await saveNow()
+  const id = state().projectId!
+  await openStored(id)
+  keepUnsaved(id, state().project)
+  await db.projects.update(id, { updated: Date.now() + 5000 })
+  await restoreUnsaved()
+  expect(await names()).toEqual(['Mine'])
+  keepUnsaved(id, { ...state().project, name: 'Mine, later' })
+  await db.projects.update(id, { updated: Date.now() + 9000, name: 'From another tab' })
+  await restoreUnsaved()
+  expect(await names()).toEqual(['From another tab', 'Mine, later (unsaved)'])
+  dropUnsaved()
+})
+it('a note that cannot be read is dropped, and a refusing browser does no harm', async () => {
+  storage()
+  localStorage.setItem('synth-01.unsaved.x', '{"id":')
+  localStorage.setItem('synth-01.unsaved.y', '{"id":null,"data":{"format":"else"}}')
+  localStorage.setItem('someone else', 'stays')
+  await restoreUnsaved()
+  expect([...shelf.keys()]).toEqual(['someone else'])
+  expect(await names()).toEqual([])
+  vi.stubGlobal('localStorage', { setItem() { throw new Error('full') } })
+  expect(keepUnsaved(null, newProject('x'))).toBe(false)
+  await restoreUnsaved()
+  vi.unstubAllGlobals()
 })

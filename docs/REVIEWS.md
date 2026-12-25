@@ -36,6 +36,9 @@ Their 40 findings were fixed. Those with a test name are repeated by that test; 
 ### Found by the tests themselves
 - 12 of 60 sounds with random extreme settings carried a constant offset, up to 88% of full scale. A 5 Hz filter before the limiter removes it (`tests/dsp/extremes.test.ts`).
 - In WebKit, the display could grow without end, because its canvas set the size of the box that sets the size of the canvas.
+- A close-up of a small module never ended: the nearest distance of the camera kept it short of its goal, so the picture was redrawn for ever (`stage`).
+- A module chosen while the case was closing was aimed at where the panel had been (`stage`).
+- A change in the last second before a reload could be lost, because the database needs longer than a page has left. It is written down in one step now (`saving`, `play`).
 - About twenty new sounds were 9 to 24 dB quieter than the rest, and one leaned to one side. They were reworked and measured again.
 
 # Before v1.0.0

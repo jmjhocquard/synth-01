@@ -26,6 +26,9 @@
 - **Save a copy** and **Duplicate** for projects.
 - An export that would be silent is held back and explained.
 
+### Projects
+- A change made in the last second before closing or reloading the page is no longer lost.
+
 ### Compatibility
 - Projects from 1.0.0 open unchanged. Version 1.0.0 can open projects of this version, but ignores repeats and the choice of quick controls.
 - The three demo songs of 1.0.0 have small changes: fills, an ending and a second phrase.

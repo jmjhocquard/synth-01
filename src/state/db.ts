@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import type { SampleData } from '../dsp/voice.ts'
-import { type Patch, type Project, parseProject } from '../project/schema.ts'
+import { type Patch, type Project, ProjectError, parseProject } from '../project/schema.ts'
 
 export interface ProjectRow { id: string; name: string; updated: number; data: Project }
 export interface PatchRow { id: string; name: string; updated: number; data: Patch }
@@ -80,6 +80,51 @@ export async function tidySamples(): Promise<void> {
   }).catch(() => {})
   // Held for as long as this tab is open.
   void locks.request('synth-01', { mode: 'shared' }, () => new Promise(() => {})).catch(() => {})
+}
+/**
+ * A page that is being closed or reloaded is stopped before the database has answered. Work not stored yet is therefore written down in
+ * one step, and put in its place when SYNTH-01 opens again. Every tab has its own note.
+ */
+const NOTE = 'synth-01.unsaved.'
+let note = ''
+/** False when the browser refuses, for instance because the project is too large. */
+export function keepUnsaved(id: string | null, data: Project): boolean {
+  const key = note || `${NOTE}${crypto.randomUUID()}`
+  try {
+    localStorage.setItem(key, JSON.stringify({ id, base: id ? seen.get(id) : undefined, data }))
+    note = key
+    return true
+  } catch { return false }
+}
+export function dropUnsaved() {
+  if (!note) return
+  try { localStorage.removeItem(note) } catch {}
+  note = ''
+}
+/** Stores what was written down. A project that changed since then is left alone, and the unsaved one kept beside it. */
+export async function restoreUnsaved(): Promise<void> {
+  let keys: string[] = []
+  try { keys = Object.keys(localStorage).filter((k) => k.startsWith(NOTE)) } catch {}
+  for (const key of keys) {
+    const text = localStorage.getItem(key)
+    if (!text) continue
+    try {
+      const { id, base, data } = JSON.parse(text), project = parseProject(data)
+      await db.transaction('rw', db.projects, db.settings, async () => {
+        const row = typeof id === 'string' ? await db.projects.get(id) : undefined
+        // The save under way was in time after all.
+        if (row && JSON.stringify(row.data) === JSON.stringify(data)) return
+        const other = !!row && row.updated !== base, use = row && !other ? row.id : crypto.randomUUID()
+        const next = other ? { ...project, name: `${project.name} (unsaved)`.slice(0, 80) } : project
+        await db.projects.put({ id: use, name: next.name, updated: stamp(), data: next })
+        await db.settings.put({ key: 'last', value: use })
+      })
+    } catch (e) {
+      // Out of space or blocked: the note stays for the next start. One that cannot be read never will be.
+      if (!(e instanceof SyntaxError || e instanceof ProjectError)) continue
+    }
+    localStorage.removeItem(key)
+  }
 }
 export async function openStored(id: string): Promise<Project | null> {
   const row = await db.projects.get(id)
