@@ -73,4 +73,5 @@ export const level = (page: Page) => page.evaluate(() => {
   return lit / (d.length / 4)
 })
 export const heard = (page: Page) => expect.poll(() => level(page), { intervals: [50] }).toBeGreaterThan(0.02)
+export const silent = (page: Page) => expect.poll(() => level(page), { intervals: [100] }).toBe(0)
 export const view = (page: Page, name: string) => page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name, exact: true }).click()

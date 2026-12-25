@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, heard, openFlat, test } from './app.ts'
+import { expect, heard, openFlat, silent, test } from './app.ts'
 
 /** Keeps the page's contexts within reach of a test, and lets it freeze their clocks. */
 const watchContexts = (page: Page) => page.addInitScript(() => {
@@ -83,11 +83,14 @@ test('a paused context comes back with the next tap on a key', async ({ page }) 
   await openFlat(page)
   await page.getByRole('button', { name: 'Turn on sound' }).click()
   await expect(status(page)).toHaveText('Sound on')
+  // The two notes of the start must be over, or what they left on the meter would count as the key.
+  await silent(page)
   await page.evaluate(() => (window as unknown as { contexts: AudioContext[] }).contexts[0].suspend())
   await expect(status(page)).toHaveText('Sound paused')
   await key(page).click()
-  await expect(status(page)).toHaveText('Sound on')
+  // Listening comes first: so short a tap is on the meter for less than a second.
   await heard(page)
+  await expect(status(page)).toHaveText('Sound on')
   expect(await count(page)).toBe(1)
 })
 test('a context with a frozen clock is replaced on a tap, and the song goes on', async ({ page }) => {
