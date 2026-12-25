@@ -9,7 +9,7 @@ import type { Pose } from '../three/stage.ts'
 import { Stack } from '@phosphor-icons/react/dist/csr/Stack'
 import { MODULES, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
 import { formatValue } from '../spec/values.ts'
-import { useStore } from '../state/store.ts'
+import { notify, useStore } from '../state/store.ts'
 import { FlatPanel } from './FlatPanel.tsx'
 import { Keys } from './Keys.tsx'
 import { portName, useSynced } from './parts.tsx'
@@ -56,9 +56,9 @@ function Three() {
     {stage === 'loading' && <div className="poster"><img src="models/poster.webp" alt="" /><p role="status">Loading the 3D instrument{progress ? `, ${Math.round(progress * 100)}%` : ''}</p></div>}
     {stage === 'ready' && <div className="cam" role="group" aria-label="Camera">
       {/* Always shows its own name: after a drag the camera is at no named place. */}
-      <select aria-label="Look at" value="" onChange={(e) => view.stage?.lookAt(e.target.value)}>
+      <select aria-label="Look at" value="" onChange={(e) => { view.stage?.lookAt(e.target.value); if (e.target.value === 'back') notify('info', 'The sockets on the back belong to the design. Your device plays the sound, and MIDI is connected in Settings.') }}>
         <option value="" disabled hidden>Look at</option>
-        <option value="whole">Whole instrument</option><option value="panel">Panel</option><option value="keys">Keys</option><option value="back">Back</option>
+        <option value="whole">Whole instrument</option><option value="panel">Panel</option><option value="keys">Keys</option><option value="above">From above</option><option value="front">Front</option><option value="side">Side</option><option value="back">Back</option>
         <optgroup label="Modules">{MODULES.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</optgroup>
       </select>
       <button type="button" className="icon" aria-label="Turn left" title="Turn left" onClick={() => view.stage?.nudge(-0.25, 0, 1)}><CaretLeft size={18} /></button>

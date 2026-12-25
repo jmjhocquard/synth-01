@@ -24,8 +24,11 @@ function balance(x: Float32Array): string {
 const out = process.argv[2] === 'wav' ? 'renders/audio' : null
 if (out) mkdirSync(out, { recursive: true })
 const only = process.argv[3]
+const trimsAt = new URL('../src/content/trims.json', import.meta.url), trims = JSON.parse(readFileSync(trimsAt, 'utf8')) as Record<string, number>
 const measured: Record<string, number> = {}, peaks: Record<string, number> = {}
 if (!only || only === 'presets' || only === 'trims') for (const p of PRESETS) {
+  // `trims` levels the sounds that have no level yet; `trims all` goes over every one.
+  if (only === 'trims' && process.argv[4] !== 'all' && p.id in trims) continue
   const proj = newProject()
   proj.tempo = 100
   Object.assign(proj.parts[0].params, p.params)
@@ -40,12 +43,10 @@ if (!only || only === 'presets' || only === 'trims') for (const p of PRESETS) {
   console.log(p.id.padEnd(10), 'LUFS', lufs([l, r]).toFixed(1).padStart(6), 'peak', pk.toFixed(2), 'bands', balance(l), 'vol', p.params['master.volume'])
 }
 if (only === 'trims') {
-  const at = new URL('../src/content/trims.json', import.meta.url)
-  const old = JSON.parse(readFileSync(at, 'utf8')) as Record<string, number>
   const goal = { Bass: -20, Keys: -20, Lead: -20, Pluck: -22, Arp: -21, Pad: -21, Texture: -22, Effect: -21, Drums: -19 }
   // Short sounds measure quieter than they feel, so none may peak above -4 dB to reach its category.
-  const next = Object.fromEntries(PRESETS.map((p) => [p.id, Math.round(((old[p.id] ?? 0) + Math.min(goal[p.category] - measured[p.id], 20 * Math.log10(0.63 / peaks[p.id]))) * 10) / 10]))
-  writeFileSync(at, `${JSON.stringify(next, null, 1)}\n`)
+  const next = Object.fromEntries(PRESETS.map((p) => [p.id, !(p.id in measured) ? trims[p.id] : Math.round(((trims[p.id] ?? 0) + Math.min(goal[p.category] - measured[p.id], 20 * Math.log10(0.63 / peaks[p.id]))) * 10) / 10]))
+  writeFileSync(trimsAt, `${JSON.stringify(next, null, 1)}\n`)
   console.log('trims written')
 }
 if (!only || (only !== 'presets' && only !== 'trims')) for (const d of DEMOS) {

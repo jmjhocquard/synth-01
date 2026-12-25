@@ -8,12 +8,12 @@ import { landOn, setUi, useUi, view } from './ui.ts'
 
 const LAYERS: { id: LayerId; name: string; text: string }[] = [
   { id: 'panel', name: 'Control panel', text: 'Knobs, faders, switches and jacks. Each one moves a value in the sound engine directly; nothing here is painted on.' },
-  { id: 'board', name: 'Main board', text: 'Carries the shafts, slide tracks and sockets behind every control. In software this is the patch graph: twenty-one modules, wired by default and rewired by your cables.' },
+  { id: 'board', name: 'Main board', text: 'Carries the shafts, slide tracks and sockets behind every control. In the app this is the patch: twenty-one modules, wired by default and rewired by your cables.' },
   { id: 'deck', name: 'Playing deck', text: 'Transport, sixteen step buttons, part and page buttons, tempo, swing and the two wheels.' },
   { id: 'deckboard', name: 'Sequencer board', text: 'Switches under the deck. The real sequencer counts audio samples, so its timing does not depend on the screen.' },
   { id: 'keys', name: 'Keybed', text: 'Thirty-seven keys on rear hinges. Pressing nearer the front edge plays louder.' },
-  { id: 'power', name: 'Power supply', text: 'A transformer and rectifier, as a real instrument would need. It is the only layer with no counterpart in the software.' },
-  { id: 'chassis', name: 'Enclosure', text: 'Folded base, laminate cheeks and the rear connector plate.' },
+  { id: 'power', name: 'Power supply', text: 'A transformer and rectifier, as a real instrument would need. The software needs none of it.' },
+  { id: 'chassis', name: 'Enclosure', text: 'Folded base, laminate cheeks and the rear connector plate. Its sockets are design only: your device plays the sound.' },
 ]
 export function Inside() {
   const [open, setOpen] = useState(1), [layer, setLayer] = useState<LayerId | null>(null)
@@ -46,8 +46,7 @@ export function Inside() {
         {three && <button type="button" aria-pressed={layer === null} onClick={() => setLayer(null)}>Everything</button>}
         {LAYERS.map((l) => <div key={l.id} className={layer === l.id ? 'on' : ''}>{three ? <button type="button" aria-pressed={layer === l.id} onClick={() => setLayer(layer === l.id ? null : l.id)}>{l.name}</button> : <h3>{l.name}</h3>}{(layer === l.id || !three) && <p>{l.text}</p>}</div>)}
       </div>
-      <h3>Engine</h3>
-      <dl ref={stats} className="stats"><dt>Voices sounding</dt><dd /><dt>Audio processing</dt><dd /><dt>Output latency</dt><dd /><dt>Sample rate</dt><dd /><dt>Last frame</dt><dd /></dl>
+      <details><summary>Technical details</summary><dl ref={stats} className="stats"><dt>Voices sounding</dt><dd /><dt>Audio processing</dt><dd /><dt>Output latency</dt><dd /><dt>Sample rate</dt><dd /><dt>Last frame</dt><dd /></dl></details>
       <h3>Live signals</h3>
       <ul ref={list} className="signals">{OUTPUTS.map((o) => <li key={o.id}><span>{portName(o.name)}</span><i /></li>)}</ul>
     </section>

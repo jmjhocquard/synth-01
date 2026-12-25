@@ -1,7 +1,7 @@
 """Sixteen Principled materials with plain values, plus the baked occlusion, the board map and the paint grain."""
 import bpy
 
-from .spec import MATERIALS, ROOT
+from .spec import MATERIALS, ROOT, S
 
 TEX = ROOT / 'blender' / 'scripts' / 'textures'
 AO_MATS = ('Cream', 'CreamDark', 'Graphite')
@@ -29,6 +29,21 @@ def make():
         if name == 'Glass':
             b.inputs['Alpha'].default_value = .10
             m.surface_render_method = 'BLENDED'
+
+
+def wear():
+    """The colours of the default skin, for the .blend and the renders only: the model keeps its own, and the browser dresses it in the same way."""
+    skin = S['finish']
+    case = bpy.data.objects['static.chassis']
+    for slot in (sl for o in (case, *case.children_recursive) for sl in o.material_slots if sl.material):
+        name = {'Cream': 'Case', 'PrintDark': 'CaseInk'}.get(slot.material.name)
+        if name:
+            if name not in bpy.data.materials:
+                slot.material.copy().name = name
+            slot.material = bpy.data.materials[name]
+    for name, rgb in skin.items():
+        m = bpy.data.materials[name]
+        bsdf(m).inputs['Base Color'].default_value = m.diffuse_color = (*lin(rgb.lstrip('#')), 1)
 
 
 def attach_pcb(img):

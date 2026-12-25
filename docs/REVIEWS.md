@@ -2,6 +2,62 @@
 
 The reviewers were AI agents that had not worked on the code. No person has judged the sound by ear.
 
+## Before v2.1.0
+Four reviews: one of the sound fixes as soon as they were written, and three of the finished version (sound and saving; the journeys of a newcomer in a browser on four screen sizes; 3D, licences and texts).
+
+### Sound, state and saving
+Read, and every finding but two shown with a small program or in a browser before it was fixed.
+
+| Finding | Fix | Test |
+|---|---|---|
+| High. A glide to a snapshot filled the history of Undo and pushed older steps out; so did pressure on the keys while recording | A glide is one step, and gestures that overlap fold together | `launch` |
+| High. While recording, a key pressed a little early for a waiting pattern was written into the old one, and could silence a note of the new one | It goes into the pattern that takes over | `launch`, `cue` |
+| High. A cable plugged in during a glide vanished | The glide ends there and the cable stays | `launch` |
+| High. A project file with an unknown control on the pad emptied the page for good | Such a control is left out. If the page ever cannot be drawn, it offers the project as a file and an empty one to go on with | `live`, `work` |
+| **From its first step** came in in the middle of short patterns | It waits for the pattern's own start | `launch` |
+| Step input piled up at the end of a pattern on fine grids, and ignored how hard a key was struck | Goes round; strength is kept | `phrase`, `work` |
+| A snapshot in one part stranded the glide of another | Each part has its own | `launch` |
+| A switch pressed while recording worked for one step; a variation of the sound was recorded as 29 lanes | It holds to the end of the pattern; variations are not recorded | `launch` |
+| **Write this row** could make a pattern with more notes than can be opened | Refused with a message | |
+| Opening a project with a key still down could shorten a note in it | The key is forgotten | `launch` |
+| Bringing the same sounds in again made copies | Found under the number they were given | `library` |
+| A glide outlived Panic; a waiting pattern outlived **At once** and a restart; choosing the open pattern deleted Redo; snapshots were sent to the sound engine for nothing | Fixed | `launch` |
+
+### Journeys of a newcomer
+Done in a browser at four screen sizes, with the mouse, the keyboard and a finger. One of the 20 findings was an effect of the test tool; the others were real.
+
+| Finding | Fix | Test |
+|---|---|---|
+| On a tablet or a small window the volume and mute were missing, and a muted page did not say so | Mute is always there, the slider from 1121 pixels on, and **Sound check** says when the speakers are muted | `screen` |
+| While fixing that: at 905 pixels Redo and the hand were pushed off the edge, and near 1121 the project had no name | The name of the instrument gives way first | `screen` |
+| Choosing a chord made the page jump, and its voicing had no name | Both are in a small panel beside **Chord** | `screen` |
+| The transport moved whenever a project was saved, and "Saved" was never shown | The word has its own place | |
+| Every third new cable was charcoal on a black diagram | Lighter in the diagram, and never chosen by itself | `store` |
+| Modules had one name on the panel and another in the lists | One name each | |
+| **Add row** did nothing until a note was chosen | It adds the next note above | |
+| Phrases replaced the sound of a part while the text said nothing is replaced | The sound stays if the part has music, and the text says what changes | `work` |
+| Words of developers in help texts and in the sound check | Rewritten as what one hears; measurements are under **Technical details** | |
+| On a phone **More** pushed the keys away and did not say how to close it | It opens above the keys and becomes **Less** | `touch` |
+| Sideways on a phone the 3D instrument could not be reached, and Sequence had its transport after the notes | In the menu; the transport comes first | `touch` |
+| The keyboard lost its place when the sound strip left, after the last Undo and after some dialogs | It goes to the nearest place that makes sense | `screen` in part |
+| A new song opened Sequence scrolled down | It starts at the top | `screen` |
+| The lesson about a cable showed the input but not where the cable starts | First the output, then the input | `touch` |
+| Fields of dialogs touched each other, and long dialogs lost their title and way out | Even spacing, and a title that stays | |
+
+### 3D, licences and texts
+Read against the code, the model and the pictures. Licences, notices, counts and dimensions agreed; no private path or address was found.
+
+| Finding | Fix | Test |
+|---|---|---|
+| The help for "no sound" led to the speaker, which is the mute button now | It names **I hear nothing** in the menu | |
+| **Whole instrument** cut off the instrument when it was taken apart; a layer shown alone slid out of the picture, or the camera flew to hidden parts | The camera frames what is shown | seen on a graphics card |
+| The output meter on the panel lit 4 to 10 dB below its printed marks | Lamps follow the marks | `spec` |
+| **Key velocity** and "louder nearer their front edge" did nothing on the 3D keys | They count there too | |
+| The guide said 16 to 64 steps, and that choosing a sound is always silent | 4 to 64, and unless previews are switched on | |
+| What 2.0.0 leaves out of a project of this version was listed in part | Listed in full | |
+| The lettering font called all of SYNTH-01 MIT | It speaks for itself only | |
+| Four pictures showed an older interface; the renders showed two settings that contradicted their display | Taken and rendered again | |
+
 ## Before v2.0.0 (MK II)
 Two reviewers read the new code: one the sound start, sequencer, exports and stored data, the other the interface and its accessibility. Both worked by reading, without running it.
 Their 40 findings were fixed. Those with a test name are repeated by that test; the others have no test of their own.

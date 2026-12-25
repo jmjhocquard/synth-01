@@ -71,7 +71,7 @@ export function toMidi(s: Omit<Score, 'parts'> & { name: string; parts: (PartSco
 }
 
 export interface MidiMessage {
-  type: 'on' | 'off' | 'cc' | 'bend' | 'start' | 'continue' | 'stop' | 'clock'
+  type: 'on' | 'off' | 'cc' | 'bend' | 'start' | 'continue' | 'stop' | 'clock' | 'pressure' | 'program'
   channel: number
   a: number
   b: number
@@ -89,6 +89,10 @@ export function parseMidi(d: ArrayLike<number>): MidiMessage | null {
     case 0x90: return { type: b > 0 ? 'on' : 'off', channel, a, b: b / 127 }
     case 0x80: return { type: 'off', channel, a, b: b / 127 }
     case 0xb0: return { type: 'cc', channel, a, b: b / 127 }
+    // Pressure on one key is taken like pressure on all of them: the engine has no modulation per note.
+    case 0xa0: return { type: 'pressure', channel, a: 0, b: b / 127 }
+    case 0xd0: return { type: 'pressure', channel, a: 0, b: a / 127 }
+    case 0xc0: return { type: 'program', channel, a, b: 0 }
     case 0xe0: {
       const v = ((b << 7) | a) - 8192
       return { type: 'bend', channel, a: 0, b: v < 0 ? v / 8192 : v / 8191 }

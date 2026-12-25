@@ -20,7 +20,7 @@ for (const [n, o] of Object.entries(all)) {
   await p.waitForTimeout(600)
   await p.screenshot({ path: `${out}/${n}-first.png` })
   await p.getByRole('button', { name: 'Turn on sound' }).click()
-  await p.getByRole('button', { name: 'I hear it' }).click()
+  await p.getByRole('button', { name: 'Done', exact: true }).click()
   await p.waitForTimeout(n === 'desk' || n === 'lap' ? 5000 : 800)
   await p.screenshot({ path: `${out}/${n}-perform.png` })
   for (const m of ['Shape', 'Patch', 'Sequence']) {

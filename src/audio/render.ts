@@ -22,7 +22,7 @@ export const jobSeconds = (j: Pick<RenderJob, 'score' | 'loops'>) => (jobSteps(j
 /** Runs the same kernel as live playback, as fast as the machine allows. */
 export function renderJob(j: RenderJob, progress: (f: number) => void = () => {}): { l: Float32Array; r: Float32Array } {
   const score: Score = {
-    ...j.score, metronome: false, loopSong: false,
+    ...j.score, loopSong: false,
     parts: j.score.parts.map((p, i) => (j.solo < 0 ? p : { ...p, solo: i === j.solo, mute: i === j.solo ? false : p.mute })),
   }
   const rack = new Rack(j.rate, score)

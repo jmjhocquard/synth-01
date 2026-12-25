@@ -40,6 +40,11 @@ describe('patching', () => {
     unplug(part().cables[0].id)
     expect(part().cables).toHaveLength(0)
   })
+  it('gives new cables colours that can be seen, never charcoal', () => {
+    for (const to of ['filter.cv', 'oscA.fm', 'oscB.fm', 'vca.am', 'oscA.pwm', 'lfo2.rate']) plug('lfo1.out', to)
+    expect(part().cables.length).toBeGreaterThan(4)
+    expect(part().cables.map((c) => c.color)).not.toContain(2)
+  })
   it('refuses an illegal cable and says why', () => {
     expect(plug('oscA.out', 'env1.gate')).toBe(false)
     expect(state().notices.at(-1)?.kind).toBe('error')

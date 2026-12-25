@@ -15,7 +15,7 @@ const PI = {
   mode: P('control.mode'), glide: P('control.glide'), detune: P('control.detune'), bend: P('control.bend'),
   vLevel: P('vca.level'), vVel: P('vca.velocity'), vSpread: P('vca.spread'), volume: P('master.volume'),
   ua: P('util.a'), ub: P('util.b'), uo: P('util.offset'),
-  arpOn: P('arp.on'), arpMode: P('arp.mode'), arpRate: P('arp.rate'), arpOct: P('arp.octaves'), arpGate: P('arp.gate'),
+  release: P('env2.release'), arpOn: P('arp.on'), arpMode: P('arp.mode'), arpRate: P('arp.rate'), arpOct: P('arp.octaves'), arpGate: P('arp.gate'),
   mix: ['a', 'b', 'sub', 'noise', 'sampler', 'grains'].map((k) => P(`mixer.${k}`)),
   lfo: [1, 2].map((n) => ({ shape: P(`lfo${n}.shape`), rate: P(`lfo${n}.rate`), depth: P(`lfo${n}.depth`), sync: P(`lfo${n}.sync`) })),
 }
@@ -48,6 +48,8 @@ const blocks = (n: number) => Array.from({ length: n }, () => new Float32Array(B
 /** One step of an 8 ms glide that ends exactly on its target. */
 const settle = (now: number, to: number, c: number) => (Math.abs(to - now) < 1e-4 ? to : now + (to - now) * c)
 
+/** Echoes repeat freely for this long after the last voice while the song is stopped, then fade out over as long again and a half. */
+const ECHO_FREE = 8, ECHO_FADE = 12
 const EV = 24
 /** One instrument: a patch, its voices and its effects. */
 export class Part {
@@ -76,6 +78,10 @@ export class Part {
   private smooth: number
   private graph: Graph = compile([])
   private nextGraph: Graph | null = null
+  /** The whole of another sound, waiting for the old one to fade. */
+  private nextParams: Float32Array | null = null
+  /** Everything that sounds is about to be cleared. */
+  private wiping = false
   private duck = 1
   private need = new Uint8Array(MODULES.length)
   private needKey = -1
@@ -117,6 +123,19 @@ export class Part {
   private dcX = new Float64Array(MAX_VOICES)
   private dcY = new Float64Array(MAX_VOICES)
   private quiet = new Int32Array(MAX_VOICES)
+  /** Fade of a voice whose patch would not end by itself, at the start and end of the block. */
+  private fadeA = new Float32Array(MAX_VOICES).fill(1)
+  private fadeB = new Float32Array(MAX_VOICES).fill(1)
+  /** LFOs led into an effect are heard only while the part plays. */
+  /** Song time from which the arpeggio still has to be stepped, after a fade held it up, and the note that fade cut off. */
+  private arpFrom = -1
+  private arpAgain = -1
+  private arpVel = 0
+  private playA = 0
+  private playB = 0
+  private playC: number
+  /** Seconds since the last voice ended, while the song is stopped. */
+  private rest = 0
   private voicePeak = new Float32Array(MAX_VOICES)
   private evOff = Array.from({ length: MAX_VOICES }, () => new Int32Array(EV))
   private evKind = Array.from({ length: MAX_VOICES }, () => new Uint8Array(EV))
@@ -151,6 +170,8 @@ export class Part {
   private lfoRng: Rng
 
   private arpNote = -1
+  /** The other notes of a chord struck by the arpeggio. */
+  private arpRest: number[] = []
   private arpOff = 0
   private arpIdx = 0
   private arpWas = 0
@@ -166,6 +187,7 @@ export class Part {
     this.rate = rate
     this.seed = seed
     this.smooth = 1 - Math.exp(-BLOCK / (0.008 * rate))
+    this.playC = 1 - Math.exp(-BLOCK / (0.012 * rate))
     this.velC = onePole(0.0015, rate)
     this.stepC = 1 - this.velC
     this.dcC = 1 - (2 * Math.PI * 5) / rate
@@ -195,6 +217,8 @@ export class Part {
 
   /** `instant` jumps straight to the values, used when loading rather than turning. */
   load(s: Pick<PartScore, 'params' | 'cables'>, instant: boolean) {
+    // Right after a panic the old sound still needs its few milliseconds.
+    if (instant && this.wiping) return this.swap(s)
     for (const p of PARAMS) {
       const v = sanitize(p, s.params[p.id] ?? p.def)
       this.base[p.index] = v
@@ -215,10 +239,20 @@ export class Part {
       if (instant) this.jumpAmounts()
     } else this.nextGraph = g
   }
+  /** Another sound takes over: the old one fades within a few milliseconds with its echoes and any key held by hand. The sequencer goes on. */
+  swap(s: Pick<PartScore, 'params' | 'cables'> & { waits?: boolean }) {
+    this.held = this.held.filter((h) => h.src === 1 && !h.gone)
+    this.nextParams = new Float32Array(PARAMS.map((p) => sanitize(p, s.params[p.id] ?? p.def)))
+    this.nextGraph = compile(s.cables)
+    // Its sample is still being made. The old one must not stand in for it.
+    if (s.waits) this.nextSample = null
+    this.wiping = true
+  }
   private jumpAmounts() {
     this.graph.edges.forEach((x, i) => { this.amtA[i] = this.amtB[i] = x.amount })
   }
   setParam(index: number, value: number) {
+    if (this.nextParams) { this.nextParams[index] = value; return }
     this.base[index] = value
     this.target[index] = value
   }
@@ -252,6 +286,7 @@ export class Part {
     if (!this.active[v]) {
       this.active[v] = 1
       this.quiet[v] = 0
+      this.fadeA[v] = this.fadeB[v] = 1
       this.oscA.reset(v); this.oscB.reset(v); this.sampler.reset(v); this.grains.reset(v)
       this.filter.reset(v); this.env1.reset(v); this.env2.reset(v)
       for (const b of this.vOut[v]) b.fill(0)
@@ -359,8 +394,12 @@ export class Part {
     if (first) return
     for (let v = 0; v < MAX_VOICES; v++) this.stop(v, 0)
     this.arpNote = -1
+    this.strikeHeld()
+  }
+  /** Plays the keys that are down once more: all of them in chords, the last one otherwise. */
+  private strikeHeld() {
     if (this.arping) return
-    for (const h of mode === 2 ? this.held : this.held.slice(-1)) this.play(h.note, h.vel, 0)
+    for (const h of this.params.b[PI.mode] === 2 ? this.held : this.held.slice(-1)) this.play(h.note, h.vel, 0)
   }
   /** Starts every random source over, so live playback and an export make the same choices. */
   reseed(seed: number) {
@@ -379,19 +418,31 @@ export class Part {
     this.lfoPh.fill(0)
     this.lfoVal.fill(0)
   }
-  /** Immediate silence: voices, echoes and reverb. */
+  /** Silence within a few milliseconds: voices, echoes and reverb. Keys pressed from now on play. */
   panic() {
     this.bend = 0
     this.held.length = 0
+    this.wiping = true
+  }
+  private clearEffects() {
+    for (const fx of [this.drive, this.phaser, this.chorus, this.delay, this.reverb]) fx.clear()
+  }
+  /** Forgets everything that sounds. */
+  private wipe() {
+    this.wiping = false
+    this.lastPitch = Number.NaN
+    this.glideOff = -1
     this.active.fill(0)
     this.gateOn.fill(0)
     this.gateNow.fill(0)
     this.retrig.fill(0)
     this.note.fill(-1)
     this.evN.fill(0)
+    this.arpAgain = this.arpNote
     this.arpNote = -1
-    this.delay.clear()
-    this.reverb.clear()
+    // An LFO led past the amplifier has nothing left to play for. Without this it would sound until its gate had closed.
+    this.playA = this.playB = 0
+    this.clearEffects()
     for (const v of this.vOut) for (const b of v) b.fill(0)
     for (const b of this.outL) b.fill(0)
     for (const b of this.outR) b.fill(0)
@@ -399,7 +450,8 @@ export class Part {
 
   /** Steps the arpeggiator across [from, to) sixteenths. */
   private arp(from: number, to: number) {
-    const on = this.arping
+    const on = this.arping, again = this.arpAgain
+    this.arpAgain = -1
     if (on !== !!this.arpWas) {
       this.arpWas = on ? 1 : 0
       for (let v = 0; v < MAX_VOICES; v++) this.stop(v, 0)
@@ -407,7 +459,7 @@ export class Part {
       this.arpIdx = 0
       if (!on) {
         this.held = this.held.filter((h) => !h.gone)
-        for (const h of this.held) this.play(h.note, h.vel, 0)
+        this.strikeHeld()
       }
     }
     if (!on) return
@@ -420,7 +472,7 @@ export class Part {
     const end = (off: number) => {
       const n = this.arpNote
       this.arpNote = -1
-      for (let v = 0; v < MAX_VOICES; v++) if (this.note[v] === n) this.stop(v, off)
+      for (let v = 0; v < MAX_VOICES; v++) if (this.note[v] === n || (this.note[v] >= 0 && this.arpRest.includes(this.note[v]))) this.stop(v, off)
     }
     // Same tolerance at both ends, so a step on a block boundary fires exactly once.
     // Steps are counted on the straight grid and played on the swung one, like the sequencer's.
@@ -430,7 +482,10 @@ export class Part {
       this.arpIdx = 0
       return
     }
-    if (next >= to - 1e-9) return
+    if (next >= to - 1e-9) {
+      if (again >= 0 && from < this.arpOff) { this.play(again, this.arpVel, 0); for (const x of this.arpRest) this.play(x, this.arpVel, 0); this.arpNote = again }
+      return
+    }
     if (this.arpNote >= 0) end(at(next))
     const mode = p[PI.arpMode] | 0
     const notes = this.arpScratch
@@ -440,16 +495,22 @@ export class Part {
     const n = notes.length, oct = p[PI.arpOct] | 0, total = n * oct
     let k = this.arpIdx % total
     if (mode === 1) k = total - 1 - k
-    else if (mode === 2 && total > 1) {
+    else if ((mode === 2 || mode === 5) && total > 1) {
       const cycle = 2 * total - 2, j = this.arpIdx % cycle
       k = j < total ? j : cycle - j
-    } else if (mode === 4) k = Math.floor(hash01(this.seed, this.arpIdx, 77) * total)
+      if (mode === 5) k = total - 1 - k
+    } else if (mode === 6) k = (this.arpIdx % oct) * n
+    else if (mode === 4) k = Math.floor(hash01(this.seed, this.arpIdx, 77) * total)
     const root = notes[k % n]
     const note = Math.min(127, root + 12 * Math.floor(k / n))
     const vel = this.held.find((h) => h.note === root)?.vel ?? 0.8
     this.arpIdx++
     this.play(note, vel, at(next))
+    this.arpRest.length = 0
+    // A sound with one voice can only play the lowest note.
+    if (mode === 6 && p[PI.mode] === 2) for (let i = 1; i < n; i++) { const x = Math.min(127, notes[i] + 12 * Math.floor(k / n)); this.arpRest.push(x); this.play(x, vel, at(next)) }
     this.arpNote = note
+    this.arpVel = vel
     this.arpOff = swung(step + div * Math.min(0.98, p[PI.arpGate]), this.swing)
     this.arpTap = this.held.some((h) => h.gone)
     if (this.arpTap) this.held = this.held.filter((h) => !h.gone)
@@ -507,16 +568,22 @@ export class Part {
     if (!isVoice[MODULE_OF_OUTPUT[e.src]]) {
       const a = this.outL[e.src], b = OUTPUTS[e.src].type === 'audio' ? this.outR[e.src] : a
       for (let i = 0; i < BLOCK; i++) { const m = a0 + d * i; l[i] = a[i] * m; r[i] = b[i] * m }
+      // An LFO never rests. Heard through an effect, it would pulse for ever with nothing played.
+      if (OI.lfo.includes(e.src) && INPUTS[input].type === 'audio') {
+        const dp = (this.playB - this.playA) / BLOCK
+        for (let i = 0; i < BLOCK; i++) { const m = this.playA + dp * i; l[i] *= m; r[i] *= m }
+      }
     } else if (OUTPUTS[e.src].type === 'audio') {
       const panned = e.src === OI.vca
       for (let v = 0; v < MAX_VOICES; v++) {
         if (!this.active[v]) continue
         const s = this.vOut[v][e.src]
         const x0 = panned ? (this.panA[v] + 1) * 0.7853981634 : 0.7853981634, x1 = panned ? (this.panB[v] + 1) * 0.7853981634 : x0
+        const f0 = this.fadeA[v], df = (this.fadeB[v] - f0) / BLOCK
         const l0 = Math.cos(x0), r0 = Math.sin(x0), dl = (Math.cos(x1) - l0) / BLOCK, dr = (Math.sin(x1) - r0) / BLOCK
         let pk = this.voicePeak[v]
         for (let i = 0; i < BLOCK; i++) {
-          const y = s[i], m = y < 0 ? -y : y
+          const y = s[i] * (f0 + df * i), m = y < 0 ? -y : y
           if (m > pk) pk = m
           const z = y * (a0 + d * i)
           l[i] += z * (l0 + dl * i)
@@ -525,8 +592,8 @@ export class Part {
         this.voicePeak[v] = pk
       }
     } else if (this.active[this.lead]) {
-      const s = this.vOut[this.lead][e.src]
-      for (let i = 0; i < BLOCK; i++) l[i] = r[i] = s[i] * (a0 + d * i)
+      const s = this.vOut[this.lead][e.src], f0 = this.fadeA[this.lead], df = (this.fadeB[this.lead] - f0) / BLOCK
+      for (let i = 0; i < BLOCK; i++) l[i] = r[i] = s[i] * (a0 + d * i) * (f0 + df * i)
     }
     if (e.feedback) for (let i = 0; i < BLOCK; i++) { l[i] = softClip(l[i]); r[i] = softClip(r[i]) }
   }
@@ -690,6 +757,24 @@ export class Part {
   }
 
   /**
+   * Once its key is up, a voice whose patch would sound for ever fades with the release of envelope 2, as any other sound does.
+   * Returns whether any voice is left.
+   */
+  private fadeVoices() {
+    const down = Math.exp((-4.6052 * BLOCK) / (this.params.b[PI.release] * this.rate))
+    let any = false
+    for (let v = 0; v < MAX_VOICES; v++) {
+      const f = this.fadeB[v]
+      this.fadeA[v] = f
+      if (!this.active[v]) continue
+      any = true
+      if (!this.graph.open || this.gateOn[v] || this.gateNow[v]) this.fadeB[v] = settle(f, 1, this.smooth)
+      else this.fadeB[v] = f * down < 1e-5 ? 0 : f * down
+    }
+    return any
+  }
+
+  /**
    * Renders one block. `from` is the clock position in sixteenths at the first sample and
    * `inc` its step per sample; the clock runs even while the transport is stopped.
    */
@@ -709,14 +794,26 @@ export class Part {
       this.amtA[i] = this.amtB[i]
       this.amtB[i] = settle(this.amtB[i], this.graph.edges[i].amount, this.smooth)
     }
+    const wasPlaying = this.fadeVoices()
+    this.playA = this.playB
+    this.playB = settle(this.playB, wasPlaying ? 1 : 0, this.playC)
+    this.rest = wasPlaying || playing ? 0 : this.rest + BLOCK / this.rate
     this.changeMode()
-    this.arp(from, from + inc * BLOCK)
+    // What starts while the old sound fades would fade with it, so the arpeggio waits and then catches up.
+    if (this.wiping) this.arpFrom = this.arpFrom >= 0 && this.arpFrom < from ? this.arpFrom : from
+    else {
+      const late = this.arpFrom >= 0 && from - this.arpFrom < 1 && this.arpFrom < from ? this.arpFrom : from
+      this.arpFrom = -1
+      this.arp(late, from + inc * BLOCK)
+    }
     this.glideOff = -1
 
     let voices = 0
     for (let v = 0; v < MAX_VOICES; v++) voices += this.active[v]
-    if (!voices && !this.nextGraph && this.nextSample === undefined && this.idleBlocks > (6.5 * this.rate) / BLOCK) {
-      // Silent for longer than the longest echo: tails have gone, so the part can sleep.
+    if (!voices && !this.changing && this.idleBlocks > (6.5 * this.rate) / BLOCK) {
+      // Silent for longer than the longest echo: tails have gone, so the part can sleep. What an effect at rest still hides goes too.
+      if (this.idleBlocks !== Infinity) this.clearEffects()
+      this.idleBlocks = Infinity
       this.L.fill(0)
       this.R.fill(0)
       this.audible = false
@@ -743,13 +840,13 @@ export class Part {
         if (id === 'drive') this.drive.process(this.params, il, ir, ol, or)
         else if (id === 'phaser') this.phaser.process(this.params, il, ir, ol, or)
         else if (id === 'chorus') this.chorus.process(this.params, il, ir, ol, or)
-        else if (id === 'delay') this.delay.process(this.params, bpm, il, ir, ol, or)
+        else if (id === 'delay') this.delay.process(this.params, bpm, Math.max(0, Math.min(1, 1 - (this.rest - ECHO_FREE) / ECHO_FADE)), il, ir, ol, or)
         else this.reverb.process(this.params, il, ir, ol, or)
       }
     }
     this.forGlobal(MASTER_IN)
     const v0 = a[PI.volume] ** 2 * 1.4, dv = (b[PI.volume] ** 2 * 1.4 - v0) / BLOCK
-    const swap = this.nextGraph !== null || this.nextSample !== undefined
+    const swap = this.changing
     const l = this.gL[MASTER_IN], r = this.gR[MASTER_IN]
     const dd = 1 / (0.004 * this.rate)
     let peak = 0, sum = 0
@@ -763,7 +860,8 @@ export class Part {
       sum += pk
     }
     if (!Number.isFinite(sum)) {
-      this.panic()
+      this.held.length = 0
+      this.wipe()
       this.build()
       // The mix has filters with a memory, so the bad block must not reach it.
       this.L.fill(0)
@@ -771,6 +869,14 @@ export class Part {
       return
     }
     if (swap && this.duck === 0) {
+      const wiped = this.wiping
+      if (wiped) this.wipe()
+      if (this.nextParams) {
+        for (const x of [this.base, this.target, a, b]) x.set(this.nextParams)
+        this.nextParams = null
+        this.lastMode = b[PI.mode]
+        this.arpWas = this.arping ? 1 : 0
+      }
       if (this.nextGraph) {
         this.graph = this.nextGraph
         this.jumpAmounts()
@@ -782,14 +888,16 @@ export class Part {
       this.nextGraph = null
       this.nextSample = undefined
       this.needKey = -1
+      if (wiped) this.strikeHeld()
     }
     // A voice is over once its gate is down and it has been silent for 60 ms, or for longer than the
     // slowest tremolo closes if an envelope is still falling.
     const over = (0.06 * this.rate) / BLOCK, wait = (2.5 * this.rate) / BLOCK
     for (let v = 0; v < MAX_VOICES; v++) {
       if (!this.active[v]) continue
-      if (this.gateNow[v] || this.gateOn[v] || this.voicePeak[v] > 6e-5) this.quiet[v] = 0
-      else if (++this.quiet[v] > (this.env1.idle(v) && this.env2.idle(v) ? over : wait)) {
+      const down = this.gateNow[v] || this.gateOn[v], gone = !down && this.fadeB[v] === 0
+      if (down || (!gone && this.voicePeak[v] > 6e-5)) this.quiet[v] = 0
+      else if (gone || ++this.quiet[v] > (this.env1.idle(v) && this.env2.idle(v) ? over : wait)) {
         this.active[v] = 0
         this.note[v] = -1
         for (const buf of this.vOut[v]) buf.fill(0)
@@ -809,11 +917,19 @@ export class Part {
       }
     }
   }
+  /** The old sound is still fading, so nothing new is heard yet. */
+  get changing() {
+    return this.wiping || this.nextGraph !== null || this.nextSample !== undefined
+  }
   /** The signal at any output jack, for the scope. */
   tap(output: number): Buf {
     const m = MODULE_OF_OUTPUT[output]
     if (!isVoice[m]) return this.outL[output]
     return this.active[this.lead] ? this.vOut[this.lead][output] : ZERO
+  }
+  /** Keys down, by hand or by the song. */
+  get heldCount() {
+    return this.held.reduce((n, h) => n + (h.gone ? 0 : 1), 0)
   }
   get voiceCount() {
     let n = 0

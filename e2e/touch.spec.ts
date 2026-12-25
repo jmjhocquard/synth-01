@@ -1,4 +1,4 @@
-import { expect, heard, look, openFlat, scrolled, test, view } from './app.ts'
+import { expect, heard, look, menu, openFlat, scrolled, test, view } from './app.ts'
 
 test('a phone can play notes, start the song and reach every view', async ({ page }) => {
   await openFlat(page)
@@ -69,7 +69,7 @@ test('a phone held sideways shows the display, the four knobs and the keys toget
   await page.setViewportSize({ width: 750, height: 342 })
   await openFlat(page)
   await page.getByRole('button', { name: 'Turn on sound' }).tap()
-  await page.getByRole('button', { name: 'I hear it' }).tap()
+  await page.getByRole('button', { name: 'Done' }).tap()
   const at = await page.evaluate(() => ['.screen', '.quick', '.keys'].map((q) => { const r = document.querySelector(q)!.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), Math.round(r.height)] }))
   for (const [top, bottom] of at) { expect(top).toBeGreaterThanOrEqual(0); expect(bottom).toBeLessThanOrEqual(342) }
   expect(at[2][2]).toBeGreaterThan(90)
@@ -78,7 +78,7 @@ test('Perform fits a phone without scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 })
   await openFlat(page)
   await page.getByRole('button', { name: 'Turn on sound' }).tap()
-  await page.getByRole('button', { name: 'I hear it' }).tap()
+  await page.getByRole('button', { name: 'Done' }).tap()
   expect(await page.evaluate(() => { const m = document.querySelector('#main')!; return m.scrollHeight - m.clientHeight })).toBeLessThanOrEqual(1)
   const over = await page.evaluate(() => {
     const all = ['.screen', '.quick', '.main > .transport', '.deck-bar', '.deck .keys'].map((q) => [q, document.querySelector(q)!.getBoundingClientRect()] as const).sort((a, b) => a[1].top - b[1].top)
@@ -177,11 +177,13 @@ test('scrolling over knobs, sliders and the automation lane changes no sound', a
   await swipe(200, l.y + 100, 0, -90)
   expect(await scrolled(page)).toBeGreaterThan(y)
   expect(await values()).toBe(drawn)
+  await page.getByRole('button', { name: 'Menu', exact: true }).tap()
   const volume = page.getByRole('slider', { name: 'Volume', exact: true }), loud = await volume.inputValue()
   await volume.evaluate((e) => e.scrollIntoView({ block: 'center' }))
   const s = (await volume.boundingBox())!
   await swipe(s.x + 12, s.y + s.height / 2, 0, -60)
   await expect(volume).toHaveValue(loud)
+  await page.getByRole('button', { name: 'Close menu' }).tap()
   // On the display's own page nothing scrolls, and a knob turns upwards too.
   await view(page, 'Perform')
   const quick = page.locator('.quick .dial-face').first(), q = (await quick.boundingBox())!, first = page.locator('.quick').getByRole('slider').first()
@@ -206,4 +208,35 @@ test('the keys on the screen follow the octave', async ({ page }) => {
   await expect(first).toHaveAccessibleName('C3')
   await page.getByRole('button', { name: 'Octave up' }).tap()
   await expect(first).toHaveAccessibleName('C4')
+})
+test('More opens above the keys, which stay where they are', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await openFlat(page)
+  const keys = page.locator('.deck .keys'), before = await keys.boundingBox()
+  await page.getByRole('button', { name: 'More', exact: true }).tap()
+  await expect(page.getByLabel('Scale')).toBeVisible()
+  expect(await keys.boundingBox()).toEqual(before)
+  await page.getByRole('button', { name: 'Less', exact: true }).tap()
+  await expect(page.getByLabel('Scale')).toHaveCount(0)
+})
+test('sideways, the 3D instrument is in the menu', async ({ page }) => {
+  await page.setViewportSize({ width: 750, height: 342 })
+  await openFlat(page)
+  await page.getByRole('button', { name: 'Menu', exact: true }).tap()
+  await expect(page.locator('.menu').getByRole('button', { name: 'Look at the instrument in 3D' })).toBeVisible()
+})
+test('a lesson about a cable shows where it starts, then where it goes', async ({ page }) => {
+  await openFlat(page)
+  await menu(page, 'Songs, phrases and lessons')
+  await page.getByRole('dialog').getByRole('button', { name: 'Lessons' }).tap()
+  await page.getByRole('dialog').getByRole('button', { name: /^Something that moves/ }).tap()
+  await page.getByRole('region', { name: /^Lesson/ }).getByRole('button', { name: 'Next' }).tap()
+  const mark = page.locator('.pointed')
+  await expect(mark).toHaveAttribute('data-port', 'out:lfo1.out')
+  await expect(mark).toBeInViewport()
+  await mark.tap()
+  await expect(mark).toHaveAttribute('data-port', 'in:filter.cv')
+  await expect(mark).toBeInViewport()
+  await mark.tap()
+  await expect(page.getByRole('region', { name: /^Lesson/ })).toContainText('Done')
 })

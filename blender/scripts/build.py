@@ -85,6 +85,7 @@ def main():
         from synth01 import rig, studio
         rig.apply(s)
         studio.dress(s)
+        materials.wear()
         if 'blend' in args:
             studio.save(s)
         for shot in shots:

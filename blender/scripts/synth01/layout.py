@@ -133,8 +133,8 @@ def deck_print():
 
 def rear_print():
     """Rear wall text in (x seen from behind, world z). The connector plate has its own."""
-    return [_text('SYNTH-01 MK II', -304, 60, 6.4, weight=.16, track=.08, ink='Charcoal', anchor='l', owner='rear', kind='brand'),
-            _text('MODULAR SOUND LABORATORY', -304, 51.4, 2.6, track=.05, ink='Charcoal', anchor='l', owner='rear', kind='brand')]
+    return [_text('SYNTH-01 MK II', -304, 60, 6.4, weight=.16, track=.08, ink=DARK, anchor='l', owner='rear', kind='brand'),
+            _text('MODULAR SOUND LABORATORY', -304, 51.4, 2.6, track=.05, ink=DARK, anchor='l', owner='rear', kind='brand')]
 
 
 def panel_keepouts():

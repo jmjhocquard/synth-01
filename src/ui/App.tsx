@@ -2,15 +2,19 @@ import { X } from '@phosphor-icons/react/dist/csr/X'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useStore } from '../state/store.ts'
 import { Dialogs } from './dialogs.tsx'
-import { Dock, Header, Transport } from './Header.tsx'
+import { LessonBar } from './Explore.tsx'
+import { Dock, Header } from './Header.tsx'
 import { Inside } from './Inside.tsx'
 import { Notices } from './notices.tsx'
 import { Diagram, PatchHead, PatchList } from './Patch.tsx'
-import { Browser, Deck, Quick, Screen } from './Perform.tsx'
+import { Browser } from './Browser.tsx'
+import { Quick } from './Live.tsx'
+import { Deck, Screen } from './Perform.tsx'
 import { Sequence } from './Sequence.tsx'
 import { Shape } from './Shape.tsx'
 import { SoundGate } from './Sound.tsx'
 import { StageView } from './StageView.tsx'
+import { Transport } from './Transport.tsx'
 import { setUi, useNarrow, useUi } from './ui.ts'
 
 /** A small screen gives itself over to the 3D instrument. A native modal, so the page behind it is out of reach meanwhile. */
@@ -53,6 +57,7 @@ export function App() {
     <a className="skip" href="#main">Skip to the instrument</a>
     <Header />
     <SoundGate />
+    <LessonBar />
     <main id="main" className={`main m-${mode}`} tabIndex={-1}>
       {ready ? <Views /> : <p className="wait" role="status">Opening your last project</p>}
     </main>

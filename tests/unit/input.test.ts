@@ -8,7 +8,7 @@ vi.mock('../../src/audio/host.ts', () => ({
   host: {
     get state() { return wire.state },
     tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {},
-    start: () => wire.start(), send: (m: Record<string, unknown>) => void wire.sent.push(m),
+    start: () => wire.start(), heard: async () => true, send: (m: Record<string, unknown>) => void wire.sent.push(m),
   },
 }))
 const { chooseMidi, connectMidi, disconnectMidi, receive } = await import('../../src/input/midi.ts')
@@ -124,6 +124,25 @@ describe('MIDI input', () => {
     receive('x', [OFF | 1, 62, 0])
     expect(ringing()).toEqual([])
     chooseMidi({ midiChannel: 0 })
+  })
+  it('assigns pressure on the keys and a controller to a control and a macro, and a program change picks a sound', async () => {
+    const { PRESETS } = await import('../../src/content/presets.ts')
+    receive('x', [0xd0, 100])
+    expect(part().params).toEqual(newProject().parts[0].params)
+    setState({ learn: 'oscA.fm' })
+    receive('x', [0xd0, 100])
+    setState({ learn: 'macro:3' })
+    receive('x', [CC, 21, 5])
+    expect(state().ccMap).toEqual({ 128: 'oscA.fm', 21: 'macro:3' })
+    receive('x', [0xd0, 127])
+    receive('x', [CC, 21, 127])
+    expect(part().params['oscA.fm']).toBe(1)
+    expect(part().macros![3].value).toBe(1)
+    expect(part().params['reverb.on']).toBe(1)
+    receive('x', [0xc0, 3])
+    expect(part().name).toBe(PRESETS[3].name)
+    receive('x', [0xc0, 127])
+    expect(part().name).toBe(PRESETS[3].name)
   })
   it('says what arrives while the settings are open', () => {
     useUi.setState({ dialog: 'settings', midiHeard: '' })

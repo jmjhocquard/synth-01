@@ -68,7 +68,7 @@ try {
         c.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1, bubbles: true }))
         await null
         await null
-        if (document.querySelector('.readout')?.textContent.startsWith('Multimode filter, Cutoff:')) { at[0] += x; at[1] += y; at[2]++ }
+        if (document.querySelector('.readout')?.textContent.startsWith('Filter, Cutoff:')) { at[0] += x; at[1] += y; at[2]++ }
       }
       await new Promise((go) => setTimeout(go))
     }
@@ -101,7 +101,7 @@ try {
   }
   await frames(`${seconds} s of song, knob, camera and keys together`)
   console.log('rounds', turn, 'cutoff read', [...values].slice(0, 4))
-  if (values.size < 3 || ![...values].every((v) => v.startsWith('Multimode filter, Cutoff:'))) throw new Error('the cutoff knob did not turn all the time')
+  if (values.size < 3 || ![...values].every((v) => v.startsWith('Filter, Cutoff:'))) throw new Error('the cutoff knob did not turn all the time')
   const latency = await page.evaluate(async () => {
     // From an input event to the next drawn frame.
     const c = document.querySelector('.stage-gl canvas'), t = []

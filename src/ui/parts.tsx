@@ -1,5 +1,6 @@
 import type * as React from 'react'
 import { type ReactNode, useEffect, useId, useRef } from 'react'
+import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { X } from '@phosphor-icons/react/dist/csr/X'
 import { endGesture, useStore } from '../state/store.ts'
 import { Notices } from './notices.tsx'
@@ -34,7 +35,12 @@ export function Dialog({ title, wide, children }: { title: string; wide?: boolea
   useEffect(() => {
     const d = ref.current!, back = document.activeElement as HTMLElement | null
     if (!d.open) d.showModal()
-    return () => { d.close(); back?.focus?.() }
+    return () => {
+      d.close()
+      back?.focus?.()
+      // The button that opened this may have gone meanwhile.
+      if (document.activeElement === document.body) document.getElementById('main')?.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog ref={ref} className={wide ? 'dialog wide' : 'dialog'} aria-labelledby={id}
@@ -88,4 +94,17 @@ export function Slide({ label, value, min, max, step, text, def, onChange }: { l
 export function portName(name: string): string {
   const [a, b] = name.split(' · ')
   return !b || a.toLowerCase().startsWith(b.toLowerCase()) ? `${a}, output` : `${a}, ${b}`
+}
+/** A button that opens a small panel beside it. The browser closes it on Escape or a press elsewhere, and gives the focus back. */
+export function Pop({ label, text, children }: { label: string; text?: string; children: ReactNode }) {
+  const id = useId(), by = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null)
+  return <>
+    <button ref={by} type="button" className={text ? undefined : 'more'} aria-label={text ? undefined : label} title={label} popoverTarget={id}>{text}<CaretDown size={14} weight="bold" /></button>
+    <div id={id} ref={box} popover="auto" className="pop" role="group" aria-label={label} onToggle={(e) => {
+      if (e.newState !== 'open') return
+      const b = by.current!.getBoundingClientRect(), p = box.current!, below = b.bottom + 6 + p.offsetHeight <= innerHeight
+      p.style.left = `${Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, b.left - 40))}px`
+      p.style.top = `${below ? b.bottom + 6 : Math.max(8, b.top - 6 - p.offsetHeight)}px`
+    }}>{children}</div>
+  </>
 }

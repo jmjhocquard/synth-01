@@ -19,6 +19,12 @@ export function run(rack: Rack, seconds: number): { l: Float32Array; r: Float32A
   }
   return { l, r }
 }
+/** What the speakers get: the music with the metronome and a preview. */
+export function speakers(rack: Rack, seconds: number): Float32Array {
+  const n = Math.ceil((seconds * rack.rate) / BLOCK), out = new Float32Array(n * BLOCK)
+  for (let i = 0; i < n; i++) { rack.render(); out.set(rack.outL, i * BLOCK) }
+  return out
+}
 /** A clean voice: open filter, instant envelope, no effects, no level tricks. */
 export const PLAIN = {
   'filter.cutoff': 18000, 'filter.res': 0, 'filter.env': 0, 'filter.track': 0, 'filter.drive': 0,

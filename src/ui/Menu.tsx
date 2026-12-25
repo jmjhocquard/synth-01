@@ -1,0 +1,85 @@
+import type * as React from 'react'
+import { ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
+import { ArrowSquareOut } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
+import { CornersOut } from '@phosphor-icons/react/dist/csr/CornersOut'
+import { Cube } from '@phosphor-icons/react/dist/csr/Cube'
+import { Ear } from '@phosphor-icons/react/dist/csr/Ear'
+import { Export } from '@phosphor-icons/react/dist/csr/Export'
+import { FilePlus } from '@phosphor-icons/react/dist/csr/FilePlus'
+import { FloppyDisk } from '@phosphor-icons/react/dist/csr/FloppyDisk'
+import { FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen'
+import { Gear } from '@phosphor-icons/react/dist/csr/Gear'
+import { List } from '@phosphor-icons/react/dist/csr/List'
+import { MusicNotes } from '@phosphor-icons/react/dist/csr/MusicNotes'
+import { Question } from '@phosphor-icons/react/dist/csr/Question'
+import { Waveform } from '@phosphor-icons/react/dist/csr/Waveform'
+import { X } from '@phosphor-icons/react/dist/csr/X'
+import { useId, useRef, useSyncExternalStore } from 'react'
+import { version } from '../../package.json'
+import { newProject } from '../project/schema.ts'
+import { saveNow } from '../state/engine.ts'
+import { edit, openProject, redo, say, state, useStore } from '../state/store.ts'
+import { Slide } from './parts.tsx'
+import { Panic } from './Transport.tsx'
+import { openDialog, setSkin, setUi, SKINS, useNarrow, useUi } from './ui.ts'
+
+const REPO = 'https://github.com/jmjhocquard/synth-01'
+
+/** Colour schemes as small pictures of themselves. */
+export function Skins() {
+  const skin = useUi((u) => u.skin), name = useId()
+  return <fieldset className="skins"><legend>Colours</legend>{SKINS.map((k) => <label key={k.id} data-skin={k.id}><input type="radio" name={name} className="sr" checked={skin === k.id} onChange={() => setSkin(k.id)} /><span className="swatch" aria-hidden="true"><i /><i /><i /><i /><i /></span>{k.name}</label>)}</fieldset>
+}
+/** Leaves the open project once it is safe on this device, or once the player accepts losing the latest changes. */
+export async function away(go: () => void | Promise<void>) {
+  if (state().saved !== 'clean' && !(await saveNow()) && !confirm('This project could not be saved, so leaving it loses its latest changes. To keep them, press Cancel and use Export, Project file. Leave anyway?')) return
+  await go()
+}
+const onFull = (f: () => void) => { document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }
+/** Everything that is needed now and then, in a drawer at the side of the instrument. */
+export function Menu() {
+  const id = useId(), box = useRef<HTMLDivElement>(null), future = useStore((s) => s.future.length > 0), narrow = useNarrow(), flat = useUi((u) => u.flat), volume = useStore((s) => s.project.volume), full = useSyncExternalStore(onFull, () => !!document.fullscreenElement)
+  const go = (f: () => void) => () => { box.current?.hidePopover?.(); f() }
+  const item = (Icon: typeof X, text: string, f: () => void, keys?: string, off?: boolean) => <button type="button" disabled={off} aria-label={text} onClick={go(f)}><Icon size={20} /><span>{text}</span>{keys && !narrow && <small aria-hidden="true">{keys}</small>}</button>
+  const link = (text: string, href: string) => <a href={href} target="_blank" rel="noreferrer"><ArrowSquareOut size={20} /><span>{text}</span></a>
+  const step = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || (e.target as HTMLElement).matches('input')) return
+    e.preventDefault()
+    const all = [...box.current!.querySelectorAll<HTMLElement>('button:not(:disabled), a, input:checked')], i = all.indexOf(e.target as HTMLElement)
+    all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus()
+  }
+  return <>
+    <button type="button" className="icon burger" aria-label="Menu" title="Menu" popoverTarget={id}><List size={22} /></button>
+    <div id={id} ref={box} popover="auto" className="menu" role="group" aria-label="Menu" onKeyDown={step}>
+      <div className="menu-top"><button type="button" className="icon" aria-label="Close menu" onClick={go(() => {})}><X size={20} /></button><b>SYNTH-01</b>{narrow && <Panic />}</div>
+      {narrow && <div className="menu-vol"><Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} /></div>}
+      <section><h2>Song</h2>
+        {item(FilePlus, 'New song', () => void away(() => openProject(newProject(), null)))}
+        {item(FolderOpen, 'Projects', () => openDialog('projects'))}
+        {item(MusicNotes, 'Songs, phrases and lessons', () => openDialog('explore'))}
+        {item(FloppyDisk, 'Save now', () => void saveNow().then(() => { if (state().saved === 'clean') say('Saved') }), 'Ctrl S')}
+        {item(Export, 'Export and record', () => openDialog('export'))}
+        {narrow && item(ArrowClockwise, 'Redo', redo, undefined, !future)}
+      </section>
+      <section><h2>Sounds</h2>
+        {item(Waveform, 'Sound library', () => openDialog('presets'))}
+        {item(FloppyDisk, 'Save this sound', () => openDialog('save'))}
+      </section>
+      <section><h2>Display</h2>
+        <Skins />
+        {document.fullscreenEnabled && item(CornersOut, full ? 'Leave full screen' : 'Full screen', () => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}))}
+        {narrow && !flat && item(Cube, 'Look at the instrument in 3D', () => setUi({ look: true }))}
+        {item(Cube, flat ? 'Show the 3D instrument' : 'Show the flat drawing', () => setUi({ flat: !flat }))}
+      </section>
+      <section><h2>Settings and help</h2>
+        {item(Gear, 'Settings and MIDI', () => openDialog('settings'))}
+        {item(Question, 'How to play', () => openDialog('help'))}
+        {item(Ear, 'I hear nothing', () => openDialog('sound'))}
+        {link('User guide', `${REPO}/blob/main/docs/USER_GUIDE.md`)}
+        {link('Report a problem', `${REPO}/issues`)}
+        {link('Licences', './third-party-notices.txt')}
+      </section>
+      <p>Version {version}</p>
+    </div>
+  </>
+}

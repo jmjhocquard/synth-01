@@ -51,7 +51,7 @@ try {
   const drag = async ([x, y], [u, v]) => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move((x + u) / 2, (y + v) / 2, { steps: 6 }); await page.mouse.move(u, v, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(150) }
   const read = async ([x, y]) => { await page.mouse.move(5, 300); await page.mouse.move(x, y); await page.waitForTimeout(80); return page.locator('.readout').textContent() }
   const picture = ([x, y], w = 50, h = 90) => page.screenshot({ clip: { x: x - w / 2, y: y - h / 2, width: w, height: h } })
-  for (const [name, by] of [['Multimode filter, Cutoff', 60], ['Multimode filter, Resonance', -60], ['Source mixer, Oscillator B', -50]]) {
+  for (const [name, by] of [['Filter, Cutoff', 60], ['Filter, Resonance', -60], ['Mixer, Oscillator B', -50]]) {
     const at = place(name), was = await read(at), seen = await picture(at)
     await drag(at, [at[0], at[1] + by])
     const now = await read(at)
@@ -59,7 +59,7 @@ try {
   }
   const cables = async () => { await mode('Patch'); const n = await page.getByRole('region', { name: 'Patch cables' }).getByRole('listitem').count(); await mode('Perform'); return n }
   const before = await cables()
-  await drag(place('Low-frequency oscillator 2', '(output)'), place('Oscillator A', 'FM', '(input)'))
+  await drag(place('LFO 2', '(output)'), place('Oscillator A', 'FM', '(input)'))
   const after = await cables()
   check('dragging between two jacks plugs a cable', after === before + 1, `${before} to ${after}`)
   await page.screenshot({ path: `${out}/patched.png` })
@@ -67,10 +67,10 @@ try {
   await page.mouse.move(...AT.key)
   await page.mouse.down()
   // The first key also has to load the sound engine.
-  const lights = () => page.evaluate(() => { const c = document.querySelector('.meter canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 150 && d[i] < 190) n++; return n })
+  const lights = () => page.evaluate(() => Number(document.querySelector('.meter canvas').dataset.level))
   let lit = 0
-  for (let i = 0; i < 20 && lit <= 20; i++) { await page.waitForTimeout(200); lit = await lights() }
-  check('a held key goes down and sounds', lit > 20 && !key.equals(await picture(AT.key, 90, 160)), `${lit} lit meter pixels`)
+  for (let i = 0; i < 20 && lit <= 0.004; i++) { await page.waitForTimeout(200); lit = await lights() }
+  check('a held key goes down and sounds', lit > 0.004 && !key.equals(await picture(AT.key, 90, 160)), `meter at ${lit}`)
   await page.mouse.up()
   const steps = async () => { await mode('Sequence'); const n = await page.locator('.step:is([data-on="1"], [data-on="2"])').count(); await mode('Perform'); return n }
   const n0 = await steps()

@@ -1,14 +1,17 @@
 import type * as React from 'react'
+import { ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { host } from '../audio/host.ts'
 import { MODULES, moduleById, mustParam } from '../spec/instrument.ts'
 import type { ModuleDef, ParamDef } from '../spec/types.ts'
 import { fromNorm, toNorm } from '../spec/values.ts'
-import { endGesture, setParam, setState, state, useStore } from '../state/store.ts'
+import { editPart, endGesture, say, setParam, setState, state, useStore } from '../state/store.ts'
+import { Glyph, PICTURES, plain } from './Glyph.tsx'
 import { ModulePorts } from './Patch.tsx'
 import * as draw from './graphs.ts'
 import { ParamDial } from './Knob.tsx'
+import { Vary } from './Live.tsx'
 import { useParam } from './parts.tsx'
 import { useNarrow , GROUPS } from './ui.ts'
 
@@ -77,7 +80,9 @@ function Explain() {
   return <p className="explain" aria-hidden="true">{p ? <><b>{p.name}</b> {p.help}</> : `${matchMedia('(pointer: coarse)').matches ? 'Touch' : 'Point at'} a control to see what it does.`}</p>
 }
 function Choice({ p }: { p: ParamDef }) {
-  const v = useParam(p.id), id = useId()
+  const v = useParam(p.id), id = useId(), pictures = PICTURES[p.id]
+  if (pictures) return <fieldset className="pictures" data-param={p.id}><legend><span className="sr">{p.name}: </span>{p.options![v - p.min]}</legend>
+    {p.options!.map((o, i) => <label key={o} title={o}><input type="radio" className="sr" name={id} checked={v === p.min + i} onChange={() => { endGesture(); setParam(p.id, p.min + i); endGesture() }} /><Glyph name={pictures[i]} size={22} /><span className="sr">{o}</span></label>)}</fieldset>
   return <div className="choice" data-param={p.id}><label htmlFor={id}>{p.name}</label>
     <select id={id} value={v} onChange={(e) => { endGesture(); setParam(p.id, Number(e.target.value)); endGesture() }}>{p.options!.map((o, i) => <option key={o} value={p.min + i}>{o}</option>)}</select></div>
 }
@@ -93,12 +98,14 @@ export function Control({ p, size }: { p: ParamDef; size?: 'l' | 'm' | 's' }) {
 function Module({ m }: { m: ModuleDef }) {
   const on = m.params.find((p) => p.id === `${m.id}.on`), live = useStore((s) => !on || s.project.parts[s.focus].params[on.id] > 0.5), chosen = useStore((s) => s.module === m.id)
   const [wires, setWires] = useState(false), rest = m.params.filter((p) => p !== on), picks = rest.filter((p) => p.options), dials = rest.filter((p) => !p.options)
-  return <section className={`mod mod-${m.id}${live ? '' : ' off'}${chosen ? ' chosen' : ''}`} aria-label={m.name} onPointerDown={() => setState({ module: m.id })} onFocus={() => setState({ module: m.id })}>
-    <header><h3 title={m.help}>{m.title}</h3>{on && <Toggle p={on} short />}
+  return <section className={`mod mod-${m.id}${live ? '' : ' off'}${chosen ? ' chosen' : ''}`} style={{ '--n': dials.length + (m.id === 'filter' ? 2 : picks.length > 2 || (on && dials.length < 4) ? 1 : 0) } as React.CSSProperties} aria-label={m.name} onPointerDown={() => setState({ module: m.id })} onFocus={() => setState({ module: m.id })}>
+    <header><Glyph name={m.id} /><h3>{plain(m.title)}</h3>{on && <Toggle p={on} short />}
+      <button type="button" className="small reset" aria-label={`Reset ${m.name}`} title="Back to its defaults" onClick={() => { editPart('', (x) => ({ ...x, params: { ...x.params, ...Object.fromEntries(rest.map((p) => [p.id, p.def])) } })); say(`${m.name} back to its defaults`) }}><ArrowCounterClockwise size={16} /></button>
       {m.inputs.length + m.outputs.length > 0 && <button type="button" className="small" aria-expanded={wires} onClick={() => setWires(!wires)}>Wiring<span className="sr"> of {m.name}</span></button>}</header>
+    {on && <p className="about">{m.help}</p>}
     <Graph m={m} />
     {picks.length > 0 && <div className="picks">{picks.map((p) => <Control key={p.id} p={p} />)}</div>}
-    <div className="dials">{dials.map((p) => <ParamDial key={p.id} p={p} size={p.id === 'filter.cutoff' || p.id === 'master.volume' ? 'l' : 'm'} />)}</div>
+    <div className="dials">{dials.map((p) => <ParamDial key={p.id} p={p} label={m.id === 'mixer' ? p.name.replace(' level', '').replace('Oscillator', 'Osc') : undefined} size={p.id === 'filter.cutoff' || p.id === 'master.volume' ? 'l' : 'm'} />)}</div>
     {wires && <ModulePorts m={m} />}
   </section>
 }
@@ -124,7 +131,7 @@ export function Shape() {
     setTop(end ? GROUPS[GROUPS.length - 1].id : (GROUPS.findLast((g) => (document.getElementById(`g-${g.id}`)?.offsetTop ?? 0) <= y) ?? GROUPS[0]).id)
   }
   return <div className="shape" ref={box} onScroll={narrow ? undefined : scrolled}>
-    <div className="groups"><div className="seg" role="group" aria-label="Section">{GROUPS.map((g) => <button key={g.id} type="button" aria-pressed={g.id === shown} onClick={() => go(g)}>{g.name}</button>)}</div><Explain /></div>
+    <div className="groups"><div className="seg" role="group" aria-label="Section">{GROUPS.map((g) => <button key={g.id} type="button" aria-pressed={g.id === shown} onClick={() => go(g)}>{g.name}</button>)}</div><Vary /><Explain /></div>
     {GROUPS.filter((g) => !narrow || g === here).map((g) => <section key={g.id} id={`g-${g.id}`} className={`group group-${g.id}`} aria-labelledby={`h-${g.id}`}>
       <h2 id={`h-${g.id}`}>{g.name}</h2>
       <div className="mods">{g.of.map((id) => <Module key={id} m={moduleById.get(id)!} />)}</div>

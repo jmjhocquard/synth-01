@@ -1,9 +1,9 @@
 {
   "name": "synth-01",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
-  "license": "MIT",
+  "license": "(MIT AND CC-BY-4.0)",
   "packageManager": "pnpm@11.14.0",
   "engines": {
     "node": ">=22.18"
@@ -21,7 +21,6 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@biomejs/biome": "2.6.12",
-    "@fontsource-variable/familjen-grotesk": "5.3.1",
     "@fontsource/departure-mono": "5.2.2",
     "@gltf-transform/core": "4.5.1",
     "@gltf-transform/extensions": "4.5.1",
@@ -47,7 +46,7 @@
     "lint": "biome check --error-on-warnings",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "spec": "node scripts/export-spec.ts",
+    "spec": "node scripts/export-spec.ts && node scripts/write-controls.ts",
     "measure": "node scripts/measure-content.ts",
     "notices": "node scripts/write-notices.ts"
   }

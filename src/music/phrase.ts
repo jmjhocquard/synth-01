@@ -1,5 +1,6 @@
+import { hash01 } from '../dsp/math.ts'
 import { type Note, type Pattern, space } from '../dsp/score.ts'
-import { type ScaleId, degree } from './theory.ts'
+import { type ScaleId, degree, snap } from './theory.ts'
 
 /** Changes to a group of notes. All of them return new notes and leave the rest of the pattern alone. */
 type Ids = ReadonlySet<number>
@@ -77,3 +78,45 @@ export function clip(notes: readonly Note[]): Clip | null {
 }
 /** The notes of a copy that fit when it is put down at a step. */
 export const placed = (c: Clip, at: number, len: number) => c.notes.map((n) => ({ ...n, start: n.start + at })).filter((n) => n.start < len)
+
+/** The last place on a grid that is still inside the pattern. */
+export const lastPlace = (len: number, unit: number) => Math.max(0, (Math.ceil(len / unit - 1e-6) - 1) * unit)
+
+/** Turns a phrase upside down between its highest and lowest note. In a key, the result stays in that key. */
+export function inverted(notes: readonly Note[], ids: Ids, key: number, scale: ScaleId): Note[] {
+  const own = notes.filter((n) => ids.has(n.id)).map((n) => n.pitch), axis = Math.min(...own) + Math.max(...own)
+  return notes.map((n) => (ids.has(n.id) ? { ...n, pitch: Math.max(0, Math.min(127, snap(axis - n.pitch, key, scale))) } : n))
+}
+/** Spreads hits over steps as evenly as they go, as many traditional rhythms do: 3 in 8, 5 in 16. `turn` begins later in the figure. */
+export const euclid = (hits: number, steps: number, turn = 0): boolean[] => Array.from({ length: steps }, (_, i) => (((i + turn) % steps) * hits) % steps < hits)
+/** Writes an even rhythm on one pitch in place of what that pitch played, and repeats it to the end of the pattern. */
+export function rhythm(p: Pattern, pitch: number, hits: number, steps: number, turn: number): Pattern {
+  const rest = p.notes.filter((n) => n.pitch !== pitch || n.start >= p.length), top = p.notes.reduce((m, n) => Math.max(m, n.id), 0), on = euclid(hits, steps, turn)
+  const at = Array.from({ length: Math.ceil(p.length) }, (_, i) => i).filter((i) => on[i % steps])
+  return { ...p, notes: [...rest, ...at.map((start, i) => ({ id: top + 1 + i, start, length: 0.9, pitch, velocity: start % 4 ? 0.66 : 0.84, accent: false, probability: 1 }))] }
+}
+/** Moves notes a little off the grid and off their loudness, as hands do. All of it at most a quarter step and a fifth of the range. The same seed gives the same result. */
+export function loosened(notes: readonly Note[], ids: Ids, amount: number, seed: number, len: number): Note[] {
+  return notes.map((n) => {
+    if (!ids.has(n.id) || n.start >= len) return n
+    const by = (k: number, most: number) => (hash01(seed, n.id, k) * 2 - 1) * most * amount
+    return { ...n, start: tidy(Math.max(0, Math.min(len - SHORTEST, n.start + by(1, 0.25)))), velocity: tidy(Math.max(0.05, Math.min(1, n.velocity + by(2, 0.2)))) }
+  })
+}
+/**
+ * Another version of a phrase: some notes move by a step or an octave, some repeat, some fall away. `amount` is the share that may change.
+ * Notes on the beat are never dropped, so the figure stays recognisable. Drums keep their pitch and change in loudness and repeats.
+ */
+export function varied(notes: readonly Note[], ids: Ids, amount: number, seed: number, key: number, scale: ScaleId, kit: boolean): Note[] {
+  return notes.flatMap((n) => {
+    const roll = (k: number) => hash01(seed, n.id, k)
+    if (!ids.has(n.id) || roll(1) >= amount) return [n]
+    const beat = n.start % 4 < 0.01, what = roll(2)
+    if (!beat && what < 0.22) return []
+    if (what < 0.36 && n.length <= 2) return [{ ...n, repeat: roll(3) < 0.7 ? 2 : 3 }]
+    if (kit) return [{ ...n, velocity: tidy(Math.max(0.2, Math.min(1, n.velocity + (roll(3) - 0.5) * 0.5))) }]
+    const step = [-2, -1, 1, 2][Math.floor(roll(3) * 4)], octave = what > 0.88 ? (roll(4) < 0.5 ? -12 : 12) : 0
+    const to = octave ? n.pitch + octave : scale === 'chromatic' ? n.pitch + step * 5 : degree(n.pitch, step, key, scale)
+    return [{ ...n, pitch: to < 0 || to > 127 ? n.pitch : to }]
+  })
+}

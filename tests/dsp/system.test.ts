@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { Limiter } from '../../src/dsp/fx.ts'
 import { compile } from '../../src/dsp/graph.ts'
 import { BLOCK, Rng } from '../../src/dsp/math.ts'
+import { CLICK as METRONOME } from '../../src/dsp/monitor.ts'
 import { type Note, swung } from '../../src/dsp/score.ts'
 import { type Cable, checkConnection, cleanCables, connect } from '../../src/patch/rules.ts'
 import { MODULES, outputById } from '../../src/spec/instrument.ts'
-import { PLAIN, RATE, db, freq, mag, peak, rig, rms, run } from './util.ts'
+import { PLAIN, RATE, db, freq, mag, peak, rig, rms, run, speakers } from './util.ts'
 
 const cab = (from: string, to: string, amount = 1): Cable => ({ id: `${from}>${to}`, from, to, amount, color: 0 })
 let nid = 1
@@ -207,6 +208,18 @@ describe('sequencer', () => {
     expect(r.ended).toBe(true)
     expect(r.playing).toBe(false)
   })
+  it('Play from a place past the end of the song starts it over', () => {
+    const r = rig((p) => {
+      p.tempo = 120; p.mode = 'song'; p.loopSong = false
+      p.parts[0].patterns = [{ length: 16, notes: [note(0, 60)], lanes: [] }]
+      p.scenes = [{ steps: 16, patterns: [0, -1, -1, -1] }]
+    })
+    r.play(40)
+    run(r, 0.3)
+    expect(r.playing).toBe(true)
+    expect(r.pos).toBeLessThan(16)
+    expect(r.parts[0].voiceCount).toBeGreaterThan(0)
+  })
   it('stop releases sequenced notes and leaves live ones', () => {
     const r = seq([note(0, 60, { length: 16 })], (p) => { Object.assign(p.parts[0].params, PLAIN) })
     r.play(0)
@@ -217,9 +230,10 @@ describe('sequencer', () => {
     expect(r.parts[0].voiceCount).toBe(1)
   })
   it('clicks once per beat, counting in and playing', () => {
-    const r = seq([], (p) => { p.metronome = true })
+    const r = seq([])
+    r.metronome.settings = { ...METRONOME, on: true }
     r.play(0, 16)
-    const at = onsets(run(r, 4.3).l, 6000)
+    const at = onsets(speakers(r, 4.3), 6000)
     expect(at.length).toBe(9)
     for (let i = 1; i < at.length; i++) expect(Math.abs(at[i] - at[i - 1] - 24000)).toBeLessThan(40)
   })

@@ -1,14 +1,14 @@
-import { SpeakerHigh } from '@phosphor-icons/react/dist/csr/SpeakerHigh'
 import { SpeakerSlash } from '@phosphor-icons/react/dist/csr/SpeakerSlash'
 import { SpeakerX } from '@phosphor-icons/react/dist/csr/SpeakerX'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { host } from '../audio/host.ts'
 import { type AudioState, isIos } from '../audio/life.ts'
 import { TELE } from '../audio/protocol.ts'
-import { panic, play, power } from '../state/engine.ts'
+import { PARTS } from '../dsp/score.ts'
+import { panic, play, power, soundingNotes } from '../state/engine.ts'
 import { edit, say, useStore } from '../state/store.ts'
 import { Dialog, Slide } from './parts.tsx'
-import { landOn, openDialog, useNarrow } from './ui.ts'
+import { landOn, openDialog, setUi, useNarrow, useUi } from './ui.ts'
 import { version } from '../../package.json'
 
 export const useAudio = () => useSyncExternalStore(host.watch, () => host.state)
@@ -18,35 +18,38 @@ const NAME: Record<AudioState, string> = {
 const MEANS: Record<AudioState, string> = {
   off: 'The browser starts sound only after you ask for it.',
   starting: 'Loading the sound engine.',
-  running: 'The sound engine is running and its clock moves.',
+  running: 'The sound engine is running.',
   suspended: 'The browser is holding the sound back. Press Turn on sound.',
   interrupted: 'A call, another app or the lock screen took the sound output. Press Turn on sound to take it back.',
   error: '', unsupported: '',
 }
 const db = (x: number) => (x > 1e-5 ? `${(20 * Math.log10(x)).toFixed(1)} dB` : 'silent')
 
-/** Says whether the instrument can be heard, and opens the sound page. */
-export function SoundStatus() {
-  const s = useAudio(), Icon = s === 'running' ? SpeakerHigh : s === 'error' || s === 'unsupported' ? SpeakerX : SpeakerSlash
-  return <button type="button" className={`snd snd-${s}`} aria-label={`${NAME[s]}. Open sound settings`} title="Sound settings" onClick={() => openDialog('sound')}><Icon size={20} /><span>{NAME[s]}</span></button>
+/** Only there when something is wrong with the sound, with the one thing that helps. */
+export function SoundTrouble() {
+  const s = useAudio()
+  if (s === 'suspended' || s === 'interrupted') return <button type="button" className="snd" title={MEANS[s]} onClick={() => void power()}><SpeakerSlash size={20} /><span>Bring the sound back</span></button>
+  if (s === 'error' || s === 'unsupported') return <button type="button" className="snd" onClick={() => openDialog('sound')}><SpeakerX size={20} /><span>{NAME[s]}</span></button>
+  return null
 }
-/** First thing a new visitor meets: one button that starts the sound and proves it with two notes. */
+/** First thing a new visitor meets: one button that turns the sound on. It plays nothing. */
 export function SoundGate() {
   const s = useAudio(), narrow = useNarrow(), byKey = useRef(false), [asked, setAsked] = useState(false), [done, setDone] = useState(false), demo = useStore((x) => x.project.name)
   useEffect(() => {
     if (!asked || s !== 'running') return
     if (byKey.current) landOn({ detail: 0 }, '.gate button')
     byKey.current = false
-    const t = setTimeout(() => setDone(true), 15000)
-    return () => clearTimeout(t)
+    // It leaves by itself, but not from under the keyboard.
+    const t = setInterval(() => { if (!document.querySelector('.gate')?.contains(document.activeElement)) setDone(true) }, 6000)
+    return () => clearInterval(t)
   }, [asked, s])
   if (done || (!asked && s !== 'off')) return null
-  if (s === 'running') return <section className="gate on" aria-label="Sound"><p role="status">Sound is on. You should have heard two notes.</p>
-    <button type="button" onClick={() => openDialog('sound')}>I hear nothing</button><button type="button" onClick={(e) => { setDone(true); landOn(e, '.go') }}>I hear it</button></section>
+  if (s === 'running') return <section className="gate on" aria-label="Sound"><p role="status">Sound is on. Play a key, or press Play.</p>
+    <button type="button" onClick={() => openDialog('sound')}>I hear nothing</button><button type="button" onClick={(e) => { setDone(true); landOn(e, '.go') }}>Done</button></section>
   if (s !== 'off' && s !== 'starting') return null
   return <section className="gate" aria-label="Sound">
     <p>{s === 'starting' ? 'Starting the sound engine' : narrow ? 'Turn on the sound, then play the keys.' : 'Turn on the sound, then play: the letters A to K are keys too.'}</p>
-    <button type="button" className="primary" disabled={s === 'starting'} onClick={(e) => { byKey.current = !e.detail; setAsked(true); void host.testSound() }}>Turn on sound</button>
+    <button type="button" className="primary" disabled={s === 'starting'} onClick={(e) => { byKey.current = !e.detail; setAsked(true); void power() }}>Turn on sound</button>
     <button type="button" disabled={s === 'starting'} onClick={(e) => { void play(); landOn(e, '.go') }}>Play “{demo}”</button>
   </section>
 }
@@ -54,12 +57,23 @@ export function SoundGate() {
 type Row = [string, string]
 function report(): Row[] {
   const c = host.ctx, l = host.life, nav = navigator as Navigator & { audioSession?: { type: string; state?: string } }
+  const t = host.tele, s = useStore.getState(), u = useUi.getState(), down = soundingNotes().size, voices = t[TELE.allVoices], parts = Array.from({ length: PARTS }, (_, i) => t[TELE.parts + i])
   return [
     ['Version', version],
     ['State', `${host.state}${host.error ? `, ${host.error}` : ''}`],
     ['Audio context', c ? `${c.state}, ${c.sampleRate} Hz, clock ${c.currentTime.toFixed(2)} s` : 'none yet'],
     ['Delay', c ? `${Math.round(host.latency * 1000)} ms` : 'unknown'],
     ['Output bus now', db(host.peak())],
+    // What may be sounding, and why: whoever hears something they did not ask for finds its source here.
+    ['Song', t[TELE.playing] ? `playing at step ${Math.floor(t[TELE.pos]) + 1}${s.recording ? ', recording' : ''}` : s.paused ? 'paused' : 'stopped'],
+    ['Voices sounding', String(voices)],
+    ['Notes held', `${t[TELE.held]} in the engine, ${down} by keys, MIDI or Hold`],
+    ['Arpeggiators on', s.project.parts.flatMap((p, i) => (p.params['arp.on'] ? 'ABCD'[i] : [])).join(', ') || 'none'],
+    ['Level of each part', parts.map((x, i) => `${'ABCD'[i]} ${db(x)}`).join(', ')],
+    ['Echoes and reverb', voices || Math.max(...parts) < 1e-5 ? 'none by themselves' : 'still fading, no voice sounds'],
+    ['Metronome', u.click.on ? `on, ${u.clickWhen === 'recording' ? 'while recording' : 'while playing'}` : 'off'],
+    ['Preview', t[TELE.preview] ? 'playing' : 'none'],
+    ['Mute', u.muted ? 'on' : 'off'],
     ['Engine reports', String(host.teleCount)],
     ['Engine load', `${Math.round(host.tele[TELE.load] * 100)}% of the time available`],
     ['Volume', `${Math.round(useStore.getState().project.volume * 100)}%`],
@@ -84,7 +98,7 @@ function Diagnostics() {
   </details>
 }
 export function SoundDialog() {
-  const s = useAudio(), volume = useStore((x) => x.project.volume), [result, setResult] = useState(''), [busy, setBusy] = useState(false)
+  const s = useAudio(), muted = useUi((u) => u.muted), volume = useStore((x) => x.project.volume), [result, setResult] = useState(''), [busy, setBusy] = useState(false)
   const test = async () => {
     setBusy(true)
     setResult('')
@@ -96,7 +110,7 @@ export function SoundDialog() {
     setResult(text)
     say(text)
   }
-  return <Dialog title="Sound">
+  return <Dialog title="Sound check">
     <p className={`state snd-${s}`} role="status"><b>{NAME[s]}.</b> {host.error || MEANS[s]}</p>
     <div className="row">
       {s !== 'running' && s !== 'unsupported' && <button type="button" className="primary" onClick={() => void power()}>Turn on sound</button>}
@@ -104,6 +118,7 @@ export function SoundDialog() {
       {s !== 'off' && s !== 'unsupported' && <button type="button" onClick={() => void host.life.restart()}>Start again</button>}
       <button type="button" onClick={panic}>Stop all notes</button>
     </div>
+    {muted && <p className="result">The speakers are muted. <button type="button" onClick={() => setUi({ muted: false })}>Let the sound through</button></p>}
     {result && <p className="result">{result}</p>}
     <Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} />
     {volume < 0.05 && <p className="result">The volume of this project is almost at zero.</p>}

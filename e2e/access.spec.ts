@@ -13,6 +13,21 @@ for (const v of ['Perform', 'Shape', 'Patch', 'Sequence']) {
     await check(page)
   })
 }
+for (const skin of ['ivory', 'graphite', 'olive', 'cobalt']) {
+  test(`every view in ${skin} has no automatic accessibility violations`, async ({ page }) => {
+    // Five scans of a whole page.
+    test.setTimeout(240000)
+    await page.addInitScript((id) => localStorage.setItem('skin', id), skin)
+    await openFlat(page)
+    await expect(page.locator('html')).toHaveAttribute('data-skin', skin)
+    for (const v of ['Perform', 'Shape', 'Patch', 'Sequence']) {
+      await view(page, v)
+      await check(page)
+    }
+    await menu(page, 'Settings and MIDI')
+    await check(page)
+  })
+}
 test('the opened instrument has no automatic accessibility violations', async ({ page }) => {
   await page.goto('./')
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
@@ -20,7 +35,7 @@ test('the opened instrument has no automatic accessibility violations', async ({
   await expect(page.getByRole('heading', { name: 'Inside the instrument' })).toBeVisible()
   await check(page)
 })
-for (const b of ['Projects and demo songs', 'Export and record', 'Settings and MIDI', 'Sound output', 'Help', 'Save sound']) {
+for (const b of ['Projects', 'Songs, phrases and lessons', 'Export and record', 'Settings and MIDI', 'I hear nothing', 'How to play', 'Save sound']) {
   test(`dialog ${b} is accessible and closes with Escape`, async ({ page }) => {
     await openFlat(page)
     if (b === 'Save sound') await page.getByRole('button', { name: b }).click()

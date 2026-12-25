@@ -14,11 +14,46 @@ import { MAX_PATTERNS } from '../project/schema.ts'
 import { moduleById, mustParam } from '../spec/instrument.ts'
 import { formatValue, fromNorm, toNorm } from '../spec/values.ts'
 import { AUTOMATABLE as PARAMS, addNote, changeNotes, choosePattern, edit, editPart, editPattern, endGesture, removeNotes, say, setFocus, setLane, setPatternLength, setState, state, useStore } from '../state/store.ts'
+import { toTop } from './Header.tsx'
 import { Field, Slide } from './parts.tsx'
 import { KeyAndScale } from './Perform.tsx'
-import { NoteEdit, PhraseTools, PianoRoll, hear, nowPlaying, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
+import { Ideas, NoteEdit, PhraseTools, PianoRoll, hear, nowPlaying, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
 import { refocus, useNarrow } from './ui.ts'
 
+/** The peak that leaves a part or the instrument, from -54 dB to full scale. It falls slowly; the number is the highest of the last two seconds. */
+function Level({ read, name }: { read: (tele: ArrayLike<number>) => number; name: string }) {
+  const bar = useRef<HTMLElement>(null), text = useRef<HTMLElement>(null)
+  useEffect(() => {
+    let shown = 0, top = 0, since = 0
+    return host.onTele(() => {
+      const v = read(host.tele), now = performance.now()
+      shown = Math.max(v, shown * 0.9)
+      if (v >= top || now - since > 2000) { top = v; since = now }
+      const db = 20 * Math.log10(top + 1e-9), at = (x: number) => Math.max(0, Math.min(1, (20 * Math.log10(x + 1e-9) + 54) / 54))
+      bar.current?.style.setProperty('transform', `scaleX(${at(shown).toFixed(3)})`)
+      bar.current?.classList.toggle('hot', at(shown) > 0.95)
+      const t = db < -54 ? 'silent' : `${db.toFixed(0)} dB`
+      if (text.current && text.current.textContent !== t) text.current.textContent = t
+    })
+  }, [read])
+  return <p className="level"><span className="sr">{name}: </span><span className="level-bar"><i ref={bar} /></span><b ref={text}>silent</b></p>
+}
+const outPeak = (t: ArrayLike<number>) => Math.max(t[TELE.peakL], t[TELE.peakR])
+/** What leaves the instrument, and how hard its limiter works. */
+function Output() {
+  const volume = useStore((s) => s.project.volume), hold = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    let low = 1
+    return host.onTele(() => {
+      low = Math.min(host.tele[TELE.reduction] || 1, low + (1 - low) * 0.04)
+      const db = -20 * Math.log10(low), t = db > 0.4 ? `The limiter takes off ${db.toFixed(0) === '0' ? 'less than 1' : db.toFixed(0)} dB` : 'The limiter is at rest'
+      if (hold.current && hold.current.textContent !== t) hold.current.textContent = t
+    })
+  }, [])
+  return <fieldset className="output"><legend>Whole mix</legend><b>Whole mix</b>
+    <Slide label="Output volume" value={volume} min={0} max={1} step={0.01} def={0.8} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} />
+    <Level read={outPeak} name="Level of the output" /><p className="help" ref={hold}>The limiter is at rest</p></fieldset>
+}
 function Mixer() {
   const parts = useStore((s) => s.project.parts), focus = useStore((s) => s.focus)
   return <div className="mixer" role="group" aria-label="Part mixer">{parts.map((p, i) => (
@@ -31,8 +66,9 @@ function Mixer() {
         <button type="button" aria-pressed={p.mute} onClick={() => editPart('', (x) => ({ ...x, mute: !x.mute }), i)}>Mute</button>
         <button type="button" aria-pressed={p.solo} onClick={() => editPart('', (x) => ({ ...x, solo: !x.solo }), i)}>Solo</button>
       </div>
+      <Level read={(t) => t[TELE.parts + i]} name={`Level of part ${'ABCD'[i]}`} />
     </fieldset>
-  ))}</div>
+  ))}<Output /></div>
 }
 
 function PatternBar() {
@@ -80,13 +116,6 @@ function Steps() {
   const [added, setAdded] = useState(0), [choice, setChoice] = useState(''), [cell, setCell] = useState('0:0'), keep = keepOf(p)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `added` stands for changes inside the set
   const rows = useMemo(() => [...new Set([...pat.notes.map((n) => n.pitch), ...keep])].sort((a, b) => b - a), [pat.notes, keep, added])
-  const addRow = () => {
-    if (!choice) return say('Choose a note first')
-    keep.add(Number(choice))
-    setAdded((n) => n + 1)
-    setChoice('')
-    say(`Row added for ${kit ? DRUMS[Number(choice) % 12] : noteSpoken(Number(choice))}`)
-  }
   const head = useRef<HTMLDivElement>(null), grid = useRef<HTMLDivElement>(null)
   useEffect(() => host.onTele(() => {
     const el = head.current
@@ -121,10 +150,18 @@ function Steps() {
     grid.current?.querySelector<HTMLElement>(`[data-cell="${r + d[0]}:${c + d[1]}"]`)?.focus()
   }
   const free = Array.from({ length: 61 }, (_, i) => 24 + i).filter((n) => !rows.includes(n) && (kit ? n >= 60 && n < 72 : isScale(scale) ? inScale(n, key, scale) : true)).reverse()
+  // Unless one is chosen, the next note above what is there.
+  const next = free.includes(Number(choice)) ? Number(choice) : (free.filter((n) => n > (rows[0] ?? 59)).at(-1) ?? free[0])
+  const addRow = () => {
+    keep.add(next)
+    setAdded((n) => n + 1)
+    setChoice('')
+    say(`Row added for ${kit ? DRUMS[next % 12] : noteSpoken(next)}`)
+  }
   // On a phone the notes come first and this comes after them.
   const narrow = useNarrow(), adding = <>
-      <Field label="Row">{(id) => <select id={id} value={choice} onChange={(e) => setChoice(e.target.value)}><option value="">Note</option>{free.map((n) => <option key={n} value={n}>{kit ? DRUMS[n % 12] : noteName(n)}</option>)}</select>}</Field>
-      <button type="button" onClick={addRow}><Plus size={16} /> Add row</button>
+      <Field label="Row">{(id) => <select id={id} value={next} onChange={(e) => setChoice(e.target.value)}>{free.map((n) => <option key={n} value={n}>{kit ? DRUMS[n % 12] : noteName(n)}</option>)}</select>}</Field>
+      <button type="button" disabled={!free.length} onClick={addRow}><Plus size={16} /> Add row</button>
   </>
   return <section aria-labelledby="steps-h">
     <div className="bar"><h2 id="steps-h">Steps</h2>
@@ -199,7 +236,7 @@ function Automation() {
     </div>
       <div className="ruler" style={{ '--n': pat.length } as React.CSSProperties} aria-hidden="true">{Array.from({ length: Math.ceil(pat.length / 4) }, (_, i) => <span key={i}>{i * 4 + 1}</span>)}</div>
     </div>
-    <p className="help">Draw across the steps. Steps left alone follow the knob.<span className="touch-only"> Swipe the step numbers to reach the rest.</span></p>
+    <p className="help">Draw across the steps, or press Record and turn any knob while the pattern plays. Steps left alone follow the knob.<span className="touch-only"> Swipe the step numbers to reach the rest.</span></p>
   </section>
 }
 
@@ -248,6 +285,10 @@ function Song() {
 }
 
 export function Sequence() {
+  // Another song starts at the top.
+  const loads = useStore((s) => s.loads)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each song
+  useEffect(() => toTop(), [loads])
   // The music comes first: the mixer alone would fill most of the screen.
   return <div className="sequence">
     <div className="plate">
@@ -255,6 +296,7 @@ export function Sequence() {
       <Steps />
       <NoteEdit />
       <PhraseTools />
+      <Ideas />
       <PianoRoll />
       <div className="bar"><KeyAndScale /></div>
     </div>
