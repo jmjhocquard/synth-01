@@ -94,7 +94,7 @@ Slower machines get fewer pixels instead of fewer frames. These are figures from
 
 ## Known limits
 
-- Nobody has listened to the sound with professional monitoring; its quality claims rest on measurement.
+- No person has judged the sound by ear yet. What is said about its quality here rests on measurements.
 - At extreme settings some aliasing remains: about -38 dB with full filter drive on the highest octave.
 - Projects live in the browser's storage. Clearing it deletes them, so export a project file to keep one.
 - Imported audio is not included in project files.
