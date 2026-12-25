@@ -1,4 +1,4 @@
-import { expect, heard, look, menu, openFlat, scrolled, test, view } from './app.ts'
+import { expect, heard, look, menu, openFlat, scrolled, section, test, view } from './app.ts'
 
 test('a phone can play notes, start the song and reach every view', async ({ page }) => {
   await openFlat(page)
@@ -81,7 +81,7 @@ test('Perform fits a phone without scrolling', async ({ page }) => {
   await page.getByRole('button', { name: 'Done' }).tap()
   expect(await page.evaluate(() => { const m = document.querySelector('#main')!; return m.scrollHeight - m.clientHeight })).toBeLessThanOrEqual(1)
   const over = await page.evaluate(() => {
-    const all = ['.screen', '.quick', '.main > .transport', '.deck-bar', '.deck .keys'].map((q) => [q, document.querySelector(q)!.getBoundingClientRect()] as const).sort((a, b) => a[1].top - b[1].top)
+    const all = ['.screen', '.quick', '.main .transport', '.deck-bar', '.deck .keys'].map((q) => [q, document.querySelector(q)!.getBoundingClientRect()] as const).sort((a, b) => a[1].top - b[1].top)
     return all.flatMap(([q, r], i) => (i && r.top < all[i - 1][1].bottom - 1 ? [`${q} covers ${all[i - 1][0]}`] : []))
   })
   expect(over).toEqual([])
@@ -105,6 +105,7 @@ test('the first tap on a key starts the sound, however short', async ({ page }) 
 test('a finger scrolls the page over the piano roll, and a tap adds a note', async ({ page, browserName }) => {
   await openFlat(page)
   await view(page, 'Sequence')
+  await section(page, 'Roll')
   const roll = page.getByRole('application'), notes = roll.locator('.nt'), n = await notes.count()
   await roll.scrollIntoViewIfNeeded()
   // The grid is taller than the window it scrolls in, so look for a free place in what that window shows.
@@ -126,6 +127,7 @@ test('a finger scrolls the page over the piano roll, and a tap adds a note', asy
 test('automation: a finger draws in the lane, and swiping the step numbers reaches the last step', async ({ page, browserName }) => {
   await openFlat(page)
   await view(page, 'Sequence')
+  await section(page, 'Automation')
   const lane = page.locator('.lane'), ruler = page.locator('.lane-wrap .ruler')
   await lane.scrollIntoViewIfNeeded()
   await lane.evaluate((e) => e.scrollIntoView({ block: 'center' }))
@@ -142,6 +144,8 @@ test('automation: a finger draws in the lane, and swiping the step numbers reach
 })
 test('scrolling over knobs, sliders and the automation lane changes no sound', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'only Chromium lets a test send touches the browser scrolls with')
+  // Short enough that a module of Shape is taller than its window.
+  await page.setViewportSize({ width: 412, height: 600 })
   await openFlat(page)
   const cdp = await page.context().newCDPSession(page)
   const swipe = async (x: number, y: number, dx: number, dy: number) => {
@@ -152,17 +156,22 @@ test('scrolling over knobs, sliders and the automation lane changes no sound', a
   }
   await view(page, 'Shape')
   const name = 'Resonance', knob = page.getByRole('slider', { name, exact: true }), face = page.locator('.dial-face', { has: knob }), undo = page.getByRole('button', { name: 'Undo', exact: true })
+  // A knob turns with a finger moving up or down (touch-hands.spec.ts); its name and value are for scrolling.
   await face.evaluate((e) => e.scrollIntoView({ block: 'center' }))
-  const was = await knob.inputValue(), b = (await face.boundingBox())!, top = await scrolled(page)
-  await swipe(b.x + b.width / 2, b.y + b.height / 2, 0, -140)
-  expect(await scrolled(page)).toBeGreaterThan(top)
+  const was = await knob.inputValue(), top = await scrolled(page), b = (await page.locator('.dial', { has: knob }).locator('.dial-label').boundingBox())!
+  await swipe(b.x + b.width / 2, b.y + b.height / 2, 0, top > 60 ? 140 : -140)
+  expect(await scrolled(page)).not.toBe(top)
   await expect(knob).toHaveValue(was)
   await expect(undo).toBeDisabled()
+  // The curve is dragged like a knob, from where its point stood: a finger moving straight up leaves the cutoff alone.
   const pad = page.locator('.pad'), cut = page.getByRole('slider', { name: 'Cutoff', exact: true })
   await pad.evaluate((e) => e.scrollIntoView({ block: 'center' }))
-  const cutoff = await cut.inputValue(), o = (await pad.boundingBox())!
-  await swipe(o.x + 60, o.y + 90, 0, -80)
-  await expect(cut).toHaveValue(cutoff)
+  const cutoff = Number(await cut.inputValue()), o = (await pad.boundingBox())!
+  await swipe(o.x + 60, o.y + o.height - 12, 0, -40)
+  expect(Number(await cut.inputValue())).toBeCloseTo(cutoff, 2)
+  expect(Number(await knob.inputValue())).toBeGreaterThan(Number(was) + 0.1)
+  await undo.click()
+  await expect(knob).toHaveValue(was)
   await expect(undo).toBeDisabled()
   // Sideways it turns.
   await face.evaluate((e) => e.scrollIntoView({ block: 'center' }))
@@ -170,6 +179,7 @@ test('scrolling over knobs, sliders and the automation lane changes no sound', a
   await swipe(c.x + c.width / 2, c.y + c.height / 2, 90, 0)
   expect(Number(await knob.inputValue())).toBeGreaterThan(Number(was) + 0.2)
   await view(page, 'Sequence')
+  await section(page, 'Automation')
   const lane = page.locator('.lane')
   await lane.evaluate((e) => e.scrollIntoView({ block: 'center' }))
   const l = (await lane.boundingBox())!, values = () => lane.getByRole('slider').evaluateAll((all) => all.map((e) => e.getAttribute('aria-valuenow')).join())

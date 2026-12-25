@@ -160,8 +160,10 @@ export function turn(key: string, values: Record<string, number>, more?: Partial
 export const partMacros = (p: ProjectPart) => p.macros ?? macrosFor(p.params)
 /** Turns a macro, and with it everything it reaches. The first turn writes the macros down, so that they stay what they are. */
 export function setMacro(n: number, value: number, i = get().focus) {
-  const v = Math.max(0, Math.min(1, value)), all = partMacros(get().project.parts[i])
-  turn(`macro:${n}`, reached(all[n], v), { macros: all.map((m, k) => (k === n ? { ...m, value: v } : m)) }, i, true)
+  const v = Math.max(0, Math.min(1, value)), p = get().project.parts[i], all = partMacros(p), to = reached(all[n], v)
+  // Where it stands already there is nothing to undo.
+  if (all[n].value === v && Object.keys(to).every((id) => p.params[id] === sanitize(mustParam(id), to[id]))) return
+  turn(`macro:${n}`, to, { macros: all.map((m, k) => (k === n ? { ...m, value: v } : m)) }, i, true)
 }
 /** Changes a macro's name or what it reaches. What it already reached stays where it is until the next turn. */
 export function editMacro(n: number, change: Partial<Macro>, key = '') {

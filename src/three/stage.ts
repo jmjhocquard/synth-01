@@ -9,11 +9,13 @@ import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
 import { type Cable, checkConnection } from '../patch/rules.ts'
 import { BODY, DECK, INPUTS, OUTPUTS, PARAMS, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
-import { clamp, fromNorm, isStepped, toNorm } from '../spec/values.ts'
+import { clamp, formatValue, fromNorm, isStepped, toNorm } from '../spec/values.ts'
 import * as engine from '../state/engine.ts'
 import { edit, endGesture, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
 import { drawDisplay, touched } from '../ui/display.ts'
-import { useUi } from '../ui/ui.ts'
+import { showReading } from '../ui/Adjust.tsx'
+import { Turn, kind } from '../ui/gesture.ts'
+import { setUi, useUi } from '../ui/ui.ts'
 import { CABLE_COLORS } from '../patch/colors.ts'
 import { CableGeometry, cableMaterial } from './cable.ts'
 import { moved } from './orbit.ts'
@@ -26,9 +28,13 @@ import { type Hit, onSurface, pick, pickKey } from './pick.ts'
 const LED = { audio: new Color('#ff9a4a'), cv: new Color('#a8e08f'), pitch: new Color('#ffe2a8'), gate: new Color('#ffe2a8'), on: new Color('#ff8a3c'), rec: new Color('#ff3b22'), white: new Color('#fff3dc'), sage: new Color('#a8e08f') }
 const MODULE_URL = new URL('models/synth01.glb', document.baseURI).href
 
+/** Times that follow the tempo when their module is told to. */
+const isTimed = (id: string) => /^(delay\.time|lfo[12]\.rate)$/.test(id)
+/** Roughly what a finger covers. */
+const spot = (e: PointerEvent) => new DOMRect(e.clientX - 24, e.clientY - 24, 48, 48)
 interface View { target: Vector3; dir: Vector3; dist: number }
 interface Lead { id: string; geo: CableGeometry; mesh: Mesh; mat: ReturnType<typeof cableMaterial>; plugs: Group; from: string; to: string; sag: number; vel: number; color: number; lane: number; amount: number; shown?: Float32Array }
-interface Drag { hit: Hit; x: number; y: number; norm: number; moved: boolean; note?: number; source: string; down?: { id: string; at: number } }
+interface Drag { hit: Hit; x: number; y: number; norm: number; moved: boolean; part: number; turn?: Turn; note?: number; source: string; down?: { id: string; at: number } }
 
 /** What draws WebGL here. The processor needs a much lighter picture than a graphics card. */
 function graphics(): 'none' | 'software' | 'hardware' {
@@ -821,7 +827,7 @@ export class Stage {
     if (!h) return
     this.renderer.domElement.setPointerCapture(e.pointerId)
     const source = `3d:${e.pointerId}`
-    const d: Drag = { hit: h, x: e.clientX, y: e.clientY, norm: 0, moved: false, source }
+    const d: Drag = { hit: h, x: e.clientX, y: e.clientY, norm: 0, moved: false, part: state().focus, source }
     const s = state()
     if (h.kind === 'param') {
       const p = mustParam(h.id)
@@ -830,6 +836,8 @@ export class Stage {
       d.norm = toNorm(p, s.project.parts[s.focus].params[h.id])
       this.touch(h.id)
       if (p.kind === 'button' || p.kind === 'switch') this.cycle(h.id)
+      // A fader only goes up and down, so it is told of no movement to the side.
+      else d.turn = new Turn(e.pointerId, p.kind === 'fader' ? 0 : e.clientX, e.clientY, d.norm, kind(e), isStepped(p) ? p.max - p.min + 1 : 0)
     } else if (h.kind === 'key') {
       d.note = h.note
       engine.noteOn(source, h.note, strength(h.force))
@@ -891,15 +899,15 @@ export class Stage {
     const dx = e.clientX - d.x, dy = e.clientY - d.y
     if (Math.hypot(dx, dy) > 4) d.moved = true
     if (d.hit.kind === 'param') {
+      // Another part was chosen meanwhile: the turn belongs to the one before.
+      if (state().focus !== d.part) return
       const p = mustParam(d.hit.id)
-      if (!d.moved || p.kind === 'button' || p.kind === 'switch') return
-      const range = p.kind === 'fader' ? 150 : 190
-      const fine = e.shiftKey ? 0.15 : 1
-      d.norm = clamp(d.norm + ((dx * (p.kind === 'fader' ? 0 : 1) - dy) / range) * fine, 0, 1)
-      d.x = e.clientX
-      d.y = e.clientY
-      setParam(p.id, fromNorm(p, d.norm))
+      const to = d.turn?.to(p.kind === 'fader' ? 0 : e.clientX, e.clientY, e.shiftKey) ?? null
+      d.moved = !!d.turn?.moved
+      if (to === null) return
+      setParam(p.id, fromNorm(p, to))
       this.touch(p.id)
+      if (e.pointerType === 'touch') { const now = state().project.parts[state().focus].params; showReading({ id: p.id, name: p.name, text: formatValue(p, now[p.id], isTimed(p.id) && now[`${p.module}.sync`] > 0.5), by: spot(e) }) }
     } else if (d.hit.kind === 'deck' && (d.hit.id === 'tempo' || d.hit.id === 'swing')) {
       d.norm = clamp(d.norm + ((dx - dy) / 260) * (e.shiftKey ? 0.15 : 1), 0, 1)
       d.x = e.clientX
@@ -931,7 +939,8 @@ export class Stage {
         const now = performance.now()
         if (this.lastTap.id !== p.id || now - this.lastTap.at > 90) this.cycle(p.id)
         this.lastTap = { id: p.id, at: now }
-      }
+      } else if (!cancelled && !d.moved && d.turn && e.pointerType === 'touch') setUi({ adjust: { id: p.id, name: p.name, by: spot(e) } })
+      showReading(null)
       endGesture()
     } else if (d.hit.kind === 'jack' && d.moved && !cancelled) {
       const h = this.at(e), { pending } = state()
@@ -949,6 +958,8 @@ export class Stage {
   }
   dispose() {
     this.dead = true
+    // A hand may still be turning something as the view goes.
+    if (this.drags.size) { this.drags.clear(); showReading(null); endGesture() }
     clearTimeout(this.settle)
     cancelAnimationFrame(this.raf)
     clearTimeout(this.timer)

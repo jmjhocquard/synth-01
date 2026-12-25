@@ -44,7 +44,7 @@ export function SoundGate() {
     return () => clearInterval(t)
   }, [asked, s])
   if (done || (!asked && s !== 'off')) return null
-  if (s === 'running') return <section className="gate on" aria-label="Sound"><p role="status">Sound is on. Play a key, or press Play.</p>
+  if (s === 'running') return <section className="gate on" aria-label="Sound"><p role="status">{narrow ? 'Sound is on' : 'Sound is on. Play a key, or press Play.'}</p>
     <button type="button" onClick={() => openDialog('sound')}>I hear nothing</button><button type="button" onClick={(e) => { setDone(true); landOn(e, '.go') }}>Done</button></section>
   if (s !== 'off' && s !== 'starting') return null
   return <section className="gate" aria-label="Sound">

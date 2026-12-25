@@ -25,7 +25,8 @@ const open = async (width, height, scale, more = {}, before = () => {}) => {
   })
   await page.goto(SITE)
   await page.getByRole('button', { name: 'Turn on sound' }).click()
-  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  // It also goes by itself after six seconds, which a slow machine may need for this press.
+  await page.getByRole('button', { name: 'Done', exact: true }).click({ timeout: 8000 }).catch(() => {})
   await page.waitForTimeout(900)
   return page
 }

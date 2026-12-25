@@ -50,6 +50,8 @@ interface Ui {
   /** Which half of Patch is shown: the diagram, or the panel with its jacks. */
   diagram: boolean
   surface: 'keys' | 'pads'
+  /** On a phone Sequence shows one of its sections at a time. */
+  section: 'steps' | 'roll' | 'mix' | 'lanes' | 'song'
   /** What lies beside the display in Perform, and the beats a snapshot takes to arrive. */
   live: 'knobs' | 'macros' | 'pad' | 'snaps' | 'patterns'
   /** Patterns chosen while playing: when they take over, and whether every part changes. */
@@ -75,13 +77,15 @@ interface Ui {
   sort: Sort
   /** The saved sound whose name and place are being changed, while the Save dialog is open for that. */
   editing: string | null
+  /** The control whose large controls are open, by parameter or macro, with where its dial is. */
+  adjust: { id: string; name: string; by: DOMRect } | null
   /** The open page of songs, phrases and lessons, and the lesson being followed in the project that was opened for it. */
   explore: 'songs' | 'phrases' | 'lessons'
   lesson: { id: string; step: number; loads: number } | null
 }
 export const useUi = create<Ui>()(subscribeWithSelector((): Ui => ({
   dialog: null, typing: true, skin: 'signal', flat: false, stage: 'loading', stageError: '', progress: 0, midi: 'off', midiInputs: [], quantize: 1, zoom: 1, taping: false, exporting: null, exported: '', silent: null, midiChannel: 0, midiDevice: '', midiHeard: '', explain: false,
-  inside: false, swapping: false, look: false, diagram: true, surface: 'keys', live: 'knobs', glideTo: 0, launch: 'bar', launchAll: false, dynamic: true, autoPreview: false, previewLevel: 0.7, previewAs: 'phrase', click: CLICK, countBars: 1, clickWhen: 'playing', muted: false, favourites: [], recent: [], sort: 'kind', editing: null, explore: 'songs', lesson: null,
+  inside: false, swapping: false, look: false, diagram: true, surface: 'keys', section: 'steps', live: 'knobs', glideTo: 0, launch: 'bar', launchAll: false, dynamic: true, autoPreview: false, previewLevel: 0.7, previewAs: 'phrase', click: CLICK, countBars: 1, clickWhen: 'playing', muted: false, favourites: [], recent: [], sort: 'kind', editing: null, adjust: null, explore: 'songs', lesson: null,
 })))
 export const setUi = useUi.setState
 
@@ -118,8 +122,23 @@ export const view: { stage: Stage | null } = { stage: null }
 
 /** Room for the phone layout only. The style sheet uses the same query. */
 const NARROW = '(max-width: 900px), (max-height: 480px)'
-const media = typeof matchMedia === 'undefined' ? null : matchMedia(NARROW)
-export const useNarrow = () => useSyncExternalStore((f) => { media?.addEventListener('change', f); return () => media?.removeEventListener('change', f) }, () => !!media?.matches)
+/** Follows a media query. */
+const watch = (query: string) => {
+  const m = typeof matchMedia === 'undefined' ? null : matchMedia(query), on = (f: () => void) => { m?.addEventListener('change', f); return () => m?.removeEventListener('change', f) }
+  return () => useSyncExternalStore(on, () => !!m?.matches)
+}
+export const useNarrow = watch(NARROW)
+/** A phone, upright or on its side: one thing at a time. The style sheet uses the same queries. */
+export const usePhone = watch('(max-width: 599px), (max-height: 480px)')
+/** A tablet on its side or a small window: the panels beside the instrument are slender. */
+export const useTight = watch('(max-width: 1120px)')
+/** Too slender for sixteen steps side by side. */
+export const useSlim = watch('(max-width: 599px)')
+/** A phone on its side. */
+export const useLow = watch('(max-height: 480px) and (min-width: 560px)')
+/** A phone so short that the transport gives its room to the keys. It is then under More. */
+export const useShort = watch('(max-height: 610px) and (min-height: 401px) and (max-width: 559px)')
+export const useCoarse = watch('(pointer: coarse)')
 
 /** What is remembered on this device between visits, besides the projects. */
 const KEPT = ['typing', 'flat', 'quantize', 'zoom', 'midiChannel', 'midiDevice', 'surface', 'live', 'glideTo', 'launch', 'launchAll', 'dynamic', 'autoPreview', 'previewLevel', 'previewAs', 'sort', 'click', 'countBars', 'clickWhen', 'diagram', 'favourites', 'recent'] as const

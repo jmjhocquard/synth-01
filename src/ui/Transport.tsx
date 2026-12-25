@@ -15,9 +15,9 @@ import { CLICKS } from '../dsp/monitor.ts'
 import { METERS, type MeterId } from '../dsp/score.ts'
 import { panic, pause, play, record, stop } from '../state/engine.ts'
 import { edit, endGesture, state, useStore } from '../state/store.ts'
-import { useAudio } from './Sound.tsx'
+import { SoundGate, useAudio } from './Sound.tsx'
 import { Field, Pop, Slide, useFinger } from './parts.tsx'
-import { setTempo, setUi, tapTempo, useNarrow, useUi } from './ui.ts'
+import { setTempo, setUi, tapTempo, useNarrow, useShort, useUi } from './ui.ts'
 
 /** Play and Pause share a button, Stop has its own: the same pair everywhere. */
 export function Go() {
@@ -90,6 +90,7 @@ function Click() {
     <button type="button" className="icon" aria-pressed={click.on} aria-label="Metronome" title="Metronome (Shift C)" onClick={() => set({ on: !click.on })}><Metronome size={20} /></button>
     <Pop label="Metronome and time signature">
       <Field label="Time signature">{(id) => <select id={id} value={meter} onChange={(e) => edit('', (p) => ({ ...p, meter: e.target.value as MeterId }))}>{Object.keys(METERS).map((m) => <option key={m}>{m}</option>)}</select>}</Field>
+      <button type="button" className="tap-here" onClick={tapTempo}>Tap the tempo</button>
       <Field label="Click sound">{(id) => <select id={id} value={click.sound} onChange={(e) => set({ sound: Number(e.target.value) })}>{CLICKS.map((c, i) => <option key={c} value={i}>{c}</option>)}</select>}</Field>
       <Field label="Clicks in a beat">{(id) => <select id={id} value={click.divide} onChange={(e) => set({ divide: Number(e.target.value) })}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select>}</Field>
       <Field label="When">{(id) => <select id={id} value={when} onChange={(e) => setUi({ clickWhen: e.target.value as 'playing' | 'recording' })}><option value="playing">While playing</option><option value="recording">Only recording</option></select>}</Field>
@@ -113,3 +114,5 @@ export function Transport() {
     <Volume />
   </div>
 }
+/** On a phone the button that turns on the sound lies over the transport until it is pressed. It goes with the first key that is played, and nothing may move under that finger. */
+export const Slot = () => <div className="slot">{!useShort() && <Transport />}<SoundGate /></div>

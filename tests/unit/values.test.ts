@@ -7,6 +7,9 @@ it('reads what people type for a control', () => {
   expect(parseValue(cut, '2.4k', 100)).toBeCloseTo(2400)
   expect(parseValue(cut, '2,4 kHz', 100)).toBeCloseTo(2400)
   expect(parseValue(cut, '800', 100)).toBe(800)
+  // A phone's number pad has no k.
+  expect(parseValue(cut, '2.4', 1200)).toBeCloseTo(2400)
+  expect(parseValue(mustParam('lfo1.rate'), '2.4', 1)).toBeCloseTo(2.4)
   expect(parseValue(cut, '999999', 100)).toBe(cut.max)
   expect(parseValue(wave, 'saw', 0)).toBe(2)
   expect(parseValue(wave, 'pu', 0)).toBe(3)

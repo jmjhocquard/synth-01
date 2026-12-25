@@ -2,6 +2,7 @@ import type * as React from 'react'
 import { ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
 import { ArrowSquareOut } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
 import { CornersOut } from '@phosphor-icons/react/dist/csr/CornersOut'
+import { Blueprint } from '@phosphor-icons/react/dist/csr/Blueprint'
 import { Cube } from '@phosphor-icons/react/dist/csr/Cube'
 import { Ear } from '@phosphor-icons/react/dist/csr/Ear'
 import { Export } from '@phosphor-icons/react/dist/csr/Export'
@@ -69,7 +70,7 @@ export function Menu() {
         <Skins />
         {document.fullscreenEnabled && item(CornersOut, full ? 'Leave full screen' : 'Full screen', () => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}))}
         {narrow && !flat && item(Cube, 'Look at the instrument in 3D', () => setUi({ look: true }))}
-        {item(Cube, flat ? 'Show the 3D instrument' : 'Show the flat drawing', () => setUi({ flat: !flat }))}
+        {item(flat ? Cube : Blueprint, flat ? 'Show the 3D instrument' : 'Show the flat drawing', () => setUi({ flat: !flat }))}
       </section>
       <section><h2>Settings and help</h2>
         {item(Gear, 'Settings and MIDI', () => openDialog('settings'))}

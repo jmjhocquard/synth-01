@@ -5,11 +5,13 @@ import { DIVISIONS } from '../spec/instrument.ts'
 import type { ParamDef } from '../spec/types.ts'
 import { divisionFromNorm, formatValue, fromNorm, isStepped, parseValue, toNorm } from '../spec/values.ts'
 import { endGesture, say, setParam, setState, useStore } from '../state/store.ts'
+import { showReading, useReading } from './Adjust.tsx'
+import { Turn, kind, useSolid } from './gesture.ts'
 import { useParam, useSynced } from './parts.tsx'
-import { useUi } from './ui.ts'
+import { setUi, useUi } from './ui.ts'
 
 /** Travel of the pointer, 300 degrees from lower left to lower right. */
-const SWEEP = 300, FULL = 190, FINE = 6
+const SWEEP = 300
 const at = (n: number, r: number) => { const a = ((n - 0.5) * SWEEP * Math.PI) / 180; return [32 + r * Math.sin(a), 32 - r * Math.cos(a)] as const }
 const arc = (a: number, b: number, r: number) => {
   const lo = Math.min(a, b), hi = Math.max(a, b), [x0, y0] = at(lo, r), [x1, y1] = at(hi, r)
@@ -34,19 +36,25 @@ export interface DialProps {
   onType?: (typed: string) => boolean
   /** Moves the live marker: gives the value in use now, 0 to 1, or null when it is the one set. */
   live?: () => number | null
-  /** The parameter, for whoever wants to explain it. */
+  /** The parameter or macro, for whoever wants to explain or adjust it. */
   id?: string
   children?: React.ReactNode
 }
+/** Whether what was pressed last was a finger. Fingers get the panel with large controls, a mouse types into the page. */
+let finger = false
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', (e) => { finger = e.pointerType === 'touch' }, true)
+
 /**
- * A rotary control. The dial takes drags in any direction, relative to where they start, so touching it never makes it jump. Shift, or
- * a second finger, makes the move fine. Under it lies a native range input for the keyboard and screen readers. Its value can be typed.
+ * A rotary control. It turns with a hand moving up and down or sideways, relative to where it stood, so touching it never makes it jump. Shift, or
+ * a second finger, makes the move fine. A tap opens large controls for the exact value. Under it lies a native range input for the keyboard and
+ * screen readers. Its value can be typed.
  */
 export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm', help, onNorm, onReset, onType, live, id: param, children }: DialProps) {
-  const id = useId(), [typing, setTyping] = useState(false), left = useRef(false), drag = useRef<{ id: number; x: number; y: number; n: number; fine: boolean; moved: boolean; across: boolean } | null>(null)
+  const id = useId(), [typing, setTyping] = useState(false), left = useRef(false), drag = useRef<Turn | null>(null), face = useRef<HTMLDivElement>(null)
   const dot = useRef<SVGCircleElement>(null), tap = useRef(0), liveRef = useRef(live)
   liveRef.current = live
   const watching = !!live
+  useSolid(face)
   useEffect(() => {
     if (!watching) return
     return host.onTele(() => {
@@ -56,42 +64,47 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
       if (v !== null) { const [x, y] = at(Math.max(0, Math.min(1, v)), 27); c.setAttribute('cx', String(x)); c.setAttribute('cy', String(y)) }
     })
   }, [watching])
+  // The view, the part or the control itself can change under a hand that is still turning. The turn then ends: it belongs to what was there.
+  const focus = useStore((s) => s.focus)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run when either changes, and at the end
+  useEffect(() => () => { if (drag.current) { drag.current = null; face.current?.classList.remove('turning'); showReading(null); endGesture() } }, [param, focus])
+  // While a finger covers the dial, its value is shown above it.
+  const above = useReading((r) => r?.id === id)
+  useEffect(() => { if (above) showReading({ id, name, text }) }, [above, id, name, text])
   const jump = steps > 1 ? 1 / (steps - 1) : 0.01
   const [px, py] = at(norm, 8), [qx, qy] = at(norm, 18)
-  const done = () => { drag.current = null; endGesture() }
+  const done = () => { drag.current = null; face.current?.classList.remove('turning'); showReading(null); endGesture() }
+  const open = () => { if (param) setUi({ adjust: { id: param, name, by: face.current!.getBoundingClientRect() } }) }
   return (
     <div className={`dial dial-${size}`} data-param={param}>
-      <div className="dial-face"
+      <div className="dial-face" ref={face}
         onPointerDown={(e) => {
           if (e.button) return
-          if (drag.current) { drag.current.fine = true; return }
+          if (drag.current && e.pointerType === 'touch' && !e.isPrimary) { drag.current.fine = true; return }
           e.currentTarget.setPointerCapture(e.pointerId)
           endGesture()
-          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, n: norm, fine: false, moved: false,
-            // Where a finger may be scrolling the page, only sideways movement turns the dial.
-            across: e.pointerType === 'touch' && getComputedStyle(e.currentTarget).touchAction.includes('pan-y') }
+          drag.current = new Turn(e.pointerId, e.clientX, e.clientY, norm, kind(e), steps)
+          e.currentTarget.classList.add('turning')
         }}
         onPointerMove={(e) => {
           const d = drag.current
           if (!d || d.id !== e.pointerId) return
-          const dx = e.clientX - d.x, dy = d.across ? 0 : d.y - e.clientY
-          if (!d.moved && (d.across ? Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(d.y - e.clientY) : Math.hypot(dx, dy) < 3)) return
-          d.moved = true
-          d.n = Math.max(0, Math.min(1, d.n + (dx + dy) / (FULL * (e.shiftKey || d.fine ? FINE : 1))))
-          d.x = e.clientX
-          d.y = e.clientY
-          onNorm(d.n)
+          const n = d.to(e.clientX, e.clientY, e.shiftKey)
+          if (d.moved && e.pointerType === 'touch' && !useReading.getState()) showReading({ id, name, text, by: e.currentTarget.getBoundingClientRect() })
+          // The middle of a control that goes both ways is easy to find again.
+          if (n !== null) onNorm(!d.fine && !e.shiftKey && zero > 0 && Math.abs(n - zero) < 0.012 ? zero : n)
         }}
         onPointerUp={(e) => {
           const d = drag.current
           if (!d || d.id !== e.pointerId) return
           if (!d.moved) {
+            if (e.pointerType === 'touch') open()
             // Two quick presses put the control back to its default.
-            if (e.timeStamp - tap.current < 350 && onReset) { onReset(); tap.current = 0 } else tap.current = e.timeStamp
+            else if (e.timeStamp - tap.current < 350 && onReset) { onReset(); tap.current = 0 } else tap.current = e.timeStamp
           }
           done()
         }}
-        onPointerCancel={done} onLostPointerCapture={() => { if (drag.current) done() }}>
+        onPointerCancel={(e) => { if (drag.current?.id === e.pointerId) done() }} onLostPointerCapture={(e) => { if (drag.current?.id === e.pointerId) done() }}>
         <svg viewBox="0 0 64 64" aria-hidden="true">
           <path className="dial-track" d={arc(0, 1, 27)} />
           {Math.abs(norm - zero) > 0.002 && <path className="dial-fill" d={arc(zero, norm, 27)} />}
@@ -121,7 +134,7 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
           if (e.currentTarget.value === e.currentTarget.defaultValue || onType(e.currentTarget.value)) back(); else { e.currentTarget.setAttribute('aria-invalid', 'true'); say(`${name} cannot be ${e.currentTarget.value}`) }
         }}
         onBlur={(e) => { if (left.current) return; if (e.currentTarget.value !== e.currentTarget.defaultValue) onType(e.currentTarget.value); setTyping(false) }} />
-        : <button type="button" className="dial-value" tabIndex={-1} aria-label={`${name}: ${text}. Type a value`} disabled={!onType} onClick={() => setTyping(true)}>{text}</button>}
+        : <button type="button" className="dial-value" tabIndex={-1} aria-label={`${name}: ${text}. Type a value`} disabled={!onType} onClick={() => (finger && param ? open() : setTyping(true))}>{text}</button>}
       {children}
       {help && <span id={`${id}h`} className="sr">{help}</span>}
     </div>

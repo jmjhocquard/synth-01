@@ -7,7 +7,9 @@ import { formatValue, fromNorm, isStepped, toNorm } from '../spec/values.ts'
 import { aloud, endGesture, setParam, setState, state, touchJack, useStore } from '../state/store.ts'
 import { CABLE_COLORS } from '../patch/colors.ts'
 import { DISPLAY_H, DISPLAY_W, drawDisplay } from './display.ts'
+import { Turn, kind } from './gesture.ts'
 import { useParam, useSynced } from './parts.tsx'
+import { setUi } from './ui.ts'
 
 const H = BODY.panel.h
 const MIDDLE = MODULES.find((m) => m.id === 'filter')!.y
@@ -16,30 +18,33 @@ const arc = (r: number, a: number) => [r * Math.sin((a * Math.PI) / 180), -r * M
 
 function Control({ p, ink }: { p: ParamDef; ink: string }) {
   const v = useParam(p.id), synced = useSynced(p.id), n = toNorm(p, v)
-  const drag = useRef<{ x: number; y: number; n: number; moved: boolean } | null>(null)
+  const drag = useRef<Turn | null>(null)
   const two = p.options?.length === 2
   const cycle = () => { endGesture(); setParam(p.id, v >= p.max ? p.min : v + 1); endGesture() }
   const hand = {
     onPointerDown: (e: React.PointerEvent<SVGGElement>) => {
       e.stopPropagation()
+      if (drag.current) return
       e.currentTarget.setPointerCapture(e.pointerId)
       setState({ module: p.module })
       endGesture()
-      drag.current = { x: e.clientX, y: e.clientY, n, moved: false }
+      drag.current = new Turn(e.pointerId, e.clientX, e.clientY, n, kind(e), isStepped(p) ? p.max - p.min + 1 : 0)
     },
     onPointerMove: (e: React.PointerEvent) => {
       const d = drag.current
-      if (!d) return
-      const dx = e.clientX - d.x, dy = e.clientY - d.y
-      if (Math.hypot(dx, dy) > 4) d.moved = true
-      if (!d.moved || two) return
-      d.n = Math.max(0, Math.min(1, d.n + ((p.kind === 'fader' ? 0 : dx) - dy) / (e.shiftKey ? 1200 : 180)))
-      d.x = e.clientX
-      d.y = e.clientY
-      setParam(p.id, fromNorm(p, d.n))
+      if (!d || d.id !== e.pointerId) return
+      const to = d.to(e.clientX, e.clientY, e.shiftKey)
+      if (to !== null && !two) setParam(p.id, fromNorm(p, to))
     },
-    onPointerUp: () => { const d = drag.current; drag.current = null; if (d && !d.moved && (two || (isStepped(p) && p.options))) cycle(); endGesture() },
-    onPointerCancel: () => { drag.current = null; endGesture() },
+    onPointerUp: (e: React.PointerEvent<SVGGElement>) => {
+      const d = drag.current
+      if (!d || d.id !== e.pointerId) return
+      drag.current = null
+      if (!d.moved && (two || (isStepped(p) && p.options))) cycle(); else if (!d.moved && e.pointerType === 'touch') setUi({ adjust: { id: p.id, name: p.name, by: e.currentTarget.getBoundingClientRect() } })
+      endGesture()
+    },
+    onPointerCancel: (e: React.PointerEvent) => { if (drag.current?.id === e.pointerId) { drag.current = null; endGesture() } },
+    onLostPointerCapture: (e: React.PointerEvent) => { if (drag.current?.id === e.pointerId) { drag.current = null; endGesture() } },
     onDoubleClick: () => { if (!p.options) { setParam(p.id, p.def); endGesture() } },
   }
   const r = p.kind === 'knobL' ? 11 : 6.4, a = -135 + 270 * n, [x1, y1] = arc(r * 0.35, a), [x2, y2] = arc(r * 0.92, a)

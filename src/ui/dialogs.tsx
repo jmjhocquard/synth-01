@@ -18,7 +18,7 @@ import { exportWav, tape } from './jobs.ts'
 import { MacroDialog, SnapDialog } from './Live.tsx'
 import { Explore } from './Explore.tsx'
 import { SoundDialog } from './Sound.tsx'
-import { landOn, openDialog, refocus, setUi, useUi } from './ui.ts'
+import { landOn, openDialog, refocus, setUi, useCoarse, useUi } from './ui.ts'
 
 function Projects() {
   const [rows, setRows] = useState<ProjectRow[]>([]), id = useStore((s) => s.projectId), name = useStore((s) => s.project.name), notes = useStore((s) => s.project.notes)
@@ -137,9 +137,7 @@ function Help() {
   const steps = [['Arrows', 'Move between steps'], ['Space or Enter', 'Note, then accent, then empty']]
   const lane = [['Left and Right', 'Choose a step'], ['Up and Down', 'Change its value'], ['Home and End', 'Lowest and highest'], ['Delete', 'Follow the knob again']]
   const table = (rows: string[][]) => <table><thead className="sr"><tr><th>Key</th><th>Action</th></tr></thead><tbody>{rows.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody></table>
-  return <Dialog title="How to play">
-    <ol className="how"><li>Press Play to hear the demo song, or play the keys on the instrument.</li><li>Drag a knob up or down, or sideways where the page itself scrolls. Hold Shift for fine moves, press twice to reset it, or press its value to type one.</li><li>In Patch, press an output and then an input to connect them.</li><li>Drag beside the 3D instrument to turn it. Scroll or pinch to zoom.</li><li>Beside the display, choose macros, a pad or snapshots instead of the four knobs.</li><li>Songs, phrases and lessons in the menu are made to learn from.</li></ol>
-    <details><summary>What the words mean</summary><dl className="words">{WORDS.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></details>
+  const coarse = useCoarse(), typed = <>
     <h3>Keyboard</h3>
     {table(keys)}
     <p>Letter, number and Shift shortcuts can be switched off in Settings.</p>
@@ -150,6 +148,11 @@ function Help() {
     {table(roll)}
     <h3>Automation</h3>
     {table(lane)}
+  </>
+  return <Dialog title="How to play">
+    <ol className="how"><li>Press Play to hear the demo song, or play the keys on the instrument.</li><li>Drag a knob up or down, or sideways. {coarse ? 'Tap it for a panel with large buttons, where you can also type a value or go back to the default. A second finger on the screen makes the turn finer.' : 'Hold Shift for fine moves, press twice to reset it, and press its value to type one.'}</li><li>In Patch, press an output and then an input to connect them.</li><li>{coarse ? 'Drag beside the 3D instrument to turn it, and pinch to zoom.' : 'Drag beside the 3D instrument to turn it. Scroll to zoom.'}</li><li>Beside the display, choose macros, a pad or snapshots instead of the four knobs.</li><li>Songs, phrases and lessons in the menu are made to learn from.</li></ol>
+    <details><summary>What the words mean</summary><dl className="words">{WORDS.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></details>
+    {coarse ? <details><summary>With a computer keyboard</summary>{typed}</details> : typed}
     <p className="help">SYNTH-01 is an original instrument. It sends nothing anywhere: no accounts, no tracking, no uploads. The code is free software under the MIT licence; its sounds, songs, pictures and 3D model are under CC BY 4.0. Music you make with it is yours. <a href="./third-party-notices.txt" target="_blank" rel="noreferrer">Licences and third-party notices</a></p>
   </Dialog>
 }

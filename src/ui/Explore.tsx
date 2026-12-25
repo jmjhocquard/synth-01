@@ -35,7 +35,7 @@ function Songs() {
 function Phrases() {
   const [genre, setGenre] = useState(''), [sound, setSound] = useState(() => !current().patterns.some((p) => p.notes.length)), focus = useStore((s) => s.focus), playing = useStore((s) => s.previewing), narrow = useNarrow(), genres = [...new Set(FIGURES.map((f) => f.genre))]
   useEffect(() => stopPreview, [])
-  const take = (f: (typeof FIGURES)[number]) => { stopPreview(); if (!takeFigure(f, sound)) return; openDialog(null); setState({ mode: 'sequence', page: 0 }) }
+  const take = (f: (typeof FIGURES)[number]) => { stopPreview(); if (!takeFigure(f, sound)) return; openDialog(null); setUi({ section: 'steps' }); setState({ mode: 'sequence', page: 0 }) }
   return <>
     <p className="help">A phrase is written into the open pattern of part {'ABCD'[focus]}, or into its next empty one, and moves to the key of your song. Nothing you wrote is replaced.{sound ? ` The sound of part ${'ABCD'[focus]} changes to the one the phrase was made for.` : ''}</p>
     <div className="bar">{narrow ? <Field label="Genre">{(id) => <select id={id} value={genre} onChange={(e) => setGenre(e.target.value)}><option value="">All</option>{genres.map((g) => <option key={g}>{g}</option>)}</select>}</Field> : <div className="shelves" role="group" aria-label="Genre">{['', ...genres].map((g) => <button key={g} type="button" className="small" aria-pressed={g === genre} onClick={() => setGenre(g)}>{g || 'All'}</button>)}</div>}
