@@ -15,16 +15,18 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    # Playwright's own image holds the browsers and every library they need. Keep its version equal to the one in package.json.
+    container: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { project: chromium, engine: chromium }
-          - { project: firefox, engine: firefox }
-          - { project: webkit, engine: webkit }
-          - { project: phone-chromium, engine: chromium }
-          - { project: phone-webkit, engine: webkit }
+          - { project: chromium }
+          - { project: firefox }
+          - { project: webkit }
+          - { project: phone-chromium }
+          - { project: phone-webkit }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,14 +37,12 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The package mirror sometimes stops answering in the middle of a download; ask again instead of waiting for ever.
-      - run: echo 'Acquire::Retries "5"; Acquire::http::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99-retry
-      - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
-        timeout-minutes: 8
       # These machines have no sound device, and Firefox keeps its audio clock stopped without one.
-      - if: matrix.engine == 'firefox'
+      - if: matrix.project == 'firefox'
+        env:
+          HOME: /root
         run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio
+          apt-get update && apt-get install -y --no-install-recommends pulseaudio
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink
       - if: inputs.site == ''
@@ -53,4 +53,5 @@ jobs:
       # The virtual display is for Firefox, which has no WebGL without one.
       - run: xvfb-run -a pnpm test:e2e --project=${{ matrix.project }}
         env:
+          HOME: /root
           SYNTH_URL: ${{ inputs.site }}
