@@ -22,6 +22,7 @@
 ### Music
 - 87 sounds instead of 28, with tags and new shelves for arpeggios and effects. Seven demo songs instead of three.
 - Sequencer: repeats within a note, ties, copy and paste, transposing by semitone, scale step or octave, shifting, reversing, doubling, triplet grids, zoom and a velocity strip.
+- The pattern being played is marked, also when a song plays another one than the one on the screen.
 - MIDI files can be opened as projects. MIDI input can be limited to one device or channel.
 - **Save a copy** and **Duplicate** for projects.
 - An export that would be silent is held back and explained.

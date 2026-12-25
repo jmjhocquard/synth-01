@@ -31,18 +31,26 @@ export function hear(pitch: number, velocity = 0.7) {
   noteOn(id, pitch, velocity)
   setTimeout(() => noteOff(id), 180)
 }
-/** Position in the active pattern, or -1. Mirrors the kernel, including song mode. */
-export function patternHead(): number {
+/** The pattern the chosen part is playing and the place in it. Mirrors the kernel, including song mode, where a part can rest. */
+export function nowPlaying(): { pattern: number; at: number } | null {
   const f = host.tele, s = state(), p = s.project.parts[s.focus]
-  if (!s.playing || f[TELE.countIn] > 0) return -1
+  if (!s.playing || f[TELE.countIn] > 0) return null
   const pos = host.position(s.project.tempo)
-  if (s.project.mode === 'pattern') return pos % p.patterns[p.active].length
+  if (s.project.mode === 'pattern') return { pattern: p.active, at: pos % p.patterns[p.active].length }
   let at = 0
   for (const sc of s.project.scenes) {
-    if (pos < at + sc.steps) return sc.patterns[s.focus] === p.active ? (pos - at) % p.patterns[p.active].length : -1
+    if (pos < at + sc.steps) {
+      const pattern = sc.patterns[s.focus], len = p.patterns[pattern]?.length
+      return len ? { pattern, at: (pos - at) % len } : null
+    }
     at += sc.steps
   }
-  return -1
+  return null
+}
+/** Place in the pattern on the screen, or -1 while another one plays. */
+export function patternHead(): number {
+  const now = nowPlaying(), s = state()
+  return now?.pattern === s.project.parts[s.focus].active ? now.at : -1
 }
 /** Moves a line across an editor without re-rendering it. */
 export function useHead(ref: React.RefObject<HTMLElement | null>, len: number) {

@@ -16,7 +16,7 @@ import { formatValue, fromNorm, toNorm } from '../spec/values.ts'
 import { AUTOMATABLE as PARAMS, addNote, changeNotes, choosePattern, edit, editPart, editPattern, endGesture, removeNotes, say, setFocus, setLane, setPatternLength, setState, state, useStore } from '../state/store.ts'
 import { Field, Slide } from './parts.tsx'
 import { KeyAndScale } from './Perform.tsx'
-import { NoteEdit, PhraseTools, PianoRoll, hear, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
+import { NoteEdit, PhraseTools, PianoRoll, hear, nowPlaying, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
 import { refocus, useNarrow } from './ui.ts'
 
 function Mixer() {
@@ -36,7 +36,16 @@ function Mixer() {
 }
 
 function PatternBar() {
-  const p = usePart(), cur = p.patterns[p.active], swing = useStore((s) => s.project.swing)
+  const p = usePart(), cur = p.patterns[p.active], swing = useStore((s) => s.project.swing), choice = useRef<HTMLDivElement>(null)
+  // A song often plays another pattern than the one on the screen. Without this mark nothing here would seem to happen.
+  useEffect(() => {
+    const mark = () => {
+      const now = nowPlaying()?.pattern ?? -1
+      for (const [i, b] of [...choice.current!.children].entries()) if ((b.getAttribute('aria-current') === 'true') !== (i === now)) b.setAttribute('aria-current', String(i === now))
+    }
+    const off = host.onTele(mark), stop = useStore.subscribe((s) => s.playing, mark)
+    return () => { off(); stop() }
+  }, [])
   const copy = () => {
     const to = p.patterns.findIndex((x, i) => i !== p.active && !x.notes.length && !x.lanes.length), at = to >= 0 ? to : p.patterns.length
     if (at >= MAX_PATTERNS) return say('All eight patterns are in use')
@@ -44,7 +53,7 @@ function PatternBar() {
     say(`Copied to pattern ${at + 1}`)
   }
   return <div className="bar" role="group" aria-label="Pattern">
-    <div className="seg">{Array.from({ length: MAX_PATTERNS }, (_, i) => (
+    <div className="seg" ref={choice}>{Array.from({ length: MAX_PATTERNS }, (_, i) => (
       <button key={i} type="button" aria-pressed={i === p.active} className={p.patterns[i]?.notes.length ? 'has' : ''} aria-label={`Pattern ${i + 1}${p.patterns[i]?.notes.length ? '' : ', empty'}`} onClick={() => choosePattern(i)}>{i + 1}</button>
     ))}</div>
     <Field label="Steps">{(id) => <select id={id} value={cur.length} onChange={(e) => { endGesture(); setPatternLength(Number(e.target.value)) }}>

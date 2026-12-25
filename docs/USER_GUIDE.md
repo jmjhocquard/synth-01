@@ -52,7 +52,7 @@ straight to an effect, never ends by itself: pull the cable or press Shift and f
 2. Tap steps, draw notes in the piano roll, or press **Record notes** and play. From a standstill, recording starts with one bar of count-in.
 3. Collect patterns into scenes and play them as a song.
 
-Each part has eight patterns of 16 to 64 steps. A note has a velocity, a length and a chance of playing. It can carry an accent, and **Repeats** plays it up to eight
+Each part has eight patterns of 16 to 64 steps. An orange bar marks the one being played, which in a song need not be the one on the screen. A note has a velocity, a length and a chance of playing. It can carry an accent, and **Repeats** plays it up to eight
 times within its length, for rolls and ratchets.
 
 | For the selected notes, or the whole pattern | |

@@ -76,6 +76,8 @@ const wide = async () => {
   await still(page)
   await save(page, 'patch-3d')
   await go(page, 'Sequence')
+  // The song starts with this one.
+  await page.getByRole('button', { name: 'Pattern 3', exact: true }).click()
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   // Within the first bar, so that the step being played is on the page shown.
   await page.waitForTimeout(1300)
