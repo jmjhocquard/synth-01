@@ -12,7 +12,9 @@ import { refocus, setUi, useUi } from './ui.ts'
 
 const useCables = () => useStore((s) => s.project.parts[s.focus].cables)
 /** As short as on the panel, for the diagram. */
-const tiny = (p: PortDef) => { const n = shortName(p).replace(' channel', '').replace('Sample-and-hold trigger', 'Trigger').replace('Sample-and-hold input', 'Input').replace('Sample-and-hold', 'Hold').replace('Amplitude modulation', 'AM').replace('Sixteenth clock', 'Clock').replace('Random per note', 'Random'); return n === 'output' ? 'Out' : n }
+const tiny = (p: PortDef) => { const n = shortName(p).replace(' channel', '').replace('Channel ', '').replace('Sample-and-hold trigger', 'Trigger').replace('Sample-and-hold input', 'Input').replace('Sample-and-hold', 'Hold').replace('Amplitude modulation', 'AM').replace('Sixteenth clock', 'Clock').replace('Random per note', 'Random'); return n === 'output' ? 'Out' : n }
+/** The full name, with the word that is written beside the jack in it. */
+const spoken = (p: PortDef) => { const full = portName(p.name).replace(/, output$/, ', Out'), short = tiny(p); return full.toLowerCase().split(/[^a-z0-9]+/).join(' ').includes(short.toLowerCase()) ? full : `${full}, ${short}` }
 const shortName = (p: PortDef) => portName(p.name).split(', ')[1]
 
 /** Chooses what feeds an input. Same action as plugging a cable into the panel. */
@@ -56,7 +58,7 @@ function Port({ p, dir, onDrag }: { p: PortDef; dir: 'in' | 'out'; onDrag?: (e: 
   const verdict = useMemo(() => (dir === 'in' && pending ? checkConnection(pending, p.id, cables) : null), [dir, pending, p.id, cables])
   const fed = cable ? `from ${portName(outputById.get(cable.from)!.name)}` : p.normal ? `built in, from ${portName(outputById.get(p.normal)!.name)}` : 'free'
   return <button type="button" className={`port ${dir} sig-${p.type}${pending === p.id ? ' held' : ''}${verdict ? (verdict.ok ? ' fits' : ' no') : ''}${cable ? ' wired' : ''}`} data-port={`${dir}:${p.id}`}
-    title={verdict && !verdict.ok ? verdict.reason : undefined} aria-pressed={dir === 'out' ? pending === p.id : undefined} aria-label={dir === 'out' ? `${portName(p.name)}, take a cable from here` : `${portName(p.name)}, ${fed}`}
+    title={verdict && !verdict.ok ? verdict.reason : undefined} aria-pressed={dir === 'out' ? pending === p.id : undefined} aria-label={`${spoken(p)}, ${dir === 'out' ? 'take a cable from here' : fed}`}
     onPointerDown={dir === 'out' ? (e) => onDrag?.(e, p.id) : undefined} onClick={() => touchJack(dir, p.id)}><i />{tiny(p)}</button>
 }
 /** The whole patch as a flow diagram. Built-in connections are thin lines; cables are thick, coloured, and brighten with the signal in them. */

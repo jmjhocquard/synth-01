@@ -25,7 +25,7 @@ const make = (id: string, name: string, category: Category, about: string, notes
   id, name, category, about, tags: (TAGS[id] ?? '').split(' ').filter(Boolean), try: notes, params: levelled(id, cleanParams(params)), cables: wires(w),
 })
 const TAGS: Record<string, string> = {
-  init: 'basic bright',
+  init: 'basic bright start',
   cellar: 'house round warm',
   squelch: 'acid techno sliding',
   girder: 'electro metallic FM',
@@ -385,7 +385,7 @@ const ALL: readonly Preset[] = [
   }),
   make('relay', 'Relay room', 'Arp', 'Triplet clicks whose colour is drawn by lot on every step.', [48, 60, 65], {
     'arp.on': 1, 'arp.mode': 3, 'arp.rate': 1, 'arp.octaves': 2, 'arp.gate': 0.25, 'oscB.table': ALLOY, 'oscB.position': 0.5, 'oscB.scan': 0.5, 'oscB.fine': 0, 'mixer.a': 0, 'mixer.b': 1, 'filter.mode': BAND, 'filter.cutoff': 1100, 'filter.res': 0.72, 'filter.env': 0.1, 'env1.decay': 0.05, 'env1.sustain': 0,
-    'env2.attack': 0.001, 'env2.decay': 0.15, 'env2.sustain': 0, 'env2.release': 0.05, 'vca.spread': 0.9, ...echo(4, 0.5, 0.25), ...hall(0.3, 0.14),
+    'env2.attack': 0.001, 'env2.decay': 0.22, 'env2.sustain': 0, 'env2.release': 0.1, 'vca.spread': 0.9, ...echo(4, 0.5, 0.25), ...hall(0.3, 0.14),
   }, 'noise.hold>filter.cv*0.45 control.random>oscB.scan'),
   // ---- Pad
   make('windows', 'Street of windows', 'Pad', 'String machine: two pulses whose width never rests.', [48, 55, 60, 64, 67], {
@@ -401,8 +401,8 @@ const ALL: readonly Preset[] = [
     ...chor(0.6, 0.7, 0.35), ...hall(0.75, 0.36, 0.6),
   }, 'util.a>vca.am'),
   make('longtide', 'Long tide', 'Pad', 'A notch crosses the whole chord every twenty seconds.', [41, 48, 53, 57, 60], {
-    'oscA.fine': -10, 'oscB.table': PRISM, 'oscB.position': 1, 'oscB.fine': 10, 'mixer.a': 0.65, 'mixer.b': 0.65, 'filter.mode': 4, 'filter.cutoff': 900, 'filter.res': 0.1, 'filter.env': 0, 'filter.track': 0, 'env2.attack': 0.6, 'env2.sustain': 1, 'env2.release': 1.8, 'vca.spread': 1, 'lfo2.rate': 0.05, 'lfo2.shape': 1,
-    ...phase(0.04, 0.9, 0.6, 0.6), ...hall(0.7, 0.3),
+    'oscA.fine': -10, 'oscB.table': PRISM, 'oscB.position': 1, 'oscB.fine': 10, 'mixer.a': 0.65, 'mixer.b': 0.65, 'filter.mode': 4, 'filter.cutoff': 900, 'filter.res': 0.1, 'filter.env': 0, 'filter.track': 0, 'env2.attack': 0.6, 'env2.sustain': 1, 'env2.release': 1.8, 'vca.spread': 0.6, 'lfo2.rate': 0.05, 'lfo2.shape': 1,
+    ...phase(0.04, 0.9, 0.42, 0.4), ...hall(0.7, 0.3),
   }, 'lfo2.out>filter.cv*0.5'),
   make('station', 'Empty station', 'Pad', 'An organ left on in a hall with a very long echo.', [48, 55, 60, 65], {
     'mixer.a': 0.3, 'oscA.wave': SINE, 'mixer.b': 0.7, 'oscB.table': DRAWBAR, 'oscB.position': 0.3, 'oscB.scan': 0.2, 'oscB.fine': 4, 'filter.cutoff': 1400, 'filter.env': 0, 'filter.res': 0, 'env2.attack': 0.25, 'env2.sustain': 1, 'env2.release': 0.8, 'vca.velocity': 0.2, 'lfo2.rate': 0.09, ...echo(8, 0.45, 0.2, 0.3), ...hall(1, 0.62, 0.7),
@@ -461,7 +461,7 @@ const ALL: readonly Preset[] = [
     'oscA.wave': PULSE, 'mixer.a': 0.75, 'filter.mode': LP12, 'filter.cutoff': 3200, 'filter.res': 0.35, 'filter.env': 0, 'env2.attack': 0.001, 'env2.sustain': 1, 'env2.release': 0.08, 'control.mode': MONO, 'vca.spread': 0, 'util.a': 1, 'util.b': 0.9, 'lfo1.shape': 3, 'lfo1.sync': 1, 'lfo1.rate': syncRate(2), ...echo(5, 0.4, 0.25), ...hall(0.25, 0.12),
   }, 'control.pitch>util.a noise.hold>util.b util.sum>oscA.pitch lfo1.out>vca.am*-0.9'),
   make('hatch', 'Cellar hatch', 'Effect', 'A heavy door closes somewhere below. Leave it room.', [36], {
-    'oscA.wave': SINE, 'oscA.octave': 1, 'mixer.a': 1, 'mixer.noise': 0.5, 'noise.color': 2, 'filter.cutoff': 180, 'filter.res': 0.1, 'filter.env': 0.6, 'filter.drive': 0.8, 'env1.attack': 0.001, 'env1.decay': 0.14, 'env1.sustain': 0, 'env2.attack': 0.001, 'env2.decay': 0.7, 'env2.sustain': 0, 'env2.release': 0.6, 'control.mode': MONO, 'vca.spread': 0, 'util.a': 1, 'util.b': 0.8,
+    'oscA.wave': SINE, 'oscA.octave': 1, 'mixer.a': 1, 'mixer.noise': 0.5, 'noise.color': 2, 'filter.cutoff': 340, 'filter.res': 0.1, 'filter.env': 0.6, 'filter.drive': 0.8, 'env1.attack': 0.001, 'env1.decay': 0.14, 'env1.sustain': 0, 'env2.attack': 0.001, 'env2.decay': 0.7, 'env2.sustain': 0, 'env2.release': 0.6, 'control.mode': MONO, 'vca.spread': 0, 'util.a': 1, 'util.b': 0.8,
     ...dirt(0.5, 0.4, 0.6), ...hall(1, 0.55, 0.75),
   }, bent),
   make('insects', 'Night insects', 'Effect', 'A field after dark. Each key wakes another one.', [84, 87, 91], {
@@ -485,11 +485,11 @@ const ALL: readonly Preset[] = [
     'env2.attack': 0.001, 'env2.decay': 0.75, 'env2.sustain': 0, 'env2.release': 0.5, 'vca.velocity': 0.6, 'vca.spread': 0.4,
   }),
   make('change', 'Loose change', 'Drums', 'Clicks and coins. No two hits are the same.', [60, 67, 72, 75], {
-    'oscA.wave': SINE, 'oscA.octave': 4, 'mixer.a': 1, 'mixer.noise': 0.7, 'noise.color': 0, 'filter.mode': BAND, 'filter.cutoff': 2600, 'filter.res': 0.7, 'filter.env': 0.3, 'env1.attack': 0.001, 'env1.decay': 0.01, 'env1.sustain': 0, 'env2.attack': 0.001, 'env2.decay': 0.1, 'env2.sustain': 0, 'env2.release': 0.04, 'vca.velocity': 0.8, 'vca.spread': 1,
+    'oscA.wave': SINE, 'oscA.octave': 4, 'mixer.a': 1, 'mixer.noise': 0.7, 'noise.color': 0, 'filter.mode': BAND, 'filter.cutoff': 2600, 'filter.res': 0.55, 'filter.env': 0.3, 'env1.attack': 0.001, 'env1.decay': 0.01, 'env1.sustain': 0, 'env2.attack': 0.001, 'env2.decay': 0.17, 'env2.sustain': 0, 'env2.release': 0.04, 'vca.velocity': 0.8, 'vca.spread': 1,
     ...dirt(0.45, 0.75), 'util.a': 0.3, 'util.b': 1, ...echo(1, 0.3, 0.16), ...hall(0.15, 0.12),
   }, 'control.pitch>util.a control.random>util.b util.sum>oscA.pitch control.random>filter.cv*0.4'),
   make('warehouse', 'Warehouse kick', 'Drums', 'A hard kick and the rumble it leaves in a big building.', [36], {
-    'oscA.wave': SINE, 'mixer.a': 1, 'filter.cutoff': 700, 'filter.res': 0, 'filter.env': 0.5, 'filter.drive': 0.55, 'env1.attack': 0.001, 'env1.decay': 0.05, 'env1.sustain': 0, 'env2.attack': 0.001, 'env2.decay': 0.3, 'env2.sustain': 0, 'env2.release': 0.2, 'control.mode': MONO, 'vca.spread': 0, 'util.a': 1, 'util.b': 1, 'oscA.tune': -3, 'oscA.octave': 2,
+    'oscA.wave': SINE, 'mixer.a': 1, 'filter.cutoff': 700, 'filter.res': 0, 'filter.env': 0.5, 'filter.drive': 0.55, 'env1.attack': 0.001, 'env1.decay': 0.05, 'env1.sustain': 0, 'env2.attack': 0.001, 'env2.decay': 0.44, 'env2.sustain': 0, 'env2.release': 0.24, 'control.mode': MONO, 'vca.spread': 0, 'util.a': 1, 'util.b': 1, 'oscA.tune': -3, 'oscA.octave': 2,
     ...dirt(0.5, 0.4, 0.6), ...echo(2, 0.45, 0.3, 0.1), ...hall(0.75, 0.3, 0.95),
   }, bent),
 ]

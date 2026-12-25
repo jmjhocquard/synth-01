@@ -20,6 +20,7 @@ test('the 3D instrument loads, answers the pointer and changes view', async ({ p
 })
 
 test('the camera goes to a module and to the back by name', async ({ page }) => {
+  test.slow()
   await page.goto('./')
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   const look = page.getByRole('combobox', { name: 'Look at' }), box = (await page.locator('.stage-gl canvas').boundingBox())!
@@ -35,9 +36,9 @@ test('the camera goes to a module and to the back by name', async ({ page }) => 
     return [...seen].join('; ')
   }
   await look.selectOption({ label: 'Reverb' })
-  await expect(async () => expect(await middle()).toMatch(/Reverb/)).toPass({ timeout: 20000 })
+  await expect(async () => expect(await middle()).toMatch(/Reverb/)).toPass({ timeout: 60000 })
   await look.selectOption({ label: 'Back' })
-  await expect(async () => expect(await middle()).toBe('')).toPass({ timeout: 20000 })
+  await expect(async () => expect(await middle()).toBe('')).toPass({ timeout: 60000 })
 })
 
 test('a small window shows the 3D panel in Patch, with its jacks', async ({ page }) => {

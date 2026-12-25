@@ -1,5 +1,5 @@
 import { X } from '@phosphor-icons/react/dist/csr/X'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
 import { power } from '../state/engine.ts'
 import { dismiss, useStore } from '../state/store.ts'
@@ -17,13 +17,9 @@ let saidAt = Number.NEGATIVE_INFINITY
 useStore.subscribe((s) => s.announce, () => { saidAt = performance.now() })
 /** A live region only speaks when it changes, so one that has just appeared starts empty, and then says only what is new. */
 function Announcer() {
-  const announce = useStore((s) => s.announce), [text, setText] = useState('')
-  useEffect(() => {
-    if (performance.now() - saidAt > 1000) return
-    const t = setTimeout(() => setText(announce), 60)
-    return () => clearTimeout(t)
-  }, [announce])
-  return <div className="sr" role="status" aria-live="polite">{text}</div>
+  const announce = useStore((s) => s.announce), [ready, setReady] = useState(false), old = useRef(performance.now() - saidAt > 1000 ? announce : null)
+  useEffect(() => { const t = setTimeout(() => setReady(true), 60); return () => clearTimeout(t) }, [])
+  return <div className="sr" role="status" aria-live="polite">{ready && announce !== old.current ? announce : ''}</div>
 }
 /** Messages and spoken announcements. An open dialog shows its own copy, because nothing outside a modal can be seen or read. */
 export function Notices() {

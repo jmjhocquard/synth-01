@@ -144,7 +144,7 @@ export class Life {
       return
     }
     // A repair that has had its moment and did not help is not worth another wait: whoever taps now wants sound now.
-    const repaired = this.mended && !this.mending && this.state === 'interrupted' && performance.now() - this.bootAt > SETTLE
+    const repaired = this.mended && !this.mending && this.state !== 'starting' && performance.now() - this.bootAt > SETTLE
     if (this.stuck || repaired) { void this.restart(); return }
     if (c.state === 'running') return
     if (this.asked && performance.now() - this.asked > PATIENCE) { void this.restart(); return }

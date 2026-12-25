@@ -169,10 +169,12 @@ describe('the transport never drops or adds an event', () => {
       let pass = 0, last = 0
       for (const q of r.parts) { q.render = () => {}; q.noteOn = () => { laps[pass]++ } }
       r.play(0)
-      while (pass < 3) {
+      for (let blocks = 0; pass < 3; blocks++) {
+        if (blocks > 1e6) throw new Error(`${d.id} never came round`)
         // Counted by the position at the end of the block: the note on beat one belongs to the new pass.
         const inc = (p.tempo / 15 / RATE) * BLOCK
-        if (last + inc >= total) {
+        // The same margin as in the engine: a block may end exactly on the last step.
+        if (last + inc >= total - 1e-9) {
           const before = laps[pass]
           r.render()
           const extra = laps[pass] - before

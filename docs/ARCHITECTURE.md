@@ -8,6 +8,7 @@ flowchart LR
   subgraph main[Page]
     ui[src/ui<br>React] --> store[src/state/store<br>project, undo]
     input[src/input<br>keys, MIDI] --> engine
+    life[src/audio/life<br>starts and repairs the sound] --> worklet
     three[src/three<br>three.js] --> store
     store --> engine[src/state/engine]
     store --> db[(IndexedDB)]
@@ -24,6 +25,29 @@ flowchart LR
 ## One description
 `src/spec/instrument.ts` lists every module, control, jack, range, default and position in millimetres. The sound engine, the patch rules, the side panel, the flat
 drawing, the 3D view and the Blender scripts all read it. A control cannot exist in one of them and be missing or different in another.
+
+## Views
+`App.tsx` shows one of four views and keeps the 3D scene loaded between them on large screens.
+
+| View | Files | For |
+|---|---|---|
+| Perform | `Perform.tsx`, `Keys.tsx`, `StageView.tsx` | Choosing a sound, four quick controls, playing; the 3D instrument |
+| Shape | `Shape.tsx`, `Knob.tsx`, `graphs.ts` | Every control, in the order the sound passes through them |
+| Patch | `Patch.tsx` | Cables, as a diagram or on the 3D panel |
+| Sequence | `Sequence.tsx`, `Roll.tsx` | Mixer, step grid, piano roll, automation, song |
+
+Windows up to 900 px wide or 480 px high get a layout of their own, with the views at the lower edge, or at the left on a phone held sideways. `ui.ts` and
+`styles.css` use the same query. There the 3D instrument loads only when it is asked for.
+
+## Starting the sound
+Browsers, and phones most of all, stop, refuse or silently freeze sound output. `src/audio/life.ts` owns the audio context and trusts no promise: the page says
+"Sound on" only while the clock moves and the engine reports.
+
+- Every tap or key gives a context that is not running another chance to start.
+- iOS mutes web audio with the ring/silent switch unless a page asks for media playback. The page asks through `navigator.audioSession`; where that is missing, a
+  silent looping media element has the same purpose. This follows WebKit's documentation and bug reports. The test browsers cannot show its effect.
+- A clock that stands still is repaired by pausing and resuming. If that fails, the next tap builds a new context, and the song goes on where it was.
+- The sound page, also at `#sound`, plays a test tone past the instrument, measures it on the output bus and shows a report that stays on the device.
 
 ## Sound
 `src/dsp` is plain TypeScript without browser APIs. The same code runs in three places:
@@ -46,13 +70,20 @@ drawing, the 3D view and the Blender scripts all read it. A control cannot exist
 Notes, probability and random sources are seeded and start over whenever the song starts from its first step, so a song and its export make the same choices.
 The slow sweeps inside the chorus, phaser and reverb run freely.
 
+An export that would be silent is held back with the reason: `audible.ts` follows the signal path in the project before rendering, and the finished file is measured.
+
+## Notes and MIDI
+`src/music/phrase.ts` changes groups of notes without touching the rest of a pattern. A note may strike up to eight times (`repeat`); the strikes divide the grid
+space the note stands in, in the sound engine and in MIDI files alike. `midifile.ts` reads Standard MIDI Files, and `src/project/frommidi.ts` turns one into a new project.
+Every press has a source name, so a note ends when the last key holding it does. Hold lives there too, and so works for screen keys, letter keys and MIDI.
+
 ## Patching
 `src/patch/rules.ts` decides which connections make sense. An input takes signals of a fitting type; one input takes one cable. A module is already wired inside
 (*normalled*), and a cable replaces that wiring. Audio may loop back; a loop of gates is refused, because nothing would limit it, and so is a loop made only of effects, because no note could get in. Loops are judged on the whole patch, also when a cable is pulled.
 
 ## State
 The project is one immutable object. Every edit makes a new one, which is what undo keeps. `engine.ts` compares the old and the new object and sends the audio thread
-only the difference, so turning a knob costs one small message. Files and stored projects are validated by a versioned schema before they are used.
+only the difference, so turning a knob costs one small message. Files and stored projects are validated by a versioned schema before they are used. Version 2.0 keeps the format of version 1.0: what it adds is optional, and version 1.0 leaves it out.
 
 Projects, sounds and imported audio are kept in IndexedDB. Saves run one after another. If another tab changed the same project, this tab saves a copy.
 
@@ -60,6 +91,7 @@ Projects, sounds and imported audio are kept in IndexedDB. Saves run one after a
 - `model.ts` loads the GLB and draws repeated parts with instancing. `pick.ts` finds what is under the pointer from the specification, not from meshes.
 - `route.ts` lays patch cables: each is one arch, raised until it clears the controls, the plugs and the cables below it.
 - `tone.ts` gives the browser the same view transform as the Blender renders.
+- The camera goes to the whole instrument, the panel, the keys, the back or any module by name (`lookAt`).
 - Frames are drawn only when something moves. That includes the light that runs along a cable while its signal does. Without WebGL 2 the app shows the flat panel, which does everything the 3D view does.
 
 ## Security and privacy

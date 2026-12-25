@@ -48,7 +48,7 @@ function FilterPad() {
     }}
     onPointerUp={(e) => { const d = down.current; down.current = null; if (d && !d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) move(e); endGesture() }} onPointerCancel={() => { down.current = null; endGesture() }}>
     <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path className="g-grid" d="M0 14H100M33 0V40M66.5 0V40" /><path className="g-line" d={draw.response(p)} /></svg>
-    <i style={{ left: `${x}%`, top: `${y * 2.5}%` }} />
+    <i style={{ left: `clamp(9px, ${x}%, 100% - 9px)`, top: `clamp(9px, ${y * 2.5}%, 100% - 9px)` }} />
     <Flow m={moduleById.get('filter')!} />
   </div>
 }

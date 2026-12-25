@@ -31,7 +31,8 @@ test('the 3D instrument loads on a phone and its keys answer a finger', async ({
     new MutationObserver(() => { for (const e of document.querySelectorAll<HTMLElement>('.keys .on')) seen.add(e.dataset.note!) }).observe(document.querySelector('.keys')!, { subtree: true, attributes: true })
   })
   const box = (await page.locator('.stage-gl canvas').boundingBox())!
-  for (let y = 0.5; y < 0.9; y += 0.05) for (let x = 0.24; x < 0.5; x += 0.05) { await page.touchscreen.tap(box.x + box.width * x, box.y + box.height * y); await page.waitForTimeout(60) }
+  // Slower than a double tap, which would send the camera to a module.
+  for (let y = 0.57; y < 0.66; y += 0.03) for (let x = 0.26; x < 0.5; x += 0.06) { await page.touchscreen.tap(box.x + box.width * x, box.y + box.height * y); await page.waitForTimeout(400) }
   expect(await page.evaluate(() => (window as unknown as { seen: Set<string> }).seen.size)).toBeGreaterThan(2)
 })
 test('the bottom bar plays the song from anywhere on the page', async ({ page }) => {

@@ -29,6 +29,9 @@ export class Rack {
   readonly partPeak = new Float32Array(PARTS)
   readonly peak = new Float32Array(2)
   readonly limiter: Limiter
+  private dcX = new Float64Array(2)
+  private dcY = new Float64Array(2)
+  private dcC: number
   /** Position at which playback stops by itself. Exports set it; the end of a song that does not loop also counts. */
   endAt = Number.POSITIVE_INFINITY
   /** Set when a non-looping song has finished. */
@@ -59,6 +62,7 @@ export class Rack {
     this.score = score
     this.parts = Array.from({ length: PARTS }, (_, i) => new Part(rate, partSeed(score, i)))
     this.limiter = new Limiter(rate)
+    this.dcC = 1 - (2 * Math.PI * 5) / rate
     this.volume = score.volume
     score.parts.forEach((p, i) => {
       this.parts[i].load(p, true)
@@ -152,6 +156,8 @@ export class Rack {
     this.early.clear()
     this.stop()
     for (const p of this.parts) p.panic()
+    this.dcX.fill(0)
+    this.dcY.fill(0)
   }
 
   /** Scene playing at a song position, and where it began. */
@@ -341,6 +347,18 @@ export class Rack {
       }
       this.L[k] = this.L[k] * g + c
       this.R[k] = this.R[k] * g + c
+    }
+    // Amplitude modulation by the sound itself, or an LFO patched into an effect, leaves an offset nobody hears: it would only cost level.
+    for (let ch = 0; ch < 2; ch++) {
+      const x = ch ? this.R : this.L
+      let x1 = this.dcX[ch], y1 = this.dcY[ch]
+      for (let k = 0; k < BLOCK; k++) {
+        y1 = x[k] - x1 + this.dcC * y1
+        x1 = x[k]
+        x[k] = y1
+      }
+      this.dcX[ch] = x1
+      this.dcY[ch] = Math.abs(y1) < 1e-15 ? 0 : y1
     }
     this.limiter.process(this.L, this.R, BLOCK)
     for (let k = 0; k < BLOCK; k++) {
