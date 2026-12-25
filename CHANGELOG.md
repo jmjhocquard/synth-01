@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (MK II), not released yet
+## 2.0.0 (MK II), 2026-12-25
 
 ### Sound on phones
 - The page asks iOS to treat it as a music player, which should keep silent mode from muting it. Older versions of iOS are asked through a silent media element. This has not been confirmed on a real iPhone yet.
