@@ -85,7 +85,7 @@ Every press has a source name, so a note ends when the last key holding it does.
 The project is one immutable object. Every edit makes a new one, which is what undo keeps. `engine.ts` compares the old and the new object and sends the audio thread
 only the difference, so turning a knob costs one small message. Files and stored projects are validated by a versioned schema before they are used. Version 2.0 keeps the format of version 1.0: what it adds is optional, and version 1.0 leaves it out.
 
-Projects, sounds and imported audio are kept in IndexedDB. Saves run one after another. If another tab changed the same project, this tab saves a copy.
+Projects, sounds and imported audio are kept in IndexedDB. Saves run one after another. If another tab changed the same project, this tab saves a copy. A page being left writes unsaved work to localStorage in one step, and the next start puts it into the database.
 
 ## 3D view
 - `model.ts` loads the GLB and draws repeated parts with instancing. `pick.ts` finds what is under the pointer from the specification, not from meshes.

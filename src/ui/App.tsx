@@ -5,7 +5,7 @@ import { Dialogs } from './dialogs.tsx'
 import { Dock, Header, Transport } from './Header.tsx'
 import { Inside } from './Inside.tsx'
 import { Notices } from './notices.tsx'
-import { Diagram, PatchList } from './Patch.tsx'
+import { Diagram, PatchHead, PatchList } from './Patch.tsx'
 import { Browser, Deck, Quick, Screen } from './Perform.tsx'
 import { Sequence } from './Sequence.tsx'
 import { Shape } from './Shape.tsx'
@@ -38,6 +38,7 @@ function Scene() {
 function Views() {
   const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), inside = useUi((u) => u.inside), narrow = useNarrow()
   return <>
+    {narrow && mode === 'patch' && <PatchHead />}
     <Scene />
     {mode === 'perform' && <><div className="strip"><Screen /><Quick /></div>{!narrow && (inside ? <Inside /> : <aside className="side" aria-label="Sounds"><Browser /></aside>)}{narrow && <Transport />}</>}
     {mode === 'shape' && <Shape />}

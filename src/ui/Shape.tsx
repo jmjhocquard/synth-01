@@ -10,15 +10,8 @@ import { ModulePorts } from './Patch.tsx'
 import * as draw from './graphs.ts'
 import { ParamDial } from './Knob.tsx'
 import { useParam } from './parts.tsx'
-import { useNarrow } from './ui.ts'
+import { useNarrow , GROUPS } from './ui.ts'
 
-/** The path of the sound, in the order it is worked on. */
-export const GROUPS = [
-  { id: 'source', name: 'Source', of: ['oscA', 'oscB', 'noise', 'sampler', 'grains', 'mixer'] },
-  { id: 'tone', name: 'Tone', of: ['filter', 'env1', 'env2', 'vca'] },
-  { id: 'motion', name: 'Motion', of: ['lfo1', 'lfo2', 'util', 'control', 'arp'] },
-  { id: 'effects', name: 'Effects', of: ['drive', 'phaser', 'chorus', 'delay', 'reverb', 'master'] },
-] as const
 /** The settings of one module. Turning a knob elsewhere leaves its picture alone. */
 const useOwn = (m: ModuleDef) => useStore(useShallow((s) => { const v = s.project.parts[s.focus].params; return Object.fromEntries(m.params.map((p) => [p.id, v[p.id]])) }))
 

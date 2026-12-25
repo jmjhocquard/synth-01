@@ -86,7 +86,8 @@ const KEPT = ['typing', 'flat', 'quantize', 'zoom', 'midiChannel', 'midiDevice',
 type Kept = Pick<Ui, (typeof KEPT)[number]>
 const pick = (u: Ui): Kept => Object.fromEntries(KEPT.map((k) => [k, u[k]])) as unknown as Kept
 export async function restoreSettings() {
-  const s = await getSetting<Partial<Kept>>('ui').catch(() => undefined)
+  // Version 1 writes only three of these under `ui`, so they have a place of their own since version 2.
+  const s = await getSetting<Partial<Kept>>('ui2').then((x) => x ?? getSetting<Partial<Kept>>('ui')).catch(() => undefined)
   if (s) {
     const now = pick(useUi.getState())
     // Only what has the right kind of value is taken over: another version may have written this.
@@ -95,6 +96,14 @@ export async function restoreSettings() {
   }
   const cc = await getSetting<Record<number, string>>('ccMap').catch(() => undefined)
   if (cc) setState({ ccMap: Object.fromEntries(Object.entries(cc).filter(([k, id]) => Number(k) < 128 && paramById.has(id))) })
-  useUi.subscribe(pick, (now) => { setQuantize(now.quantize); void putSetting('ui', now).catch(() => {}) }, { equalityFn: (a, b) => KEPT.every((k) => a[k] === b[k]) })
+  useUi.subscribe(pick, (now) => { setQuantize(now.quantize); void putSetting('ui2', now).catch(() => {}) }, { equalityFn: (a, b) => KEPT.every((k) => a[k] === b[k]) })
   useStore.subscribe((x) => x.ccMap, () => void putSetting('ccMap', state().ccMap).catch(() => {}))
 }
+
+/** The path of the sound, in the order it is worked on. */
+export const GROUPS = [
+  { id: 'source', name: 'Source', of: ['oscA', 'oscB', 'noise', 'sampler', 'grains', 'mixer'] },
+  { id: 'tone', name: 'Tone', of: ['filter', 'env1', 'env2', 'vca'] },
+  { id: 'motion', name: 'Motion', of: ['lfo1', 'lfo2', 'util', 'control', 'arp'] },
+  { id: 'effects', name: 'Effects', of: ['drive', 'phaser', 'chorus', 'delay', 'reverb', 'master'] },
+] as const

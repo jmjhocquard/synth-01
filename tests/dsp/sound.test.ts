@@ -142,4 +142,15 @@ describe('bad numbers', () => {
     p.noteOn(64, 0.8, 0)
     expect(peak(run(r, 0.3).l)).toBeGreaterThan(0.05)
   })
+  it('a number gone bad in a sounding note silences neither that part nor the others for good', () => {
+    const r = rig({ 'mixer.sampler': 0.8 }), p = r.parts[0]
+    p.noteOn(60, 0.8, 0)
+    expect(peak(run(r, 0.2).l)).toBeGreaterThan(0.05)
+    r.setSample(0, { data: new Float32Array(48000).fill(Number.NaN), rate: RATE, root: 0 }, true)
+    p.noteOn(64, 0.8, 0)
+    expect(run(r, 0.2).l.every(Number.isFinite)).toBe(true)
+    r.setSample(0, null, true)
+    p.noteOn(67, 0.8, 0)
+    expect(peak(run(r, 0.3).l)).toBeGreaterThan(0.05)
+  })
 })

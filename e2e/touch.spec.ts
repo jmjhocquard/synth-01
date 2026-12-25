@@ -59,6 +59,12 @@ for (const w of [320, 390]) {
     }
   })
 }
+test('Patch on a phone explains itself before the diagram', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Patch')
+  const at = await page.evaluate(() => ['.patch-head', '.diagram-wrap', '.side'].map((q) => document.querySelector(q)!.getBoundingClientRect().top))
+  expect(at).toEqual([...at].sort((a, b) => a - b))
+})
 test('a phone held sideways shows the display, the four knobs and the keys together', async ({ page }) => {
   await page.setViewportSize({ width: 750, height: 342 })
   await openFlat(page)
@@ -79,6 +85,14 @@ test('Perform fits a phone without scrolling', async ({ page }) => {
     return all.flatMap(([q, r], i) => (i && r.top < all[i - 1][1].bottom - 1 ? [`${q} covers ${all[i - 1][0]}`] : []))
   })
   expect(over).toEqual([])
+})
+test('the first visit shows whole keys below the button that turns on the sound', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await openFlat(page)
+  await expect(page.getByRole('button', { name: 'Turn on sound' })).toBeVisible()
+  const [top, bottom, dock] = await page.evaluate(() => { const k = document.querySelector('.deck .keys')!.getBoundingClientRect(); return [k.top, k.bottom, document.querySelector('.dock')!.getBoundingClientRect().top] })
+  expect(bottom - top).toBeGreaterThan(120)
+  expect(bottom).toBeLessThanOrEqual(dock + 1)
 })
 test('the first tap on a key starts the sound, however short', async ({ page }) => {
   await openFlat(page)

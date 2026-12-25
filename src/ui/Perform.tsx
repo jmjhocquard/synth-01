@@ -1,3 +1,4 @@
+import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { Cube } from '@phosphor-icons/react/dist/csr/Cube'
@@ -83,10 +84,11 @@ export function Screen() {
   return <section className="screen" aria-label={`Part ${'ABCD'[focus]}, sound`}>
     <div className="screen-top">
       <button type="button" className="icon" aria-label="Previous sound" onClick={() => step(-1, list)}><CaretLeft size={20} /></button>
-      <button type="button" className="screen-name" onClick={() => (narrow ? openDialog('presets') : document.getElementById('find')?.focus())}><span className="sr">Choose a sound. Now: </span><b>{name}</b><small>{changed ? 'Changed' : entry?.category ?? 'Your own'}</small></button>
+      <button type="button" className="screen-name" onClick={() => (narrow ? openDialog('presets') : document.getElementById('find')?.focus())}><span className="sr">Choose a sound. Now: </span><b>{name}</b>{narrow && <CaretDown size={16} aria-hidden="true" />}<small>{changed ? 'Changed' : entry?.category ?? 'Your own'}</small></button>
       <button type="button" className="icon" aria-label="Next sound" onClick={() => step(1, list)}><CaretRight size={20} /></button>
     </div>
     <Scope />
+    {narrow && <span className="mark" aria-hidden="true">SYNTH-01 MK II</span>}
     {p && <p className="screen-value" aria-hidden="true"><span>{moduleById.get(p.module)!.name}, {p.name}</span><b>{formatValue(p, value, /^(delay\.time|lfo[12]\.rate)$/.test(p.id) && state().project.parts[focus].params[`${p.module}.sync`] > 0.5)}</b></p>}
     <div className="screen-foot">
       {entry && <button type="button" aria-pressed={fav} aria-label={`${entry.name}, favourite`} onClick={() => favour(entry.id)}><Star size={18} weight={fav ? 'fill' : 'regular'} />{!narrow && ' Favourite'}</button>}
@@ -212,7 +214,7 @@ export function Deck({ keys }: { keys: boolean }) {
   return <section className="deck" aria-label="Playing">
     <div className="deck-bar">
       <div className="oct" role="group" aria-label="Octave" title={keys || flat ? 'Moves the letter keys and the keys on the screen' : 'Moves the letter keys'}><button type="button" className="icon" aria-label="Octave down" disabled={octave <= -3} onClick={() => shiftOctave(-1)}>−</button><span>{!narrow && 'Octave '}{octave > 0 ? `+${octave}` : octave}</span><button type="button" className="icon" aria-label="Octave up" disabled={octave >= 3} onClick={() => shiftOctave(1)}>+</button></div>
-      {narrow ? <button type="button" aria-expanded={more} aria-pressed={chord !== 'off' || lock} onClick={() => setMore(!more)}>Chords</button> : help}
+      {narrow ? <button type="button" aria-expanded={more} aria-pressed={chord !== 'off' || lock} onClick={() => setMore(!more)}>More</button> : help}
       <button type="button" aria-pressed={hold} title="Notes stay down until the next press" onClick={() => setHold(!hold)}>Hold</button>
       {keys && narrow && <button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: surface === 'pads' ? 'keys' : 'pads' })}>Pads</button>}
       {keys && !narrow && <div className="seg" role="group" aria-label="Play with"><button type="button" aria-pressed={surface === 'keys'} onClick={() => setUi({ surface: 'keys' })}>Keys</button><button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: 'pads' })}>Pads</button></div>}

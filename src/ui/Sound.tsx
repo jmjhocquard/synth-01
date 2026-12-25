@@ -8,7 +8,7 @@ import { TELE } from '../audio/protocol.ts'
 import { panic, play, power } from '../state/engine.ts'
 import { edit, say, useStore } from '../state/store.ts'
 import { Dialog, Slide } from './parts.tsx'
-import { landOn, openDialog } from './ui.ts'
+import { landOn, openDialog, useNarrow } from './ui.ts'
 import { version } from '../../package.json'
 
 export const useAudio = () => useSyncExternalStore(host.watch, () => host.state)
@@ -32,7 +32,7 @@ export function SoundStatus() {
 }
 /** First thing a new visitor meets: one button that starts the sound and proves it with two notes. */
 export function SoundGate() {
-  const s = useAudio(), byKey = useRef(false), [asked, setAsked] = useState(false), [done, setDone] = useState(false), demo = useStore((x) => x.project.name)
+  const s = useAudio(), narrow = useNarrow(), byKey = useRef(false), [asked, setAsked] = useState(false), [done, setDone] = useState(false), demo = useStore((x) => x.project.name)
   useEffect(() => {
     if (!asked || s !== 'running') return
     if (byKey.current) landOn({ detail: 0 }, '.gate button')
@@ -45,7 +45,7 @@ export function SoundGate() {
     <button type="button" onClick={() => openDialog('sound')}>I hear nothing</button><button type="button" onClick={(e) => { setDone(true); landOn(e, '.go') }}>I hear it</button></section>
   if (s !== 'off' && s !== 'starting') return null
   return <section className="gate" aria-label="Sound">
-    <p>{s === 'starting' ? 'Starting the sound engine' : 'Turn on the sound, then play the keys.'}</p>
+    <p>{s === 'starting' ? 'Starting the sound engine' : narrow ? 'Turn on the sound, then play the keys.' : 'Turn on the sound, then play: the letters A to K are keys too.'}</p>
     <button type="button" className="primary" disabled={s === 'starting'} onClick={(e) => { byKey.current = !e.detail; setAsked(true); void host.testSound() }}>Turn on sound</button>
     <button type="button" disabled={s === 'starting'} onClick={(e) => { void play(); landOn(e, '.go') }}>Play “{demo}”</button>
   </section>

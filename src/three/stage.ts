@@ -480,7 +480,10 @@ export class Stage {
         this.open = Math.abs(n - this.openGoal) < 0.002 ? this.openGoal : n
         m.explode(this.open)
         if (!this.open) this.shade()
-        if (this.open === this.openGoal && this.spot) { this.scene.updateMatrixWorld(); this.aim(this.spot) }
+        if (this.open === this.openGoal && (this.spot || (this.mode === 'patch' && !this.userMoved))) {
+          this.scene.updateMatrixWorld()
+          if (this.spot) this.aim(this.spot); else this.travel(this.view(this.mode), false)
+        }
         this.renderer.shadowMap.needsUpdate = true
         busy = true
       }

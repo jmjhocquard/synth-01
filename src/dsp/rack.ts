@@ -357,8 +357,11 @@ export class Rack {
         x1 = x[k]
         x[k] = y1
       }
-      this.dcX[ch] = x1
-      this.dcY[ch] = Math.abs(y1) < 1e-15 ? 0 : y1
+      // One bad number would stay in here for ever and silence every part.
+      const ok = Number.isFinite(y1)
+      if (!ok) x.fill(0)
+      this.dcX[ch] = ok ? x1 : 0
+      this.dcY[ch] = ok && Math.abs(y1) > 1e-15 ? y1 : 0
     }
     this.limiter.process(this.L, this.R, BLOCK)
     for (let k = 0; k < BLOCK; k++) {

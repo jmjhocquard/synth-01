@@ -33,6 +33,21 @@ Their 40 findings were fixed. Those with a test name are repeated by that test; 
 | 16, 27 | The phone's 3D view was no dialog, and messages could go unspoken | A real dialog with its own announcements | `touch`, `hands` |
 | 18, 19, 21, 24 to 26 | Hidden state of Assign, dead controls in low windows, reduced motion, help text for phones, needless redrawing, an error during a cable drag | Fixed | |
 
+### Second round
+Two more reviewers, who had not seen the project before, read everything written after the first round and judged the finished pictures at five screen sizes.
+
+| Finding | Fix | Test |
+|---|---|---|
+| High. The new offset filter kept a bad number for ever: one damaged sample would have silenced all four parts while the page said the sound was on | The bad block is dropped, and imported audio is cleaned | `sound` |
+| A preview shared its projects with the release, and the older version would have dropped what it does not know | The preview has a store of its own | |
+| Closing the case in Patch aimed the camera at the raised panel | It is aimed again once the case is closed | |
+| A mistyped tag could have published a test build as a release | Only `v1.2.3` and `v1.2.3-preview.1` are accepted, one at a time | |
+| Patch on a phone began as an unexplained tangle, and cables ended behind modules | The explanation comes first, and cables show through | `touch` |
+| Play and the current view looked the same, and the first visit left hardly any keys on a phone | Different marks; the keys keep their room | `touch` |
+| Empty beats looked like notes, the playhead was hard to see, the mixer stood before the music, camera buttons covered the display | Changed | |
+
+The visual reviewer gave 27 of 40 points on the Impeccable scale before these changes; it was not scored again.
+
 ### Found by the tests themselves
 - 12 of 60 sounds with random extreme settings carried a constant offset, up to 88% of full scale. A 5 Hz filter before the limiter removes it (`tests/dsp/extremes.test.ts`).
 - In WebKit, the display could grow without end, because its canvas set the size of the box that sets the size of the canvas.

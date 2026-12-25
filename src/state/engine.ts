@@ -247,7 +247,7 @@ export async function importSample(file: File) {
     const a = await ctx.decodeAudioData(await file.arrayBuffer())
     const n = Math.min(a.length, a.sampleRate * 60)
     const data = new Float32Array(n)
-    for (let c = 0; c < a.numberOfChannels; c++) { const d = a.getChannelData(c); for (let i = 0; i < n; i++) data[i] += d[i] / a.numberOfChannels }
+    for (let c = 0; c < a.numberOfChannels; c++) { const d = a.getChannelData(c); for (let i = 0; i < n; i++) if (Number.isFinite(d[i])) data[i] += d[i] / a.numberOfChannels }
     let peak = 0
     for (const x of data) peak = Math.max(peak, Math.abs(x))
     if (n < 64 || peak < 1e-4) return notify('error', 'That file is silent.')

@@ -17,6 +17,8 @@ for (const [n, o] of Object.entries(all)) {
   const c = await b.newContext(o), p = await c.newPage()
   p.on('console', (m) => m.type() === 'error' && console.log(n, m.text())); p.on('pageerror', (e) => console.log(n, String(e)))
   await p.goto(url)
+  await p.waitForTimeout(600)
+  await p.screenshot({ path: `${out}/${n}-first.png` })
   await p.getByRole('button', { name: 'Turn on sound' }).click()
   await p.getByRole('button', { name: 'I hear it' }).click()
   await p.waitForTimeout(n === 'desk' || n === 'lap' ? 5000 : 800)

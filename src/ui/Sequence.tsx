@@ -112,11 +112,15 @@ function Steps() {
     grid.current?.querySelector<HTMLElement>(`[data-cell="${r + d[0]}:${c + d[1]}"]`)?.focus()
   }
   const free = Array.from({ length: 61 }, (_, i) => 24 + i).filter((n) => !rows.includes(n) && (kit ? n >= 60 && n < 72 : isScale(scale) ? inScale(n, key, scale) : true)).reverse()
+  // On a phone the notes come first and this comes after them.
+  const narrow = useNarrow(), adding = <>
+      <Field label="Row">{(id) => <select id={id} value={choice} onChange={(e) => setChoice(e.target.value)}><option value="">Note</option>{free.map((n) => <option key={n} value={n}>{kit ? DRUMS[n % 12] : noteName(n)}</option>)}</select>}</Field>
+      <button type="button" onClick={addRow}><Plus size={16} /> Add row</button>
+  </>
   return <section aria-labelledby="steps-h">
     <div className="bar"><h2 id="steps-h">Steps</h2>
       {pages > 1 && <div className="seg" role="group" aria-label="Step page">{Array.from({ length: pages }, (_, i) => <button key={i} type="button" aria-pressed={i === page} onClick={() => setState({ page: i })}>{i * 16 + 1}–{Math.min(pat.length, i * 16 + 16)}</button>)}</div>}
-      <Field label="Row">{(id) => <select id={id} value={choice} onChange={(e) => setChoice(e.target.value)}><option value="">Note</option>{free.map((n) => <option key={n} value={n}>{kit ? DRUMS[n % 12] : noteName(n)}</option>)}</select>}</Field>
-      <button type="button" onClick={addRow}><Plus size={16} /> Add row</button>
+      {!narrow && adding}
     </div>
     <div className="scroll-x"><div className="steps" ref={grid} role="group" aria-label="Step grid. Press once for a note, again for an accent, again to clear.">
       <div className="steps-head" ref={head} aria-hidden="true" />
@@ -132,6 +136,7 @@ function Steps() {
         })}
       </div>)}
     </div></div>
+    {narrow && <div className="bar more-rows">{adding}</div>}
   </section>
 }
 
@@ -234,10 +239,8 @@ function Song() {
 }
 
 export function Sequence() {
-  // On a phone the steps come first: the mixer alone would fill the screen.
-  const narrow = useNarrow()
+  // The music comes first: the mixer alone would fill most of the screen.
   return <div className="sequence">
-    {!narrow && <Mixer />}
     <div className="plate">
       <PatternBar />
       <Steps />
@@ -246,7 +249,7 @@ export function Sequence() {
       <PianoRoll />
       <div className="bar"><KeyAndScale /></div>
     </div>
-    {narrow && <Mixer />}
+    <Mixer />
     <div className="plate"><Automation /></div>
     <div className="plate"><Song /></div>
   </div>

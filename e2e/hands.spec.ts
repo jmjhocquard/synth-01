@@ -183,7 +183,7 @@ test('the same message twice is spoken twice, and menus chosen by hand give the 
 test('damaged entries in the browser store do not stop the app, and looking at Projects saves nothing', async ({ page }) => {
   await openFlat(page)
   await page.evaluate(() => new Promise<void>((done, fail) => {
-    const ask = indexedDB.open('synth-01')
+    const ask = indexedDB.open(location.pathname.includes('/mk2/') ? 'synth-01-preview' : 'synth-01')
     ask.onerror = () => fail(ask.error)
     ask.onsuccess = () => {
       const t = ask.result.transaction(['settings', 'patches'], 'readwrite')
@@ -208,7 +208,7 @@ test('damaged entries in the browser store do not stop the app, and looking at P
 })
 /** When each stored project was last written. */
 const rowsOf = (page: import('@playwright/test').Page) => page.evaluate(() => new Promise<number[]>((done) => {
-  const ask = indexedDB.open('synth-01')
+  const ask = indexedDB.open(location.pathname.includes('/mk2/') ? 'synth-01-preview' : 'synth-01')
   ask.onsuccess = () => { const q = ask.result.transaction('projects').objectStore('projects').getAll(); q.onsuccess = () => { ask.result.close(); done(q.result.map((r: { updated: number }) => r.updated)) } }
 }))
 

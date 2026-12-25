@@ -7,13 +7,16 @@ export interface PatchRow { id: string; name: string; updated: number; data: Pat
 export interface SampleRow { key: string; name: string; rate: number; root: number; data: ArrayBuffer }
 interface Setting { key: string; value: unknown }
 
+/** A preview stands beside the release on the same site. It keeps its own things, so that trying it changes nothing in the release. */
+const HOME = /\/mk2\//.test(globalThis.location?.pathname ?? '') ? 'synth-01-preview' : 'synth-01'
+
 class Db extends Dexie {
   projects!: Table<ProjectRow, string>
   patches!: Table<PatchRow, string>
   samples!: Table<SampleRow, string>
   settings!: Table<Setting, string>
   constructor() {
-    super('synth-01')
+    super(HOME)
     this.version(1).stores({ projects: 'id, updated', patches: 'id, updated', samples: 'key', settings: 'key' })
   }
 }
@@ -70,7 +73,7 @@ export async function deleteProject(id: string, open: Project) {
 export async function tidySamples(): Promise<void> {
   const locks = globalThis.navigator?.locks
   if (!locks) return
-  await locks.request('synth-01', { ifAvailable: true }, async (alone) => {
+  await locks.request(HOME, { ifAvailable: true }, async (alone) => {
     if (alone) await db.transaction('rw', db.projects, db.samples, async () => {
       const used = new Set<string>()
       await db.projects.each((r) => { for (const x of r.data?.parts ?? []) if (x.sampleKey) used.add(x.sampleKey) })
@@ -79,13 +82,13 @@ export async function tidySamples(): Promise<void> {
     })
   }).catch(() => {})
   // Held for as long as this tab is open.
-  void locks.request('synth-01', { mode: 'shared' }, () => new Promise(() => {})).catch(() => {})
+  void locks.request(HOME, { mode: 'shared' }, () => new Promise(() => {})).catch(() => {})
 }
 /**
  * A page that is being closed or reloaded is stopped before the database has answered. Work not stored yet is therefore written down in
  * one step, and put in its place when SYNTH-01 opens again. Every tab has its own note.
  */
-const NOTE = 'synth-01.unsaved.'
+const NOTE = `${HOME}.unsaved.`
 let note = ''
 /** False when the browser refuses, for instance because the project is too large. */
 export function keepUnsaved(id: string | null, data: Project): boolean {

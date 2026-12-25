@@ -8,7 +8,7 @@ import { INPUTS, MODULES, OUTPUTS, inputById, moduleById, outputById } from '../
 import type { ModuleDef, PortDef } from '../spec/types.ts'
 import { aloud, editPart, plug, say, setCable, setState, state, touchJack, unplug, useStore } from '../state/store.ts'
 import { Field, Slide, portName } from './parts.tsx'
-import { refocus, setUi, useUi } from './ui.ts'
+import { GROUPS, refocus, setUi, useNarrow, useUi } from './ui.ts'
 
 const useCables = () => useStore((s) => s.project.parts[s.focus].cables)
 /** As short as on the panel, for the diagram. */
@@ -47,6 +47,8 @@ export function ModulePorts({ m }: { m: ModuleDef }) {
 }
 
 /** Left to right in the direction signals run. The arpeggiator has no jacks. */
+/** Shape's section of a module, for its colour. */
+const sectionOf = new Map(GROUPS.flatMap((g) => g.of.map((id) => [id as string, g.id] as const)))
 const COLUMNS = [['control', 'lfo1', 'lfo2'], ['env1', 'env2', 'util'], ['oscA', 'oscB', 'noise', 'sampler', 'grains'], ['mixer', 'filter', 'vca'], ['drive', 'phaser', 'chorus'], ['delay', 'reverb', 'master']]
 interface Spot { x: number; y: number }
 const bow = (a: Spot, b: Spot) => {
@@ -125,23 +127,30 @@ const o = box.current!.getBoundingClientRect()
           <path className="hit" d={d} /><path className="seen" d={d} data-out={OUTPUTS.findIndex((o) => o.id === c.from)} style={{ stroke: CABLE_COLORS[c.color % 6], strokeWidth: 2 + Math.abs(c.amount) * 3 }} /></g> })}
         <path ref={ghost} className="ghost" />
       </svg>
-      {COLUMNS.map((ids, i) => <div key={i} className="col">{ids.map((id) => { const m = moduleById.get(id)!; return <div key={id} className={module === id ? 'node chosen' : 'node'}>
+      {COLUMNS.map((ids, i) => <div key={i} className="col">{ids.map((id) => { const m = moduleById.get(id)!; return <div key={id} className={`${module === id ? 'node chosen' : 'node'} group-${sectionOf.get(id)}`}>
         <button type="button" className="node-name" aria-pressed={module === id} onClick={() => setState({ module: id })}>{m.title}<span className="sr"> {m.name}</span></button>
         <div className="node-ports"><div>{m.inputs.map((p) => <Port key={p.id} p={p} dir="in" />)}</div><div>{m.outputs.map((p) => <Port key={p.id} p={p} dir="out" onDrag={drag} />)}</div></div>
       </div> })}</div>)}
     </div>
   </div>
 }
-/** Beside the diagram or the panel: the cable being made, and every cable with its amount. */
+/** What this view is for and how it works. Beside the diagram on a large screen, above it on a phone. */
+export function PatchHead() {
+  const pending = useStore((s) => s.pending), diagram = useUi((u) => u.diagram), narrow = useNarrow()
+  return <div className="patch-head">
+      <div className="bar"><h2>Cables</h2>
+        <div className="seg" role="group" aria-label="Show the patch as"><button type="button" aria-pressed={diagram} onClick={() => setUi({ diagram: true })}>Diagram</button><button type="button" aria-pressed={!diagram} onClick={() => setUi({ diagram: false })}>Panel</button></div></div>
+      <p className="help">{pending ? `Holding a cable from ${portName(outputById.get(pending)!.name)}. Press an input that is lit. Press the output again, or Escape, to put it down.` : 'Press an output, then an input. The thin lines are wired in already; a cable replaces them.'}{narrow && diagram && !pending && ' Slide the diagram sideways to see the rest.'}</p>
+  </div>
+}
+/** The cable being made, and every cable with its amount. */
 export function PatchList() {
-  const cables = useCables(), pending = useStore((s) => s.pending), chosen = useStore((s) => s.cable), diagram = useUi((u) => u.diagram)
+  const cables = useCables(), pending = useStore((s) => s.pending), chosen = useStore((s) => s.cable), narrow = useNarrow()
   const [to, setTo] = useState(''), list = useRef<HTMLUListElement>(null)
   const targets = useMemo(() => (pending ? MODULES.flatMap((m) => m.inputs).filter((i) => checkConnection(pending, i.id, cables).ok) : []), [pending, cables])
   return (
     <section className="side" aria-label="Patch cables">
-      <div className="bar"><h2>Cables</h2>
-        <div className="seg" role="group" aria-label="Show the patch as"><button type="button" aria-pressed={diagram} onClick={() => setUi({ diagram: true })}>Diagram</button><button type="button" aria-pressed={!diagram} onClick={() => setUi({ diagram: false })}>Panel</button></div></div>
-      <p className="help">{pending ? `Holding a cable from ${portName(outputById.get(pending)!.name)}. Press an input that is lit. Press the output again, or Escape, to put it down.` : 'Press an output, then an input. The thin lines are wired in already; a cable replaces them.'}</p>
+      {!narrow && <PatchHead />}
       <div className="add">
         <Field label="From output">{(id) => (
           <select id={id} value={pending ?? ''} onChange={(e) => setState({ pending: e.target.value || null })}>

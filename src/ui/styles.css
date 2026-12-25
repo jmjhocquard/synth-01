@@ -137,11 +137,11 @@ body { overflow: hidden; }
 .poster { position: absolute; inset: 0; display: grid; place-items: center; }
 .poster img { width: 100%; height: 100%; object-fit: contain; opacity: .5; mask: radial-gradient(closest-side, #000 60%, transparent); }
 .poster p { position: absolute; bottom: 24px; background: var(--graphite); color: var(--pale); padding: 6px 12px; border-radius: var(--r); }
-.cam { position: absolute; right: 12px; top: 12px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.cam { position: absolute; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .cam select { width: 7.5em; }
-.cam button, .cam select { background: color-mix(in srgb, var(--plate) 86%, transparent); }
+.cam button, .cam select { background: var(--plate); }
 .cam button[aria-pressed='true'] { background: var(--ink); }
-.readout { position: absolute; left: 14px; bottom: 12px; max-width: calc(100% - 28px); padding: 6px 12px; border-radius: var(--r); background: var(--graphite); color: var(--pale); pointer-events: none; }
+.readout { position: absolute; left: 14px; top: 12px; max-width: calc(100% - 28px); padding: 6px 12px; border-radius: var(--r); background: var(--graphite); color: var(--pale); pointer-events: none; }
 
 /* ---- the display */
 .screen { position: relative; display: grid; grid-template-rows: auto minmax(52px, 1fr) auto; background: var(--glass); color: var(--pale); --line: transparent; min-width: 0; }
@@ -155,6 +155,7 @@ body { overflow: hidden; }
 .scope { position: relative; min-height: 52px; } .scope canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .screen-value { position: absolute; inset: 56px 0 auto; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 4px 16px; background: var(--glass); pointer-events: none; }
 .screen-value b { font: 400 26px/1 'Departure Mono', monospace; color: var(--trace); white-space: nowrap; }
+.mark { position: absolute; right: 12px; top: 54px; font: 400 12px/1 Engraved, sans-serif; letter-spacing: .08em; color: var(--pale-2); pointer-events: none; }
 .screen-foot { display: flex; justify-content: center; flex-wrap: wrap; padding: 0 6px 4px; font-size: 14px; color: var(--pale-2); }
 
 /* ---- dials */
@@ -254,7 +255,7 @@ body { overflow: hidden; }
 /* Switched off, a module still can be set up, so only its pictures fade and every word stays readable. */
 .mod.off .graph, .mod.off .dial-face svg { opacity: .5; }
 .graph { position: relative; height: 72px; margin: 6px 0 10px; background: var(--glass); border-radius: 3px; }
-.flow { position: absolute; right: 0; top: 0; bottom: 0; width: 4px; background: var(--sage); transform: scaleY(0); transform-origin: bottom; pointer-events: none; }
+.flow { position: absolute; right: 6px; top: 6px; bottom: 6px; width: 4px; background: var(--sage); transform: scaleY(0); transform-origin: bottom; pointer-events: none; }
 .graph svg { width: 100%; height: 100%; display: block; }
 .graph path { fill: none; vector-effect: non-scaling-stroke; }
 .g-line { stroke: var(--trace); stroke-width: 2; } .g-grid { stroke: #2d312b; stroke-width: 1; }
@@ -284,8 +285,10 @@ body { overflow: hidden; }
 .wire.on .hit { stroke: #ffffff2e; }
 .ghost { stroke: var(--orange); stroke-width: 4; pointer-events: none; }
 .col { display: grid; gap: 14px; align-content: space-around; }
-.node { position: relative; background: var(--graphite-2); border: 1px solid var(--graphite-3); border-radius: var(--r); padding: 2px 0 6px; }
+.node { position: relative; background: color-mix(in srgb, var(--graphite-2) 62%, transparent); border: 1px solid var(--graphite-3); border-radius: var(--r); padding: 2px 0 6px; }
 .node.chosen { border-color: var(--pale); }
+.node-name::before { content: ''; flex: none; width: 9px; height: 9px; background: var(--sheet); }
+.patch-head { display: grid; gap: 8px; }
 .diagram button { background: transparent; border-color: transparent; }
 .diagram button:hover { background: var(--graphite-2); }
 .node .node-name { width: 100%; justify-content: flex-start; min-height: 28px; padding: 0 10px; font-size: 14px; letter-spacing: .02em; white-space: nowrap; text-align: left; background: none; color: inherit; }
@@ -366,13 +369,13 @@ section > .bar { margin-bottom: 12px; }
 .steps-row { display: grid; grid-template-columns: var(--name) repeat(16, minmax(0, 1fr)); gap: 4px; }
 .steps-name { position: sticky; left: 0; z-index: 2; justify-content: flex-start; min-height: 32px; padding: 0 8px; }
 .plate .step { min-height: 32px; padding: 0; background: var(--graphite-3); border-color: #8d9387; }
-.plate .step.beat { background: #666b62; border-color: #b7bbb0; }
+.plate .step.beat { border-color: #c9ccc2; }
 .plate .step { font-size: 12px; font-weight: 700; color: var(--ink); }
 .plate .step[data-held] { background: linear-gradient(0deg, transparent 38%, var(--sage) 0 62%, transparent 0), var(--graphite-3); }
 .plate .step.sel { outline: 2px solid var(--pale); outline-offset: 1px; }
 .plate .step[data-on='1'] { background: var(--sage); border-color: var(--sage); opacity: calc(.55 + var(--v) * .45); }
 .plate .step[data-on='2'] { background: var(--orange); border-color: var(--orange); }
-.steps-head { position: absolute; z-index: 1; top: -3px; bottom: -3px; left: calc(var(--name) + 4px + var(--at, 0) * ((100% - var(--name)) / 16)); width: calc((100% - var(--name)) / 16 - 4px); border: 2px solid var(--pale); border-radius: var(--r); opacity: 0; pointer-events: none; }
+.steps-head { position: absolute; z-index: 1; top: -3px; bottom: -3px; left: calc(var(--name) + 4px + var(--at, 0) * ((100% - var(--name)) / 16)); width: calc((100% - var(--name)) / 16 - 4px); border: 2px solid var(--orange); border-radius: var(--r); opacity: 0; pointer-events: none; }
 .roll { display: grid; grid-template-columns: 58px minmax(0, 1fr); height: clamp(260px, 44dvh, 460px); overflow: auto; background: #20221f; border-radius: var(--r); }
 .roll-keys { height: var(--h); position: sticky; left: 0; z-index: 2; background: #dcd9cf; color: var(--ink); }
 .roll-keys div { height: var(--row); font-size: 11px; line-height: var(--row); padding-left: 5px; border-bottom: 1px solid #b5b2a7; white-space: nowrap; }
@@ -461,9 +464,9 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .top h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .proj { max-width: none; flex: 1; justify-content: flex-start; padding: 0 4px; }
   .tools { margin: 0; gap: 0; }
-  .top .part { flex: 1; max-width: none; justify-content: center; }
+  .top .part { flex: 1 1 0; max-width: none; flex-direction: column; justify-content: center; gap: 1px; padding: 0 4px; }
   .top-row.second { padding: 0; } .parts { flex: 1; }
-  .top .part-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .top .part-name { position: static; width: auto; height: auto; max-width: 100%; clip-path: none; font-size: 12px; line-height: 1.2; white-space: nowrap; }
   /* Room for the bars that stay in place, so that nothing with the focus stops behind them. */
   .m-shape, .m-patch { scroll-padding: 110px 0 130px; }
   /* Octave, chords and Hold are chosen in Perform. Here the room belongs to the controls. */
@@ -473,7 +476,8 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .dock button { background: transparent; border-color: transparent; }
   .dock button:hover:not(:disabled, [aria-current]) { background: var(--graphite-2); }
   .dock .modes button { flex: 1 1 0; flex-direction: column; gap: 1px; min-height: 50px; padding: 0; font-size: 13px; border-radius: var(--r); }
-  .dock button[aria-current] { background: var(--pale); color: var(--ink); }
+  /* Not the cream of Play: a place is not an action. */
+  .dock button[aria-current] { background: var(--graphite-2); color: var(--pale); box-shadow: inset 0 3px var(--orange); }
   .dock .go { width: 62px; min-width: 62px; flex-direction: column; gap: 1px; font-size: 13px; min-height: 50px; margin-right: 6px; }
   .main { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
   .m-perform .strip { flex: 1 0 auto; display: flex; flex-direction: column; border: 0; }
@@ -499,7 +503,7 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .scene { height: clamp(240px, 44dvh, 420px); flex: none; }
   .scene.over { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; color: inherit; display: flex; flex-direction: column; }
   .scene.over .stage { position: relative; flex: 1 0 46dvh; } .scene.over .side { flex: 0 1 auto; overflow-y: auto; background: var(--plate); }
-  .over .cam { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); left: 10px; right: 10px; justify-content: center; }
+  .over .readout { top: 64px; } .over .cam { bottom: max(12px, env(safe-area-inset-bottom)); left: 10px; right: 10px; justify-content: center; }
   .shut { position: absolute; left: 10px; top: max(10px, env(safe-area-inset-top)); z-index: 2; }
   .group { display: block; border: 0; } .group > h2 { display: none; }
   .groups { flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 10px; } .groups button { flex: 1; } .explain { height: 38px; line-height: 19px; overflow: hidden; }
@@ -507,6 +511,12 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .mods { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
   .mod { border-left: 0; padding-inline: 14px; } .dials { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
   .diagram { align-items: start; }
+  .patch-head { padding: 10px 14px; }
+  .shape .pad { height: 84px; } .choice { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+  .sequence .bar { gap: 6px 10px; } .bar .ctl-range { width: 100%; grid-template-columns: auto 1fr auto; } .bar .ctl-range input { grid-column: 2; grid-row: 1; } .bar .ctl-range output { grid-column: 3; }
+  .more-rows { margin-top: 10px; }
+  /* Until the sound is on, the button for it takes the place of what makes no sense yet, and the keys keep theirs. */
+  .gate { padding: 6px 10px; gap: 6px 10px; } .gate ~ .m-perform > .transport, .gate ~ .m-perform .screen-foot { display: none; }
   .browser-foot { position: static; }
   .mixer { grid-template-columns: 1fr 1fr; gap: 8px; } .mixer fieldset { padding: 10px; }
   .note-edit { grid-template-columns: 1fr 1fr; }
@@ -531,6 +541,10 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .m-shape .deck, .m-patch .deck, .groups { position: static; } .explain { display: none; } .m-shape, .m-patch { scroll-padding: 8px; }
   .m-perform .keys, .m-perform .pads { min-height: 104px; }
   .m-perform .deck { order: 1; } .main > .transport { order: 2; }
+}
+/* The lowest phones, sideways in a browser: everything a little smaller, so that the transport stays whole. */
+@media (max-height: 360px) and (min-width: 560px) {
+  .m-perform .strip { min-height: 104px; } .m-perform .quick .dial-face { width: 48px; height: 48px; } .m-perform .keys, .m-perform .pads { min-height: 92px; }
 }
 /* A short phone: the keys matter more than the transport, which Sequence has too. */
 @media (max-height: 610px) and (min-height: 401px) and (max-width: 559px) {
