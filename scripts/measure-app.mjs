@@ -33,14 +33,14 @@ try {
   const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); return +(await page.evaluate(() => performance.memory.usedJSHeapSize / 1e6)).toFixed(1) }
   await page.waitForTimeout(1000)
   const watch = () => page.evaluate(() => {
-    window.gaps = []
+    // Each watch writes to its own list and ends when another begins, or every frame would be counted twice.
+    const mine = window.gaps = []
     let last = performance.now()
-    window.stopWatch = false
-    const f = (t) => { window.gaps.push(t - last); last = t; if (!window.stopWatch) requestAnimationFrame(f) }
+    const f = (t) => { if (window.gaps !== mine) return; mine.push(t - last); last = t; requestAnimationFrame(f) }
     requestAnimationFrame((t) => { last = t; requestAnimationFrame(f) })
   })
   const frames = async (what) => {
-    const g = await page.evaluate(() => { window.stopWatch = true; return window.gaps })
+    const g = await page.evaluate(() => { const g = window.gaps; window.gaps = null; return g })
     console.log(what, { frames: g.length, medianMs: +quantile(g, 0.5).toFixed(1), p95Ms: +quantile(g, 0.95).toFixed(1), p99Ms: +quantile(g, 0.99).toFixed(1), worstMs: Math.round(Math.max(...g)), over50ms: g.filter((x) => x > 50).length })
   }
   await watch()
