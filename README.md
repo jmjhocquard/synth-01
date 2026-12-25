@@ -114,6 +114,10 @@ pnpm test:e2e                             # five browser setups, against the bui
 
 `SYNTH_URL=https://… pnpm test:e2e` runs the browser tests against a published site. `scripts/check-3d.mjs` and `scripts/measure-app.mjs` check and measure the 3D view on a real graphics card. To rebuild the model, set `BLENDER_EXE` and run `blender/scripts/run.sh all`.
 
+### Publishing and going back
+
+Pushing a version tag (`v1.2.3`) builds, tests and publishes that commit to GitHub Pages; nothing else does. To go back to an earlier release, give its commit a new, higher version tag and push that: `git tag -a v1.2.4 'v1.2.2^{}' -m 'Go back to 1.2.2' && git push origin v1.2.4`. Existing tags are never moved. Projects stay in each visitor's browser and are not touched by publishing.
+
 Before release, two rounds of four reviews each were made by AI agents that had not worked on the code. Their findings and fixes are in [docs/REVIEWS.md](docs/REVIEWS.md).
 
 ## Licence and credits
