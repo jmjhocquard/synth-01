@@ -517,7 +517,7 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .more-rows { margin-top: 10px; }
   /* Until the sound is on, the button for it takes the place of the transport, so that the keys keep theirs. The button says what the line would. */
   .gate { padding: 6px 10px; gap: 6px 10px; } .gate:not(.on) p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .gate ~ .m-perform > .transport { display: none; }
+  .gate ~ .m-perform > .transport { display: none; } .gate ~ .m-perform .keys { min-height: 126px; }
   .browser-foot { position: static; }
   .mixer { grid-template-columns: 1fr 1fr; gap: 8px; } .mixer fieldset { padding: 10px; }
   .note-edit { grid-template-columns: 1fr 1fr; }

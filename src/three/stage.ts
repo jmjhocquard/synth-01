@@ -449,7 +449,7 @@ export class Stage {
     const gap = now - this.last
     // Only a frame that follows another at once says anything about speed. Otherwise the gap is time spent idle.
     if (this.chained && gap < 3000) { this.cost += (gap - this.cost) * 0.2; this.adapt(gap) }
-    // Camera trips and the opening case keep to the clock however slow the frames are. After a pause the gap says nothing, so they start gently.
+    // Camera trips, the opening case, controls and cables keep to the clock however slow the frames are. After a pause the gap says nothing, so they start gently.
     const dt = Math.min(0.05, gap / 1000), trip = this.chained ? Math.min(0.5, gap / 1000) : dt
     this.chained = false
     this.last = now
@@ -487,13 +487,13 @@ export class Stage {
         this.renderer.shadowMap.needsUpdate = true
         busy = true
       }
-      if (m.step(dt, this.reduced.matches)) busy = true
+      if (m.step(trip, this.reduced.matches)) busy = true
       // Shadows are drawn only when something has moved.
       if (m.moved) {
         m.moved = false
         this.renderer.shadowMap.needsUpdate = true
       }
-      if (this.swing(dt)) busy = true
+      if (this.swing(trip)) busy = true
       const lively = host.state === 'running' && !this.reduced.matches
       if (lively) {
         this.flow += dt * 0.9
@@ -707,8 +707,9 @@ export class Stage {
     let busy = this.gliding
     for (const l of this.leads.values()) {
       if (l.sag === 1 && l.vel === 0) continue
-      l.vel += ((1 - l.sag) * 210 - l.vel * 13) * dt
-      l.sag += l.vel * dt
+      // A spring needs short steps, however long the frame was.
+      const steps = Math.ceil(dt / 0.05), d = dt / steps
+      for (let i = 0; i < steps; i++) { l.vel += ((1 - l.sag) * 210 - l.vel * 13) * d; l.sag += l.vel * d }
       if (Math.abs(1 - l.sag) < 0.002 && Math.abs(l.vel) < 0.02) { l.sag = 1; l.vel = 0 }
       busy = true
     }

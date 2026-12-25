@@ -20,7 +20,7 @@ export const test = base.extend<{ problems: string[] }, { browser: Browser }>({
     await use(mine)
     if (mine !== browser) await mine.close()
   }, { scope: 'worker' }],
-  problems: [async ({ page }, use) => {
+  problems: [async ({ page, browserName }, use) => {
     const list: string[] = []
     // Browsers tell little about a failed promise, so the page notes when and why for the message.
     const trail: string[] = []
@@ -30,9 +30,11 @@ export const test = base.extend<{ problems: string[] }, { browser: Browser }>({
       addEventListener('error', (e) => note(`error ${e.filename}:${e.lineno}`, e.error))
       addEventListener('pagehide', () => note('page left', ''))
     })
+    // Reloading while a page still works makes Firefox report this once, after `pagehide`, with no script, line or reason: it is the old page being taken down.
+    const torn = (text: string, url: string) => browserName === 'firefox' && !url && /^\[JavaScript Error: "uncaught exception: undefined"\]$/.test(text) && trail.at(-1)?.startsWith('trail page left')
     page.on('console', (m) => {
       if (m.text().startsWith('trail ')) trail.push(m.text())
-      if (m.type() === 'error') { list.push(m.text()); trail.push(`logged from ${JSON.stringify(m.location())}`) }
+      if (m.type() === 'error' && !torn(m.text(), m.location().url)) { list.push(m.text()); trail.push(`logged from ${JSON.stringify(m.location())}`) }
     })
     page.on('pageerror', (e) => list.push(`${e} at ${page.url()} ${e.stack ?? ''}`))
     await use(list)
