@@ -84,19 +84,23 @@ Tested automatically in Chromium, Firefox and WebKit, and in simulated phones. *
 
 ## Measured performance
 
-**These speed figures were measured with version 1.0.0** and have not been repeated for 2.0.0; the 3D scene and the way sound is computed are nearly the same, the interface around them is new. On a desktop PC with a Radeon RX 9070 XT, in Chrome, at 1440 x 900 and 1.5 pixels per CSS pixel. Four runs with the files on the same machine, while it was also doing other work, and one run (25 December 2026) against the public site over a fast home connection, with nothing else using the graphics card.
+Version 2.0.0 on its public site, 25 December 2026: a desktop PC with a Radeon RX 9070 XT, Chrome without a visible window, 1440 x 900 at 1.5 pixels per CSS pixel, a fast home connection. **The PC was shared with other work during all three runs:** a 3D render kept the graphics card about 73 to 87% busy, and the processor was 79 to 100% busy. So these are not best-case figures.
 
 | | |
 |---|---|
-| Download from the public site | 1.5 MB in 9 files, of which the 3D model is 1.0 MB (3.0 and 2.4 MB unpacked) |
-| Interface usable / 3D instrument ready | public site 0.2 s / 1.2 s; same machine 0.14 to 0.41 s / 0.8 to 2.3 s |
-| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 95% within 17.8 ms; at most one frame of 50 ms per run, none on the public site |
+| Download | 1.6 MB in 12 files, of which the 3D model is 1.0 MB |
+| Interface usable / 3D instrument ready | 0.3 to 0.4 s / 1.4 to 2.0 s |
+| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 95% within 16.8 ms, 99% within 18.1 ms; the longest frame of each run took 21, 33 and 160 ms |
 | Pointer move to drawn frame | median 17 ms |
 | Audio output delay | 50 ms |
 | Audio dropouts during those 20 s | none |
-| Audio load | 10 to 21% of one processor core |
-| JavaScript memory | 18 MB at the start, 20 MB after the 20 s |
-| WAV export of a 99 s song | 8 to 23 s in Chrome, 23 to 26 s in Firefox (without 3D) |
+| Audio load | 14 to 16% of one processor core |
+| JavaScript memory | 20 MB at the start, 21 MB after the 20 s |
+| WAV export of the opening song (102 s) | 13 to 15 s |
+
+When the sound starts for the first time, Chrome counts 0.1 to 0.15 s of missing audio. That is the silence while the sound engine is being built, before the first note.
+
+For comparison, version 1.0.0 on the same PC with nothing else using the graphics card: 3D instrument ready after 1.2 s, median frame 16.7 ms, 95% within 17.8 ms, no dropouts. In Firefox, without 3D, version 1.0.0 took 23 to 26 s to export a 99 s song; that was not measured again.
 
 Slower machines get fewer pixels instead of fewer frames. These are figures from one fast computer; other graphics cards were not measured.
 

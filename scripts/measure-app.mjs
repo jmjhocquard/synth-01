@@ -2,6 +2,7 @@
  * Measures the built app in Chrome: loading, frame times, long stalls, audio dropouts and memory while the demo song plays, a knob turns, the camera moves
  * and notes are played. Run `pnpm preview` first (or set SYNTH_URL), then `node scripts/measure-app.mjs [seconds of load]`. See check-3d.mjs for WSL.
  */
+import { readFileSync } from 'node:fs'
 import { SITE, chrome, gpu } from './lib-browser.mjs'
 
 const seconds = Number(process.argv[2] ?? 20)
@@ -44,24 +45,54 @@ try {
     console.log(what, { frames: g.length, medianMs: +quantile(g, 0.5).toFixed(1), p95Ms: +quantile(g, 0.95).toFixed(1), p99Ms: +quantile(g, 0.99).toFixed(1), worstMs: Math.round(Math.max(...g)), over50ms: g.filter((x) => x > 50).length })
   }
   await watch()
+  // When the audio output first moves, and when gaps happen in it.
+  await page.evaluate(() => {
+    const t0 = performance.now(), seen = window.gapsInSound = []
+    let last = ''
+    const id = setInterval(() => {
+      const c = window.ctx, s = c?.playbackStats ?? c?.playoutStats, now = c ? `${c.state} ${s?.underrunEvents} ${Math.round((s?.underrunDuration ?? 0) * 1000)} ms` : 'no audio yet'
+      if (now !== last) seen.push(`${Math.round(performance.now() - t0)}: ${last = now}, bar ${document.querySelector('.pos')?.textContent}`)
+      if (performance.now() - t0 > 3000) clearInterval(id)
+    }, 25)
+  })
   await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await page.waitForTimeout(3000)
+  await page.waitForTimeout(3100)
+  console.log('start of the sound', await page.evaluate(() => window.gapsInSound))
   await frames('first three seconds after play')
   const stats = () => page.evaluate(() => { const c = window.ctx, s = c.playbackStats ?? c.playoutStats; return s ? JSON.parse(JSON.stringify(s.toJSON?.() ?? s)) : null })
+  // Where the cutoff knob is: the middle of the points where the picture names it.
+  const knob = await page.evaluate(async () => {
+    const c = document.querySelector('.stage-gl canvas'), r = c.getBoundingClientRect(), at = [0, 0, 0]
+    for (let y = r.top + 4; y < r.bottom; y += 7) {
+      for (let x = r.left + 4; x < r.right; x += 7) {
+        c.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', pointerId: 1, bubbles: true }))
+        await null
+        await null
+        if (document.querySelector('.readout')?.textContent.startsWith('Multimode filter, Cutoff:')) { at[0] += x; at[1] += y; at[2]++ }
+      }
+      await new Promise((go) => setTimeout(go))
+    }
+    return { x: at[0] / at[2], y: at[1] / at[2], points: at[2], picture: `${c.width} x ${c.height} pixels for ${Math.round(r.width)} x ${Math.round(r.height)}` }
+  })
+  // Looked for only now, because the hint above the picture goes with the first Play and the picture grows.
+  if (!knob.points) throw new Error('the cutoff knob was not found in the picture')
+  console.log('cutoff knob', knob)
   const heap0 = await heap(), s0 = await stats()
   await watch()
   const until = Date.now() + seconds * 1000
   const box = await page.locator('.stage-gl canvas').boundingBox()
   let turn = 0
+  const values = new Set()
   while (Date.now() < until) {
     // Cutoff, then the camera from an empty corner, then a chord on the letter keys.
-    await page.mouse.move(340, 291)
+    await page.mouse.move(knob.x, knob.y)
     await page.mouse.down()
-    for (let i = 0; i < 24; i++) await page.mouse.move(340, 291 + 40 * Math.sin((i + turn) / 4))
+    for (let i = 0; i < 24; i++) await page.mouse.move(knob.x, knob.y + 40 * Math.sin((i + turn) / 4))
+    values.add(await page.evaluate(() => document.querySelector('.readout')?.textContent ?? ''))
     await page.mouse.up()
     await page.mouse.move(box.x + 20, box.y + box.height - 30)
     await page.mouse.down()
-    for (let i = 0; i < 24; i++) await page.mouse.move(box.x + 20 + 80 * Math.sin((i / 24) * Math.PI * 2), box.y + box.height - 30)
+    for (let i = 0; i < 24; i++) await page.mouse.move(box.x + 20 + 80 * Math.sin(((i + 1) / 24) * Math.PI * 2), box.y + box.height - 30)
     await page.mouse.up()
     for (const k of ['a', 'd', 'g']) await page.keyboard.down(k)
     await page.waitForTimeout(180)
@@ -69,6 +100,8 @@ try {
     turn++
   }
   await frames(`${seconds} s of song, knob, camera and keys together`)
+  console.log('rounds', turn, 'cutoff read', [...values].slice(0, 4))
+  if (values.size < 3 || ![...values].every((v) => v.startsWith('Multimode filter, Cutoff:'))) throw new Error('the cutoff knob did not turn all the time')
   const latency = await page.evaluate(async () => {
     // From an input event to the next drawn frame.
     const c = document.querySelector('.stage-gl canvas'), t = []
@@ -87,8 +120,8 @@ try {
   await page.getByRole('button', { name: 'Export and record' }).click()
   const began = Date.now(), file = page.waitForEvent('download', { timeout: 60000 })
   await page.getByRole('button', { name: 'Export WAV' }).click()
-  await file
-  console.log('WAV export of the demo song', { seconds: +((Date.now() - began) / 1000).toFixed(1) })
+  const got = await file, took = Date.now() - began, wav = readFileSync(await got.path())
+  console.log('WAV export', { name: got.suggestedFilename(), seconds: +(took / 1000).toFixed(1), songSeconds: +((wav.length - 44) / wav.readUInt32LE(28)).toFixed(1) })
   console.log('page errors', faults.length ? faults : 'none')
 } finally {
   await browser.close()
