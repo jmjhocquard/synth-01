@@ -1,7 +1,7 @@
-export const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'] as const
+export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const
 export const noteName = (n: number) => `${NOTE_NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 12) - 1}`
 /** Spoken form for screen readers. */
-export const noteSpoken = (n: number) => noteName(n).replace('♯', ' sharp ')
+export const noteSpoken = (n: number) => noteName(n).replace('#', ' sharp ')
 
 export const SCALES = {
   chromatic: { name: 'Chromatic', steps: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },

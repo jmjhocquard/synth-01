@@ -3,7 +3,8 @@
 blender -b --factory-startup --python-exit-code 1 -P blender/scripts/build.py -- [glb] [ao] [blend] [render=<cam>[:w[:samples]]]...
 
 glb     export blender/scripts/build/synth01.raw.glb (Z-up node frames; scripts/optimize-glb.ts finishes it)
-ao      re-bake the occlusion atlas (otherwise blender/scripts/textures/ao.webp is reused)
+ao      re-bake the occlusion atlas (otherwise blender/scripts/textures/ao.webp is reused). Needed after any change to lettering,
+        panel, deck or case: the old shapes stay visible as shadows. Takes four minutes without a graphics card
 blend   rig, dress and save blender/synth01.blend
 render  render a camera of the dressed scene: 256 samples and up go to renders/, previews to blender/scripts/build/
 """

@@ -31,7 +31,7 @@ if (!only || only === 'presets' || only === 'trims') for (const p of PRESETS) {
   Object.assign(proj.parts[0].params, p.params)
   proj.parts[0].cables = p.cables
   const chord = p.category !== 'Drums' && [2].includes(p.params['control.mode']) && !p.params['arp.on']
-  const len = p.category === 'Pad' || p.category === 'Texture' ? 24 : chord ? 10 : 5
+  const len = ['Pad', 'Texture', 'Effect'].includes(p.category) ? 24 : chord ? 10 : 5
   proj.parts[0].patterns = [{ length: 32, lanes: [], notes: p.try.map((n, i) => ({ id: i + 1, start: p.params['arp.on'] || chord ? 0 : (i * 6) % 30, length: p.params['arp.on'] ? 28 : len, pitch: n, velocity: 0.8, accent: false, probability: 1 })) }]
   const { l, r } = renderJob({ score: proj, samples: samples(proj), rate: RATE, loops: 1, solo: -1, tail: 2 })
   const pk = l.reduce((m, v, i) => Math.max(m, Math.abs(v), Math.abs(r[i])), 0)
@@ -42,7 +42,7 @@ if (!only || only === 'presets' || only === 'trims') for (const p of PRESETS) {
 if (only === 'trims') {
   const at = new URL('../src/content/trims.json', import.meta.url)
   const old = JSON.parse(readFileSync(at, 'utf8')) as Record<string, number>
-  const goal = { Bass: -20, Keys: -20, Lead: -20, Pluck: -22, Pad: -21, Texture: -22, Drums: -19 }
+  const goal = { Bass: -20, Keys: -20, Lead: -20, Pluck: -22, Arp: -21, Pad: -21, Texture: -22, Effect: -21, Drums: -19 }
   // Short sounds measure quieter than they feel, so none may peak above -4 dB to reach its category.
   const next = Object.fromEntries(PRESETS.map((p) => [p.id, Math.round(((old[p.id] ?? 0) + Math.min(goal[p.category] - measured[p.id], 20 * Math.log10(0.63 / peaks[p.id]))) * 10) / 10]))
   writeFileSync(at, `${JSON.stringify(next, null, 1)}\n`)

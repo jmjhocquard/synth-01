@@ -55,3 +55,32 @@ export function formatValue(p: ParamDef, value: number, synced = false): string 
       return String(value)
   }
 }
+
+const SCALE: Record<string, number> = { khz: 1000, k: 1000, hz: 1, ms: 0.001, s: 1, sec: 1, '%': 0.01 }
+/**
+ * Reads what someone typed for a control: "2.4k", "350 ms", "60%", "-7", "Saw", "1/8". A bare number means what the control shows:
+ * per cent where it shows per cent, milliseconds or seconds as it reads now. Null when it makes no sense.
+ */
+export function parseValue(p: ParamDef, typed: string, now: number, synced = false): number | null {
+  const t = typed.trim().toLowerCase().replace(',', '.').replace('\u2212', '-')
+  if (!t) return null
+  const pick = (list: readonly string[]) => {
+    const i = list.findIndex((o) => o.toLowerCase() === t)
+    return i >= 0 ? i : list.findIndex((o) => o.toLowerCase().startsWith(t))
+  }
+  if (synced) {
+    const i = pick(DIVISIONS)
+    return i < 0 ? null : fromNorm(p, i / (DIVISIONS.length - 1))
+  }
+  if (p.options) {
+    const i = pick(p.options)
+    return i < 0 ? null : p.min + i
+  }
+  const m = /^([+-]?(?:\d+\.?\d*|\.\d+))\s*([a-z%/]*)$/.exec(t)
+  if (!m) return null
+  const n = Number(m[1]), unit = m[2]
+  if (p.unit === '%') return sanitize(p, n / 100)
+  if (p.unit === 's') return sanitize(p, n * (SCALE[unit] ?? (unit ? 1 : now < 1 ? 0.001 : 1)))
+  if (p.unit === 'Hz') return sanitize(p, n * (SCALE[unit] ?? 1))
+  return sanitize(p, n)
+}

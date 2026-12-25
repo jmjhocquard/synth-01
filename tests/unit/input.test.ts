@@ -11,7 +11,7 @@ vi.mock('../../src/audio/host.ts', () => ({
     start: () => wire.start(), send: (m: Record<string, unknown>) => void wire.sent.push(m),
   },
 }))
-const { connectMidi, disconnectMidi, receive } = await import('../../src/input/midi.ts')
+const { chooseMidi, connectMidi, disconnectMidi, receive } = await import('../../src/input/midi.ts')
 const engine = await import('../../src/state/engine.ts')
 const { newProject } = await import('../../src/project/schema.ts')
 const { openProject, part, setFocus, setState, state } = await import('../../src/state/store.ts')
@@ -25,7 +25,7 @@ const ringing = () => {
   return [...on]
 }
 const ON = 0x90, OFF = 0x80, CC = 0xb0
-beforeEach(() => { openProject(newProject('T'), null); wire.state = 'running'; wire.start = async () => true; setState({ ccMap: {}, learn: null, chord: 'off', lock: false } as never); engine.panic(); wire.sent.length = 0 })
+beforeEach(() => { openProject(newProject('T'), null); wire.state = 'running'; wire.start = async () => true; setState({ ccMap: {}, learn: null, chord: 'off', lock: false, hold: false } as never); engine.panic(); wire.sent.length = 0 })
 
 describe('held notes', () => {
   it('a note that is let go before the sound has started never hangs', async () => {
@@ -77,6 +77,33 @@ describe('held notes', () => {
     engine.noteOff('3d:1')
     expect(ringing()).toEqual([])
   })
+  it('Hold keeps what was played until the next press, from every kind of key', () => {
+    engine.setHold(true)
+    for (const [a, b] of [['kb:KeyA', 'kb:KeyS'], ['3d:1', 'flat:2'], ['midi:x:0:60', 'kb:KeyD']]) {
+      engine.noteOn(a, 60, 0.8)
+      engine.noteOn(b, 64, 0.8)
+      engine.noteOff(a)
+      engine.noteOff(b)
+      expect(ringing(), a).toEqual(['0:60', '0:64'])
+      // A short preview of a note in the editors neither ends the chord nor stays.
+      engine.noteOn('edit:1', 72, 0.8)
+      engine.noteOff('edit:1')
+      expect(ringing(), a).toEqual(['0:60', '0:64'])
+      engine.noteOn(a, 67, 0.8)
+      expect(ringing(), a).toEqual(['0:67'])
+      engine.noteOff(a)
+      engine.setHold(false)
+      expect(ringing(), a).toEqual([])
+      engine.setHold(true)
+    }
+    // Sliding from key to key leaves no trail behind.
+    engine.noteOn('flat:9', 60, 0.8)
+    engine.noteOn('flat:9', 62, 0.8)
+    expect(ringing()).toEqual(['0:62'])
+    engine.noteOff('flat:9')
+    engine.releaseSources('')
+    expect(ringing()).toEqual([])
+  })
   it('losing the window releases the letter keys and nothing else', () => {
     engine.noteOn('kb:KeyA', 60, 0.8)
     engine.noteOn('midi:x:0:64', 64, 0.8)
@@ -85,6 +112,26 @@ describe('held notes', () => {
   })
 })
 describe('MIDI input', () => {
+  it('listens to one channel when asked, but always lets notes go', () => {
+    receive('x', [ON | 2, 60, 100])
+    chooseMidi({ midiChannel: 2 })
+    expect(ringing()).toEqual([])
+    receive('x', [ON | 2, 61, 100])
+    receive('x', [CC | 2, 1, 127])
+    expect(wire.sent.filter((m) => m.t === 'wheel')).toEqual([])
+    receive('x', [ON | 1, 62, 100])
+    expect(ringing()).toEqual(['0:62'])
+    receive('x', [OFF | 1, 62, 0])
+    expect(ringing()).toEqual([])
+    chooseMidi({ midiChannel: 0 })
+  })
+  it('says what arrives while the settings are open', () => {
+    useUi.setState({ dialog: 'settings', midiHeard: '' })
+    receive('x', [ON | 9, 60, 100])
+    receive('x', [OFF | 9, 60, 0])
+    expect(useUi.getState().midiHeard).toBe('note C4, channel 10')
+    useUi.setState({ dialog: null, midiHeard: '' })
+  })
   it('plays and releases, with a silent note-on as a release', () => {
     receive('x', [ON, 60, 100])
     receive('x', [ON, 62, 1])

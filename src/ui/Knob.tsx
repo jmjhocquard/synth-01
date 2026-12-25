@@ -1,0 +1,147 @@
+import type * as React from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { host } from '../audio/host.ts'
+import { DIVISIONS } from '../spec/instrument.ts'
+import type { ParamDef } from '../spec/types.ts'
+import { divisionFromNorm, formatValue, fromNorm, isStepped, parseValue, toNorm } from '../spec/values.ts'
+import { endGesture, say, setParam, setState, useStore } from '../state/store.ts'
+import { useParam, useSynced } from './parts.tsx'
+import { useUi } from './ui.ts'
+
+/** Travel of the pointer, 300 degrees from lower left to lower right. */
+const SWEEP = 300, FULL = 190, FINE = 6
+const at = (n: number, r: number) => { const a = ((n - 0.5) * SWEEP * Math.PI) / 180; return [32 + r * Math.sin(a), 32 - r * Math.cos(a)] as const }
+const arc = (a: number, b: number, r: number) => {
+  const lo = Math.min(a, b), hi = Math.max(a, b), [x0, y0] = at(lo, r), [x1, y1] = at(hi, r)
+  return `M${x0} ${y0}A${r} ${r} 0 ${(hi - lo) * SWEEP > 180 ? 1 : 0} 1 ${x1} ${y1}`
+}
+
+export interface DialProps {
+  name: string
+  /** Short text under the dial; the full name is spoken. */
+  label?: string
+  norm: number
+  text: string
+  /** Number of positions when it moves in steps. */
+  steps?: number
+  /** Where the filled arc starts, 0 to 1. */
+  zero?: number
+  size?: 'l' | 'm' | 's'
+  help?: string
+  onNorm: (n: number) => void
+  onReset?: () => void
+  /** Reads a typed value. Returns false when it makes no sense. */
+  onType?: (typed: string) => boolean
+  /** Moves the live marker: gives the value in use now, 0 to 1, or null when it is the one set. */
+  live?: () => number | null
+  /** The parameter, for whoever wants to explain it. */
+  id?: string
+  children?: React.ReactNode
+}
+/**
+ * A rotary control. The dial takes drags in any direction, relative to where they start, so touching it never makes it jump. Shift, or
+ * a second finger, makes the move fine. Under it lies a native range input for the keyboard and screen readers. Its value can be typed.
+ */
+export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm', help, onNorm, onReset, onType, live, id: param, children }: DialProps) {
+  const id = useId(), [typing, setTyping] = useState(false), left = useRef(false), drag = useRef<{ id: number; x: number; y: number; n: number; fine: boolean; moved: boolean; across: boolean } | null>(null)
+  const dot = useRef<SVGCircleElement>(null), tap = useRef(0), liveRef = useRef(live)
+  liveRef.current = live
+  const watching = !!live
+  useEffect(() => {
+    if (!watching) return
+    return host.onTele(() => {
+      const c = dot.current, v = liveRef.current?.() ?? null
+      if (!c) return
+      c.style.opacity = v === null ? '0' : '1'
+      if (v !== null) { const [x, y] = at(Math.max(0, Math.min(1, v)), 27); c.setAttribute('cx', String(x)); c.setAttribute('cy', String(y)) }
+    })
+  }, [watching])
+  const jump = steps > 1 ? 1 / (steps - 1) : 0.01
+  const [px, py] = at(norm, 8), [qx, qy] = at(norm, 18)
+  const done = () => { drag.current = null; endGesture() }
+  return (
+    <div className={`dial dial-${size}`} data-param={param}>
+      <div className="dial-face"
+        onPointerDown={(e) => {
+          if (e.button) return
+          if (drag.current) { drag.current.fine = true; return }
+          e.currentTarget.setPointerCapture(e.pointerId)
+          endGesture()
+          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, n: norm, fine: false, moved: false,
+            // Where a finger may be scrolling the page, only sideways movement turns the dial.
+            across: e.pointerType === 'touch' && getComputedStyle(e.currentTarget).touchAction.includes('pan-y') }
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current
+          if (!d || d.id !== e.pointerId) return
+          const dx = e.clientX - d.x, dy = d.across ? 0 : d.y - e.clientY
+          if (!d.moved && (d.across ? Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(d.y - e.clientY) : Math.hypot(dx, dy) < 3)) return
+          d.moved = true
+          d.n = Math.max(0, Math.min(1, d.n + (dx + dy) / (FULL * (e.shiftKey || d.fine ? FINE : 1))))
+          d.x = e.clientX
+          d.y = e.clientY
+          onNorm(d.n)
+        }}
+        onPointerUp={(e) => {
+          const d = drag.current
+          if (!d || d.id !== e.pointerId) return
+          if (!d.moved) {
+            // Two quick presses put the control back to its default.
+            if (e.timeStamp - tap.current < 350 && onReset) { onReset(); tap.current = 0 } else tap.current = e.timeStamp
+          }
+          done()
+        }}
+        onPointerCancel={done} onLostPointerCapture={() => { if (drag.current) done() }}>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <path className="dial-track" d={arc(0, 1, 27)} />
+          {Math.abs(norm - zero) > 0.002 && <path className="dial-fill" d={arc(zero, norm, 27)} />}
+          {steps > 1 && steps <= 13 && Array.from({ length: steps }, (_, i) => { const [x, y] = at(i / (steps - 1), 27); return <circle key={i} className="dial-stop" cx={x} cy={y} r={1.6} /> })}
+          <circle className="dial-cap" cx={32} cy={32} r={20} />
+          <path className="dial-mark" d={`M${px} ${py}L${qx} ${qy}`} />
+          {watching && <circle ref={dot} className="dial-live" r={3.4} style={{ opacity: 0 }} />}
+        </svg>
+        <input id={id} type="range" min={0} max={1} step={steps > 1 ? jump : 0.001} value={norm} aria-label={name} aria-valuetext={text} aria-describedby={help ? `${id}h` : undefined}
+          onChange={(e) => onNorm(Number(e.target.value))} onBlur={endGesture} onKeyUp={endGesture}
+          onKeyDown={(e) => {
+            const up = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key]
+            if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); endGesture(); onReset?.(); endGesture() }
+            else if (e.key === 'Enter' && onType) { e.preventDefault(); setTyping(true) }
+            else if (up) { e.preventDefault(); onNorm(Math.max(0, Math.min(1, norm + up * jump * (e.shiftKey && (!steps || steps > 25) ? 5 : 1)))) }
+          }} />
+      </div>
+      {label !== '' && <span className="dial-label" aria-hidden="true">{label ?? name}</span>}
+      {typing && onType ? <input className="dial-type" aria-label={`${name}, type a value`} defaultValue={text} autoCapitalize="off" autoCorrect="off" spellCheck={false}
+        ref={(el) => { if (el && document.activeElement !== el) { el.focus(); el.select() } }}
+        onFocus={() => { left.current = false }}
+        onKeyDown={(e) => {
+          // Moving the focus away also ends the typing, so it has to know that this was settled here.
+          const back = () => { left.current = true; setTyping(false); document.getElementById(id)?.focus() }
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); back() }
+          if (e.key !== 'Enter') return
+          if (e.currentTarget.value === e.currentTarget.defaultValue || onType(e.currentTarget.value)) back(); else { e.currentTarget.setAttribute('aria-invalid', 'true'); say(`${name} cannot be ${e.currentTarget.value}`) }
+        }}
+        onBlur={(e) => { if (left.current) return; if (e.currentTarget.value !== e.currentTarget.defaultValue) onType(e.currentTarget.value); setTyping(false) }} />
+        : <button type="button" className="dial-value" tabIndex={-1} aria-label={`${name}: ${text}. Type a value`} disabled={!onType} onClick={() => setTyping(true)}>{text}</button>}
+      {children}
+      {help && <span id={`${id}h`} className="sr">{help}</span>}
+    </div>
+  )
+}
+
+/** One control of the instrument as a dial, tied to the part being edited. */
+export function ParamDial({ p, size, label }: { p: ParamDef; size?: 'l' | 'm' | 's'; label?: string }) {
+  const v = useParam(p.id), synced = useSynced(p.id), learning = useStore((s) => s.learn === p.id), midi = useUi((u) => u.midi === 'on')
+  const cc = useStore((s) => Object.keys(s.ccMap).find((k) => s.ccMap[Number(k)] === p.id))
+  const steps = synced ? DIVISIONS.length : isStepped(p) ? p.max - p.min + 1 : 0
+  const norm = synced ? divisionFromNorm(toNorm(p, v)) / (DIVISIONS.length - 1) : toNorm(p, v)
+  const lane = useStore((s) => { const x = s.project.parts[s.focus]; return x.patterns[x.active].lanes.some((l) => l.param === p.id) })
+  // Spoken as it is written: away from its module a knob says whose it is.
+  const name = label && !p.name.toLowerCase().includes(label.toLowerCase()) ? label : p.name, shown = learning ? 'Move it' : cc ? `CC ${cc}` : 'Assign'
+  return <Dial name={name} id={p.id} label={label} norm={norm} text={formatValue(p, v, synced)} steps={steps} zero={p.min < 0 ? -p.min / (p.max - p.min) : 0} size={size} help={p.help}
+    onNorm={(n) => setParam(p.id, fromNorm(p, n))}
+    onReset={() => { endGesture(); setParam(p.id, p.def); endGesture(); say(`${p.name} back to ${formatValue(p, p.def)}`) }}
+    onType={(t) => { const x = parseValue(p, t, v, synced); if (x === null) return false; endGesture(); setParam(p.id, x); endGesture(); return true }}
+    live={lane ? () => { const x = host.param(p.index); return x === undefined ? null : toNorm(p, x) } : undefined}>
+    {midi && <button type="button" className="learn" aria-pressed={learning} aria-label={`${shown === 'Assign' ? '' : `${shown}. `}Assign a MIDI controller to ${name}`} onClick={() => setState({ learn: learning ? null : p.id })}>{shown}</button>}
+  </Dial>
+}

@@ -1,0 +1,110 @@
+import type { Page } from '@playwright/test'
+import { expect, heard, openFlat, silent, test } from './app.ts'
+
+/** Keeps the page's contexts within reach of a test, and lets it freeze their clocks. */
+const watchContexts = (page: Page) => page.addInitScript(() => {
+  const Real = AudioContext, all: AudioContext[] = []
+  Object.assign(window, { contexts: all })
+  window.AudioContext = class extends Real {
+    stopped = -1
+    constructor(o?: AudioContextOptions) { super(o); all.push(this) }
+    override get currentTime() { return this.stopped >= 0 ? this.stopped : super.currentTime }
+  }
+})
+const count = (page: Page) => page.evaluate(() => (window as unknown as { contexts: AudioContext[] }).contexts.length)
+const status = (page: Page) => page.locator('.top .snd')
+const key = (page: Page) => page.locator('.keys button[data-note="60"]:visible').first()
+
+test('control: this browser really refuses sound without a gesture', async ({ page, browserName }) => {
+  // Reading anything through evaluate() counts as a gesture, so the page itself writes down what it got.
+  await page.route('**/bare', (r) => r.fulfill({ contentType: 'text/html', body: '<title>wait</title><script>const c = new AudioContext(); c.resume().catch(() => {}); setTimeout(() => { document.title = c.state }, 1200)</script>' }))
+  await page.goto('./bare')
+  await expect(page).not.toHaveTitle('wait')
+  const got = await page.title()
+  test.info().annotations.push({ type: 'without a gesture', description: `${browserName}: ${got}` })
+  // Where this fails, the tests below show that the app starts, but not that it starts in time for the gesture rule.
+  if (browserName === 'chromium') expect(got).toBe('suspended')
+})
+test('the button turns the sound on, plays a test and measures it', async ({ page }) => {
+  await openFlat(page)
+  await expect(status(page)).toHaveText('Sound off')
+  await page.getByRole('button', { name: 'Turn on sound' }).click()
+  await expect(status(page)).toHaveText('Sound on')
+  await page.getByRole('button', { name: 'I hear nothing' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Sound' })
+  await dialog.getByRole('button', { name: 'Test sound' }).click()
+  await expect(dialog.locator('.result')).toHaveText(/The page sent two notes to your device \(-\d+\.\d dB\)/)
+  await dialog.getByText('Technical details').click()
+  await expect(dialog.locator('.facts').getByText(/running, \d+ Hz/)).toBeVisible()
+  await expect(dialog.locator('.log').getByText('test sound measured').first()).toBeVisible()
+})
+test('the first key played starts the sound and is heard', async ({ page, hasTouch }) => {
+  await openFlat(page)
+  if (hasTouch) await key(page).tap()
+  else await key(page).click()
+  await heard(page)
+  await expect(status(page)).toHaveText('Sound on')
+})
+test('Play is heard without turning the sound on first', async ({ page }) => {
+  await openFlat(page)
+  await page.getByRole('button', { name: /^Play “/ }).click()
+  await heard(page)
+})
+test('asks iOS for media playback before the first context', async ({ page }) => {
+  await page.addInitScript(() => {
+    const session = { type: 'auto' }, Real = AudioContext
+    Object.defineProperty(navigator, 'audioSession', { value: session })
+    window.AudioContext = class extends Real { constructor(o?: AudioContextOptions) { super(o); document.documentElement.dataset.session = session.type } }
+  })
+  await openFlat(page)
+  await page.getByRole('button', { name: 'Turn on sound' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-session', 'playback')
+})
+test('a sound engine that cannot be loaded is explained, and can be tried again', async ({ page }) => {
+  // Blocking the file on the network does not reach the request a worklet makes, so the browser's own call is made to fail.
+  await page.addInitScript(() => {
+    const load = AudioWorklet.prototype.addModule
+    AudioWorklet.prototype.addModule = function (...a) {
+      return document.documentElement.dataset.engine === 'back' ? load.apply(this, a) : Promise.reject(new DOMException('Unable to load a worklet module.', 'AbortError'))
+    }
+  })
+  await openFlat(page)
+  await page.getByRole('button', { name: 'Turn on sound' }).click()
+  await expect(page.getByRole('alert')).toContainText('Sound could not start')
+  await expect(status(page)).toHaveText('Sound failed')
+  await page.evaluate(() => { document.documentElement.dataset.engine = 'back' })
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(status(page)).toHaveText('Sound on')
+  await key(page).click()
+  await heard(page)
+})
+test('a paused context comes back with the next tap on a key', async ({ page }) => {
+  await watchContexts(page)
+  await openFlat(page)
+  await page.getByRole('button', { name: 'Turn on sound' }).click()
+  await expect(status(page)).toHaveText('Sound on')
+  // The two notes of the start must be over, or what they left on the meter would count as the key.
+  await silent(page)
+  await page.evaluate(() => (window as unknown as { contexts: AudioContext[] }).contexts[0].suspend())
+  await expect(status(page)).toHaveText('Sound paused')
+  await key(page).click()
+  // Listening comes first: so short a tap is on the meter for less than a second.
+  await heard(page)
+  await expect(status(page)).toHaveText('Sound on')
+  expect(await count(page)).toBe(1)
+})
+test('a context with a frozen clock is replaced on a tap, and the song goes on', async ({ page }) => {
+  await watchContexts(page)
+  await openFlat(page)
+  await page.getByRole('button', { name: /^Play “/ }).click()
+  await heard(page)
+  await page.evaluate(() => { const c = (window as unknown as { contexts: (AudioContext & { stopped: number })[] }).contexts[0]; c.stopped = c.currentTime })
+  await expect(status(page)).toHaveText('Interrupted')
+  // One repair without a tap comes first; it cannot help here.
+  await page.waitForTimeout(2600)
+  await page.locator('.scope').click()
+  await expect(status(page)).toHaveText('Sound on')
+  expect(await count(page)).toBe(2)
+  await expect(page.locator('.go:visible')).toHaveText('Stop')
+  await heard(page)
+})

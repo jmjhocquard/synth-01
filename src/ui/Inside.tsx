@@ -4,7 +4,7 @@ import { TELE } from '../audio/protocol.ts'
 import { OUTPUTS } from '../spec/instrument.ts'
 import type { LayerId } from '../three/model.ts'
 import { Slide, portName } from './parts.tsx'
-import { useUi, view } from './ui.ts'
+import { landOn, setUi, useUi, view } from './ui.ts'
 
 const LAYERS: { id: LayerId; name: string; text: string }[] = [
   { id: 'panel', name: 'Control panel', text: 'Knobs, faders, switches and jacks. Each one moves a value in the sound engine directly; nothing here is painted on.' },
@@ -18,6 +18,7 @@ const LAYERS: { id: LayerId; name: string; text: string }[] = [
 export function Inside() {
   const [open, setOpen] = useState(1), [layer, setLayer] = useState<LayerId | null>(null)
   const list = useRef<HTMLUListElement>(null), stats = useRef<HTMLDListElement>(null), three = useUi((u) => u.stage === 'ready' && !u.flat)
+  // Set once the camera has been told to look inside, which opens everything.
   useEffect(() => { view.stage?.setOpen(open) }, [open])
   useEffect(() => { view.stage?.only(layer) }, [layer])
   useEffect(() => {
@@ -39,7 +40,7 @@ export function Inside() {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard
     <section className="side" aria-label="Inside the instrument" tabIndex={0}>
-      <h2>Inside</h2>
+      <div className="bar"><h2>Inside the instrument</h2><button type="button" onClick={(e) => { setUi({ inside: false }); landOn(e, '.cam [aria-pressed]', '#main') }}>Close it up</button></div>
       {three && <Slide label="Take apart" value={open} min={0} max={1} step={0.01} text={`${Math.round(open * 100)}%`} onChange={setOpen} />}
       <div className="layers" role="group" aria-label="Show one layer">
         {three && <button type="button" aria-pressed={layer === null} onClick={() => setLayer(null)}>Everything</button>}

@@ -1,6 +1,9 @@
 import { host } from '../audio/host.ts'
+import { TELE } from '../audio/protocol.ts'
 import { type RenderJob, jobSeconds } from '../audio/render.ts'
 import type { WavFormat } from '../audio/wav.ts'
+import { MidiError, readMidi } from '../music/midifile.ts'
+import { fromMidi } from '../project/frommidi.ts'
 import { USER_SAMPLE } from '../dsp/samples.ts'
 import { PARTS, type Score, swung, unswung } from '../dsp/score.ts'
 import type { SampleData } from '../dsp/voice.ts'
@@ -8,7 +11,7 @@ import { voicing, isScale } from '../music/theory.ts'
 import { type Project, ProjectError, parsePatch, parseProject } from '../project/schema.ts'
 import { mustParam, outputById } from '../spec/instrument.ts'
 import { fromNorm } from '../spec/values.ts'
-import { lastProject, loadSample, saveProject, storeSample, tidySamples } from './db.ts'
+import { copyName, db, dropUnsaved, keepUnsaved, lastProject, loadSample, restoreUnsaved, saveProject, storeSample, tidySamples } from './db.ts'
 import { addNote, edit, editPatternAt, editPart, endGesture, loadPatch, notify, openProject, say, setParam, setState, state, useStore } from './store.ts'
 
 const lean = (p: Project): Score => ({ ...p, parts: p.parts.map((x) => ({ ...x, params: {}, cables: [] })) })
@@ -74,9 +77,12 @@ export async function power(): Promise<boolean> {
 
 // ---- transport ------------------------------------------------------------------
 
+/** Where the song was last heard, for an engine that has to be replaced while it plays. */
+let songAt = 0
 export async function play(from: number | null = 0) {
   if (!(await power())) return
   flushArrange()
+  if (from !== null) songAt = from
   host.send({ t: 'play', from, countIn: 0 })
   setState({ playing: true })
 }
@@ -89,6 +95,7 @@ export const toggle = () => (state().playing ? stop() : void play())
 export function panic() {
   host.send({ t: 'panic' })
   heldBy.clear()
+  kept.clear()
   tellKeys()
   wheels.bend = 0
   for (const f of turning) f()
@@ -102,7 +109,7 @@ export async function record() {
   const wasPlaying = state().playing
   if (state().project.mode === 'song') edit('', (p) => ({ ...p, mode: 'pattern' }))
   flushArrange()
-  if (!wasPlaying) host.send({ t: 'play', from: 0, countIn: 16 })
+  if (!wasPlaying) { songAt = 0; host.send({ t: 'play', from: 0, countIn: 16 }) }
   setState({ playing: true, recording: true })
   say(wasPlaying ? 'Recording notes' : 'Recording after a one bar count-in')
 }
@@ -121,8 +128,18 @@ export function onKeys(f: (notes: ReadonlySet<number>) => void) {
   return () => void active.delete(f)
 }
 
+/** Presses that ended while Hold was on. They sound until the next press by hand. */
+const kept = new Set<string>()
+const byHand = (source: string) => /^(kb|flat|3d|midi):/.test(source)
+const letGo = () => { for (const k of [...kept]) drop(k) }
+export function setHold(hold: boolean) {
+  setState({ hold })
+  if (!hold) letGo()
+}
 export function noteOn(source: string, note: number, velocity: number) {
-  if (heldBy.has(source)) noteOff(source)
+  // The first key of a new chord replaces the chord that was held.
+  if (kept.size && byHand(source) && ![...heldBy.keys()].some((k) => byHand(k) && !kept.has(k))) letGo()
+  if (heldBy.has(source)) drop(source)
   const s = state(), p = s.project
   const notes = voicing(note, s.chord, s.lock, p.key, isScale(p.scale) ? p.scale : 'chromatic')
   const held = { part: s.focus, notes }
@@ -132,7 +149,7 @@ export function noteOn(source: string, note: number, velocity: number) {
     void power().then((ok) => {
       const still = heldBy.get(source) === held
       // A tap already over is still played if the sound was quick to start, unless the finger has slid on.
-      if (!ok || (!still && (heldBy.has(source) || performance.now() - pressed > 500))) return
+      if (!ok || (!still && (heldBy.has(source) || performance.now() - pressed > 1500))) return
       for (const n of notes) host.send({ t: 'on', part: held.part, note: n, vel: velocity })
       if (!still) lift(held)
     })
@@ -146,6 +163,11 @@ function lift(h: { part: number; notes: number[] }) {
   for (const n of h.notes) if (![...heldBy.values()].some((x) => x.part === h.part && x.notes.includes(n))) host.send({ t: 'off', part: h.part, note: n })
 }
 export function noteOff(source: string) {
+  if (state().hold && byHand(source) && heldBy.has(source)) kept.add(source)
+  else drop(source)
+}
+function drop(source: string) {
+  kept.delete(source)
   const h = heldBy.get(source)
   if (!h) return
   heldBy.delete(source)
@@ -154,7 +176,7 @@ export function noteOff(source: string) {
   tellKeys()
 }
 export function releaseSources(prefix: string) {
-  for (const k of [...heldBy.keys()]) if (k.startsWith(prefix)) noteOff(k)
+  for (const k of [...heldBy.keys()]) if (k.startsWith(prefix)) drop(k)
 }
 
 let quantize = 1
@@ -225,7 +247,7 @@ export async function importSample(file: File) {
     const a = await ctx.decodeAudioData(await file.arrayBuffer())
     const n = Math.min(a.length, a.sampleRate * 60)
     const data = new Float32Array(n)
-    for (let c = 0; c < a.numberOfChannels; c++) { const d = a.getChannelData(c); for (let i = 0; i < n; i++) data[i] += d[i] / a.numberOfChannels }
+    for (let c = 0; c < a.numberOfChannels; c++) { const d = a.getChannelData(c); for (let i = 0; i < n; i++) if (Number.isFinite(d[i])) data[i] += d[i] / a.numberOfChannels }
     let peak = 0
     for (const x of data) peak = Math.max(peak, Math.abs(x))
     if (n < 64 || peak < 1e-4) return notify('error', 'That file is silent.')
@@ -265,12 +287,19 @@ export const fileName = (s: string) => s.replace(/[^\p{L}\p{N} _-]+/gu, '').trim
 export async function openFile(file: File) {
   if (file.size > 10 * 1024 * 1024) return notify('error', 'That file is too large to be a SYNTH-01 project or sound.')
   try {
+    if (/\.midi?$/i.test(file.name)) {
+      const { project, left } = fromMidi(readMidi(new Uint8Array(await file.arrayBuffer())), file.name)
+      openProject(project, null)
+      void saveNow()
+      return notify('info', left ? `${file.name} opened as a new project. It did not all fit: left out ${left}.` : `${file.name} opened as a new project.`)
+    }
     const raw: unknown = JSON.parse(await file.text())
     if ((raw as { format?: string })?.format === 'synth-01-patch') return loadPatch(parsePatch(raw))
     openProject(parseProject(raw), null)
+    void saveNow()
     say('Project opened')
   } catch (e) {
-    notify('error', e instanceof ProjectError ? e.message : 'That file could not be read.')
+    notify('error', e instanceof ProjectError || e instanceof MidiError ? e.message : 'That file could not be read.')
   }
 }
 
@@ -307,7 +336,8 @@ function save(): Promise<boolean> {
       if (r.forked) notify('info', 'Another tab changed this project, so this version was saved as a copy.')
       if (here()) {
         setState({ projectId: r.id, saved: state().project === data ? 'clean' : 'pending' })
-        if (r.forked) setState({ project: { ...state().project, name: r.name } })
+        if (state().saved === 'clean') dropUnsaved()
+        if (r.forked) rename(r.name)
       }
       return true
     } catch {
@@ -319,7 +349,23 @@ function save(): Promise<boolean> {
   line = run
   return run
 }
+/** Gives the project another name, also in the steps Undo goes back to: they belong to the renamed project now. */
+const rename = (name: string) => setState((s) => ({ project: { ...s.project, name }, past: s.past.map((p) => ({ ...p, name })), future: s.future.map((p) => ({ ...p, name })) }))
 export const saveNow = () => { clearTimeout(timer); return save() }
+
+/** Keeps the stored project as it is and goes on in a copy. False when nothing could be stored; the project is then unchanged. */
+export async function saveCopy(): Promise<boolean> {
+  if (!(await saveNow())) return false
+  const { loads, project, projectId, past, future } = state(), old = rows.get(loads) ?? projectId
+  const name = copyName(project.name, (await db.projects.toArray()).map((r) => r.name))
+  rows.delete(loads)
+  setState({ projectId: null })
+  rename(name)
+  if (await saveNow()) { notify('info', `You are now working in ${name}.`); return true }
+  if (old) rows.set(loads, old)
+  setState({ projectId: old, project: { ...state().project, name: project.name }, past, future })
+  return false
+}
 
 let started = false
 export function boot(fallback: () => Project) {
@@ -327,7 +373,7 @@ export function boot(fallback: () => Project) {
   started = true
   host.configure({
     score: () => state().project,
-    ready: () => {
+    ready: (again) => {
       wheels.mod.forEach((value, part) => { if (value) host.send({ t: 'wheel', part, value }) })
       sent.fill(null)
       host.send({ t: 'score', score: state().project, instant: true })
@@ -335,19 +381,24 @@ export function boot(fallback: () => Project) {
       const pr = state().probe
       host.send({ t: 'probe', output: pr ? outputById.get(pr)!.index : -1 })
       sendAllSamples()
+      // A new engine after a frozen one goes on where the song was.
+      if (again && state().playing) host.send({ t: 'play', from: songAt, countIn: 0 })
     },
     failed: () => {
       heldBy.clear()
+      kept.clear()
       tellKeys()
       setState({ playing: false, recording: false })
       finishRecording()
     },
   })
+  host.onTele(() => { if (host.tele[TELE.playing]) songAt = host.tele[TELE.pos] })
   host.onEnded = () => setState({ playing: false })
   let loads = state().loads
   useStore.subscribe((s) => s.project, (b, a) => {
     if (state().loads !== loads) {
       loads = state().loads
+      songAt = 0
       clearTimeout(timer)
       sent.fill(null)
       host.send({ t: 'panic' })
@@ -372,14 +423,22 @@ export function boot(fallback: () => Project) {
   useStore.subscribe((s) => s.probe, (p) => host.send({ t: 'probe', output: p ? outputById.get(p)!.index : -1 }))
   window.addEventListener('beforeunload', (e) => { if (state().saved === 'failed') e.preventDefault() })
   // Fingers cannot lift keys the page no longer sees.
-  window.addEventListener('blur', () => releaseSources('kb:'))
+  window.addEventListener('blur', () => { for (const k of [...heldBy.keys()]) if (k.startsWith('kb:')) noteOff(k) })
+  let left = false
+  window.addEventListener('pagehide', () => {
+    const { saved, project, projectId, loads } = state()
+    left = saved !== 'clean' && keepUnsaved(rows.get(loads) ?? projectId, project)
+  })
+  // Back from the browser's memory, with everything as it was.
+  window.addEventListener('pageshow', () => { if (left) { left = false; void saveNow() } })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
-      releaseSources('kb:')
-      if (state().saved === 'pending') void saveNow()
+      for (const by of ['kb:', 'flat:', '3d:']) releaseSources(by)
+      // A page being left has written its work down already.
+      if (state().saved === 'pending' && !left) void saveNow()
     }
   })
-  return tidySamples().then(lastProject)
+  return restoreUnsaved().catch(() => {}).then(tidySamples).then(lastProject)
     .catch((e) => {
       notify('error', e instanceof ProjectError ? `Your last project could not be opened. ${e.message} It is still listed under Projects.` : 'This browser is blocking storage, so projects cannot be kept here.')
       return null

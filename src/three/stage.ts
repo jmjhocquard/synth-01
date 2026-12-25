@@ -8,13 +8,14 @@ import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
 import { type Cable, checkConnection } from '../patch/rules.ts'
-import { BODY, INPUTS, OUTPUTS, PARAMS, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
+import { BODY, DECK, INPUTS, OUTPUTS, PARAMS, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
 import { clamp, fromNorm, isStepped, toNorm } from '../spec/values.ts'
 import * as engine from '../state/engine.ts'
-import { type Mode, edit, endGesture, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
+import { edit, endGesture, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
 import { drawDisplay, touched } from '../ui/display.ts'
 import { CABLE_COLORS } from '../patch/colors.ts'
 import { CableGeometry, cableMaterial } from './cable.ts'
+import { moved } from './orbit.ts'
 import { Bed, type Lie, POINTS, type Spot } from './route.ts'
 import { installTone } from './tone.ts'
 import { InstrumentModel, type LayerId, poseOf } from './model.ts'
@@ -93,6 +94,9 @@ function contact(b: Box3): Mesh {
   return m
 }
 
+/** What the camera shows. `studio` means out of sight: nothing is drawn. */
+export type Pose = 'instrument' | 'patch' | 'inside' | 'studio'
+
 export class Stage {
   readonly renderer: WebGLRenderer
   readonly scene = new Scene()
@@ -115,7 +119,7 @@ export class Stage {
   private goal: View | null = null
   private open = 0
   private openGoal = 0
-  private mode: Mode = 'instrument'
+  private mode: Pose = 'instrument'
   private env: ReturnType<typeof studio>
   private key: DirectionalLight
   private reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -134,9 +138,12 @@ export class Stage {
   private dead = false
   private ready: () => void
   private userMoved = false
+  /** A place chosen while the case was still opening or closing. Its parts were moving then, so it is aimed at again once they rest. */
+  private spot = ''
   private soft: boolean
   /** Average time one frame really takes, from back-to-back frames. */
   private cost = 16
+  private drawing = false
   private chained = false
   private timer = 0
 
@@ -181,8 +188,9 @@ export class Stage {
     c.minPolarAngle = 0.12
     c.zoomSpeed = 0.7
     c.rotateSpeed = 0.55
-    c.addEventListener('change', () => this.invalidate())
-    c.addEventListener('start', () => { this.goal = null; this.userMoved = true })
+    // The frame being drawn finds out by itself whether another is needed.
+    c.addEventListener('change', () => { if (!this.drawing) this.invalidate() })
+    c.addEventListener('start', () => { this.goal = null; this.spot = ''; this.userMoved = true })
 
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     loader.load(MODULE_URL, (g) => { if (!this.dead) this.begin(g.scene) }, (e) => on.progress(e.total ? e.loaded / e.total : 0), (e) => on.failed(e instanceof Error ? e.message : 'The 3D model could not be loaded.'))
@@ -239,8 +247,8 @@ export class Stage {
     )
     turn()
     m.step(1, true)
-    this.setMode(s.mode, true)
-    void document.fonts.load('500 34px "Familjen Grotesk Variable"').then(() => this.paint(true))
+    this.setMode(this.mode, true)
+    document.fonts.load('500 34px "Familjen Grotesk Variable"').then(() => this.paint(true), () => {})
     this.lights()
     this.paint(true)
     this.renderer.shadowMap.needsUpdate = true
@@ -265,16 +273,36 @@ export class Stage {
   private get narrow() {
     return this.el.clientWidth < 620
   }
-  private view(mode: Mode): View {
+  private view(mode: Pose): View {
     const tall = this.camera.aspect < 1
     const v = (x: number, y: number, z: number) => new Vector3(x, y, z).normalize()
-    if (mode === 'patch') {
-      const { w, h, rakeDeg } = BODY.panel, a = (rakeDeg * Math.PI) / 180, m = this.panel.matrixWorld
-      const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => new Vector3(x / 1000, y / 1000, 0.012).applyMatrix4(m))
-      return this.frameOn(corners, v(0, Math.cos(a), Math.sin(a) + 0.02), 0.95)
-    }
+    if (mode === 'patch') return this.panelView()
     if (mode === 'inside') return this.frameOn(corners8(this.model!.openBounds), v(-0.62, 0.5, 1), 0.98)
     return this.frameOn(corners8(this.model!.bounds), v(tall ? 0 : -0.2, tall ? 1.35 : 0.95, 1), 0.93)
+  }
+  /** The whole module panel, seen square on. */
+  private panelView(): View {
+    const { w, h, rakeDeg } = BODY.panel, a = (rakeDeg * Math.PI) / 180, m = this.panel.matrixWorld
+    const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => new Vector3(x / 1000, y / 1000, 0.012).applyMatrix4(m))
+    return this.frameOn(corners, new Vector3(0, Math.cos(a), Math.sin(a) + 0.02).normalize(), 0.95)
+  }
+  /** Goes to a place worth seeing: `whole`, `panel`, `keys`, `back`, or a module. */
+  lookAt(spot: string) {
+    if (!this.model) return
+    this.aim(spot)
+    this.spot = this.open === this.openGoal ? '' : spot
+  }
+  private aim(spot: string) {
+    if (!this.model) return
+    if (spot === 'whole') { this.userMoved = false; return this.travel(this.view('instrument'), false) }
+    if (moduleById.has(spot)) return this.focusModule(spot)
+    this.userMoved = true
+    if (spot === 'panel') return this.travel(this.panelView(), false)
+    if (spot === 'back') return this.travel(this.frameOn(corners8(this.open > 0.5 ? this.model.openBounds : this.model.bounds), new Vector3(0.42, 0.5, -1).normalize(), 0.9), false)
+    if (spot !== 'keys') return
+    const { x, y, count, whitePitch, whiteL } = DECK.keys, right = x + Math.ceil((count * 7) / 12) * whitePitch
+    const at = [[0, 0], [right, 0], [0, y + whiteL], [right, y + whiteL]].map(([px, py]) => new Vector3(px / 1000, py / 1000, 0.01).applyMatrix4(this.pivot('deck').matrixWorld))
+    this.travel(this.frameOn(at, new Vector3(0, 1.3, 1).normalize(), 0.94), false)
   }
   /** Aims and backs away until every point sits inside `fill` of the picture. */
   private frameOn(points: Vector3[], dir: Vector3, fill: number): View {
@@ -299,7 +327,7 @@ export class Stage {
     }
     return { target, dir, dist }
   }
-  setMode(mode: Mode, instant = false) {
+  setMode(mode: Pose, instant = false) {
     this.mode = mode
     if (!this.model) return
     this.userMoved = false
@@ -347,9 +375,8 @@ export class Stage {
   /** Goes round to the connectors, or back to the front. */
   turnAround() {
     if (!this.model) return
-    if (this.camera.position.z < this.controls.target.z) return this.resetView()
-    this.userMoved = true
-    this.travel(this.frameOn(corners8(this.open > 0.5 ? this.model.openBounds : this.model.bounds), new Vector3(0.42, 0.5, -1).normalize(), 0.9), false)
+    if (this.camera.position.z < this.controls.target.z) this.resetView()
+    else this.lookAt('back')
   }
   /** Keeps the camera above the table. */
   private floor() {
@@ -372,9 +399,12 @@ export class Stage {
   }
   /** Where the page itself scrolls, a finger moving up or down over the picture scrolls it, unless it holds a control. */
   private scrolls() {
-    this.renderer.domElement.style.touchAction = document.documentElement.scrollHeight > innerHeight + 4 ? 'pan-y' : 'none'
+    const m = this.el.closest('dialog') ? null : this.el.closest('main'), taller = (e: Element) => e.scrollHeight > e.clientHeight + 4
+    const page = m && getComputedStyle(m).overflowY === 'auto' ? taller(m) : !!m && taller(document.documentElement)
+    this.renderer.domElement.style.touchAction = page ? 'pan-y' : 'none'
   }
   private travel(v: View, instant: boolean) {
+    this.spot = ''
     if (instant || this.reduced.matches) {
       this.controls.target.copy(v.target)
       this.camera.position.copy(v.target).addScaledVector(v.dir, v.dist)
@@ -422,14 +452,16 @@ export class Stage {
     const gap = now - this.last
     // Only a frame that follows another at once says anything about speed. Otherwise the gap is time spent idle.
     if (this.chained && gap < 3000) { this.cost += (gap - this.cost) * 0.2; this.adapt(gap) }
+    // Camera trips, the opening case, controls and cables keep to the clock however slow the frames are. After a pause the gap says nothing, so they start gently.
+    const dt = Math.min(0.05, gap / 1000), trip = this.chained ? Math.min(0.5, gap / 1000) : dt
     this.chained = false
-    const dt = Math.min(0.05, gap / 1000)
     this.last = now
     if (this.mode === 'studio' || !this.el.clientWidth) return
     const t0 = performance.now()
     let busy = false, flowing = false
+    const from = this.goal && this.camera.position.clone()
     if (this.goal) {
-      const k = 1 - Math.exp(-7 * dt), g = this.goal
+      const k = 1 - Math.exp(-7 * trip), g = this.goal
       const off = this.camera.position.clone().sub(this.controls.target), now = new Spherical().setFromVector3(off), end = new Spherical().setFromVector3(g.dir)
       const d = MathUtils.lerp(now.radius, g.dist, k)
       // Round the instrument the short way, never through it.
@@ -441,24 +473,32 @@ export class Stage {
       busy = true
     }
     this.floor()
-    if (this.controls.update()) busy = true
+    this.drawing = true
+    if (moved(this.controls)) busy = true
+    this.drawing = false
+    // The limits on distance and angle can keep the camera short of its goal. Once it gets no closer it has arrived, or it would be drawn for ever.
+    if (from && trip > 0.002 && from.distanceTo(this.camera.position) < 1e-5) this.goal = null
     const m = this.model
     if (m) {
       if (this.open !== this.openGoal) {
-        const n = this.open + (this.openGoal - this.open) * (this.reduced.matches ? 1 : 1 - Math.exp(-5.5 * dt))
+        const n = this.open + (this.openGoal - this.open) * (this.reduced.matches ? 1 : 1 - Math.exp(-5.5 * trip))
         this.open = Math.abs(n - this.openGoal) < 0.002 ? this.openGoal : n
         m.explode(this.open)
         if (!this.open) this.shade()
+        if (this.open === this.openGoal && (this.spot || (this.mode === 'patch' && !this.userMoved))) {
+          this.scene.updateMatrixWorld()
+          if (this.spot) this.aim(this.spot); else this.travel(this.view(this.mode), false)
+        }
         this.renderer.shadowMap.needsUpdate = true
         busy = true
       }
-      if (m.step(dt, this.reduced.matches)) busy = true
+      if (m.step(trip, this.reduced.matches)) busy = true
       // Shadows are drawn only when something has moved.
       if (m.moved) {
         m.moved = false
         this.renderer.shadowMap.needsUpdate = true
       }
-      if (this.swing(dt)) busy = true
+      if (this.swing(trip)) busy = true
       const lively = host.state === 'running' && !this.reduced.matches
       if (lively) {
         this.flow += dt * 0.9
@@ -672,8 +712,9 @@ export class Stage {
     let busy = this.gliding
     for (const l of this.leads.values()) {
       if (l.sag === 1 && l.vel === 0) continue
-      l.vel += ((1 - l.sag) * 210 - l.vel * 13) * dt
-      l.sag += l.vel * dt
+      // A spring needs short steps, however long the frame was.
+      const steps = Math.ceil(dt / 0.05), d = dt / steps
+      for (let i = 0; i < steps; i++) { l.vel += ((1 - l.sag) * 210 - l.vel * 13) * d; l.sag += l.vel * d }
       if (Math.abs(1 - l.sag) < 0.002 && Math.abs(l.vel) < 0.02) { l.sag = 1; l.vel = 0 }
       busy = true
     }

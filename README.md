@@ -1,6 +1,6 @@
-# SYNTH-01
+# SYNTH-01 MK II
 
-**A modular synthesizer you can play in the browser.** Real synthesis, real patch cables, and a 3D instrument in which every knob, key and jack works.
+**A modular synthesizer you can play in the browser.** Real synthesis, real patch cables, 87 sounds, a full sequencer, and a 3D instrument in which every knob, key and jack works. On a computer or a phone.
 
 ### [▶ Play it now](https://jmjhocquard.github.io/synth-01/)
 
@@ -10,34 +10,42 @@ Nothing to install, no account, no tracking. Your music stays on your device.
 
 ## What it does
 
-- **21 modules, 98 controls, 68 jacks.** Two oscillators, wavetables, FM, sub, noise, sampler, granular cloud, multimode filter, envelopes, LFOs, arpeggiator and five effects.
-- **Patching that matters.** Any sensible pair of jacks can be connected. Modules are already wired inside, and a cable replaces that wiring.
-- **Four parts**, each a complete instrument with its own sound, patterns, level and pan.
-- **A full sequencer.** 16 to 64 steps, piano roll, swing, accents, probability, automation, scenes and songs.
-- **28 sounds and 3 demo songs**, made for this instrument.
-- **MIDI in**, with controls you can assign to your hardware. **MIDI and WAV out**, full mix or one file per part.
+- **Play at once.** Turn on the sound, choose one of **87 sounds** by name or character, and play keys or pads. Four quick controls change what matters most in each sound.
+- **Shape it.** 21 modules, 98 controls, 68 jacks: two oscillators, wavetables, FM, sub, noise, sampler, granular cloud, multimode filter, envelopes, LFOs, arpeggiator and five effects. Pictures show what each one does.
+- **Patch it.** Any sensible pair of jacks can be connected, on a diagram, in a list or with cables in 3D. Modules are already wired inside, and a cable replaces that wiring.
+- **Write with it.** Four parts, 16 to 64 steps, piano roll, repeats, ties, swing, accents, chance, automation, scenes and songs. **Seven demo songs** to take apart.
+- **Take it with you.** WAV and MIDI out, MIDI files in, MIDI keyboards with controls you can assign.
 - **Works without 3D.** A flat panel does everything the 3D view does, for keyboards, screen readers and older devices.
 
 ## Four views
 
-| Instrument | Patch Lab |
+| Perform | Shape |
 |---|---|
-| ![The instrument in 3D beside sliders for the chosen module](docs/images/instrument.webp) | ![The panel seen from the front, with patch cables listed at the side](docs/images/patch-lab.webp) |
-| **Studio** | **Inside** |
-| ![Mixer and step sequencer](docs/images/studio.webp) | ![The instrument taken apart into panel, boards, keyboard and case](docs/images/inside.webp) |
+| ![Perform: the instrument in 3D, a display, four quick controls and the list of sounds](docs/images/perform.webp) | ![Shape: knobs and pictures of the filter, envelopes and amplifier](docs/images/shape.webp) |
+| **Patch** | **Sequence** |
+| ![Patch: modules as a diagram with their cables, and the cables as a list](docs/images/patch.webp) | ![Sequence: the step grid with a chord progression, and the tools for changing notes](docs/images/sequence.webp) |
 
-![Close view of knobs, faders, cables and keys in the browser](docs/images/close-up.webp)
+The 3D instrument turns, opens and comes close, and every control on it works.
 
-| On a phone | Studio on a phone | Flat panel |
-|---|---|---|
-| ![Instrument and keyboard on a phone](docs/images/phone.webp) | ![Mixer on a phone](docs/images/phone-studio.webp) | ![The flat panel with a held chord](docs/images/flat-panel.webp) |
+| Close up | Taken apart |
+|---|---|
+| ![Close view of the filter's knobs, faders and a cable in the browser](docs/images/close-up.webp) | ![The instrument taken apart into panel, boards, keyboard and case](docs/images/inside.webp) |
+
+| Perform on a phone | Shape on a phone | Patch on a phone | Sequence on a phone |
+|---|---|---|---|
+| ![Display, four knobs and a keyboard on a phone](docs/images/phone.webp) | ![The filter on a phone](docs/images/phone-shape.webp) | ![The patch diagram on a phone](docs/images/phone-patch.webp) | ![The step grid on a phone](docs/images/phone-sequence.webp) |
+
+Without WebGL, a flat panel takes the place of the 3D view:
+
+![The flat panel with a held chord](docs/images/flat-panel.webp)
 
 ## Quick start
 
-1. Press **Play** to hear the demo song, or play the keys on screen.
-2. Drag a knob up or down. Shift makes it finer. Double-press resets it.
-3. Drag from an output jack (solid ring) to an input jack (thin ring) to patch a cable.
-4. Drag beside the instrument to turn it. Scroll or pinch to zoom.
+1. Press **Turn on sound**, then play the keys, or press **Play** to hear a song.
+2. Turn a knob: drag up or down with a mouse, sideways with a finger. Press it twice to reset it.
+3. In **Patch**, press an output and then an input to connect them.
+
+**No sound on a phone?** Press the speaker at the top. The Sound page tests the output and says what is wrong. On an iPhone, switch silent mode off if it stays quiet.
 
 | Key | Action |
 |---|---|
@@ -69,14 +77,14 @@ More in [architecture](docs/ARCHITECTURE.md) and [industrial design](docs/INDUST
 | Browser | Works | Notes |
 |---|---|---|
 | Chrome, Edge | Everything | |
-| Firefox | Everything | Exports take up to twice as long as in Chrome |
+| Firefox | Everything | Exports can take longer than in Chrome |
 | Safari | Everything but MIDI input | Safari has no Web MIDI |
 
 Tested automatically in Chromium, Firefox and WebKit, and in simulated phones. **Not tested on a physical iPhone, iPad or Android device, or in Safari itself.** Sound needs a click, tap or key press first; browsers require it. Without WebGL 2 you get the flat panel.
 
 ## Measured performance
 
-On a desktop PC with a Radeon RX 9070 XT, in Chrome, at 1440 x 900 and 1.5 pixels per CSS pixel. Four runs with the files on the same machine, while it was also doing other work, and one run (25 December 2026) against the public site over a fast home connection, with nothing else using the graphics card.
+**These speed figures were measured with version 1.0.0** and have not been repeated for 2.0.0; the 3D scene and the way sound is computed are nearly the same, the interface around them is new. On a desktop PC with a Radeon RX 9070 XT, in Chrome, at 1440 x 900 and 1.5 pixels per CSS pixel. Four runs with the files on the same machine, while it was also doing other work, and one run (25 December 2026) against the public site over a fast home connection, with nothing else using the graphics card.
 
 | | |
 |---|---|
@@ -110,20 +118,22 @@ pnpm dev                                  # http://127.0.0.1:4340
 pnpm lint && pnpm build && pnpm test      # checks, production build, unit and sound tests
 pnpm exec playwright install              # once
 pnpm test:e2e                             # five browser setups, against the build
+node scripts/pictures.mjs pictures        # every view at five screen sizes
+pnpm measure                              # loudness of every sound and song
 ```
 
 `SYNTH_URL=https://… pnpm test:e2e` runs the browser tests against a published site. `scripts/check-3d.mjs` and `scripts/measure-app.mjs` check and measure the 3D view on a real graphics card. To rebuild the model, set `BLENDER_EXE` and run `blender/scripts/run.sh all`.
 
 ### Publishing and going back
 
-Pushing a version tag (`v1.2.3`) builds, tests and publishes that commit to GitHub Pages, then runs the browser tests again on the public site; nothing else publishes. To go back to an earlier release, give its commit a new, higher version tag and push that: `git tag -a v1.2.4 'v1.2.2^{}' -m 'Go back to 1.2.2' && git push origin v1.2.4`. Existing tags are never moved. Projects stay in each visitor's browser and are not touched by publishing.
+Pushing a version tag (`v1.2.3`) builds, tests and publishes that commit to GitHub Pages, then runs the browser tests again on the public site; nothing else publishes. To go back to an earlier release, give its commit a new, higher version tag and push that: `git tag -a v1.2.4 'v1.2.2^{}' -m 'Go back to 1.2.2' && git push origin v1.2.4`. A tag such as `v2.1.0-preview.1` publishes that version at `mk2/` beside the release, which stays as it is. Push one tag at a time: a newer one takes the place of one that is still waiting. Existing tags are never moved. Projects stay in each visitor's browser and are not touched by publishing.
 
-Before release, two rounds of four reviews each were made by AI agents that had not worked on the code. Their findings and fixes are in [docs/REVIEWS.md](docs/REVIEWS.md).
+Each release was reviewed by AI agents that had not worked on the code. Their findings and fixes are in [docs/REVIEWS.md](docs/REVIEWS.md).
 
 ## Licence and credits
 
 Code, 3D model, sounds, songs and images are original and released under the [MIT licence](LICENSE).
 
-Built with React, Three.js, Zustand, Zod, Dexie (Apache 2.0), meshoptimizer, Phosphor Icons and the typeface Familjen Grotesk (SIL Open Font License). Their licences are in [third-party-notices.txt](public/third-party-notices.txt).
+Built with React, Three.js, Zustand, Zod, Dexie (Apache 2.0), meshoptimizer, Phosphor Icons and the typefaces Familjen Grotesk and Departure Mono (SIL Open Font License). Their licences are in [third-party-notices.txt](public/third-party-notices.txt). The headings use the instrument's own engraved alphabet.
 
 SYNTH-01 is an independent project. It is not connected to any maker of instruments, and no existing product was used as a model.

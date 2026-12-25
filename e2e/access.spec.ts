@@ -1,22 +1,30 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, openFlat, test, view } from './app.ts'
+import { expect, menu, openFlat, test, view } from './app.ts'
 
 const check = async (page: Page) => {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()
   expect(r.violations.map((v) => `${v.id} ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
 }
-for (const v of ['Instrument', 'Patch Lab', 'Studio', 'Inside']) {
+for (const v of ['Perform', 'Shape', 'Patch', 'Sequence']) {
   test(`${v} has no automatic accessibility violations`, async ({ page }) => {
     await openFlat(page)
     await view(page, v)
     await check(page)
   })
 }
-for (const b of [/^Project:/, /^Export$/, /^Settings and MIDI$/, /^Help$/, /^Choose a sound/]) {
-  test(`dialog ${b.source.replace(/\W+/g, ' ').trim()} is accessible and closes with Escape`, async ({ page }) => {
+test('the opened instrument has no automatic accessibility violations', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  await page.getByRole('button', { name: 'Look inside' }).click()
+  await expect(page.getByRole('heading', { name: 'Inside the instrument' })).toBeVisible()
+  await check(page)
+})
+for (const b of ['Projects and demo songs', 'Export and record', 'Settings and MIDI', 'Sound output', 'Help', 'Save sound']) {
+  test(`dialog ${b} is accessible and closes with Escape`, async ({ page }) => {
     await openFlat(page)
-    await page.getByRole('button', { name: b }).click()
+    if (b === 'Save sound') await page.getByRole('button', { name: b }).click()
+    else await menu(page, b)
     await expect(page.getByRole('dialog')).toBeVisible()
     await check(page)
     await page.keyboard.press('Escape')
@@ -27,7 +35,7 @@ for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1024, 768], [1440, 9
   test(`fits ${w} by ${h}`, async ({ page }, info) => {
     await page.setViewportSize({ width: w, height: h })
     await openFlat(page)
-    for (const v of ['Instrument', 'Patch Lab', 'Studio', 'Inside']) {
+    for (const v of ['Perform', 'Shape', 'Patch', 'Sequence']) {
       await view(page, v)
       const bad = await page.evaluate(() => {
         const out: string[] = [], W = document.documentElement.clientWidth

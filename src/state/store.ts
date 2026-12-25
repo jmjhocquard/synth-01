@@ -7,7 +7,7 @@ import { type Patch, type Project, type ProjectPart, MAX_NOTES, MAX_PATTERNS, em
 import { PARAMS, mustParam } from '../spec/instrument.ts'
 import { sanitize } from '../spec/values.ts'
 
-export type Mode = 'instrument' | 'patch' | 'studio' | 'inside'
+export type Mode = 'perform' | 'shape' | 'patch' | 'sequence'
 export interface Notice { id: number; kind: 'info' | 'error'; text: string }
 export interface Hover { kind: 'param' | 'port' | 'other'; id: string }
 
@@ -35,6 +35,8 @@ interface State {
   chord: ChordId
   lock: boolean
   octave: number
+  /** Notes stay down after the key is lifted, until the next press. */
+  hold: boolean
   touchVelocity: number
   notices: Notice[]
   announce: string
@@ -43,9 +45,9 @@ interface State {
 }
 export const useStore = create<State>()(
   subscribeWithSelector((): State => ({
-    project: newProject(), projectId: null, loads: 0, saved: 'clean', past: [], future: [], focus: 0, mode: 'instrument', module: 'filter',
+    project: newProject(), projectId: null, loads: 0, saved: 'clean', past: [], future: [], focus: 0, mode: 'perform', module: 'filter',
     hover: null, pending: null, cable: null, probe: null, page: 0, playing: false, recording: false, chord: 'off', lock: false,
-    octave: 0, touchVelocity: 0.8, notices: [], announce: '', learn: null, ccMap: {},
+    octave: 0, hold: false, touchVelocity: 0.8, notices: [], announce: '', learn: null, ccMap: {},
   })),
 )
 const get = useStore.getState
@@ -115,7 +117,7 @@ export function setFocus(focus: number) {
 }
 export function loadPatch(x: Patch) {
   endGesture()
-  editPart('', (p) => ({ ...p, name: x.name.slice(0, 40), params: { ...x.params }, cables: x.cables.map((c) => ({ ...c, id: cableId() })) }))
+  editPart('', (p) => ({ ...p, name: x.name.slice(0, 40), params: { ...x.params }, quick: x.quick && [...x.quick], cables: x.cables.map((c) => ({ ...c, id: cableId() })) }))
   set({ pending: null, cable: null, announce: `Loaded ${x.name} into part ${'ABCD'[get().focus]}` })
 }
 export function openProject(project: Project, projectId: string | null) {
@@ -189,6 +191,18 @@ export function addNote(n: Partial<Note> & Pick<Note, 'start' | 'pitch'>, key = 
   const id = nextNoteId(cur)
   editPattern(key, (p) => ({ ...p, notes: [...p.notes, { length: 1, velocity: 0.8, accent: false, probability: 1, ...n, id }] }))
   return id
+}
+/** Adds several notes in one undo step and returns their ids, or none when the pattern is full. */
+export function addNotes(list: readonly Omit<Note, 'id'>[]): number[] {
+  const cur = pattern(), first = nextNoteId(cur)
+  if (!list.length) return []
+  if (cur.notes.length + list.length > MAX_NOTES) {
+    notify('error', `A pattern holds ${MAX_NOTES} notes.`)
+    return []
+  }
+  endGesture()
+  editPattern('', (p) => ({ ...p, notes: [...p.notes, ...list.map((n, i) => ({ ...n, id: first + i }))] }))
+  return list.map((_, i) => first + i)
 }
 export const changeNotes = (ids: ReadonlySet<number>, fn: (n: Note) => Note, key: string) =>
   editPattern(key, (p) => ({ ...p, notes: p.notes.map((n) => (ids.has(n.id) ? fn(n) : n)) }))

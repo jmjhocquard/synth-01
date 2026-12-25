@@ -1,6 +1,7 @@
 name: Test and publish
 
 # Every push is tested. Only a version tag is published, so the live site is always the build of a release.
+# A tag like v2.0.0-preview.1 adds a preview at mk2/ and leaves the release at the root as it is. Any other tag with a hyphen is refused.
 on:
   push:
     branches: [main]
@@ -31,46 +32,152 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm build
-      - run: pnpm test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist
           retention-days: 7
 
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        # The sound engine's tests take minutes each, so they run side by side. The last part takes every file the others leave.
+        part: ['-E ^tests/unit', '-E ^tests/dsp/controls', '-E ^tests/dsp/jacks', '-E ^tests/dsp/system', '-E ^tests/dsp/voice', '-vE ^tests/(unit|dsp/(controls|jacks|system|voice))']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run --reporter=verbose $(find tests -name '*.test.ts' | grep $PART)
+        env:
+          PART: ${{ matrix.part }}
+
   browsers:
     needs: build
     uses: ./.github/workflows/browsers.yml
 
+  # Measures every sound and song, and photographs every view. Nothing here can fail a release: the results are for looking at.
+  report:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    needs: build
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Measure sounds and songs, take pictures
+        shell: bash
+        env:
+          HOME: /root
+        run: |
+          mkdir -p report
+          node scripts/measure-content.ts x demos > report/songs.txt &
+          node scripts/compare-sounds.ts 25 > report/alike.txt &
+          node scripts/measure-content.ts x trims > report/sounds.txt &
+          wait
+          cp src/content/trims.json report/
+          node scripts/pictures.mjs report/pictures | tee report/pictures.txt
+          cat report/songs.txt report/alike.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report
+          path: report
+          retention-days: 7
+
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, browsers]
+    needs: [build, unit, browsers]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # One at a time, or a slow preview could put the old release back over a new one.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     outputs:
-      site: ${{ steps.deploy.outputs.page_url }}
+      site: ${{ steps.deploy.outputs.page_url }}${{ contains(github.ref, '-preview.') && 'mk2/' || '' }}
+    env:
+      PREVIEW: ${{ contains(github.ref, '-preview.') && 'yes' || '' }}
+      SITE: https://jmjhocquard.github.io/synth-01/
     steps:
+      - name: Refuse a tag that is neither a release nor a preview
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]] || { echo "$GITHUB_REF_NAME is neither vX.Y.Z nor vX.Y.Z-preview.N"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
+      - if: ${{ !env.PREVIEW }}
+        run: mv dist site
+      # A preview (v2.0.0-preview.1) never replaces the release: the released version is built again for the root, and the preview goes into mk2/.
+      - name: Find the release that is live, the one with the highest number
+        if: env.PREVIEW
+        id: released
+        run: |
+          tag=$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY" | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          echo "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - if: env.PREVIEW
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ steps.released.outputs.tag }}
+          path: released
+      - if: env.PREVIEW
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: env.PREVIEW
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Put the preview beside the release, and stop if the release would change
+        if: env.PREVIEW
+        run: |
+          (cd released && pnpm install --frozen-lockfile && pnpm build)
+          mv released/dist site
+          cd site
+          find . -type f -printf '%P\n' > ../released.txt
+          while IFS= read -r f; do curl -fsSL --compressed "$SITE$f" | cmp - "$f"; done < ../released.txt
+          mv ../dist mk2
+          sed -i 's#<head>#<head><meta name="robots" content="noindex">#' mk2/index.html
+          grep -q noindex mk2/index.html
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: dist
+          path: site
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
       - name: Wait until the site serves exactly these files
-        env:
-          SITE: ${{ steps.deploy.outputs.page_url }}
         run: |
-          cd dist
+          cd site
           for _ in $(seq 1 20); do
             wrong=''
             while IFS= read -r f; do curl -fsSL --compressed "$SITE$f" | cmp -s - "$f" || wrong="$wrong $f"; done < <(find . -type f -printf '%P\n')

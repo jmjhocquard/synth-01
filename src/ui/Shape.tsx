@@ -1,0 +1,134 @@
+import type * as React from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
+import { host } from '../audio/host.ts'
+import { MODULES, moduleById, mustParam } from '../spec/instrument.ts'
+import type { ModuleDef, ParamDef } from '../spec/types.ts'
+import { fromNorm, toNorm } from '../spec/values.ts'
+import { endGesture, setParam, setState, state, useStore } from '../state/store.ts'
+import { ModulePorts } from './Patch.tsx'
+import * as draw from './graphs.ts'
+import { ParamDial } from './Knob.tsx'
+import { useParam } from './parts.tsx'
+import { useNarrow , GROUPS } from './ui.ts'
+
+/** The settings of one module. Turning a knob elsewhere leaves its picture alone. */
+const useOwn = (m: ModuleDef) => useStore(useShallow((s) => { const v = s.project.parts[s.focus].params; return Object.fromEntries(m.params.map((p) => [p.id, v[p.id]])) }))
+
+/** The filter's curve, which is also a pad: across for the cutoff, up for the resonance. The two dials do the same from the keyboard. */
+function FilterPad() {
+  const p = useOwn(moduleById.get('filter')!), down = useRef<{ x: number; y: number; on: boolean } | null>(null), cut = mustParam('filter.cutoff'), res = mustParam('filter.res')
+  const move = (e: React.PointerEvent) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    setParam(cut.id, fromNorm(cut, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))))
+    setParam(res.id, fromNorm(res, Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height))))
+  }
+  const x = toNorm(cut, p['filter.cutoff']) * 100, y = 40 - p['filter.res'] * 40
+  return <div className="graph pad" title="Drag across for the cutoff, up for the resonance" onPointerDown={(e) => {
+    if (e.button || down.current) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    endGesture()
+    // A finger may be about to scroll: it has to move sideways first, or be lifted where it was put down.
+    down.current = { x: e.clientX, y: e.clientY, on: e.pointerType !== 'touch' }
+    if (down.current.on) move(e)
+  }}
+    onPointerMove={(e) => {
+      const d = down.current
+      if (!d) return
+      const dx = Math.abs(e.clientX - d.x)
+      if (!d.on && dx > 6 && dx > Math.abs(e.clientY - d.y)) d.on = true
+      if (d.on) move(e)
+    }}
+    onPointerUp={(e) => { const d = down.current; down.current = null; if (d && !d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) move(e); endGesture() }} onPointerCancel={() => { down.current = null; endGesture() }}>
+    <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path className="g-grid" d="M0 14H100M33 0V40M66.5 0V40" /><path className="g-line" d={draw.response(p)} /></svg>
+    <i style={{ left: `clamp(9px, ${x}%, 100% - 9px)`, top: `clamp(9px, ${y * 2.5}%, 100% - 9px)` }} />
+    <Flow m={moduleById.get('filter')!} />
+  </div>
+}
+/** How much is coming out of a module at this moment, as the engine reports it. */
+function Flow({ m }: { m: ModuleDef }) {
+  const bar = useRef<HTMLElement>(null), out = m.outputs.find((o) => o.key === 'out')?.index
+  useEffect(() => {
+    if (out === undefined) return
+    let shown = 0
+    return host.onTele(() => {
+      // Falls slowly, so that short peaks can be seen.
+      const v = Math.max(Math.min(1, Math.abs(host.jack(out))), shown * 0.86)
+      if (Math.abs(v - shown) < 0.004 && v > 0.004) return
+      shown = v < 0.004 ? 0 : v
+      bar.current?.style.setProperty('transform', `scaleY(${shown.toFixed(3)})`)
+    })
+  }, [out])
+  return out === undefined ? null : <b className="flow" ref={bar} aria-hidden="true" />
+}
+function Graph({ m }: { m: ModuleDef }) {
+  const p = useOwn(m), tempo = useStore((s) => s.project.tempo)
+  if (m.id === 'filter') return <FilterPad />
+  const d = m.id === 'oscA' ? draw.classic(p['oscA.wave'], p['oscA.width']) : m.id === 'oscB' ? draw.table(p['oscB.table'], p['oscB.position'])
+    : m.id === 'env1' || m.id === 'env2' ? draw.envelope(p, m.id) : m.id === 'lfo1' || m.id === 'lfo2' ? draw.lfo(p, m.id) : m.id === 'drive' ? draw.transfer(p) : m.id === 'reverb' ? draw.tail(p) : ''
+  if (!d && m.id !== 'delay') return null
+  return <div className="graph"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+    {m.id === 'delay' ? <path className="g-line" d={draw.echoes(p, tempo).map((e) => `M${e.x.toFixed(1)} 38V${(38 - e.h).toFixed(1)}`).join('')} /> : <path className="g-line" d={d} />}
+  </svg><Flow m={m} /></div>
+}
+/** Says what the control under the pointer, or the one with the focus, is for. */
+function Explain() {
+  const p = useStore((s) => (s.hover?.kind === 'param' ? mustParam(s.hover.id) : null))
+  return <p className="explain" aria-hidden="true">{p ? <><b>{p.name}</b> {p.help}</> : `${matchMedia('(pointer: coarse)').matches ? 'Touch' : 'Point at'} a control to see what it does.`}</p>
+}
+function Choice({ p }: { p: ParamDef }) {
+  const v = useParam(p.id), id = useId()
+  return <div className="choice" data-param={p.id}><label htmlFor={id}>{p.name}</label>
+    <select id={id} value={v} onChange={(e) => { endGesture(); setParam(p.id, Number(e.target.value)); endGesture() }}>{p.options!.map((o, i) => <option key={o} value={p.min + i}>{o}</option>)}</select></div>
+}
+function Toggle({ p, short }: { p: ParamDef; short?: boolean }) {
+  const v = useParam(p.id), id = useId()
+  return <div className="toggle" data-param={p.id}><label htmlFor={id} className={short ? 'sr' : ''}>{p.name}</label>
+    <input id={id} type="checkbox" role="switch" checked={v > 0.5} onChange={(e) => { endGesture(); setParam(p.id, e.target.checked ? 1 : 0); endGesture() }} /></div>
+}
+/** One control in the form that suits it. */
+export function Control({ p, size }: { p: ParamDef; size?: 'l' | 'm' | 's' }) {
+  return p.options?.length === 2 ? <Toggle p={p} /> : p.options ? <Choice p={p} /> : <ParamDial p={p} size={size} />
+}
+function Module({ m }: { m: ModuleDef }) {
+  const on = m.params.find((p) => p.id === `${m.id}.on`), live = useStore((s) => !on || s.project.parts[s.focus].params[on.id] > 0.5), chosen = useStore((s) => s.module === m.id)
+  const [wires, setWires] = useState(false), rest = m.params.filter((p) => p !== on), picks = rest.filter((p) => p.options), dials = rest.filter((p) => !p.options)
+  return <section className={`mod mod-${m.id}${live ? '' : ' off'}${chosen ? ' chosen' : ''}`} aria-label={m.name} onPointerDown={() => setState({ module: m.id })} onFocus={() => setState({ module: m.id })}>
+    <header><h3 title={m.help}>{m.title}</h3>{on && <Toggle p={on} short />}
+      {m.inputs.length + m.outputs.length > 0 && <button type="button" className="small" aria-expanded={wires} onClick={() => setWires(!wires)}>Wiring<span className="sr"> of {m.name}</span></button>}</header>
+    <Graph m={m} />
+    {picks.length > 0 && <div className="picks">{picks.map((p) => <Control key={p.id} p={p} />)}</div>}
+    <div className="dials">{dials.map((p) => <ParamDial key={p.id} p={p} size={p.id === 'filter.cutoff' || p.id === 'master.volume' ? 'l' : 'm'} />)}</div>
+    {wires && <ModulePorts m={m} />}
+  </section>
+}
+export function Shape() {
+  const narrow = useNarrow(), module = useStore((s) => s.module), here = GROUPS.find((g) => (g.of as readonly string[]).includes(module)) ?? GROUPS[0]
+  const box = useRef<HTMLDivElement>(null), [top, setTop] = useState<string | null>(null), shown = narrow ? here.id : top ?? here.id, first = useRef(here.id)
+  // Opens at the module chosen elsewhere, for instance on the 3D panel.
+  useEffect(() => { if (!narrow && first.current !== GROUPS[0].id) document.getElementById(`g-${first.current}`)?.scrollIntoView({ block: 'start' }) }, [narrow])
+  useEffect(() => {
+    const el = box.current!, point = (e: Event) => {
+      const id = (e.target as Element).closest<HTMLElement>('[data-param]')?.dataset.param
+      if (id && state().hover?.id !== id) setState({ hover: { kind: 'param', id } })
+    }
+    for (const t of ['pointerover', 'pointerdown', 'focusin']) el.addEventListener(t, point)
+    return () => { for (const t of ['pointerover', 'pointerdown', 'focusin']) el.removeEventListener(t, point); setState({ hover: null }) }
+  }, [])
+  const go = (g: (typeof GROUPS)[number]) => {
+    if (narrow) { setState({ module: g.of[0] }); return document.getElementById('main')?.scrollTo(0, 0) }
+    document.getElementById(`g-${g.id}`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }
+  const scrolled = () => {
+    const el = box.current!, y = el.scrollTop + 80, end = el.scrollTop + el.clientHeight >= el.scrollHeight - 2
+    setTop(end ? GROUPS[GROUPS.length - 1].id : (GROUPS.findLast((g) => (document.getElementById(`g-${g.id}`)?.offsetTop ?? 0) <= y) ?? GROUPS[0]).id)
+  }
+  return <div className="shape" ref={box} onScroll={narrow ? undefined : scrolled}>
+    <div className="groups"><div className="seg" role="group" aria-label="Section">{GROUPS.map((g) => <button key={g.id} type="button" aria-pressed={g.id === shown} onClick={() => go(g)}>{g.name}</button>)}</div><Explain /></div>
+    {GROUPS.filter((g) => !narrow || g === here).map((g) => <section key={g.id} id={`g-${g.id}`} className={`group group-${g.id}`} aria-labelledby={`h-${g.id}`}>
+      <h2 id={`h-${g.id}`}>{g.name}</h2>
+      <div className="mods">{g.of.map((id) => <Module key={id} m={moduleById.get(id)!} />)}</div>
+    </section>)}
+  </div>
+}
+if (import.meta.env.DEV && GROUPS.reduce((n, g) => n + g.of.length, 0) !== MODULES.length) throw new Error('A module is missing from the Shape view.')

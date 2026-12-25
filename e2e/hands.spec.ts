@@ -1,16 +1,16 @@
-import { expect, openFlat, test, view } from './app.ts'
+import { expect, menu, openFlat, test, view } from './app.ts'
 
 test('every shortcut listed in Help does what it says', async ({ page }) => {
   await openFlat(page)
   const mode = page.getByRole('navigation', { name: 'Views' }).locator('[aria-current="page"]'), said = page.locator('[aria-live="polite"]').first()
-  for (const [i, name] of ['Instrument', 'Patch Lab', 'Studio', 'Inside'].entries()) {
+  for (const [i, name] of ['Perform', 'Shape', 'Patch', 'Sequence'].entries()) {
     await page.keyboard.press(`Shift+Digit${i + 1}`)
     await expect(mode).toHaveText(name)
   }
   await page.keyboard.press('Shift+Digit1')
   for (const i of [2, 3, 4, 1]) {
     await page.keyboard.press(`Digit${i}`)
-    await expect(page.locator('.playbar [aria-pressed="true"]').first()).toContainText('ABCD'[i - 1])
+    await expect(page.locator('.parts [aria-pressed="true"]')).toContainText('ABCD'[i - 1])
   }
   await page.keyboard.press('KeyX')
   await expect(page.getByText('Octave +1', { exact: true })).toBeVisible()
@@ -38,7 +38,7 @@ test('every shortcut listed in Help does what it says', async ({ page }) => {
 })
 test('piano roll: arrows, Enter, moving, select all, duplicate and Delete, each said aloud', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Studio')
+  await view(page, 'Sequence')
   const roll = page.getByRole('application'), said = page.locator('[aria-live="polite"]').first(), notes = roll.locator('.nt')
   await roll.focus()
   const before = await notes.count()
@@ -64,20 +64,20 @@ test('piano roll: arrows, Enter, moving, select all, duplicate and Delete, each 
   for (let i = 0; i < 20; i++) await page.keyboard.press('Shift+ArrowRight')
   expect(await shape()).toBe(was)
 })
-for (const [w, h] of [[1024, 600], [390, 700]]) test(`tabbing never hides the focus behind the bottom bar at ${w} by ${h}`, async ({ page, browserName }) => {
+for (const [w, h, v] of [[1024, 600, 'Sequence'], [390, 700, 'Sequence'], [390, 700, 'Shape'], [390, 700, 'Patch']] as const) test(`tabbing never hides the focus behind a bar in ${v} at ${w} by ${h}`, async ({ page, browserName }) => {
   test.skip(browserName === 'webkit', 'Safari tabs to buttons only when the reader asks for it')
   await page.setViewportSize({ width: w, height: h })
   await openFlat(page)
-  await view(page, 'Studio')
+  await view(page, v)
   const hidden: string[] = []
   for (let i = 0; i < 70; i++) {
     await page.keyboard.press('Tab')
     const bad = await page.evaluate(() => {
-      const e = document.activeElement as HTMLElement, bar = document.querySelector('.playbar')
-      if (!e || e === document.body || bar?.contains(e)) return ''
-      const r = e.getBoundingClientRect(), b = bar!.getBoundingClientRect()
-      if (getComputedStyle(bar!).position === 'static') return ''
-      return r.height < 200 && r.top >= b.top - 2 && r.top < b.bottom ? `${e.tagName} ${e.getAttribute('aria-label') ?? e.textContent?.slice(0, 30)}` : ''
+      const e = document.activeElement as HTMLElement, r = e?.getBoundingClientRect()
+      if (!e || e === document.body || !r.width || r.height > 200) return ''
+      // The middle of what has the focus, or a part of it, must be what a finger would touch there.
+      const top = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), r.top + r.height / 2), bar = top?.closest('.dock, .deck, .groups, .top')
+      return bar && !bar.contains(e) ? `${e.tagName} ${e.getAttribute('aria-label') ?? e.textContent?.slice(0, 30)} under ${bar.className}` : ''
     })
     if (bad) hidden.push(bad)
   }
@@ -103,7 +103,7 @@ test('deleting a project keeps the focus in its list', async ({ page }) => {
 })
 test('Space plays after a click, and edits only once the keyboard has moved', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Studio')
+  await view(page, 'Sequence')
   const step = page.locator('.step[data-on="0"]:not([disabled])').first(), cell = await step.getAttribute('data-cell'), same = page.locator(`[data-cell="${cell}"]`)
   await step.click()
   await expect(same).toHaveAttribute('data-on', '1')
@@ -120,7 +120,7 @@ test('Space plays after a click, and edits only once the keyboard has moved', as
 })
 test('pressing the scrollbar of a dialog keeps it open, pressing beside it closes it', async ({ page }) => {
   await openFlat(page)
-  await page.getByRole('button', { name: 'Help' }).click()
+  await menu(page, 'Help')
   const box = page.getByRole('dialog'), press = (outside: boolean) => box.evaluate((d, out) => {
     const r = d.getBoundingClientRect()
     d.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: out ? r.right + 20 : r.right - 4, clientY: r.top + 100 }))
@@ -135,7 +135,7 @@ test('every press on empty piano roll adds a note, and the roll stays put', asyn
   await page.getByRole('button', { name: /^Project:/ }).click()
   await page.getByRole('button', { name: 'New project' }).click()
   if (await page.getByRole('dialog').isVisible()) await page.keyboard.press('Escape')
-  await view(page, 'Studio')
+  await view(page, 'Sequence')
   const roll = page.getByRole('application'), notes = roll.locator('.nt')
   await page.locator('.roll').evaluate((e) => e.scrollIntoView({ block: 'center' }))
   const scroller = (await page.locator('.roll').boundingBox())!, n = await notes.count()
@@ -149,7 +149,8 @@ test('every press on empty piano roll adds a note, and the roll stays put', asyn
 })
 test('a cable can be dragged on the flat panel', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Patch Lab')
+  await view(page, 'Patch')
+  await page.getByRole('button', { name: 'Panel', exact: true }).click()
   const list = page.getByRole('region', { name: 'Patch cables' }).getByRole('listitem'), n = await list.count()
   const at = async (jack: string) => { const b = (await page.locator(`[data-jack="${jack}"]`).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 3] as const }
   await page.mouse.move(...await at('out:lfo2.out'))
@@ -182,7 +183,7 @@ test('the same message twice is spoken twice, and menus chosen by hand give the 
 test('damaged entries in the browser store do not stop the app, and looking at Projects saves nothing', async ({ page }) => {
   await openFlat(page)
   await page.evaluate(() => new Promise<void>((done, fail) => {
-    const ask = indexedDB.open('synth-01')
+    const ask = indexedDB.open(location.pathname.includes('/mk2/') ? 'synth-01-preview' : 'synth-01')
     ask.onerror = () => fail(ask.error)
     ask.onsuccess = () => {
       const t = ask.result.transaction(['settings', 'patches'], 'readwrite')
@@ -192,13 +193,11 @@ test('damaged entries in the browser store do not stop the app, and looking at P
     }
   }))
   await page.reload()
-  await page.getByRole('button', { name: 'Settings' }).click()
+  await menu(page, 'Settings and MIDI')
   await expect(page.getByRole('dialog')).toContainText('Cutoff')
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: /^Choose a sound/ }).click()
-  await page.getByRole('button', { name: 'Yours' }).click()
-  await page.getByRole('button', { name: /^Damaged/ }).click()
-  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Yours', exact: true }).click()
+  await page.getByRole('button', { name: /^Damaged Yours/ }).click()
   await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible()
   await expect.poll(() => rowsOf(page)).toHaveLength(1)
   const was = await rowsOf(page)
@@ -209,6 +208,125 @@ test('damaged entries in the browser store do not stop the app, and looking at P
 })
 /** When each stored project was last written. */
 const rowsOf = (page: import('@playwright/test').Page) => page.evaluate(() => new Promise<number[]>((done) => {
-  const ask = indexedDB.open('synth-01')
+  const ask = indexedDB.open(location.pathname.includes('/mk2/') ? 'synth-01-preview' : 'synth-01')
   ask.onsuccess = () => { const q = ask.result.transaction('projects').objectStore('projects').getAll(); q.onsuccess = () => { ask.result.close(); done(q.result.map((r: { updated: number }) => r.updated)) } }
 }))
+
+test('a cable can be drawn in the diagram, by dragging and by two presses, and what does not fit says why', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Patch')
+  const list = page.getByRole('region', { name: 'Patch cables' }).getByRole('listitem'), n = await list.count()
+  const port = (id: string) => page.locator(`[data-port="${id}"]`), at = async (id: string) => { await port(id).scrollIntoViewIfNeeded(); const b = (await port(id).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const }
+  await page.mouse.move(...await at('out:lfo2.out'))
+  await page.mouse.down()
+  await page.mouse.move(...await at('in:filter.cv'), { steps: 6 })
+  await page.mouse.up()
+  await expect(port('in:filter.cv')).toHaveClass(/wired/)
+  await expect(page.locator('.port.held')).toHaveCount(0)
+  await port('out:lfo1.out').click()
+  await expect(port('in:oscB.fm')).toHaveClass(/fits/)
+  await port('in:oscB.fm').click()
+  await expect(port('in:oscB.fm')).toHaveAccessibleName(/from Low-frequency oscillator 1/)
+  expect(await list.count()).toBeGreaterThan(n)
+  // Escape puts a cable down again.
+  await port('out:env1.out').click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.port.held')).toHaveCount(0)
+})
+test('a knob takes a typed value, refuses nonsense, and goes back to its default', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Shape')
+  const cut = page.getByRole('slider', { name: 'Cutoff', exact: true })
+  await cut.focus()
+  await page.keyboard.press('Enter')
+  const box = page.getByRole('textbox', { name: 'Cutoff, type a value' })
+  await expect(box).toBeFocused()
+  await box.fill('loud')
+  await page.keyboard.press('Enter')
+  await expect(box).toHaveAttribute('aria-invalid', 'true')
+  await box.fill('1.5k')
+  await page.keyboard.press('Enter')
+  await expect(cut).toBeFocused()
+  await expect(cut).toHaveAttribute('aria-valuetext', '1.50 kHz')
+  await page.keyboard.press('Delete')
+  await expect(cut).toHaveAttribute('aria-valuetext', '2.40 kHz')
+})
+test('a sound can be starred, changed, put back, and its quick controls exchanged', async ({ page }) => {
+  await openFlat(page)
+  await page.getByRole('button', { name: /^Girder Bass/ }).click()
+  await page.getByRole('button', { name: 'Girder, favourite' }).first().click()
+  await page.getByRole('button', { name: 'Favourites', exact: true }).click()
+  await expect(page.locator('.sounds li')).toHaveCount(1)
+  const small = page.locator('.screen-name small'), cut = page.getByRole('slider', { name: 'Cutoff', exact: true })
+  await expect(small).toHaveText('Bass')
+  await cut.press('ArrowLeft')
+  await expect(small).toHaveText('Changed')
+  await page.getByRole('button', { name: 'Undo changes' }).click()
+  await expect(small).toHaveText('Bass')
+  await page.getByRole('button', { name: 'Swap knobs' }).click()
+  await page.getByLabel('Quick control 1').selectOption('oscA.fm')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.locator('.quick').getByRole('slider').first()).toHaveAccessibleName('A FM index')
+  await page.reload()
+  await expect(page.locator('.screen')).toBeVisible()
+  await page.getByRole('button', { name: 'Favourites', exact: true }).click()
+  await expect(page.locator('.sounds li')).toHaveCount(1)
+})
+test('Hold keeps a chord until the next press, and letting go of Hold ends it', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Shape')
+  const keys = page.locator('.deck .keys'), hold = page.getByRole('button', { name: 'Hold', exact: true })
+  await hold.click()
+  await keys.locator('[data-note="60"]').click({ position: { x: 5, y: 85 } })
+  await expect(keys.locator('.on')).toHaveCount(1)
+  await keys.locator('[data-note="64"]').click({ position: { x: 5, y: 85 } })
+  await expect(keys.locator('.on')).toHaveAttribute('data-note', '64')
+  await hold.click()
+  await expect(keys.locator('.on')).toHaveCount(0)
+})
+
+test('Escape leaves a typed value alone, and so does looking at it', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Shape')
+  const cut = page.getByRole('slider', { name: 'Cutoff', exact: true }), field = page.getByRole('textbox', { name: 'Cutoff, type a value' }), undo = page.getByRole('button', { name: 'Undo', exact: true })
+  const was = await cut.inputValue()
+  await cut.press('Enter')
+  await field.fill('200')
+  await field.press('Escape')
+  await expect(cut).toBeFocused()
+  await expect(cut).toHaveValue(was)
+  await cut.press('Enter')
+  await page.keyboard.press('Tab')
+  await expect(field).toHaveCount(0)
+  await expect(cut).toHaveValue(was)
+  await expect(undo).toBeDisabled()
+  await cut.press('Enter')
+  await field.fill('200')
+  await field.press('Enter')
+  await expect(cut).toHaveAttribute('aria-valuetext', /200/)
+})
+test('one arrow press moves a dial with many steps by one step', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Shape')
+  const tune = page.getByRole('region', { name: 'Sampler', exact: true }).getByRole('slider', { name: 'Tune', exact: true }), was = await tune.getAttribute('aria-valuetext')
+  await tune.press('ArrowUp')
+  await expect(tune).not.toHaveAttribute('aria-valuetext', was!)
+  await tune.press('ArrowDown')
+  await expect(tune).toHaveAttribute('aria-valuetext', was!)
+})
+test('a button or step under the pointer still shows whether it is on', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Sequence')
+  const paint = (e: Element) => getComputedStyle(e).backgroundColor
+  const step = page.locator('.step[data-on="0"]:not([data-held])').first(), id = await step.evaluate((e) => [...document.querySelectorAll('.step')].indexOf(e)), same = page.locator('.step').nth(id)
+  await same.hover()
+  const empty = await same.evaluate(paint)
+  await same.click()
+  await expect(same).toHaveAttribute('data-on', '1')
+  expect(await same.evaluate(paint)).not.toBe(empty)
+  const on = page.locator('.plate button[aria-pressed="true"]').first()
+  await page.mouse.move(0, 0)
+  const rest = await on.evaluate(paint)
+  await on.hover()
+  expect(await on.evaluate(paint)).toBe(rest)
+})

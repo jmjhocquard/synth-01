@@ -10,13 +10,13 @@ export default defineConfig({
   workers: 2,
   fullyParallel: true,
   reporter: [['list']],
-  use: { baseURL: live || 'http://127.0.0.1:4340/', viewport: { width: 1440, height: 900 }, trace: 'off' },
+  use: { baseURL: live || 'http://127.0.0.1:4340/', viewport: { width: 1440, height: 900 }, trace: 'off', screenshot: 'only-on-failure' },
   webServer: live ? undefined : { command: 'pnpm preview', url: 'http://127.0.0.1:4340/', reuseExistingServer: true },
   projects: [
     { name: 'chromium', testIgnore: /touch/, use: { browserName: 'chromium' } },
     { name: 'firefox', testIgnore: /touch/, use: { browserName: 'firefox' } },
     { name: 'webkit', testIgnore: /touch/, use: { browserName: 'webkit' } },
-    { name: 'phone-chromium', testMatch: /touch/, use: { ...devices['Pixel 7'] } },
-    { name: 'phone-webkit', testMatch: /touch/, use: { ...devices['iPhone 14'] } },
+    { name: 'phone-chromium', testMatch: /touch|sound/, use: { ...devices['Pixel 7'] } },
+    { name: 'phone-webkit', testMatch: /touch|sound/, use: { ...devices['iPhone 14'] } },
   ],
 })

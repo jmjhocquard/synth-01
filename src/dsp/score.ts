@@ -9,7 +9,18 @@ export interface Note {
   velocity: number
   accent: boolean
   probability: number
+  /** Strikes inside the note, for rolls. Absent means one. */
+  repeat?: number
 }
+/** Most strikes one note can hold. */
+export const REPEATS = 8
+/**
+ * The grid space a note stands in: the smallest number of 1/32 notes or of 1/16 triplets that holds it. Notes are drawn a little
+ * shorter than their space, and tied ones reach a little (0.08) into the next.
+ */
+export const space = (length: number) => { const l = length - 0.085; return Math.max(0.5, Math.min(Math.ceil(l * 2) / 2, Math.ceil(l * 1.5) / 1.5)) }
+/** Steps between the strikes of a note: they divide the grid space it fills, so a roll stays in time however short its strikes are. */
+export const strikeGap = (n: Pick<Note, 'length' | 'repeat'>) => space(n.length) / (n.repeat ?? 1)
 export interface Lane {
   /** Parameter id. */
   param: string

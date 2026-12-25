@@ -765,6 +765,9 @@ export class Part {
     if (!Number.isFinite(sum)) {
       this.panic()
       this.build()
+      // The mix has filters with a memory, so the bad block must not reach it.
+      this.L.fill(0)
+      this.R.fill(0)
       return
     }
     if (swap && this.duck === 0) {

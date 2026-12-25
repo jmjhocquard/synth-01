@@ -1,85 +1,24 @@
+import { Copy } from '@phosphor-icons/react/dist/csr/Copy'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { host } from '../audio/host.ts'
 import type { WavFormat } from '../audio/wav.ts'
 import { DEMOS } from '../content/demos.ts'
-import { CATEGORIES, PRESETS } from '../content/presets.ts'
-import { connectMidi, disconnectMidi } from '../input/midi.ts'
+import { chooseMidi, connectMidi, disconnectMidi } from '../input/midi.ts'
 import { toMidi } from '../music/midi.ts'
-import { cleanCables } from '../patch/rules.ts'
-import { cleanParams, newProject, patchJson } from '../project/schema.ts'
+import { newProject, patchJson, quickFor } from '../project/schema.ts'
 import { mustParam } from '../spec/instrument.ts'
-import { type PatchRow, type ProjectRow, db, deleteProject, openStored } from '../state/db.ts'
-import { download, fileName, importSample, noteOff, noteOn, openFile, power, saveNow } from '../state/engine.ts'
-import { edit, endGesture, loadPatch, notify, openProject, part, say, setState, state, useStore } from '../state/store.ts'
-import { Dialog, Field, Slide } from './parts.tsx'
+import { type ProjectRow, db, deleteProject, duplicateProject, openStored } from '../state/db.ts'
+import { download, fileName, openFile, saveCopy, saveNow } from '../state/engine.ts'
+import { edit, endGesture, notify, openProject, part, say, setState, state, useStore } from '../state/store.ts'
+import { refuse } from './library.ts'
+import { Dialog, Field, Import, Slide } from './parts.tsx'
+import { Presets, SaveSound } from './Perform.tsx'
 import { exportWav, tape } from './jobs.ts'
-import { openDialog, refocus, setUi, useUi } from './ui.ts'
+import { SoundDialog } from './Sound.tsx'
+import { landOn, openDialog, refocus, setUi, useUi } from './ui.ts'
 
-const refuse = () => notify('error', 'This browser is blocking storage, so saved items are not available.')
-let audition = 0
-/** Plays the notes a patch was written for, over whatever is loaded now. */
-async function hear(notes: readonly number[], together: boolean) {
-  if (!(await power())) return
-  const run = ++audition
-  for (const [i, n] of notes.entries()) setTimeout(() => {
-    if (run !== audition) return
-    noteOn(`try:${run}:${i}`, n, 0.8)
-    setTimeout(() => noteOff(`try:${run}:${i}`), together ? 1500 : 420)
-  }, together ? 0 : i * 460)
-}
-function Presets() {
-  const [q, setQ] = useState(''), [cat, setCat] = useState('All'), [mine, setMine] = useState<PatchRow[]>([]), [name, setName] = useState('')
-  const current = useStore((s) => s.project.parts[s.focus].name), focus = useStore((s) => s.focus)
-  // Drawn at once, so that focus moves within the new list and not onto a button about to go.
-  const refresh = () => db.patches.orderBy('updated').reverse().toArray().then((all) => flushSync(() => setMine(all)), refuse)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once on open
-  useEffect(() => { void refresh(); return () => { audition++ } }, [])
-  const find = q.trim().toLowerCase()
-  const list = PRESETS.filter((p) => (cat === 'All' || p.category === cat) && (!find || `${p.name} ${p.about} ${p.category}`.toLowerCase().includes(find)))
-  const shown = cat === 'All' || cat === 'Yours' ? mine.filter((m) => !find || m.name.toLowerCase().includes(find)) : [], cards = useRef<HTMLUListElement>(null)
-  const remove = async (m: PatchRow, i: number) => {
-    if (!confirm(`Delete the sound "${m.name}" from this device? This cannot be undone.`)) return
-    try { await db.patches.delete(m.id) } catch { return refuse() }
-    await refresh()
-    say(`${m.name} deleted`)
-    refocus(cards.current, '.icon', i)
-  }
-  const save = async () => {
-    const p = part(), title = (name.trim() || p.name).slice(0, 40)
-    try {
-      await db.patches.put({ id: crypto.randomUUID(), name: title, updated: Date.now(), data: { name: title, params: p.params, cables: p.cables } })
-      setName('')
-      notify('info', `${title} saved on this device.`)
-      await refresh()
-    } catch { refuse() }
-  }
-  return <Dialog title={`Sounds for part ${'ABCD'[focus]}`} wide>
-    <div className="bar"><Field label="Search">{(id) => <input id={id} type="search" value={q} onChange={(e) => setQ(e.target.value)} />}</Field>
-      <div className="seg wrap" role="group" aria-label="Category">{['All', ...CATEGORIES, 'Yours'].map((c) => <button key={c} type="button" aria-pressed={c === cat} onClick={() => setCat(c)}>{c}</button>)}</div></div>
-    <ul className="cards" ref={cards} tabIndex={-1} aria-label="Sounds">
-      {shown.map((m, i) => <li key={m.id}>
-        <button type="button" className="card" onClick={() => { loadPatch({ name: m.name, params: cleanParams(m.data.params ?? {}), cables: cleanCables(m.data.cables ?? []) }); void hear([48, 60, 64, 67], true) }}><b>{m.name}</b><span>Your sound</span></button>
-        <button type="button" className="icon" aria-label={`Delete ${m.name}`} onClick={() => void remove(m, i)}><Trash size={18} /></button></li>)}
-      {cat !== 'Yours' && list.map((p) => <li key={p.id}><button type="button" className={p.name === current ? 'card on' : 'card'} aria-pressed={p.name === current}
-        onClick={() => { loadPatch(p); void hear(p.try, p.category === 'Pad' || p.category === 'Texture' || p.category === 'Keys' || p.params['arp.on'] > 0) }}><b>{p.name}</b><small>{p.category}</small><span>{p.about}</span></button></li>)}
-    </ul>
-    <p className="sr" role="status">{find && `${shown.length + (cat === 'Yours' ? 0 : list.length)} found`}</p>
-    {find && !shown.length && (cat === 'Yours' || !list.length) ? <p>No sounds match “{q.trim()}”. Try fewer letters, or choose All.</p> : cat === 'Yours' && !mine.length && <p>No saved sounds yet. Shape one on the panel, then save it here.</p>}
-    <form className="bar" onSubmit={(e) => { e.preventDefault(); void save() }}>
-      <Field label="Save the current sound as">{(id) => <input id={id} value={name} maxLength={40} placeholder={current} onChange={(e) => setName(e.target.value)} />}</Field>
-      <button type="submit">Save sound</button>
-      <Import label="Open a sound file" accept=".json,application/json" onFile={(f) => void openFile(f)} />
-      <Import label="Load an audio file" accept="audio/*" onFile={(f) => void importSample(f)} />
-    </form>
-  </Dialog>
-}
-function Import({ label, accept, onFile }: { label: string; accept: string; onFile: (f: File) => void }) {
-  const ref = useRef<HTMLInputElement>(null)
-  return <><button type="button" onClick={() => ref.current?.click()}>{label}</button>
-    <input ref={ref} type="file" hidden accept={accept} aria-label={label} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f) }} /></>
-}
 function Projects() {
   const [rows, setRows] = useState<ProjectRow[]>([]), id = useStore((s) => s.projectId), name = useStore((s) => s.project.name), notes = useStore((s) => s.project.notes)
   const refresh = () => db.projects.orderBy('updated').reverse().toArray().then((all) => flushSync(() => setRows(all)), refuse)
@@ -96,7 +35,7 @@ function Projects() {
     try { await deleteProject(r.id, state().project) } catch { return refuse() }
     await refresh()
     say(`${r.name} deleted`)
-    refocus(list.current, '.icon', i)
+    refocus(list.current, '.card', i)
   }
   return <Dialog title="Projects" wide>
     <div className="two">
@@ -104,7 +43,8 @@ function Projects() {
         <Field label="Name">{(x) => <input id={x} value={name} maxLength={80} onChange={(e) => edit('name', (p) => ({ ...p, name: e.target.value }))} onBlur={endGesture} />}</Field>
         <Field label="Notes">{(x) => <textarea id={x} rows={3} value={notes} maxLength={2000} onChange={(e) => edit('notes', (p) => ({ ...p, notes: e.target.value }))} onBlur={endGesture} />}</Field>
         <div className="row"><button type="button" onClick={() => void away(() => openProject(newProject(), null))}>New project</button>
-          <Import label="Open a project file" accept=".json,application/json" onFile={(f) => void away(() => openFile(f))} /></div>
+          <button type="button" onClick={() => void saveCopy().then((ok) => (ok ? refresh() : undefined))}>Save a copy</button>
+          <Import label="Open a project or MIDI file" accept=".json,application/json,.mid,.midi,audio/midi" onFile={(f) => void away(() => openFile(f))} /></div>
         <h3>Demo songs</h3>
         <ul className="list">{DEMOS.map((d) => { const [title, ...rest] = d.about.split('. '); return <li key={d.id}><button type="button" className="card" onClick={() => void away(() => openProject(d.build(), null))}><b>{title}</b><span>{rest.join('. ')}</span></button></li> })}</ul>
       </div>
@@ -113,6 +53,7 @@ function Projects() {
           <button type="button" className={r.id === id ? 'card on' : 'card'} aria-pressed={r.id === id} onClick={() => void away(async () => {
             try { const p = await openStored(r.id); if (p) openProject(p, r.id) } catch (e) { notify('error', e instanceof Error ? e.message : 'That project could not be opened.') }
           })}><b>{r.name || 'Untitled'}</b><span>{new Date(r.updated).toLocaleString()}</span></button>
+          <button type="button" className="icon" aria-label={`Duplicate ${r.name}`} onClick={() => void duplicateProject(r.id).then(async (n) => { await refresh(); if (n) say(`${n} added`) }, refuse)}><Copy size={18} /></button>
           {r.id !== id && <button type="button" className="icon" aria-label={`Delete ${r.name}`} onClick={() => void remove(r, i)}><Trash size={18} /></button>}
         </li>)}</ul> : <p>Projects save themselves here as you work.</p>}
         <p className="help">Everything stays in this browser. Clearing site data removes it, so export anything you want to keep.</p>
@@ -121,10 +62,10 @@ function Projects() {
   </Dialog>
 }
 function Exports() {
-  const p = useStore((s) => s.project), taping = useUi((u) => u.taping), busy = useUi((u) => u.exporting), done = useUi((u) => u.exported)
+  const p = useStore((s) => s.project), taping = useUi((u) => u.taping), busy = useUi((u) => u.exporting), done = useUi((u) => u.exported), silent = useUi((u) => u.silent)
   const [bits, setBits] = useState<WavFormat>(24), [rate, setRate] = useState(48000), [loops, setLoops] = useState(2), [what, setWhat] = useState('mix')
   const base = fileName(p.name)
-  const midi = () => { try { download(toMidi(p), `${base}.mid`, 'audio/midi') } catch (e) { notify('error', e instanceof Error ? e.message : 'The export failed.') } }
+  const midi = () => { if (!p.parts.some((q) => q.patterns.some((x) => x.notes.length))) return notify('error', 'There are no notes to export yet.'); try { download(toMidi(p), `${base}.mid`, 'audio/midi') } catch (e) { notify('error', e instanceof Error ? e.message : 'The export failed.') } }
   const x = part()
   return <Dialog title="Export">
     <h3>Audio</h3>
@@ -139,6 +80,11 @@ function Exports() {
       <button type="button" className={busy === null ? 'primary' : ''} onClick={() => (busy === null ? void exportWav({ bits, rate, loops, what }) : host.cancelRender())}>{busy === null ? 'Export WAV' : 'Cancel export'}</button>
       {busy !== null && <><progress value={busy} aria-label="Export progress" /><span>{Math.round(busy * 100)}%</span></>}
     </div>
+    {silent && busy === null && <div className="warning" role="alert">
+      <p><b>{done ? 'One of the files' : 'This export'} would be silent, so it was not saved.</b></p>
+      <ul>{silent.why.map((w) => <li key={w}>{w}</li>)}</ul>
+      <button type="button" onClick={() => void exportWav(silent.options, true)}>Export silence anyway</button>
+    </div>}
     <p role="status">{done}</p>
     <h3>Record a performance</h3>
     <p className="help">Records exactly what you hear, including knob moves.</p>
@@ -147,7 +93,7 @@ function Exports() {
     <div className="row">
       <button type="button" onClick={midi}>MIDI file</button>
       <button type="button" onClick={() => download(JSON.stringify(p, null, 1), `${base}.synth01.json`, 'application/json')}>Project file</button>
-      <button type="button" onClick={() => download(patchJson({ name: x.name, params: x.params, cables: x.cables }), `${fileName(x.name)}.patch.json`, 'application/json')}>Sound file</button>
+      <button type="button" onClick={() => download(patchJson({ name: x.name, params: x.params, cables: x.cables, quick: quickFor(x) }), `${fileName(x.name)}.patch.json`, 'application/json')}>Sound file</button>
     </div>
     {p.parts.some((q) => q.sampleKey) && <p className="help">Imported audio files are not included in the project file. Load them again on another device.</p>}
   </Dialog>
@@ -159,25 +105,31 @@ function Settings() {
     <h3>MIDI keyboard</h3>
     <p role="status">{midi}</p>
     {u.midi === 'on' ? <button type="button" onClick={disconnectMidi}>Disconnect MIDI</button> : u.midi !== 'unsupported' && <button type="button" onClick={() => void connectMidi()}>Connect MIDI</button>}
-    {u.midi === 'on' && <p className="help">Close this and press Assign beside a control to move it from your hardware.</p>}
-    {Object.keys(cc).length > 0 && <ul className="list">{Object.entries(cc).map(([k, id]) => <li key={k}><span>CC {k} moves {mustParam(id).name}</span><button type="button" onClick={() => setState({ ccMap: Object.fromEntries(Object.entries(cc).filter(([q]) => q !== k)) })}>Remove</button></li>)}</ul>}
+    {u.midi === 'on' && <div className="grid2">
+      <Field label="Device">{(id) => <select id={id} value={u.midiDevice} onChange={(e) => chooseMidi({ midiDevice: e.target.value })}><option value="">All devices</option>{[...new Set([...u.midiInputs, u.midiDevice].filter(Boolean))].map((n) => <option key={n}>{n}</option>)}</select>}</Field>
+      <Field label="Channel">{(id) => <select id={id} value={u.midiChannel} onChange={(e) => chooseMidi({ midiChannel: Number(e.target.value) })}><option value={0}>All channels</option>{Array.from({ length: 16 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select>}</Field>
+    </div>}
+    {u.midi === 'on' && <p className="help">{u.midiHeard ? `Last received: ${u.midiHeard}.` : 'Nothing received yet. Press a key on your keyboard.'}</p>}
+    {u.midi === 'on' && <p className="help">Close this and press Assign under a knob in Perform or Shape to move it from your hardware.</p>}
+    {Object.keys(cc).length > 0 && <ul className="list" id="controllers">{Object.entries(cc).map(([k, id]) => <li key={k}><span>CC {k} moves {mustParam(id).name}</span><button type="button" aria-label={`Remove CC ${k} from ${mustParam(id).name}`} onClick={(e) => { setState({ ccMap: Object.fromEntries(Object.entries(cc).filter(([q]) => q !== k)) }); landOn(e, '#controllers button', 'dialog[open] header button') }}>Remove</button></li>)}</ul>}
     <h3>Playing</h3>
-    <div className="ctl ctl-switch"><label htmlFor="typing">Letter and number keys play notes and choose parts</label><input id="typing" type="checkbox" role="switch" checked={u.typing} onChange={(e) => setUi({ typing: e.target.checked })} /></div>
+    <div className="toggle"><label htmlFor="typing">Letter and number keys play notes and choose parts</label><input id="typing" type="checkbox" role="switch" checked={u.typing} onChange={(e) => setUi({ typing: e.target.checked })} /></div>
     <Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} />
+    <div className="toggle"><label htmlFor="dynamic">Keys on the screen are louder nearer their front edge</label><input id="dynamic" type="checkbox" role="switch" checked={u.dynamic} onChange={(e) => setUi({ dynamic: e.target.checked })} /></div>
     <Slide label="Key velocity" value={vel} min={0.1} max={1} step={0.05} text={`${Math.round(vel * 127)}`} onChange={(touchVelocity) => setState({ touchVelocity })} />
     <h3>Display</h3>
-    <div className="ctl ctl-switch"><label htmlFor="flat">Use the flat drawing instead of 3D</label><input id="flat" type="checkbox" role="switch" checked={u.flat} onChange={(e) => setUi({ flat: e.target.checked })} /></div>
+    <div className="toggle"><label htmlFor="flat">Use the flat drawing instead of 3D</label><input id="flat" type="checkbox" role="switch" checked={u.flat} onChange={(e) => setUi({ flat: e.target.checked })} /></div>
     <p className="help">Motion follows your system setting for reduced motion.</p>
   </Dialog>
 }
 function Help() {
-  const keys = useMemo(() => [['A to ; (piano layout, W E T Y U O P are black keys)', 'Play notes'], ['Z and X', 'Octave down and up'], ['Space', 'Play or stop'], ['1 to 4', 'Choose part A to D'], ['Shift 1 to 4', 'Instrument, Patch Lab, Studio, Inside'], ['Shift R', 'Record notes'], ['Shift .', 'Stop all sound'], ['Ctrl or Cmd Z', 'Undo. Add Shift, or press Ctrl Y, to redo'], ['Ctrl or Cmd S', 'Save now'], ['Delete on a slider', 'Back to its default'], ['Shift with arrows on a slider', 'Bigger steps'], ['Escape', 'Put down a cable you are holding']], [])
-  const roll = [['Arrows', 'Move the cursor'], ['Enter', 'Add a note, or select the one there'], ['Shift with arrows', 'Move the selected notes'], ['Delete', 'Remove the selected notes'], ['Ctrl or Cmd A, Ctrl or Cmd D', 'Select all, duplicate']]
+  const keys = useMemo(() => [['A to ; (piano layout, W E T Y U O P are black keys)', 'Play notes'], ['Z and X', 'Octave down and up'], ['Space', 'Play or stop'], ['1 to 4', 'Choose part A to D'], ['Shift 1 to 4', 'Perform, Shape, Patch, Sequence'], ['Shift R', 'Record notes'], ['Shift .', 'Stop all sound'], ['Ctrl or Cmd Z', 'Undo. Add Shift, or press Ctrl Y, to redo'], ['Ctrl or Cmd S', 'Save now'], ['Arrows on a knob', 'Turn it. Add Shift for bigger steps'], ['Enter on a knob', 'Type a value, such as 2.4k, 350 ms or 1/8'], ['Delete on a knob', 'Back to its default'], ['Escape', 'Put down a cable you are holding']], [])
+  const roll = [['Arrows', 'Move the cursor'], ['Enter', 'Add a note, or select the one there'], ['Shift with arrows', 'Move the selected notes'], ['Delete', 'Remove the selected notes'], ['Ctrl or Cmd A, Ctrl or Cmd D', 'Select all, duplicate'], ['Ctrl or Cmd C, X, V', 'Copy, cut, paste at the cursor. It also works from one part or pattern to another']]
   const steps = [['Arrows', 'Move between steps'], ['Space or Enter', 'Note, then accent, then empty']]
   const lane = [['Left and Right', 'Choose a step'], ['Up and Down', 'Change its value'], ['Home and End', 'Lowest and highest'], ['Delete', 'Follow the knob again']]
   const table = (rows: string[][]) => <table><thead className="sr"><tr><th>Key</th><th>Action</th></tr></thead><tbody>{rows.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody></table>
   return <Dialog title="How to play">
-    <ol className="how"><li>Press Play to hear the demo song, or play the keys on the instrument.</li><li>Drag a knob up or down. Hold Shift for fine moves. Double-press to reset it.</li><li>Drag from an output jack to an input to patch a cable. Pull a plug to move it.</li><li>Drag beside the instrument to turn it. Scroll or pinch to zoom.</li></ol>
+    <ol className="how"><li>Press Play to hear the demo song, or play the keys on the instrument.</li><li>Drag a knob up or down, or sideways where the page itself scrolls. Hold Shift for fine moves, press twice to reset it, or press its value to type one.</li><li>In Patch, press an output and then an input to connect them.</li><li>Drag beside the 3D instrument to turn it. Scroll or pinch to zoom.</li></ol>
     <h3>Keyboard</h3>
     {table(keys)}
     <p>Letter, number and Shift shortcuts can be switched off in Settings.</p>
@@ -193,5 +145,5 @@ function Help() {
 }
 export function Dialogs() {
   const d = useUi((u) => u.dialog)
-  return d === 'presets' ? <Presets /> : d === 'projects' ? <Projects /> : d === 'export' ? <Exports /> : d === 'settings' ? <Settings /> : d === 'help' ? <Help /> : null
+  return d === 'presets' ? <Presets /> : d === 'projects' ? <Projects /> : d === 'export' ? <Exports /> : d === 'settings' ? <Settings /> : d === 'help' ? <Help /> : d === 'sound' ? <SoundDialog /> : d === 'save' ? <SaveSound /> : null
 }

@@ -3,7 +3,7 @@ import { fromNorm } from '../spec/values.ts'
 import { Limiter } from './fx.ts'
 import { BLOCK, hash01, sin1 } from './math.ts'
 import { Part } from './part.ts'
-import { type Note, PARTS, type Pattern, type Score, songSteps, swung } from './score.ts'
+import { type Note, PARTS, type Pattern, type Score, songSteps, strikeGap, swung } from './score.ts'
 import type { SampleData } from './voice.ts'
 
 interface Off { note: number; at: number }
@@ -29,6 +29,9 @@ export class Rack {
   readonly partPeak = new Float32Array(PARTS)
   readonly peak = new Float32Array(2)
   readonly limiter: Limiter
+  private dcX = new Float64Array(2)
+  private dcY = new Float64Array(2)
+  private dcC: number
   /** Position at which playback stops by itself. Exports set it; the end of a song that does not loop also counts. */
   endAt = Number.POSITIVE_INFINITY
   /** Set when a non-looping song has finished. */
@@ -59,6 +62,7 @@ export class Rack {
     this.score = score
     this.parts = Array.from({ length: PARTS }, (_, i) => new Part(rate, partSeed(score, i)))
     this.limiter = new Limiter(rate)
+    this.dcC = 1 - (2 * Math.PI * 5) / rate
     this.volume = score.volume
     score.parts.forEach((p, i) => {
       this.parts[i].load(p, true)
@@ -152,6 +156,8 @@ export class Rack {
     this.early.clear()
     this.stop()
     for (const p of this.parts) p.panic()
+    this.dcX.fill(0)
+    this.dcY.fill(0)
   }
 
   /** Scene playing at a song position, and where it began. */
@@ -201,16 +207,21 @@ export class Rack {
       for (let loop = Math.floor(rel0 / len); loop * len < rel1; loop++) {
         for (const n of pat.notes) {
           if (n.start >= len) continue
-          const t = loop * len + swung(n.start, s.swing)
-          if (t < rel0 - 1e-9 || t >= rel1 - 1e-9) continue
-          if (n.probability < 1 && hash01(s.seed, i * 64 + idx, n.id, loop + scene * 1024) >= n.probability) continue
-          if (this.skips.length && this.skipped(i, n.id, origin + t)) continue
-          this.fire(i, n, origin + t, frame(origin + t), len, s.swing)
+          const times = n.repeat ?? 1, gap = times > 1 ? strikeGap(n) : 0
+          for (let hit = 0; hit < times; hit++) {
+            const start = n.start + hit * gap
+            if (start >= len) break
+            const t = loop * len + swung(start, s.swing)
+            if (t < rel0 - 1e-9 || t >= rel1 - 1e-9) continue
+            if (n.probability < 1 && hash01(s.seed, i * 64 + idx, n.id, loop + scene * 1024) >= n.probability) continue
+            if (hit === 0 && this.skips.length && this.skipped(i, n.id, origin + t)) continue
+            this.fire(i, n, start, n.length / times, origin + t, frame(origin + t), len, s.swing)
+          }
         }
       }
     }
   }
-  private fire(i: number, n: Note, at: number, off: number, len: number, swing: number) {
+  private fire(i: number, n: Note, start: number, length: number, at: number, off: number, len: number, swing: number) {
     const part = this.parts[i], list = this.offs[i]
     // Same pitch again before its end: close the first note so the second is not cut short.
     const k = list.findIndex((o) => o.note === n.pitch)
@@ -220,7 +231,7 @@ export class Rack {
     }
     const vel = Math.min(1, n.accent ? n.velocity * 1.2 + 0.2 : n.velocity)
     part.noteOn(n.pitch, vel, 1, off)
-    const end = swung(Math.min(n.start + n.length, n.start + len), swing) - swung(n.start, swing)
+    const end = swung(Math.min(start + length, start + len), swing) - swung(start, swing)
     list.push({ note: n.pitch, at: at + Math.max(0.05, end - 0.02) })
   }
   /** `last` is where this scene or the export ends. A glide holds there instead of turning back towards the first step. */
@@ -336,6 +347,21 @@ export class Rack {
       }
       this.L[k] = this.L[k] * g + c
       this.R[k] = this.R[k] * g + c
+    }
+    // Amplitude modulation by the sound itself, or an LFO patched into an effect, leaves an offset nobody hears: it would only cost level.
+    for (let ch = 0; ch < 2; ch++) {
+      const x = ch ? this.R : this.L
+      let x1 = this.dcX[ch], y1 = this.dcY[ch]
+      for (let k = 0; k < BLOCK; k++) {
+        y1 = x[k] - x1 + this.dcC * y1
+        x1 = x[k]
+        x[k] = y1
+      }
+      // One bad number would stay in here for ever and silence every part.
+      const ok = Number.isFinite(y1)
+      if (!ok) x.fill(0)
+      this.dcX[ch] = ok ? x1 : 0
+      this.dcY[ch] = ok && Math.abs(y1) > 1e-15 ? y1 : 0
     }
     this.limiter.process(this.L, this.R, BLOCK)
     for (let k = 0; k < BLOCK; k++) {

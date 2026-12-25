@@ -6,7 +6,7 @@ import { useUi } from '../ui/ui.ts'
 export const PIANO: Record<string, number> = {
   KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16,
 }
-const MODES: [Mode, string][] = [['instrument', 'Instrument'], ['patch', 'Patch Lab'], ['studio', 'Studio'], ['inside', 'Inside']]
+const MODES: [Mode, string][] = [['perform', 'Perform'], ['shape', 'Shape'], ['patch', 'Patch'], ['sequence', 'Sequence']]
 export const typedBase = () => 60 + state().octave * 12
 export function shiftOctave(by: number) {
   const octave = Math.max(-3, Math.min(3, state().octave + by))
@@ -27,7 +27,7 @@ export function listenKeyboard() {
   window.addEventListener('keydown', (e) => {
     if (/^(Tab|Arrow|Enter|Home|End|Page)/.test(e.key)) pressed = null
     const t = e.target as HTMLElement
-    if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey || !pressed || !t.contains(pressed) || typesText(t) || t.matches('select, body') || document.querySelector('dialog[open]')) return
+    if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey || !pressed || !t.contains(pressed) || typesText(t) || t.matches('select, body') || document.querySelector('dialog[open]:not(.over)')) return
     e.preventDefault()
     e.stopPropagation()
     taken = true
@@ -48,7 +48,7 @@ export function listenKeyboard() {
       if (k === 's') { e.preventDefault(); if (!e.repeat) void saveNow().then(() => { if (state().saved === 'clean') say('Saved') }) }
       return
     }
-    if (e.altKey || document.querySelector('dialog[open]')) return
+    if (e.altKey || document.querySelector('dialog[open]:not(.over)')) return
     if (e.key === 'Escape') {
       if (state().pending) { setState({ pending: null }); say('Cable put down') }
       return

@@ -19,6 +19,9 @@ describe('factory content', () => {
     }
     expect(cleanCables(p.cables)).toHaveLength(p.cables.length)
     expect(p.try.length).toBeGreaterThan(0)
+    expect(p.tags.length).toBeGreaterThanOrEqual(3)
+    // Only one cable fits an input, so a second one in the text would silently win.
+    expect(new Set(p.cables.map((c) => c.to)).size).toBe(p.cables.length)
   })
   it.each(DEMOS.map((d) => [d.id, d] as const))('%s survives a save and reload unchanged', (_, d) => {
     const p = d.build()
