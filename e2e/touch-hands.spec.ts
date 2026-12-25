@@ -419,11 +419,11 @@ test('every pad and everything under More can be reached on phones upright and o
       expect(await reachable(c), `${width}`).toBe(true)
     }
     if (width === 320) await page.getByRole('button', { name: 'Less', exact: true }).tap()
-    await pads.tap()
+    // The page remembers pads or keys between visits, so the next size may open with the pads already.
+    if (await pads.getAttribute('aria-pressed') === 'false') await pads.tap()
     const all = page.locator('.pads button')
     await expect(all).toHaveCount(16)
     for (const i of [0, 15]) expect(await reachable(all.nth(i)), `${width}, pad ${i}`).toBe(true)
-    await pads.tap()
   }
 })
 test('the octave is changed beside the keys in Shape and in Patch', async ({ page }) => {
