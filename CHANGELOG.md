@@ -7,6 +7,7 @@
 - Loading a sound plays nothing. Previews run beside the project, always end, and have a volume of their own.
 - **Stop** ends the song and held notes; the hand ends everything at once. After a call or an interruption nothing goes on by itself.
 - Opening and enabling the page is silent.
+- A key you keep holding is heard as soon as the sound has started, even when that takes a while.
 
 ### Interface
 - A new identity with its own typefaces, icons and logo, and five skins that colour the page and the 3D instrument.

@@ -113,7 +113,7 @@ try {
   console.log('audio', audio, 'before', s0, 'after', await stats())
   await page.getByRole('button', { name: 'Look inside' }).click()
   await page.waitForTimeout(1500)
-  console.log('engine', (await page.locator('.stats').innerText()).replace(/\n+/g, ' '))
+  console.log('engine', (await page.locator('.stats dt, .stats dd').allTextContents()).join(' '))
   console.log('memory', { startMB: heap0, endMB: await heap() })
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await page.getByRole('button', { name: 'Menu' }).click()
