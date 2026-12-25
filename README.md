@@ -19,17 +19,25 @@ Nothing to install, no account, no tracking. Your music stays on your device.
 
 ## Four views
 
-| Instrument | Patch Lab |
+| Perform | Shape |
 |---|---|
-| ![The instrument in 3D beside sliders for the chosen module](docs/images/instrument.webp) | ![The panel seen from the front, with patch cables listed at the side](docs/images/patch-lab.webp) |
-| **Studio** | **Inside** |
-| ![Mixer and step sequencer](docs/images/studio.webp) | ![The instrument taken apart into panel, boards, keyboard and case](docs/images/inside.webp) |
+| ![Perform: the instrument in 3D, a display, four quick controls and the list of sounds](docs/images/perform.webp) | ![Shape: knobs and pictures of the filter, envelopes and amplifier](docs/images/shape.webp) |
+| **Patch** | **Sequence** |
+| ![Patch: modules as a diagram with their cables, and the cables as a list](docs/images/patch.webp) | ![Sequence: a mixer for four parts above the step grid](docs/images/sequence.webp) |
 
-![Close view of knobs, faders, cables and keys in the browser](docs/images/close-up.webp)
+The 3D instrument turns, opens and comes close, and every control on it works.
 
-| On a phone | Studio on a phone | Flat panel |
-|---|---|---|
-| ![Instrument and keyboard on a phone](docs/images/phone.webp) | ![Mixer on a phone](docs/images/phone-studio.webp) | ![The flat panel with a held chord](docs/images/flat-panel.webp) |
+| Close up | Taken apart |
+|---|---|
+| ![Close view of the filter's knobs, faders and a cable in the browser](docs/images/close-up.webp) | ![The instrument taken apart into panel, boards, keyboard and case](docs/images/inside.webp) |
+
+| Perform on a phone | Shape on a phone | Patch on a phone | Sequence on a phone |
+|---|---|---|---|
+| ![Display, four knobs and a keyboard on a phone](docs/images/phone.webp) | ![The filter on a phone](docs/images/phone-shape.webp) | ![The patch diagram on a phone](docs/images/phone-patch.webp) | ![The step grid on a phone](docs/images/phone-sequence.webp) |
+
+Without WebGL, a flat panel takes the place of the 3D view:
+
+![The flat panel with a held chord](docs/images/flat-panel.webp)
 
 ## Quick start
 

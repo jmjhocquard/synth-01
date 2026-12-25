@@ -39,6 +39,13 @@ test('the camera goes to a module and to the back by name', async ({ page }) => 
   }
   await look.selectOption({ label: 'Reverb' })
   await expect(async () => expect(await middle(/Reverb/)).toMatch(/Reverb/)).toPass({ timeout: 60000 })
+  // Chosen while the case still closes, the module is not yet where it will be.
+  const inside = page.getByRole('button', { name: 'Look inside' })
+  await inside.click()
+  await page.waitForTimeout(1500)
+  await inside.click()
+  await look.selectOption({ label: 'Multimode filter' })
+  await expect(async () => expect(await middle(/filter/)).toMatch(/Multimode filter/)).toPass({ timeout: 60000 })
   await look.selectOption({ label: 'Back' })
   await expect(async () => expect(await middle()).toBe('')).toPass({ timeout: 60000 })
 })

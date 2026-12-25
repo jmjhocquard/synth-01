@@ -137,6 +137,8 @@ export class Stage {
   private dead = false
   private ready: () => void
   private userMoved = false
+  /** A place chosen while the case was still opening or closing. Its parts were moving then, so it is aimed at again once they rest. */
+  private spot = ''
   private soft: boolean
   /** Average time one frame really takes, from back-to-back frames. */
   private cost = 16
@@ -185,7 +187,7 @@ export class Stage {
     c.zoomSpeed = 0.7
     c.rotateSpeed = 0.55
     c.addEventListener('change', () => this.invalidate())
-    c.addEventListener('start', () => { this.goal = null; this.userMoved = true })
+    c.addEventListener('start', () => { this.goal = null; this.spot = ''; this.userMoved = true })
 
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     loader.load(MODULE_URL, (g) => { if (!this.dead) this.begin(g.scene) }, (e) => on.progress(e.total ? e.loaded / e.total : 0), (e) => on.failed(e instanceof Error ? e.message : 'The 3D model could not be loaded.'))
@@ -283,6 +285,11 @@ export class Stage {
   }
   /** Goes to a place worth seeing: `whole`, `panel`, `keys`, `back`, or a module. */
   lookAt(spot: string) {
+    if (!this.model) return
+    this.aim(spot)
+    this.spot = this.open === this.openGoal ? '' : spot
+  }
+  private aim(spot: string) {
     if (!this.model) return
     if (spot === 'whole') { this.userMoved = false; return this.travel(this.view('instrument'), false) }
     if (moduleById.has(spot)) return this.focusModule(spot)
@@ -394,6 +401,7 @@ export class Stage {
     this.renderer.domElement.style.touchAction = page ? 'pan-y' : 'none'
   }
   private travel(v: View, instant: boolean) {
+    this.spot = ''
     if (instant || this.reduced.matches) {
       this.controls.target.copy(v.target)
       this.camera.position.copy(v.target).addScaledVector(v.dir, v.dist)
@@ -472,6 +480,7 @@ export class Stage {
         this.open = Math.abs(n - this.openGoal) < 0.002 ? this.openGoal : n
         m.explode(this.open)
         if (!this.open) this.shade()
+        if (this.open === this.openGoal && this.spot) { this.scene.updateMatrixWorld(); this.aim(this.spot) }
         this.renderer.shadowMap.needsUpdate = true
         busy = true
       }

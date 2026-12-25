@@ -322,7 +322,7 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 .ctl-range output { font-weight: 600; } .ctl-range input { grid-column: 1 / -1; }
 
 /* ---- flat drawing and touch keys */
-.flat-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 60px 18px 10px; overflow: auto; }
+.flat-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 10px; overflow: auto; }
 .flat-note { background: var(--plate); padding: 10px 14px; border-radius: var(--r); }
 .flat-note button { margin-left: 10px; }
 .flat-scroll { overflow-x: auto; flex: none; }
