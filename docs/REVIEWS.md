@@ -53,6 +53,7 @@ The visual reviewer gave 27 of 40 points on the Impeccable scale before these ch
 - In WebKit, the display could grow without end, because its canvas set the size of the box that sets the size of the canvas.
 - A close-up of a small module never ended: the nearest distance of the camera kept it short of its goal, so the picture was redrawn for ever (`stage`).
 - The same could still happen at the nearest distance itself, in about one place out of seven: the camera controls round the distance and report a new zoom with every frame. A test that failed in two of many runs showed it (`orbit`).
+- The new lettering on the 3D instrument stood on the shadows of the old one, because the model was rebuilt without baking them again.
 - A module chosen while the case was closing was aimed at where the panel had been (`stage`).
 - A change in the last second before a reload could be lost, because the database needs longer than a page has left. It is written down in one step now (`saving`, `play`).
 - About twenty new sounds were 9 to 24 dB quieter than the rest, and one leaned to one side. They were reworked and measured again.

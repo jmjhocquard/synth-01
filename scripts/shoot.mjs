@@ -65,7 +65,8 @@ const wide = async () => {
   await still(page)
   await page.getByRole('combobox', { name: 'Look at' }).selectOption('filter')
   await still(page)
-  await page.mouse.move(5, 300)
+  // Away from the instrument, or the control under the pointer is named in the picture.
+  await page.mouse.move(700, 5)
   await save(page, 'close-up')
   await go(page, 'Shape')
   await sounding(page, 'shape')
@@ -76,7 +77,8 @@ const wide = async () => {
   await save(page, 'patch-3d')
   await go(page, 'Sequence')
   await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await page.waitForTimeout(2600)
+  // Within the first bar, so that the step being played is on the page shown.
+  await page.waitForTimeout(1300)
   await save(page, 'sequence')
 }
 const phone = async () => {

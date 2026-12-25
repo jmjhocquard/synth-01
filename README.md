@@ -23,7 +23,7 @@ Nothing to install, no account, no tracking. Your music stays on your device.
 |---|---|
 | ![Perform: the instrument in 3D, a display, four quick controls and the list of sounds](docs/images/perform.webp) | ![Shape: knobs and pictures of the filter, envelopes and amplifier](docs/images/shape.webp) |
 | **Patch** | **Sequence** |
-| ![Patch: modules as a diagram with their cables, and the cables as a list](docs/images/patch.webp) | ![Sequence: a mixer for four parts above the step grid](docs/images/sequence.webp) |
+| ![Patch: modules as a diagram with their cables, and the cables as a list](docs/images/patch.webp) | ![Sequence: the step grid with a chord progression, and the tools for changing notes](docs/images/sequence.webp) |
 
 The 3D instrument turns, opens and comes close, and every control on it works.
 
