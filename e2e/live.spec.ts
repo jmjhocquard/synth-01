@@ -1,4 +1,4 @@
-import { expect, heard, level, openFlat, test, view } from './app.ts'
+import { expect, heard, level, openFlat, test, turnOn, view } from './app.ts'
 
 const hands = (page: import('@playwright/test').Page, name: string) => page.locator('.quick-bar').getByRole('button', { name, exact: true }).click()
 test('a macro turns what it reaches, takes in another control, and says what it does', async ({ page }) => {
@@ -81,7 +81,7 @@ test('a variation of the sound can be repeated, gone back from and undone', asyn
 })
 test('the arpeggiator is shown wherever it is on, and Stop ends an arpeggio held by Hold', async ({ page }) => {
   await openFlat(page)
-  await page.getByRole('button', { name: 'Turn on sound' }).click()
+  await turnOn(page)
   const arp = page.locator('.deck').getByRole('button', { name: 'Arp', exact: true })
   await arp.click()
   await expect(arp).toHaveAttribute('aria-pressed', 'true')
@@ -99,7 +99,7 @@ test('the mixer shows the level that is really there', async ({ page }) => {
   await view(page, 'Sequence')
   const levels = page.locator('.mixer .level b')
   await expect(levels).toHaveText(['silent', 'silent', 'silent', 'silent', 'silent'])
-  await page.getByRole('button', { name: 'Turn on sound' }).click()
+  await turnOn(page)
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await expect(levels.last()).toHaveText(/^-?\d+ dB$/)
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
@@ -110,12 +110,13 @@ test('a pattern chosen while playing waits for the next bar, and Stop forgets it
   await page.getByRole('group', { name: 'Under your hands' }).getByRole('button', { name: 'Patterns' }).click()
   const box = page.getByRole('group', { name: 'Patterns', exact: true }), waiting = box.getByRole('button', { name: /waiting/ })
   if (await page.getByRole('button', { name: 'Choose them by hand' }).isVisible()) await page.getByRole('button', { name: 'Choose them by hand' }).click()
-  await page.getByRole('button', { name: 'Turn on sound' }).click()
+  await turnOn(page)
   // Silent: chosen at once.
   await box.getByRole('button', { name: /^Pattern 3/ }).click()
   await expect(box.getByRole('button', { name: /^Pattern 3/ })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('switch', { name: 'All parts' }).check()
   await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
   await page.waitForTimeout(400)
   await box.getByRole('button', { name: /^Pattern 2/ }).click()
   await expect(waiting).toHaveCount(1)
