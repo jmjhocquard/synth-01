@@ -34,6 +34,12 @@ The star keeps it under **Favourites**. **Undo changes** brings back the sound a
 - **3D instrument:** its knobs, faders, keys and jacks work. Drag beside it to turn it, scroll or pinch to zoom.
 - **Without 3D:** Settings can show a flat drawing with the same functions. Devices without WebGL 2 get it by themselves.
 
+## Playing
+- **Octave, chord, key and scale** sit above the keys, on a phone under **Chords**. **Stay in key** moves every note to the nearest one in the key.
+- **Hold** keeps notes sounding after you let go, until your next press. It works for screen keys, letter keys, the 3D keys and MIDI.
+- **Pads** show sixteen notes of the scale, or the drums when the sound is a drum kit.
+- On a very short phone screen, tempo, metronome and record are in Sequence only.
+
 ## Patching
 In **Patch**, press an output, then an input. Inputs that fit light up, and the others say why they do not fit. On the 3D instrument, drag from an output
 (solid ring) to an input (thin ring). Each cable has a strength, which may be negative.

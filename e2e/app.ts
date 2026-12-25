@@ -23,7 +23,7 @@ export const test = base.extend<{ problems: string[] }, { browser: Browser }>({
   problems: [async ({ page }, use) => {
     const list: string[] = []
     page.on('console', (m) => { if (m.type() === 'error') list.push(m.text()) })
-    page.on('pageerror', (e) => list.push(String(e)))
+    page.on('pageerror', (e) => list.push(`${e} at ${page.url()} ${e.stack ?? ''}`))
     await use(list)
     expect(list).toEqual([])
   }, { auto: true }],

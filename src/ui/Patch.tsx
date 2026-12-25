@@ -14,7 +14,7 @@ const useCables = () => useStore((s) => s.project.parts[s.focus].cables)
 /** As short as on the panel, for the diagram. */
 const tiny = (p: PortDef) => { const n = shortName(p).replace(' channel', '').replace('Channel ', '').replace('Sample-and-hold trigger', 'Trigger').replace('Sample-and-hold input', 'Input').replace('Sample-and-hold', 'Hold').replace('Amplitude modulation', 'AM').replace('Sixteenth clock', 'Clock').replace('Random per note', 'Random'); return n === 'output' ? 'Out' : n }
 /** The full name, with the word that is written beside the jack in it. */
-const spoken = (p: PortDef) => { const full = portName(p.name).replace(/, output$/, ', Out'), short = tiny(p); return full.toLowerCase().split(/[^a-z0-9]+/).join(' ').includes(short.toLowerCase()) ? full : `${full}, ${short}` }
+const spoken = (p: PortDef) => { const full = portName(p.name).replace(/, output$/, ', Out'), short = tiny(p); return ` ${full.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `.includes(` ${short.toLowerCase()} `) ? full : `${full}, ${short}` }
 const shortName = (p: PortDef) => portName(p.name).split(', ')[1]
 
 /** Chooses what feeds an input. Same action as plugging a cable into the panel. */

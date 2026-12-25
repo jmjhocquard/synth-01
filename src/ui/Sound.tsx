@@ -9,6 +9,7 @@ import { panic, play, power } from '../state/engine.ts'
 import { edit, say, useStore } from '../state/store.ts'
 import { Dialog, Slide } from './parts.tsx'
 import { landOn, openDialog } from './ui.ts'
+import { version } from '../../package.json'
 
 export const useAudio = () => useSyncExternalStore(host.watch, () => host.state)
 const NAME: Record<AudioState, string> = {
@@ -54,6 +55,7 @@ type Row = [string, string]
 function report(): Row[] {
   const c = host.ctx, l = host.life, nav = navigator as Navigator & { audioSession?: { type: string; state?: string } }
   return [
+    ['Version', version],
     ['State', `${host.state}${host.error ? `, ${host.error}` : ''}`],
     ['Audio context', c ? `${c.state}, ${c.sampleRate} Hz, clock ${c.currentTime.toFixed(2)} s` : 'none yet'],
     ['Delay', c ? `${Math.round(host.latency * 1000)} ms` : 'unknown'],

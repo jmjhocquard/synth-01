@@ -194,7 +194,7 @@ export const DEMOS: readonly Demo[] = [
     id: 'relay', about: 'Machine Room, Empty. 96 BPM. An experiment: chance picks the notes, noise moves the filters and a kit is ground to dust.',
     build: () => {
       const cells = line('0:c3+eb3+g3+bb3/15.5@.6 | 0:c3+eb3+g3+bb3/15.5@.5 | 0:ab2+c3+eb3+g3/15.5@.6 | 0:ab2+c3+eb3+g3/11@.5')
-      return song('Machine Room, Empty', 'Original demo for SYNTH-01.', { tempo: 96, swing: 0.5, key: 0, scale: 'minor', seed: 96 }, [
+      return song('Machine Room, Empty', 'Original demo for SYNTH-01.', { tempo: 96, volume: 1, swing: 0.5, key: 0, scale: 'minor', seed: 96 }, [
         voice('relay', 'Relay room', 0.6, 0.18, [lane(cells, 'filter.cutoff', 0.3, 0.6), lane(cells, 'filter.cutoff', 0.62, 0.4), line('0:c3+g3/6@.5 | 8:c3+bb3/5@.45 | | 4:ab2+eb3/8@.45')]),
         voice('hull', 'Ship hull', 0.62, -0.06, [line('0:c2/30@.7 | | 0:ab1/30@.7'), line('0:f2/30@.7 | | 0:g1/30@.7')]),
         voice('machineshop', 'Machine shop', 0.6, -0.2, [line('0:c4/14@.6 | 8:c4/6@.5 | 0:g3/14@.6 | 4:c4/3@.5 10:c5/5@.42?70'), line('0:c4/30@.55 | | 0:eb4/30@.55')]),

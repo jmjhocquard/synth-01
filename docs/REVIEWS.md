@@ -1,6 +1,46 @@
-# Independent reviews before v1.0.0
+# Independent reviews
 
-The reviewers were AI agents that had not worked on the code. In the first round four of them examined a frozen copy, without the author's notes: sound engine, UX and accessibility,
+The reviewers were AI agents that had not worked on the code. No person has judged the sound by ear.
+
+## Before v2.0.0 (MK II)
+Two reviewers read the new code: one the sound start, sequencer, exports and stored data, the other the interface and its accessibility. Both worked by reading, without running it.
+Their 40 findings were fixed. Those with a test name are repeated by that test; the others have no test of their own.
+
+### Sound start, sequencer and data
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | Critical. **Tie** could store a note a hair too short, and the project would not open again | The shortest length is kept everywhere, and damaged rows are mended when opened | `phrase`, `saving` |
+| 2 | High. On iOS before 16.4, a first press on a key left the silent switch in charge | The media route is asked for again on every gesture | `life` |
+| 3 | A recording stopped without a word when the sound engine was replaced | The take is ended, kept and announced | `host` |
+| 4 | An export was called silent although automation opens its level | The check reads automation too, and knows that a filter can sound by itself | `audible` |
+| 5 | Quantize moved notes hidden behind the end of a shortened pattern | Hidden notes are left alone | |
+| 6 | Changing part during a drag overwrote notes in the other part | The drag ends | |
+| 7 | Undo after **Save a copy** gave the copy its old name | The name is changed in the history as well | `saving` |
+| 8 | Paste used a cursor from another pattern | The cursor stays inside, and a message says when nothing fits | |
+| 9 | Reverse and repeats were out of time on triplets | One rule for the space a note fills | `phrase`, `notes` |
+| 10 to 13 | Old song position after a restart, chords flattened at the edge, imported MIDI files not stored, a full pattern reported as success | Fixed | `phrase` in part |
+
+### Interface and accessibility
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | High. The 3D panel in Patch was never drawn on a phone | It has its own camera position | `stage` |
+| 2, 3, 10, 20, 23 | Hover, faint text, weak outlines and focus rings hid the state of controls | New colours, measured for contrast | `access` |
+| 4, 8, 13 | Little room on a phone held sideways, and focus behind fixed bars | Bars scroll with the page there | `touch`, `hands` |
+| 5, 12, 14 | Scrolling with a finger changed the filter, the volume, or got stuck on 3D | A finger must move sideways first | `touch` |
+| 6, 9, 17 | Dials: arrow keys that did nothing, Escape that applied a value, names spoken differently from what is written | Fixed | `hands` |
+| 7 | **Hold** did nothing on the 3D keys | Hold belongs to the engine now and works for every kind of key | `input` |
+| 11, 15, 22 | Keyboard focus or cursor lost after undo, after pressing a button that disappears, or in a shortened pattern | Focus goes to the nearest place that makes sense | `hands` |
+| 16, 27 | The phone's 3D view was no dialog, and messages could go unspoken | A real dialog with its own announcements | `touch`, `hands` |
+| 18, 19, 21, 24 to 26 | Hidden state of Assign, dead controls in low windows, reduced motion, help text for phones, needless redrawing, an error during a cable drag | Fixed | |
+
+### Found by the tests themselves
+- 12 of 60 sounds with random extreme settings carried a constant offset, up to 88% of full scale. A 5 Hz filter before the limiter removes it (`tests/dsp/extremes.test.ts`).
+- In WebKit, the display could grow without end, because its canvas set the size of the box that sets the size of the canvas.
+- About twenty new sounds were 9 to 24 dB quieter than the rest, and one leaned to one side. They were reworked and measured again.
+
+# Before v1.0.0
+
+In the first round four reviewers examined a frozen copy, without the author's notes: sound engine, UX and accessibility,
 engineering, and industrial design with 3D. Nobody has listened to the sound: every statement about audio comes from measurement.
 
 Status: **done** = fixed and exercised by a test or a check in a browser. **coded** = changed, no test of its own yet. **open** = not started.

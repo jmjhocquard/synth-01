@@ -243,7 +243,7 @@ export class Stage {
     turn()
     m.step(1, true)
     this.setMode(this.mode, true)
-    void document.fonts.load('500 34px "Familjen Grotesk Variable"').then(() => this.paint(true))
+    document.fonts.load('500 34px "Familjen Grotesk Variable"').then(() => this.paint(true), () => {})
     this.lights()
     this.paint(true)
     this.renderer.shadowMap.needsUpdate = true

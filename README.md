@@ -120,7 +120,7 @@ pnpm measure                              # loudness of every sound and song
 
 Pushing a version tag (`v1.2.3`) builds, tests and publishes that commit to GitHub Pages, then runs the browser tests again on the public site; nothing else publishes. To go back to an earlier release, give its commit a new, higher version tag and push that: `git tag -a v1.2.4 'v1.2.2^{}' -m 'Go back to 1.2.2' && git push origin v1.2.4`. A tag such as `v2.1.0-preview.1` publishes that version at `mk2/` beside the release, which stays as it is. Existing tags are never moved. Projects stay in each visitor's browser and are not touched by publishing.
 
-Before release, two rounds of four reviews each were made by AI agents that had not worked on the code. Their findings and fixes are in [docs/REVIEWS.md](docs/REVIEWS.md).
+Each release was reviewed by AI agents that had not worked on the code. Their findings and fixes are in [docs/REVIEWS.md](docs/REVIEWS.md).
 
 ## Licence and credits
 

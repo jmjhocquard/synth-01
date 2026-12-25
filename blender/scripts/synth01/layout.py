@@ -109,8 +109,8 @@ def panel_print():
 def deck_print():
     T, L, D, R = [], [], [], []
     mid = DECK['keys']['x'] / 2 - 1
-    T.append(_text('SYNTH-01', mid, 32, 8.4, weight=.16, track=.08, owner='brand', kind='brand'))
-    T.append(_text('MODULAR SOUND LABORATORY', mid, 20.6, 3.0, track=.05, owner='brand', kind='brand'))
+    T.append(_text('SYNTH-01 MK II', mid, 32, 6.6, weight=.16, track=.08, owner='brand', kind='brand'))
+    T.append(_text('MODULAR SOUND LABORATORY', mid, 21.6, 3.0, track=.17, owner='brand', kind='brand'))
     for w in DECK['wheels']:
         T.append(_text(w['label'], w['x'], w['y'] - 28.4, CAP_DECK, owner=w['id']))
     for b in DECK['buttons']:
@@ -133,7 +133,7 @@ def deck_print():
 
 def rear_print():
     """Rear wall text in (x seen from behind, world z). The connector plate has its own."""
-    return [_text('SYNTH-01', -304, 60, 6.4, weight=.16, track=.08, ink='Charcoal', anchor='l', owner='rear', kind='brand'),
+    return [_text('SYNTH-01 MK II', -304, 60, 6.4, weight=.16, track=.08, ink='Charcoal', anchor='l', owner='rear', kind='brand'),
             _text('MODULAR SOUND LABORATORY', -304, 51.4, 2.6, track=.05, ink='Charcoal', anchor='l', owner='rear', kind='brand')]
 
 

@@ -8,6 +8,10 @@
 - A start that hangs ends after a few seconds with a message, and can be tried again.
 - A new **Sound** page tests the output, says what is wrong in plain words, and has a report to copy. The volume is there on phones too.
 
+### Sound engine
+- A constant offset that extreme patches could leave in the output is removed before the limiter.
+- Hold works for every kind of key, also in 3D and over MIDI.
+
 ### Interface
 - Four new views: **Perform**, **Shape**, **Patch** and **Sequence**. They replace Instrument, Patch Lab and Studio. Inside is now a button on the 3D instrument.
 - Rotary knobs with values you can type, pictures of what each module does, and a patch diagram that shows which inputs fit.

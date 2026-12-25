@@ -104,7 +104,7 @@ export function Header() {
   return (
     <header className="top">
       <div className="top-row">
-        <h1>SYNTH-01</h1>
+        <h1>SYNTH-01 <small>MK II</small></h1>
         <button type="button" className="proj" onClick={() => openDialog('projects')}><FolderOpen size={20} /><span><span className="sr">Project: </span>{name}</span><small>{saved === 'failed' ? 'Not saved' : saved === 'clean' ? '' : 'Saving'}</small></button>
         {!narrow && <Transport />}
         <div className="tools">
