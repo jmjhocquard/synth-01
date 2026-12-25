@@ -10,7 +10,7 @@ export default defineConfig({
   workers: 2,
   fullyParallel: true,
   reporter: [['list']],
-  use: { baseURL: live ?? 'http://127.0.0.1:4340/', viewport: { width: 1440, height: 900 }, trace: 'off' },
+  use: { baseURL: live || 'http://127.0.0.1:4340/', viewport: { width: 1440, height: 900 }, trace: 'off' },
   webServer: live ? undefined : { command: 'pnpm preview', url: 'http://127.0.0.1:4340/', reuseExistingServer: true },
   projects: [
     { name: 'chromium', testIgnore: /touch/, use: { browserName: 'chromium' } },

@@ -116,7 +116,7 @@ pnpm test:e2e                             # five browser setups, against the bui
 
 ### Publishing and going back
 
-Pushing a version tag (`v1.2.3`) builds, tests and publishes that commit to GitHub Pages; nothing else does. To go back to an earlier release, give its commit a new, higher version tag and push that: `git tag -a v1.2.4 'v1.2.2^{}' -m 'Go back to 1.2.2' && git push origin v1.2.4`. Existing tags are never moved. Projects stay in each visitor's browser and are not touched by publishing.
+Pushing a version tag (`v1.2.3`) builds, tests and publishes that commit to GitHub Pages, then runs the browser tests again on the public site; nothing else publishes. To go back to an earlier release, give its commit a new, higher version tag and push that: `git tag -a v1.2.4 'v1.2.2^{}' -m 'Go back to 1.2.2' && git push origin v1.2.4`. Existing tags are never moved. Projects stay in each visitor's browser and are not touched by publishing.
 
 Before release, two rounds of four reviews each were made by AI agents that had not worked on the code. Their findings and fixes are in [docs/REVIEWS.md](docs/REVIEWS.md).
 

@@ -40,41 +40,7 @@ jobs:
 
   browsers:
     needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { project: chromium, engine: chromium }
-          - { project: firefox, engine: firefox }
-          - { project: webkit, engine: webkit }
-          - { project: phone-chromium, engine: chromium }
-          - { project: phone-webkit, engine: webkit }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
-        timeout-minutes: 8
-      # These machines have no sound device, and Firefox keeps its audio clock stopped without one.
-      - if: matrix.engine == 'firefox'
-        run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dist
-          path: dist
-      # The virtual display is for Firefox, which has no WebGL without one.
-      - run: xvfb-run -a pnpm test:e2e --project=${{ matrix.project }}
+    uses: ./.github/workflows/browsers.yml
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -87,6 +53,8 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      site: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -98,3 +66,22 @@ jobs:
           path: dist
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Wait until the site serves exactly these files
+        env:
+          SITE: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          cd dist
+          for _ in $(seq 1 20); do
+            wrong=''
+            while IFS= read -r f; do curl -fsSL --compressed "$SITE$f" | cmp -s - "$f" || wrong="$wrong $f"; done < <(find . -type f -printf '%P\n')
+            [ -z "$wrong" ] && exit 0
+            sleep 10
+          done
+          echo "Different on the site:$wrong"
+          exit 1
+
+  live:
+    needs: publish
+    uses: ./.github/workflows/browsers.yml
+    with:
+      site: ${{ needs.publish.outputs.site }}

@@ -1,0 +1,56 @@
+name: Browser tests
+
+# Runs the browser tests against the build of the calling run, or against a published site.
+on:
+  workflow_call:
+    inputs:
+      site: { type: string, default: '' }
+  workflow_dispatch:
+    inputs:
+      site: { type: string, required: true, default: 'https://jmjhocquard.github.io/synth-01/' }
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: chromium, engine: chromium }
+          - { project: firefox, engine: firefox }
+          - { project: webkit, engine: webkit }
+          - { project: phone-chromium, engine: chromium }
+          - { project: phone-webkit, engine: webkit }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The package mirror sometimes stops answering in the middle of a download; ask again instead of waiting for ever.
+      - run: echo 'Acquire::Retries "5"; Acquire::http::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/99-retry
+      - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
+        timeout-minutes: 8
+      # These machines have no sound device, and Firefox keeps its audio clock stopped without one.
+      - if: matrix.engine == 'firefox'
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink
+      - if: inputs.site == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      # The virtual display is for Firefox, which has no WebGL without one.
+      - run: xvfb-run -a pnpm test:e2e --project=${{ matrix.project }}
+        env:
+          SYNTH_URL: ${{ inputs.site }}
