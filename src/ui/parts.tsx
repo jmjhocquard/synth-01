@@ -51,10 +51,10 @@ export function Dialog({ title, wide, children }: { title: string; wide?: boolea
         if (e.target === ref.current && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) openDialog(null)
       }}>
       <div className="dialog-in">
-        <header>
+        <div className="dialog-top">
           <h2 id={id}>{title}</h2>
           <button type="button" className="icon" onClick={() => openDialog(null)} aria-label="Close"><X size={20} /></button>
-        </header>
+        </div>
         {children}
       </div>
       <Notices />

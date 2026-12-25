@@ -282,7 +282,9 @@ export function noteOn(source: string, note: number, velocity: number) {
   heldBy.set(source, held)
   if (host.state !== 'running') {
     const pressed = performance.now(), asked = epoch
-    void power().then((ok) => {
+    void power().then(async (ok) => {
+      // Too late for a tap, but not for a key that is still down.
+      if (!ok && heldBy.get(source) === held) ok = await host.heard(30000)
       const still = heldBy.get(source) === held
       // A tap already over is still played if the sound was quick to start, unless the finger has slid on.
       if (!ok || held.over || asked !== epoch || (!still && (heldBy.has(source) || performance.now() - pressed > 1500))) return

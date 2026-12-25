@@ -289,6 +289,7 @@ test('a project that cannot be drawn can be saved as a file and left behind', as
   expect((await file).suggestedFilename()).toMatch(/synth01\.json$/)
   await page.getByRole('button', { name: 'Open an empty project' }).click()
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
-  expect(problems.every((x) => x.includes('broken on purpose'))).toBe(true)
+  // Firefox reports the same error by its kind alone.
+  expect(problems.filter((x) => x !== 'Error' && !x.includes('broken on purpose'))).toEqual([])
   problems.length = 0
 })

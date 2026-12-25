@@ -2,13 +2,13 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** The audio thread, replaced by a list of what it was sent. */
-const wire = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[], state: 'running', start: async (): Promise<boolean> => true }))
+const wire = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[], state: 'running', start: async (): Promise<boolean> => true, heard: async (_ms?: number): Promise<boolean> => true }))
 vi.mock('../../src/audio/host.ts', () => ({
   FIREFOX: false,
   host: {
     get state() { return wire.state },
     tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {},
-    start: () => wire.start(), heard: async () => true, send: (m: Record<string, unknown>) => void wire.sent.push(m),
+    start: () => wire.start(), heard: (ms?: number) => wire.heard(ms), send: (m: Record<string, unknown>) => void wire.sent.push(m),
   },
 }))
 const { chooseMidi, connectMidi, disconnectMidi, receive } = await import('../../src/input/midi.ts')
@@ -25,7 +25,7 @@ const ringing = () => {
   return [...on]
 }
 const ON = 0x90, OFF = 0x80, CC = 0xb0
-beforeEach(() => { openProject(newProject('T'), null); wire.state = 'running'; wire.start = async () => true; setState({ ccMap: {}, learn: null, chord: 'off', lock: false, hold: false } as never); engine.panic(); wire.sent.length = 0 })
+beforeEach(() => { openProject(newProject('T'), null); wire.state = 'running'; wire.start = async () => true; wire.heard = async () => true; setState({ ccMap: {}, learn: null, chord: 'off', lock: false, hold: false } as never); engine.panic(); wire.sent.length = 0 })
 
 describe('held notes', () => {
   it('a note that is let go before the sound has started never hangs', async () => {
@@ -40,6 +40,29 @@ describe('held notes', () => {
     expect(ringing()).toEqual(['0:64'])
     engine.noteOff('touch:2')
     expect(ringing()).toEqual([])
+  })
+  it('a slow start plays the key that is still down, and nothing that was let go or stopped', async () => {
+    let ready = (_: boolean) => {}
+    const slow = () => { wire.state = 'suspended'; wire.heard = (ms) => (ms ? new Promise((r) => { ready = r }) : Promise.resolve(false)) }, wait = () => new Promise((r) => setTimeout(r))
+    slow()
+    engine.noteOn('midi:k:0:60', 60, 0.8)
+    await wait()
+    expect(ringing()).toEqual([])
+    ready(true)
+    await wait()
+    expect(ringing()).toEqual(['0:60'])
+    engine.noteOff('midi:k:0:60')
+    for (const end of [() => engine.noteOff('midi:k:0:62'), () => engine.panic()]) {
+      engine.noteOn('midi:k:0:62', 62, 0.8)
+      await wait()
+      wire.sent.length = 0
+      end()
+      const late = performance.now() + 2000, clock = vi.spyOn(performance, 'now').mockReturnValue(late)
+      ready(true)
+      await wait()
+      clock.mockRestore()
+      expect(notes().filter((x) => x.startsWith('on'))).toEqual([])
+    }
   })
   it('sliding over keys before the sound has started leaves only the last one sounding', async () => {
     let ready = (_: boolean) => {}

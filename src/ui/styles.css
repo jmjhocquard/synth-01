@@ -458,7 +458,7 @@ section > .bar { margin-bottom: 12px; }
 .dialog-in { padding: 20px 22px 24px; }
 :where(.dialog-in, .dialog-in .two > *) > :where(* + *) { margin-top: 12px; }
 /* The title and the way out stay in sight. */
-.dialog header { position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: center; margin: -20px -22px 4px; padding: 16px 22px 8px; background: var(--surface); }
+.dialog-top { position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; align-items: center; margin: -20px -22px 4px; padding: 16px 22px 8px; background: var(--surface); }
 .dialog .field { display: grid; gap: 4px; margin-bottom: 8px; }
 .dialog .bar { margin: 12px 0; align-items: end; }
 .dialog .ctl { margin-bottom: 8px; }
@@ -473,7 +473,7 @@ section > .bar { margin-bottom: 12px; }
 .card[aria-pressed='true'] span, .card[aria-pressed='true'] small { color: var(--on-ink-2); }
 .two, .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 28px; }
 .two > * { min-width: 0; }
-.two h3:first-child, .dialog header + h3 { margin-top: 0; }
+.two h3:first-child, .dialog-top + h3 { margin-top: 0; }
 progress { flex: 1; height: 10px; accent-color: var(--accent); }
 .how { list-style: decimal; padding-left: 20px; display: grid; gap: 6px; }
 table { border-collapse: collapse; width: 100%; margin-bottom: 12px; }
@@ -570,7 +570,7 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .notices { bottom: calc(66px + env(safe-area-inset-bottom)); }
   .sequence { padding: 0 12px 12px; }
   .two, .grid2 { grid-template-columns: 1fr; }
-  .dialog-in { padding: 14px 14px 20px; } .dialog header { margin: -14px -14px 2px; padding: 10px 14px 6px; }
+  .dialog-in { padding: 14px 14px 20px; } .dialog-top { margin: -14px -14px 2px; padding: 10px 14px 6px; }
   .plate { padding: 12px 10px; border-radius: 0; margin-inline: -12px; }
   .flat-wrap { padding: 12px; } .flat-wrap .keys { display: none; }
 }

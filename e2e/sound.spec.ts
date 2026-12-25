@@ -94,9 +94,11 @@ test('a paused context comes back with the next tap on a key', async ({ page }) 
   await silent(page)
   await page.evaluate(() => (window as unknown as { contexts: AudioContext[] }).contexts[0].suspend())
   await expect(trouble(page)).toHaveText('Bring the sound back')
-  await key(page).click()
-  // Listening comes first: so short a tap is on the meter for less than a second.
+  // Held, because a browser may take longer to come back than a short tap waits.
+  await key(page).hover()
+  await page.mouse.down()
   await heard(page)
+  await page.mouse.up()
   await expect(status(page)).toHaveAttribute('data-sound', 'running')
   expect(await count(page)).toBe(1)
 })
