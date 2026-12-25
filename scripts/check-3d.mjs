@@ -11,7 +11,7 @@ import { SITE, chrome, gpu, open } from './lib-browser.mjs'
 const out = process.argv[2] ?? `${tmpdir()}/synth01-shots`
 mkdirSync(out, { recursive: true })
 /** Deck parts have no name under the pointer. These are their places in the opening view of a 1440 x 900 window. */
-const AT = { key: [430, 690], step: [350, 552], bend: [178, 655], mod: [237, 645], play: [150, 573] }
+const AT = { key: [378, 552], step: [370, 440], bend: [259, 530], mod: [305, 525], play: [237, 461] }
 let failed = 0
 const check = (what, ok, detail = '') => { if (!ok) failed++; console.log(ok ? 'ok  ' : 'FAIL', what, detail) }
 const faults = [], browser = await chrome()
@@ -40,8 +40,9 @@ try {
   })
   const jack = (k) => /put\)$/.test(k)
   let map = {}
-  for (const name of ['Patch Lab', 'Instrument']) {
+  for (const name of ['Patch', 'Perform']) {
     await mode(name)
+    if (name === 'Patch') await mode('Panel')
     map = await scan()
     const names = Object.keys(map), smallest = names.reduce((a, b) => (map[a][2] < map[b][2] ? a : b))
     check(`${name}: every control and jack can be reached`, names.filter((k) => !jack(k)).length === 98 && names.filter(jack).length === 68, `${names.filter((k) => !jack(k)).length} controls, ${names.filter(jack).length} jacks, smallest ${smallest} with ${map[smallest][2]} px²`)
@@ -56,7 +57,7 @@ try {
     const now = await read(at)
     check(`${name} turns`, was !== now && !seen.equals(await picture(at)), `${was.split(': ')[1]} to ${now.split(': ')[1]}`)
   }
-  const cables = async () => { await page.getByRole('button', { name: 'Patch Lab', exact: true }).click(); const n = await page.getByRole('region', { name: 'Patch cables' }).getByRole('listitem').count(); await mode('Instrument'); return n }
+  const cables = async () => { await mode('Patch'); const n = await page.getByRole('region', { name: 'Patch cables' }).getByRole('listitem').count(); await mode('Perform'); return n }
   const before = await cables()
   await drag(place('Low-frequency oscillator 2', '(output)'), place('Oscillator A', 'FM', '(input)'))
   const after = await cables()
@@ -65,11 +66,13 @@ try {
   const key = await picture(AT.key, 90, 160)
   await page.mouse.move(...AT.key)
   await page.mouse.down()
-  await page.waitForTimeout(500)
-  const lit = await page.evaluate(() => { const c = document.querySelector('.meter canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 150 && d[i] < 190) n++; return n })
+  // The first key also has to load the sound engine.
+  const lights = () => page.evaluate(() => { const c = document.querySelector('.meter canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 150 && d[i] < 190) n++; return n })
+  let lit = 0
+  for (let i = 0; i < 20 && lit <= 20; i++) { await page.waitForTimeout(200); lit = await lights() }
   check('a held key goes down and sounds', lit > 20 && !key.equals(await picture(AT.key, 90, 160)), `${lit} lit meter pixels`)
   await page.mouse.up()
-  const steps = async () => { await page.getByRole('button', { name: 'Studio', exact: true }).click(); const n = await page.locator('.step:is([data-on="1"], [data-on="2"])').count(); await mode('Instrument'); return n }
+  const steps = async () => { await mode('Sequence'); const n = await page.locator('.step:is([data-on="1"], [data-on="2"])').count(); await mode('Perform'); return n }
   const n0 = await steps()
   await page.mouse.click(...AT.step)
   const n1 = await steps()

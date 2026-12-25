@@ -55,9 +55,9 @@ try {
   let turn = 0
   while (Date.now() < until) {
     // Cutoff, then the camera from an empty corner, then a chord on the letter keys.
-    await page.mouse.move(283, 354)
+    await page.mouse.move(340, 291)
     await page.mouse.down()
-    for (let i = 0; i < 24; i++) await page.mouse.move(283, 354 + 40 * Math.sin((i + turn) / 4))
+    for (let i = 0; i < 24; i++) await page.mouse.move(340, 291 + 40 * Math.sin((i + turn) / 4))
     await page.mouse.up()
     await page.mouse.move(box.x + 20, box.y + box.height - 30)
     await page.mouse.down()
@@ -78,12 +78,13 @@ try {
   console.log('pointer to drawn frame', { medianMs: +quantile(latency, 0.5).toFixed(1), p95Ms: +quantile(latency, 0.95).toFixed(1) })
   const audio = await page.evaluate(() => ({ rate: window.ctx.sampleRate, baseMs: +(window.ctx.baseLatency * 1000).toFixed(1), outputMs: +(window.ctx.outputLatency * 1000).toFixed(1) }))
   console.log('audio', audio, 'before', s0, 'after', await stats())
-  await page.getByRole('button', { name: 'Inside', exact: true }).click()
+  await page.getByRole('button', { name: 'Look inside' }).click()
   await page.waitForTimeout(1500)
   console.log('engine', (await page.locator('.stats').innerText()).replace(/\n+/g, ' '))
   console.log('memory', { startMB: heap0, endMB: await heap() })
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
-  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('button', { name: 'Export and record' }).click()
   const began = Date.now(), file = page.waitForEvent('download', { timeout: 60000 })
   await page.getByRole('button', { name: 'Export WAV' }).click()
   await file

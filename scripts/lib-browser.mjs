@@ -9,11 +9,12 @@ const core = readdirSync(store).find((d) => d.startsWith('playwright-core@'))
 const { chromium } = createRequire(import.meta.url)(`${store}${core}/node_modules/playwright-core`)
 
 export const SITE = process.env.SYNTH_URL ?? 'http://localhost:4340/'
-export const chrome = (args = []) => chromium.launch({ channel: 'chrome', args: ['--mute-audio', ...args] })
+/** Installed Chrome; SYNTH_BROWSER=bundled takes Playwright's own Chromium, which has no graphics card under WSL. */
+export const chrome = (args = []) => chromium.launch({ ...(process.env.SYNTH_BROWSER === 'bundled' ? {} : { channel: 'chrome' }), args: ['--mute-audio', ...args] })
 /** Opens the app in a 1440 x 900 window, waits for the 3D instrument, and reports anything the page complains about. */
 export async function open(browser, faults = []) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && faults.push(m.text().slice(0, 300)))
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !m.text().includes('GPU stall due to ReadPixels') && faults.push(m.text().slice(0, 300)))
   page.on('pageerror', (e) => faults.push(String(e.stack).slice(0, 600)))
   await page.goto(SITE)
   await page.locator('.cam').waitFor({ timeout: 60000 })

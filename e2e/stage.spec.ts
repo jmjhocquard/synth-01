@@ -29,7 +29,8 @@ test('the camera goes to a module and to the back by name', async ({ page }) => 
     await page.mouse.move(box.x + box.width / 2 + 4, box.y + box.height / 2)
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     const seen = new Set<string>()
-    for (let x = 0.2; x < 0.8; x += 0.03) for (const y of [0.35, 0.5, 0.65]) {
+    // Rows closer than a knob is high, or the pointer could pass between all of them.
+    for (let x = 0.3; x < 0.7; x += 0.035) for (let y = 0.27; y < 0.75; y += 0.06) {
       await page.mouse.move(box.x + box.width * x, box.y + box.height * y)
       for (const t of await page.locator('.readout').allTextContents()) seen.add(t.split(',')[0])
     }
