@@ -449,7 +449,7 @@ td:first-child { font-weight: 600; padding-right: 18px; }
 /* ---- middling windows */
 @media (max-width: 1360px) {
   .top .meter canvas { display: none; } .top .vol { width: 104px; } .proj { max-width: 170px; }
-  .top .part { padding: 0 10px; max-width: 140px; } .deck-bar { gap: 8px 10px; }
+  .top .part { padding: 0 10px; max-width: 140px; } .deck-bar { gap: 8px 6px; padding: 8px 12px; } .deck .field { gap: 6px; }
 }
 @media (max-width: 1120px) { .top h1 small { display: none; } .m-perform, .m-patch { grid-template-columns: minmax(0, 1fr) 304px; } .top .part-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .top .vol { display: none; } }
 @media (min-width: 901px) and (max-height: 720px) { .m-shape .keys, .m-patch .keys, .m-shape .pads, .m-patch .pads { display: none; } .m-shape .deck .seg, .m-patch .deck .seg { display: none; } .strip { max-height: 198px; overflow: hidden; } }

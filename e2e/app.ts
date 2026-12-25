@@ -22,10 +22,21 @@ export const test = base.extend<{ problems: string[] }, { browser: Browser }>({
   }, { scope: 'worker' }],
   problems: [async ({ page }, use) => {
     const list: string[] = []
-    page.on('console', (m) => { if (m.type() === 'error') list.push(m.text()) })
+    // Browsers tell little about a failed promise, so the page notes when and why for the message.
+    const trail: string[] = []
+    await page.addInitScript(() => {
+      const note = (kind: string, why: unknown) => console.debug(`trail ${kind} ${Object.prototype.toString.call(why)} ${String(why)} ${(why as Error)?.stack ?? ''} ${document.readyState} ${Math.round(performance.now())} ms`)
+      addEventListener('unhandledrejection', (e) => note('rejection', e.reason))
+      addEventListener('error', (e) => note(`error ${e.filename}:${e.lineno}`, e.error))
+      addEventListener('pagehide', () => note('page left', ''))
+    })
+    page.on('console', (m) => {
+      if (m.text().startsWith('trail ')) trail.push(m.text())
+      if (m.type() === 'error') { list.push(m.text()); trail.push(`logged from ${JSON.stringify(m.location())}`) }
+    })
     page.on('pageerror', (e) => list.push(`${e} at ${page.url()} ${e.stack ?? ''}`))
     await use(list)
-    expect(list).toEqual([])
+    expect(list, trail.join('\n')).toEqual([])
   }, { auto: true }],
 })
 export { expect }

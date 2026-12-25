@@ -24,22 +24,42 @@ test('the camera goes to a module and to the back by name', async ({ page }) => 
   await page.goto('./')
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   const look = page.getByRole('combobox', { name: 'Look at' }), box = (await page.locator('.stage-gl canvas').boundingBox())!
-  const middle = async () => {
+  /** Names what the pointer finds round the middle, up to the first one that is `enough`: without a graphics card every move takes a while. */
+  const middle = async (enough?: RegExp) => {
     // Nudged, because only a moving pointer names what is under it.
     await page.mouse.move(box.x + box.width / 2 + 4, box.y + box.height / 2)
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     const seen = new Set<string>()
-    // Rows closer than a knob is high, or the pointer could pass between all of them.
-    for (let x = 0.3; x < 0.7; x += 0.035) for (let y = 0.27; y < 0.75; y += 0.06) {
+    for (const y of [0.5, 0.35, 0.65, 0.42, 0.58]) for (let x = 0.3; x < 0.7; x += 0.04) {
       await page.mouse.move(box.x + box.width * x, box.y + box.height * y)
       for (const t of await page.locator('.readout').allTextContents()) seen.add(t.split(',')[0])
+      if (enough && [...seen].some((t) => enough.test(t))) break
     }
     return [...seen].join('; ')
   }
   await look.selectOption({ label: 'Reverb' })
-  await expect(async () => expect(await middle()).toMatch(/Reverb/)).toPass({ timeout: 60000 })
+  await expect(async () => expect(await middle(/Reverb/)).toMatch(/Reverb/)).toPass({ timeout: 60000 })
   await look.selectOption({ label: 'Back' })
   await expect(async () => expect(await middle()).toBe('')).toPass({ timeout: 60000 })
+})
+
+test('the picture rests once the camera has arrived', async ({ page }) => {
+  test.slow()
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype, draw = gl.drawElements
+    Object.assign(window, { drawn: 0 })
+    gl.drawElements = function (...a) { (window as unknown as { drawn: number }).drawn++; draw.apply(this, a) }
+  })
+  await page.goto('./')
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  const drawn = () => page.evaluate(() => (window as unknown as { drawn: number }).drawn)
+  // Reverb is small enough that the camera's nearest distance stops it short of its place.
+  for (const label of ['Reverb', 'Back', 'Keys', 'Whole instrument']) {
+    const before = await drawn()
+    await page.getByRole('combobox', { name: 'Look at' }).selectOption({ label })
+    await expect.poll(drawn).toBeGreaterThan(before)
+    await expect(async () => { const n = await drawn(); await page.waitForTimeout(700); expect(await drawn(), label).toBe(n) }).toPass({ timeout: 25000 })
+  }
 })
 
 test('a small window shows the 3D panel in Patch, with its jacks', async ({ page }) => {

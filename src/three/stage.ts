@@ -441,14 +441,16 @@ export class Stage {
     const gap = now - this.last
     // Only a frame that follows another at once says anything about speed. Otherwise the gap is time spent idle.
     if (this.chained && gap < 3000) { this.cost += (gap - this.cost) * 0.2; this.adapt(gap) }
+    // Camera trips and the opening case keep to the clock however slow the frames are. After a pause the gap says nothing, so they start gently.
+    const dt = Math.min(0.05, gap / 1000), trip = this.chained ? Math.min(0.5, gap / 1000) : dt
     this.chained = false
-    const dt = Math.min(0.05, gap / 1000)
     this.last = now
     if (this.mode === 'studio' || !this.el.clientWidth) return
     const t0 = performance.now()
     let busy = false, flowing = false
+    const from = this.goal && this.camera.position.clone()
     if (this.goal) {
-      const k = 1 - Math.exp(-7 * dt), g = this.goal
+      const k = 1 - Math.exp(-7 * trip), g = this.goal
       const off = this.camera.position.clone().sub(this.controls.target), now = new Spherical().setFromVector3(off), end = new Spherical().setFromVector3(g.dir)
       const d = MathUtils.lerp(now.radius, g.dist, k)
       // Round the instrument the short way, never through it.
@@ -461,10 +463,12 @@ export class Stage {
     }
     this.floor()
     if (this.controls.update()) busy = true
+    // The limits on distance and angle can keep the camera short of its goal. Once it gets no closer it has arrived, or it would be drawn for ever.
+    if (from && trip > 0.002 && from.distanceTo(this.camera.position) < 1e-5) this.goal = null
     const m = this.model
     if (m) {
       if (this.open !== this.openGoal) {
-        const n = this.open + (this.openGoal - this.open) * (this.reduced.matches ? 1 : 1 - Math.exp(-5.5 * dt))
+        const n = this.open + (this.openGoal - this.open) * (this.reduced.matches ? 1 : 1 - Math.exp(-5.5 * trip))
         this.open = Math.abs(n - this.openGoal) < 0.002 ? this.openGoal : n
         m.explode(this.open)
         if (!this.open) this.shade()

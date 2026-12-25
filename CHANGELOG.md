@@ -17,7 +17,7 @@
 - Rotary knobs with values you can type, pictures of what each module does, and a patch diagram that shows which inputs fit.
 - Made for phones: Perform fits on one screen, knobs turn sideways so that the page can scroll, and the 3D model is loaded only when asked for.
 - Four quick controls per sound, which you can choose. Favourites, recent sounds and search by character.
-- Named camera positions in the 3D view.
+- Named camera positions in the 3D view. Camera moves take the same time on slow devices, and the picture is no longer redrawn without end after a close-up of a small module.
 
 ### Music
 - 87 sounds instead of 28, with tags and new shelves for arpeggios and effects. Seven demo songs instead of three.
