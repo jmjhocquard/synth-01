@@ -138,6 +138,8 @@ export const useSlim = watch('(max-width: 599px)')
 export const useLow = watch('(max-height: 480px) and (min-width: 560px)')
 /** A phone so short that the transport gives its room to the keys. It is then under More. */
 export const useShort = watch('(max-height: 610px) and (min-height: 401px) and (max-width: 559px)')
+/** A tablet. The style sheet uses the same query. */
+export const useTablet = watch('(pointer: coarse) and (max-width: 1400px)')
 export const useCoarse = watch('(pointer: coarse)')
 
 /** What is remembered on this device between visits, besides the projects. */

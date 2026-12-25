@@ -382,8 +382,8 @@ test('no field is so small in print that iOS would zoom into it, and nothing on 
 /** Whether something can be pressed where it stands: on the screen, and with nothing over it. */
 const reachable = (l: Locator) => l.evaluate((e) => { const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && (e === at || e.contains(at)) })
 test('a tablet on its side has keys as wide as a finger, in Perform too', async ({ page }) => {
-  for (const height of [768, 690]) {
-    await page.setViewportSize({ width: 1024, height })
+  for (const [width, height] of [[1024, 768], [1024, 690], [1180, 700], [1194, 834], [1366, 1024]]) {
+    await page.setViewportSize({ width, height })
     await openFlat(page)
     for (const v of ['Perform', 'Shape', 'Patch']) {
       await view(page, v)
@@ -394,6 +394,8 @@ test('a tablet on its side has keys as wide as a finger, in Perform too', async 
     }
     await view(page, 'Perform')
     expect(await reachable(page.getByRole('button', { name: 'Swap knobs' }))).toBe(true)
+    // The instrument keeps some room above them.
+    expect((await page.locator('.stage').boundingBox())!.height, `${width} by ${height}`).toBeGreaterThan(100)
   }
 })
 test('every pad and everything under More can be reached on phones upright and on their side', async ({ page }) => {

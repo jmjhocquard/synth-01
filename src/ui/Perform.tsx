@@ -23,7 +23,7 @@ import { Field, Pop, Slide } from './parts.tsx'
 import { drawSpectrum, drawWave } from './scope.ts'
 import { SoundInfo } from './SoundInfo.tsx'
 import { Slot, Transport } from './Transport.tsx'
-import { landOn, openDialog, setUi, useCoarse, useLow, useNarrow, useShort, useTight, useUi } from './ui.ts'
+import { landOn, openDialog, setUi, useLow, useNarrow, useShort, useTablet, useUi } from './ui.ts'
 
 /** What is heard, as a wave and as a spectrum. While nothing sounds it shows the shape oscillator A is set to. */
 function Scope() {
@@ -134,7 +134,7 @@ function Arp() {
 }
 /** Everything the hands need: wheels, what a key plays, and the keys or pads themselves. */
 export function Deck({ keys }: { keys: boolean }) {
-  const octave = useStore((s) => s.octave), chord = useStore((s) => s.chord), voicing = useStore((s) => s.voicing), own = useStore((s) => s.own), lock = useStore((s) => s.lock), surface = useUi((u) => u.surface), hold = useStore((s) => s.hold), flat = useUi((u) => u.flat || u.stage === 'failed'), arp = useStore((s) => s.project.parts[s.focus].params['arp.on'] > 0.5), phoneLike = useNarrow(), tight = useTight(), coarse = useCoarse(), narrow = phoneLike || (tight && coarse), low = useLow(), perform = useStore((s) => s.mode === 'perform'), shown = useShown(), [more, setMore] = useState(false)
+  const octave = useStore((s) => s.octave), chord = useStore((s) => s.chord), voicing = useStore((s) => s.voicing), own = useStore((s) => s.own), lock = useStore((s) => s.lock), surface = useUi((u) => u.surface), hold = useStore((s) => s.hold), flat = useUi((u) => u.flat || u.stage === 'failed'), arp = useStore((s) => s.project.parts[s.focus].params['arp.on'] > 0.5), phoneLike = useNarrow(), narrow = useTablet() || phoneLike, low = useLow(), perform = useStore((s) => s.mode === 'perform'), shown = useShown(), [more, setMore] = useState(false)
   // A tablet on its side has the bar of a phone, so that keys as wide as a finger fit below the instrument.
   const from = 48 + octave * 12, short = useShort(), aside = useRef<HTMLDivElement>(null)
   // What More shows opens upwards over the display, and goes no higher than the view does.

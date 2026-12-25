@@ -782,7 +782,7 @@ input[role='switch'], input[role='switch']::before, input[role='switch']::after 
 /* A tablet on its side: one bar above the keys, and what More shows lies over the instrument. */
 .deck.compact { position: relative; } .compact .deck-bar { flex-wrap: nowrap; padding: 4px 12px; } .compact .oct { margin-right: auto; }
 .compact .deck-help { position: absolute; left: 0; right: 0; bottom: 100%; z-index: 5; overflow-y: auto; background: var(--raised); border-block: 1px solid var(--edge); }
-@media (min-width: 901px) and (max-width: 1120px) and (pointer: coarse) { .quick { min-height: 0; } .quick .quick-of, .quick .seg { flex-wrap: nowrap; } .quick .seg button { padding: 0 3px; font-size: 13px; } .quick .quick-edit { padding: 0 4px; } }
+@media (min-width: 901px) and (max-width: 1400px) and (pointer: coarse) { .quick { min-height: 0; } .quick .quick-of, .quick .seg { flex-wrap: nowrap; } .quick .seg button { padding: 0 3px; font-size: 13px; } .quick .quick-edit { padding: 0 4px; } }
 /* Two buttons side by side at any width. */
 @media (max-width: 374px) { .gate { flex-wrap: nowrap; } .gate button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-content: flex-start; } .gate .primary { flex: none; } }
 /* The section is named above it already. */

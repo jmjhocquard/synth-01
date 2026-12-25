@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.2.0 (MK II), 2026-12-25
+## 2.2.0 (MK II), 2026-12-26
 
 ### Touch
 - Knobs turn with a finger that moves up, down, sideways or at a slant, everywhere, and the page no longer scrolls away under them. Touching a knob does not change it.
