@@ -1,0 +1,30 @@
+# Changelog
+
+## 2.0.0 (MK II), not released yet
+
+### Sound on phones
+- The page asks iOS to treat it as a music player, so that silent mode does not mute it. Older versions of iOS get the same through a silent media element.
+- After a call, the lock screen or another app, the page checks whether the audio clock really moves, and repairs or restarts the sound engine if it does not.
+- A start that hangs ends after a few seconds with a message, and can be tried again.
+- A new **Sound** page tests the output, says what is wrong in plain words, and has a report to copy. The volume is there on phones too.
+
+### Interface
+- Four new views: **Perform**, **Shape**, **Patch** and **Sequence**. They replace Instrument, Patch Lab and Studio. Inside is now a button on the 3D instrument.
+- Rotary knobs with values you can type, pictures of what each module does, and a patch diagram that shows which inputs fit.
+- Made for phones: Perform fits on one screen, knobs turn sideways so that the page can scroll, and the 3D model is loaded only when asked for.
+- Four quick controls per sound, which you can choose. Favourites, recent sounds and search by character.
+- Named camera positions in the 3D view.
+
+### Music
+- 87 sounds instead of 28, with tags and new shelves for arpeggios and effects. Seven demo songs instead of three.
+- Sequencer: repeats within a note, ties, copy and paste, transposing by semitone, scale step or octave, shifting, reversing, doubling, triplet grids, zoom and a velocity strip.
+- MIDI files can be opened as projects. MIDI input can be limited to one device or channel.
+- **Save a copy** and **Duplicate** for projects.
+- An export that would be silent is held back and explained.
+
+### Compatibility
+- Projects from 1.0.0 open unchanged. Version 1.0.0 can open projects of this version, but ignores repeats and the choice of quick controls.
+- The three demo songs of 1.0.0 have small changes: fills, an ending and a second phrase.
+
+## 1.0.0 (25 December 2026)
+First public release.

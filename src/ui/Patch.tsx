@@ -62,7 +62,7 @@ function Port({ p, dir, onDrag }: { p: PortDef; dir: 'in' | 'out'; onDrag?: (e: 
 /** The whole patch as a flow diagram. Built-in connections are thin lines; cables are thick, coloured, and brighten with the signal in them. */
 export function Diagram() {
   const cables = useCables(), pending = useStore((s) => s.pending), chosen = useStore((s) => s.cable), module = useStore((s) => s.module), focus = useStore((s) => s.focus)
-  const box = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), ghost = useRef<SVGPathElement>(null), [spots, setSpots] = useState<ReadonlyMap<string, Spot>>(new Map())
+  const box = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), ghost = useRef<SVGPathElement>(null), quit = useRef(() => {}), [spots, setSpots] = useState<ReadonlyMap<string, Spot>>(new Map())
   useLayoutEffect(() => {
     const el = box.current!, read = () => {
       const o = el.getBoundingClientRect(), m = new Map<string, Spot>()
@@ -75,6 +75,8 @@ export function Diagram() {
     void document.fonts.ready.then(read)
     return () => w.disconnect()
   }, [])
+  // The view can change in the middle of a drag.
+  useEffect(() => () => quit.current(), [])
   const built = useMemo(() => INPUTS.filter((i) => i.normal && !cables.some((c) => c.to === i.id)), [cables])
   useEffect(() => host.onTele(() => {
     svg.current?.querySelectorAll<SVGPathElement>('[data-out]').forEach((p) => { p.style.setProperty('--v', String(Math.min(1, Math.sqrt(host.jack(Number(p.dataset.out)))))) })
@@ -91,10 +93,13 @@ export function Diagram() {
 const o = box.current!.getBoundingClientRect()
       ghost.current?.setAttribute('d', bow(a, { x: q.clientX - o.left, y: q.clientY - o.top }))
     }
-    const end = (q: PointerEvent) => {
+    const off = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
+    }
+    const end = (q: PointerEvent) => {
+      off()
       ghost.current?.setAttribute('d', '')
       if (!moved) return
       // The click that follows a drag must not pick the output up again.
@@ -104,6 +109,7 @@ const o = box.current!.getBoundingClientRect()
       const to = q.type === 'pointerup' ? document.elementFromPoint(q.clientX, q.clientY)?.closest<HTMLElement>('[data-port^="in:"]')?.dataset.port?.slice(3) : undefined
       if (to) plug(from, to); else setState({ pending: null })
     }
+    quit.current = off
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', end)
@@ -133,7 +139,7 @@ export function PatchList() {
     <section className="side" aria-label="Patch cables">
       <div className="bar"><h2>Cables</h2>
         <div className="seg" role="group" aria-label="Show the patch as"><button type="button" aria-pressed={diagram} onClick={() => setUi({ diagram: true })}>Diagram</button><button type="button" aria-pressed={!diagram} onClick={() => setUi({ diagram: false })}>Panel</button></div></div>
-      <p className="help">{pending ? `Holding a cable from ${portName(outputById.get(pending)!.name)}. Press an input that is lit, or Escape to put it down.` : 'Press an output, then an input. The thin lines are wired in already; a cable replaces them.'}</p>
+      <p className="help">{pending ? `Holding a cable from ${portName(outputById.get(pending)!.name)}. Press an input that is lit. Press the output again, or Escape, to put it down.` : 'Press an output, then an input. The thin lines are wired in already; a cable replaces them.'}</p>
       <div className="add">
         <Field label="From output">{(id) => (
           <select id={id} value={pending ?? ''} onChange={(e) => setState({ pending: e.target.value || null })}>

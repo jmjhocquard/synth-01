@@ -5,7 +5,7 @@ vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'off'
 const { copyName, db, duplicateProject, tidySamples } = await import('../../src/state/db.ts')
 const { saveCopy, saveNow } = await import('../../src/state/engine.ts')
 const { newProject } = await import('../../src/project/schema.ts')
-const { edit, openProject, setState, state } = await import('../../src/state/store.ts')
+const { edit, openProject, setState, state, undo } = await import('../../src/state/store.ts')
 
 const rename = (name: string) => edit('name', (p) => ({ ...p, name }))
 const names = async () => (await db.projects.toArray()).map((r) => r.name).sort()
@@ -84,6 +84,9 @@ it('saving a copy keeps the original as it was and goes on in the copy', async (
   expect(await saveCopy()).toBe(true)
   expect(state().projectId).not.toBe(first)
   expect(await names()).toEqual(['Song with a twist', 'Song with a twist copy'])
+  // Undo goes back in the music, not to the name of the project left behind.
+  undo()
+  expect(state().project.name).toBe('Song with a twist copy')
   rename('Elsewhere')
   await saveNow()
   expect(await names()).toEqual(['Elsewhere', 'Song with a twist'])

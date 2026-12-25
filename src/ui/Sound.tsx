@@ -1,14 +1,14 @@
 import { SpeakerHigh } from '@phosphor-icons/react/dist/csr/SpeakerHigh'
 import { SpeakerSlash } from '@phosphor-icons/react/dist/csr/SpeakerSlash'
 import { SpeakerX } from '@phosphor-icons/react/dist/csr/SpeakerX'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { host } from '../audio/host.ts'
 import { type AudioState, isIos } from '../audio/life.ts'
 import { TELE } from '../audio/protocol.ts'
 import { panic, play, power } from '../state/engine.ts'
 import { edit, say, useStore } from '../state/store.ts'
 import { Dialog, Slide } from './parts.tsx'
-import { openDialog } from './ui.ts'
+import { landOn, openDialog } from './ui.ts'
 
 export const useAudio = () => useSyncExternalStore(host.watch, () => host.state)
 const NAME: Record<AudioState, string> = {
@@ -31,20 +31,22 @@ export function SoundStatus() {
 }
 /** First thing a new visitor meets: one button that starts the sound and proves it with two notes. */
 export function SoundGate() {
-  const s = useAudio(), [asked, setAsked] = useState(false), [done, setDone] = useState(false), demo = useStore((x) => x.project.name)
+  const s = useAudio(), byKey = useRef(false), [asked, setAsked] = useState(false), [done, setDone] = useState(false), demo = useStore((x) => x.project.name)
   useEffect(() => {
     if (!asked || s !== 'running') return
+    if (byKey.current) landOn({ detail: 0 }, '.gate button')
+    byKey.current = false
     const t = setTimeout(() => setDone(true), 15000)
     return () => clearTimeout(t)
   }, [asked, s])
   if (done || (!asked && s !== 'off')) return null
   if (s === 'running') return <section className="gate on" aria-label="Sound"><p role="status">Sound is on. You should have heard two notes.</p>
-    <button type="button" onClick={() => openDialog('sound')}>I hear nothing</button><button type="button" onClick={() => setDone(true)}>I hear it</button></section>
+    <button type="button" onClick={() => openDialog('sound')}>I hear nothing</button><button type="button" onClick={(e) => { setDone(true); landOn(e, '.go') }}>I hear it</button></section>
   if (s !== 'off' && s !== 'starting') return null
   return <section className="gate" aria-label="Sound">
     <p>{s === 'starting' ? 'Starting the sound engine' : 'Turn on the sound, then play the keys.'}</p>
-    <button type="button" className="primary" disabled={s === 'starting'} onClick={() => { setAsked(true); void host.testSound() }}>Turn on sound</button>
-    <button type="button" disabled={s === 'starting'} onClick={() => { void play() }}>Play “{demo}”</button>
+    <button type="button" className="primary" disabled={s === 'starting'} onClick={(e) => { byKey.current = !e.detail; setAsked(true); void host.testSound() }}>Turn on sound</button>
+    <button type="button" disabled={s === 'starting'} onClick={(e) => { void play(); landOn(e, '.go') }}>Play “{demo}”</button>
   </section>
 }
 

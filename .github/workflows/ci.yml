@@ -1,6 +1,7 @@
 name: Test and publish
 
 # Every push is tested. Only a version tag is published, so the live site is always the build of a release.
+# A tag with -preview in its name adds a preview at mk2/ and leaves the release at the root as it is.
 on:
   push:
     branches: [main]
@@ -39,7 +40,12 @@ jobs:
 
   unit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        # The sound engine's tests take minutes each, so they run side by side. The last part takes every file the others leave.
+        part: ['-E ^tests/unit', '-E ^tests/dsp/controls', '-E ^tests/dsp/jacks', '-E ^tests/dsp/system', '-E ^tests/dsp/voice', '-vE ^tests/(unit|dsp/(controls|jacks|system|voice))']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,7 +56,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test
+      - run: pnpm exec vitest run --reporter=verbose $(find tests -name '*.test.ts' | grep $PART)
+        env:
+          PART: ${{ matrix.part }}
 
   browsers:
     needs: build
@@ -102,29 +110,64 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     outputs:
-      site: ${{ steps.deploy.outputs.page_url }}
+      site: ${{ steps.deploy.outputs.page_url }}${{ contains(github.ref, '-preview') && 'mk2/' || '' }}
+    env:
+      PREVIEW: ${{ contains(github.ref, '-preview') && 'yes' || '' }}
+      # The release that stays at the front door while a preview is shown beside it, and its commit.
+      RELEASED: v1.0.0
+      RELEASED_COMMIT: 4b20ad901238f8cafea141679a4d3a8724e5e5da
+      SITE: https://jmjhocquard.github.io/synth-01/
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
+      - if: ${{ !env.PREVIEW }}
+        run: mv dist site
+      # A preview (v2.0.0-preview.1) never replaces the release: the released version is built again for the root, and the preview goes into mk2/.
+      - if: env.PREVIEW
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.RELEASED }}
+          path: released
+      - if: env.PREVIEW
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: env.PREVIEW
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Put the preview beside the release, and stop if the release would change
+        if: env.PREVIEW
+        run: |
+          [ "$(git -C released rev-parse HEAD)" = "$RELEASED_COMMIT" ]
+          (cd released && pnpm install --frozen-lockfile && pnpm build)
+          mv released/dist site
+          cd site
+          find . -type f -printf '%P\n' > ../released.txt
+          while IFS= read -r f; do curl -fsSL --compressed "$SITE$f" | cmp - "$f"; done < ../released.txt
+          mv ../dist mk2
+          sed -i 's#<head>#<head><meta name="robots" content="noindex">#' mk2/index.html
+          grep -q noindex mk2/index.html
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: dist
+          path: site
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
       - name: Wait until the site serves exactly these files
-        env:
-          SITE: ${{ steps.deploy.outputs.page_url }}
         run: |
-          cd dist
+          cd site
           for _ in $(seq 1 20); do
             wrong=''
             while IFS= read -r f; do curl -fsSL --compressed "$SITE$f" | cmp -s - "$f" || wrong="$wrong $f"; done < <(find . -type f -printf '%P\n')

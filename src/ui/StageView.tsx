@@ -7,7 +7,7 @@ import { MagnifyingGlassMinus } from '@phosphor-icons/react/dist/csr/MagnifyingG
 import { MagnifyingGlassPlus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassPlus'
 import type { Pose } from '../three/stage.ts'
 import { Stack } from '@phosphor-icons/react/dist/csr/Stack'
-import { inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
+import { MODULES, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
 import { formatValue } from '../spec/values.ts'
 import { useStore } from '../state/store.ts'
 import { FlatPanel } from './FlatPanel.tsx'
@@ -20,7 +20,8 @@ function Three() {
   const box = useRef<HTMLDivElement>(null), [attempt, setAttempt] = useState(0)
   const stage = useUi((u) => u.stage), error = useUi((u) => u.stageError), progress = useUi((u) => u.progress)
   const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), inside = useUi((u) => u.inside), look = useUi((u) => u.look), octave = useStore((s) => s.octave), narrow = useNarrow()
-  const pose: Pose = narrow && !look ? 'studio' : inside ? 'inside' : mode === 'patch' && !diagram ? 'patch' : mode === 'perform' ? 'instrument' : 'studio'
+  const patching = mode === 'patch' && !diagram
+  const pose: Pose = narrow && !look && !patching ? 'studio' : narrow && patching ? 'patch' : inside ? 'inside' : patching ? 'patch' : mode === 'perform' ? 'instrument' : 'studio'
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is what "Try 3D again" changes
   useEffect(() => {
     let gone = false
@@ -54,13 +55,19 @@ function Three() {
     <div ref={box} className="stage-gl" />
     {stage === 'loading' && <div className="poster"><img src="models/poster.webp" alt="" /><p role="status">Loading the 3D instrument{progress ? `, ${Math.round(progress * 100)}%` : ''}</p></div>}
     {stage === 'ready' && <div className="cam" role="group" aria-label="Camera">
+      {/* Always shows its own name: after a drag the camera is at no named place. */}
+      <select aria-label="Look at" value="" onChange={(e) => view.stage?.lookAt(e.target.value)}>
+        <option value="" disabled hidden>Look at</option>
+        <option value="whole">Whole instrument</option><option value="panel">Panel</option><option value="keys">Keys</option><option value="back">Back</option>
+        <optgroup label="Modules">{MODULES.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</optgroup>
+      </select>
       <button type="button" className="icon" aria-label="Turn left" title="Turn left" onClick={() => view.stage?.nudge(-0.25, 0, 1)}><CaretLeft size={18} /></button>
       <button type="button" className="icon" aria-label="Turn right" title="Turn right" onClick={() => view.stage?.nudge(0.25, 0, 1)}><CaretRight size={18} /></button>
       <button type="button" className="icon" aria-label="Zoom in" title="Zoom in" onClick={() => view.stage?.nudge(0, 0, 0.8)}><MagnifyingGlassPlus size={18} /></button>
       <button type="button" className="icon" aria-label="Zoom out" title="Zoom out" onClick={() => view.stage?.nudge(0, 0, 1.25)}><MagnifyingGlassMinus size={18} /></button>
       <button type="button" className="icon" aria-label="See the other side" title="See the other side" onClick={() => view.stage?.turnAround()}><ArrowUDownLeft size={18} /></button>
       <button type="button" className="icon" aria-label="Reset the camera" title="Reset the camera" onClick={() => view.stage?.resetView()}><ArrowsClockwise size={18} /></button>
-      <button type="button" aria-pressed={inside} onClick={() => setUi({ inside: !inside })}><Stack size={18} /> Look inside</button>
+      {!(narrow && patching) && <button type="button" aria-pressed={inside} onClick={() => setUi({ inside: !inside })}><Stack size={18} /> Look inside</button>}
     </div>}
   </>
 }

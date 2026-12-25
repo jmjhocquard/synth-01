@@ -25,6 +25,7 @@ export async function tape(bits: WavFormat = 24) {
   }
 }
 host.onTapeFull = () => { notify('info', 'Recording stopped at its fifteen minute limit.'); void tape() }
+host.onTapeCut = () => { if (useUi.getState().taping) { notify('info', 'The sound was interrupted, so the recording ends there.'); void tape() } }
 
 export interface WavOptions { bits: WavFormat; rate: number; loops: number; what: string }
 /**

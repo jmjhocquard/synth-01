@@ -17,7 +17,7 @@ import { AUTOMATABLE as PARAMS, addNote, changeNotes, choosePattern, edit, editP
 import { Field, Slide } from './parts.tsx'
 import { KeyAndScale } from './Perform.tsx'
 import { NoteEdit, PhraseTools, PianoRoll, hear, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
-import { refocus } from './ui.ts'
+import { refocus, useNarrow } from './ui.ts'
 
 function Mixer() {
   const parts = useStore((s) => s.project.parts), focus = useStore((s) => s.focus)
@@ -234,8 +234,10 @@ function Song() {
 }
 
 export function Sequence() {
+  // On a phone the steps come first: the mixer alone would fill the screen.
+  const narrow = useNarrow()
   return <div className="sequence">
-    <Mixer />
+    {!narrow && <Mixer />}
     <div className="plate">
       <PatternBar />
       <Steps />
@@ -244,6 +246,7 @@ export function Sequence() {
       <PianoRoll />
       <div className="bar"><KeyAndScale /></div>
     </div>
+    {narrow && <Mixer />}
     <div className="plate"><Automation /></div>
     <div className="plate"><Song /></div>
   </div>

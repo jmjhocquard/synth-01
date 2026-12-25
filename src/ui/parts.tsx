@@ -9,7 +9,7 @@ import { openDialog } from './ui.ts'
  * Handlers for a range input. The browser moves a slider as soon as a finger lands on it, even when that finger
  * goes on to scroll the page. So a touch only counts once it moves sideways or is lifted.
  */
-function useFinger(apply: (v: number) => void) {
+export function useFinger(apply: (v: number) => void) {
   const touch = useRef<{ x: number; y: number; to: number | null } | null>(null)
   const settle = () => { const t = touch.current; touch.current = null; if (t && t.to !== null) apply(t.to) }
   return {

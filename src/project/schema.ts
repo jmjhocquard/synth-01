@@ -125,6 +125,14 @@ export class ProjectError extends Error {}
 const numbered = (notes: Pattern['notes']) =>
   new Set(notes.map((n) => n.id)).size === notes.length && notes.every((n) => n.id < 2 ** 30) ? notes : notes.map((n, i) => ({ ...n, id: i + 1 }))
 
+/** Notes a hair too short, which rounding could write into a project before 2.0, are lengthened to the least there is. */
+function mended(p: Json): Json {
+  const list = (x: unknown) => (Array.isArray(x) ? (x as Json[]) : null)
+  const short = (n: Json) => n && typeof n === 'object' && typeof n.length === 'number' && n.length > 0 && n.length < 0.05
+  const parts = list(p.parts)
+  if (!parts?.some((x) => list(x?.patterns)?.some((q) => list(q?.notes)?.some(short)))) return p
+  return { ...p, parts: parts.map((x) => ({ ...x, patterns: list(x?.patterns)?.map((q) => ({ ...q, notes: list(q?.notes)?.map((n) => (short(n) ? { ...n, length: 0.05 } : n)) ?? q?.notes })) ?? x?.patterns })) }
+}
 export function parseProject(raw: unknown): Project {
   let p = raw as Json
   if (!p || typeof p !== 'object' || p.format !== FORMAT) throw new ProjectError('This is not a SYNTH-01 project file.')
@@ -138,7 +146,7 @@ export function parseProject(raw: unknown): Project {
       throw new ProjectError('This project file is damaged.')
     }
   }
-  const r = project.safeParse(p)
+  const r = project.safeParse(mended(p))
   if (!r.success) {
     const i = r.error.issues[0]
     throw new ProjectError(`This project file is damaged (${i?.path.join('.') || 'root'}).`)

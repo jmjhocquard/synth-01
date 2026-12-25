@@ -52,6 +52,17 @@ describe('silent exports', () => {
     expect(whySilent(one((p) => { p.parts[0].params['mixer.a'] = 0; p.parts[0].cables = wire('oscB.out>vca.in') }), -1)).toEqual([])
     expect(whySilent(one((p) => { p.parts[0].params['mixer.b'] = 1; p.parts[0].params['mixer.a'] = 1; p.parts[0].cables = wire('oscA.out>mixer.a*0') }), -1)).toEqual([])
   })
+  it('knows that automation can raise a level that stands at zero', () => {
+    for (const id of ['mixer.a', 'vca.level', 'master.volume']) {
+      const p = one((x) => { x.parts[0].params[id] = 0; x.parts[0].patterns[0].lanes = [{ param: id, values: Array(16).fill(0.8), smooth: false }] })
+      expect(whySilent(p, -1), id).toEqual([])
+      expect(level(p), id).toBeGreaterThan(0.01)
+    }
+    expect(whySilent(one((x) => { x.parts[0].params['mixer.a'] = 0; x.parts[0].patterns[0].lanes = [{ param: 'mixer.a', values: [0, null], smooth: false }] }), -1)).toHaveLength(4)
+  })
+  it('does not call a filter that whistles by itself silent', () => {
+    expect(whySilent(one((x) => { x.parts[0].params['mixer.a'] = 0; x.parts[0].params['filter.res'] = 1 }), -1)).toEqual([])
+  })
   it('never holds back a shipped sound or song', () => {
     for (const s of PRESETS) expect(whySilent(one((p) => { Object.assign(p.parts[0], { params: { ...s.params }, cables: s.cables }) }), -1), s.id).toEqual([])
     for (const d of DEMOS) expect(whySilent(d.build(), -1), d.id).toEqual([])

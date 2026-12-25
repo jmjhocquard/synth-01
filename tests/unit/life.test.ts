@@ -91,6 +91,29 @@ it('plays a silent media element on iOS versions that have no audio session', as
   expect(played).toEqual(['https://example.test/silence.wav'])
   expect(life.route.how).toBe('element')
 })
+it('asks again for media playback when the first press was no user activation, and when a call stopped it', async () => {
+  audioSession = undefined
+  let allowed = false, playing = 0
+  const made: { paused: boolean }[] = []
+  vi.stubGlobal('Audio', class { paused = true; loop = false; constructor() { made.push(this) } setAttribute() {} pause() { this.paused = true } play() { if (!allowed) return Promise.reject(Object.assign(new Error('no'), { name: 'NotAllowedError' })); this.paused = false; playing++; return Promise.resolve() } })
+  // Putting a finger on a piano key starts the sound, but only lifting it counts as a gesture.
+  await life.start()
+  await wait(600)
+  expect([life.state, playing]).toEqual(['running', 0])
+  allowed = true
+  tap()
+  expect(playing).toBe(1)
+  made[0].paused = true
+  tap()
+  expect([playing, made.length]).toEqual([2, 1])
+})
+it('falls back to the media element when the audio session cannot be changed', async () => {
+  audioSession = Object.freeze({ type: 'ambient' })
+  let playing = 0
+  vi.stubGlobal('Audio', class { paused = true; setAttribute() {} pause() {} play() { this.paused = false; playing++; return Promise.resolve() } })
+  await life.start()
+  expect([life.route.how, playing]).toEqual(['element', 1])
+})
 it('starts one context however many times it is asked', async () => {
   let done = () => {}
   load = () => new Promise((r) => { done = r })
@@ -199,6 +222,19 @@ it('leaves a clock that stays frozen to the next tap, which builds a new context
   await wait(6000)
   expect(life.state).toBe('interrupted')
   expect(life.repairs).toBe(1)
+  expect(FakeContext.made).toHaveLength(1)
+  tap()
+  await wait(600)
+  expect([FakeContext.made.length, life.state]).toEqual([2, 'running'])
+})
+it('does not ignore a tap that comes soon after a repair that failed', async () => {
+  await life.start()
+  await wait(600)
+  last().to('running')
+  last().frozen = true
+  // Frozen for a second, then paused and resumed; the page has not given up on the repair yet.
+  while (life.repairs === 0) await wait(50)
+  await wait(240 + 650)
   expect(FakeContext.made).toHaveLength(1)
   tap()
   await wait(600)

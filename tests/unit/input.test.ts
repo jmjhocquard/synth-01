@@ -25,7 +25,7 @@ const ringing = () => {
   return [...on]
 }
 const ON = 0x90, OFF = 0x80, CC = 0xb0
-beforeEach(() => { openProject(newProject('T'), null); wire.state = 'running'; wire.start = async () => true; setState({ ccMap: {}, learn: null, chord: 'off', lock: false } as never); engine.panic(); wire.sent.length = 0 })
+beforeEach(() => { openProject(newProject('T'), null); wire.state = 'running'; wire.start = async () => true; setState({ ccMap: {}, learn: null, chord: 'off', lock: false, hold: false } as never); engine.panic(); wire.sent.length = 0 })
 
 describe('held notes', () => {
   it('a note that is let go before the sound has started never hangs', async () => {
@@ -75,6 +75,33 @@ describe('held notes', () => {
     engine.noteOff('kb:KeyA')
     expect(ringing()).toEqual(['0:60'])
     engine.noteOff('3d:1')
+    expect(ringing()).toEqual([])
+  })
+  it('Hold keeps what was played until the next press, from every kind of key', () => {
+    engine.setHold(true)
+    for (const [a, b] of [['kb:KeyA', 'kb:KeyS'], ['3d:1', 'flat:2'], ['midi:x:0:60', 'kb:KeyD']]) {
+      engine.noteOn(a, 60, 0.8)
+      engine.noteOn(b, 64, 0.8)
+      engine.noteOff(a)
+      engine.noteOff(b)
+      expect(ringing(), a).toEqual(['0:60', '0:64'])
+      // A short preview of a note in the editors neither ends the chord nor stays.
+      engine.noteOn('edit:1', 72, 0.8)
+      engine.noteOff('edit:1')
+      expect(ringing(), a).toEqual(['0:60', '0:64'])
+      engine.noteOn(a, 67, 0.8)
+      expect(ringing(), a).toEqual(['0:67'])
+      engine.noteOff(a)
+      engine.setHold(false)
+      expect(ringing(), a).toEqual([])
+      engine.setHold(true)
+    }
+    // Sliding from key to key leaves no trail behind.
+    engine.noteOn('flat:9', 60, 0.8)
+    engine.noteOn('flat:9', 62, 0.8)
+    expect(ringing()).toEqual(['0:62'])
+    engine.noteOff('flat:9')
+    engine.releaseSources('')
     expect(ringing()).toEqual([])
   })
   it('losing the window releases the letter keys and nothing else', () => {

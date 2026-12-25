@@ -17,7 +17,7 @@ import { Dialog, Field, Import, Slide } from './parts.tsx'
 import { Presets, SaveSound } from './Perform.tsx'
 import { exportWav, tape } from './jobs.ts'
 import { SoundDialog } from './Sound.tsx'
-import { openDialog, refocus, setUi, useUi } from './ui.ts'
+import { landOn, openDialog, refocus, setUi, useUi } from './ui.ts'
 
 function Projects() {
   const [rows, setRows] = useState<ProjectRow[]>([]), id = useStore((s) => s.projectId), name = useStore((s) => s.project.name), notes = useStore((s) => s.project.notes)
@@ -111,7 +111,7 @@ function Settings() {
     </div>}
     {u.midi === 'on' && <p className="help">{u.midiHeard ? `Last received: ${u.midiHeard}.` : 'Nothing received yet. Press a key on your keyboard.'}</p>}
     {u.midi === 'on' && <p className="help">Close this and press Assign under a knob in Perform or Shape to move it from your hardware.</p>}
-    {Object.keys(cc).length > 0 && <ul className="list">{Object.entries(cc).map(([k, id]) => <li key={k}><span>CC {k} moves {mustParam(id).name}</span><button type="button" onClick={() => setState({ ccMap: Object.fromEntries(Object.entries(cc).filter(([q]) => q !== k)) })}>Remove</button></li>)}</ul>}
+    {Object.keys(cc).length > 0 && <ul className="list" id="controllers">{Object.entries(cc).map(([k, id]) => <li key={k}><span>CC {k} moves {mustParam(id).name}</span><button type="button" aria-label={`Remove CC ${k} from ${mustParam(id).name}`} onClick={(e) => { setState({ ccMap: Object.fromEntries(Object.entries(cc).filter(([q]) => q !== k)) }); landOn(e, '#controllers button', 'dialog[open] header button') }}>Remove</button></li>)}</ul>}
     <h3>Playing</h3>
     <div className="toggle"><label htmlFor="typing">Letter and number keys play notes and choose parts</label><input id="typing" type="checkbox" role="switch" checked={u.typing} onChange={(e) => setUi({ typing: e.target.checked })} /></div>
     <Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} />
@@ -129,7 +129,7 @@ function Help() {
   const lane = [['Left and Right', 'Choose a step'], ['Up and Down', 'Change its value'], ['Home and End', 'Lowest and highest'], ['Delete', 'Follow the knob again']]
   const table = (rows: string[][]) => <table><thead className="sr"><tr><th>Key</th><th>Action</th></tr></thead><tbody>{rows.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody></table>
   return <Dialog title="How to play">
-    <ol className="how"><li>Press Play to hear the demo song, or play the keys on the instrument.</li><li>Drag a knob up or down. Hold Shift for fine moves, press twice to reset it, or press its value to type one.</li><li>In Patch, press an output and then an input to connect them.</li><li>Drag beside the 3D instrument to turn it. Scroll or pinch to zoom.</li></ol>
+    <ol className="how"><li>Press Play to hear the demo song, or play the keys on the instrument.</li><li>Drag a knob up or down, or sideways where the page itself scrolls. Hold Shift for fine moves, press twice to reset it, or press its value to type one.</li><li>In Patch, press an output and then an input to connect them.</li><li>Drag beside the 3D instrument to turn it. Scroll or pinch to zoom.</li></ol>
     <h3>Keyboard</h3>
     {table(keys)}
     <p>Letter, number and Shift shortcuts can be switched off in Settings.</p>

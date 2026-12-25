@@ -26,6 +26,15 @@ for (const [n, o] of Object.entries(all)) {
     await p.waitForTimeout(500)
     await p.screenshot({ path: `${out}/${n}-${m.toLowerCase()}.png` })
   }
+  if (n === 'phone') {
+    await p.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Sequence' }).click()
+    await p.locator('.roll').evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    await p.screenshot({ path: `${out}/${n}-roll.png` })
+    await p.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Perform' }).click()
+    await p.getByRole('button', { name: '3D', exact: true }).click()
+    await p.waitForTimeout(5000)
+    await p.screenshot({ path: `${out}/${n}-3d.png` })
+  }
   console.log(n, 'overflow', await p.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]))
   await c.close()
 }

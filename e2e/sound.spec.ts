@@ -35,8 +35,8 @@ test('the button turns the sound on, plays a test and measures it', async ({ pag
   await dialog.getByRole('button', { name: 'Test sound' }).click()
   await expect(dialog.locator('.result')).toHaveText(/The page sent two notes to your device \(-\d+\.\d dB\)/)
   await dialog.getByText('Technical details').click()
-  await expect(dialog.getByText(/running, \d+ Hz/)).toBeVisible()
-  await expect(dialog.getByText('test sound measured', { exact: false })).toBeVisible()
+  await expect(dialog.locator('.facts').getByText(/running, \d+ Hz/)).toBeVisible()
+  await expect(dialog.locator('.log').getByText('test sound measured').first()).toBeVisible()
 })
 test('the first key played starts the sound and is heard', async ({ page, hasTouch }) => {
   await openFlat(page)
@@ -99,9 +99,9 @@ test('a context with a frozen clock is replaced on a tap, and the song goes on',
   await expect(status(page)).toHaveText('Interrupted')
   // One repair without a tap comes first; it cannot help here.
   await page.waitForTimeout(2600)
-  await page.getByRole('heading', { name: 'SYNTH-01' }).click()
+  await page.locator('.scope').click()
   await expect(status(page)).toHaveText('Sound on')
   expect(await count(page)).toBe(2)
-  await expect(page.locator('.top .go')).toHaveText('Stop')
+  await expect(page.locator('.go:visible')).toHaveText('Stop')
   await heard(page)
 })

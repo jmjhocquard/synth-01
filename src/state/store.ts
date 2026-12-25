@@ -35,6 +35,8 @@ interface State {
   chord: ChordId
   lock: boolean
   octave: number
+  /** Notes stay down after the key is lifted, until the next press. */
+  hold: boolean
   touchVelocity: number
   notices: Notice[]
   announce: string
@@ -45,7 +47,7 @@ export const useStore = create<State>()(
   subscribeWithSelector((): State => ({
     project: newProject(), projectId: null, loads: 0, saved: 'clean', past: [], future: [], focus: 0, mode: 'perform', module: 'filter',
     hover: null, pending: null, cable: null, probe: null, page: 0, playing: false, recording: false, chord: 'off', lock: false,
-    octave: 0, touchVelocity: 0.8, notices: [], announce: '', learn: null, ccMap: {},
+    octave: 0, hold: false, touchVelocity: 0.8, notices: [], announce: '', learn: null, ccMap: {},
   })),
 )
 const get = useStore.getState

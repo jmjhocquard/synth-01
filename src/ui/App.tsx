@@ -1,5 +1,5 @@
 import { X } from '@phosphor-icons/react/dist/csr/X'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useStore } from '../state/store.ts'
 import { Dialogs } from './dialogs.tsx'
 import { Dock, Header, Transport } from './Header.tsx'
@@ -13,13 +13,26 @@ import { SoundGate } from './Sound.tsx'
 import { StageView } from './StageView.tsx'
 import { setUi, useNarrow, useUi } from './ui.ts'
 
+/** A small screen gives itself over to the 3D instrument. A native modal, so the page behind it is out of reach meanwhile. */
+function Over({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null), shut = () => setUi({ look: false, inside: false })
+  useEffect(() => {
+    const d = ref.current!, back = document.activeElement as HTMLElement | null
+    if (!d.open) d.showModal()
+    return () => { d.close(); back?.focus?.() }
+  }, [])
+  return <dialog ref={ref} className="scene over" aria-label="3D instrument" onCancel={(e) => { e.preventDefault(); shut() }}>
+    <button type="button" className="shut" onClick={shut}><X size={20} /> Close 3D</button>{children}<Notices />
+  </dialog>
+}
 /** The 3D instrument. On a large screen it stays loaded between views; on a small one it opens over the page when asked for. */
 function Scene() {
   const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), look = useUi((u) => u.look), inside = useUi((u) => u.inside), narrow = useNarrow()
   const seen = mode === 'perform' || (mode === 'patch' && !diagram), [ever, setEver] = useState(seen)
   useEffect(() => { if (seen) setEver(true) }, [seen])
   const patching = mode === 'patch' && !diagram
-  if (narrow) return look || patching ? <div className={patching ? 'scene' : 'scene over'}><StageView />{!patching && <button type="button" className="shut" onClick={() => setUi({ look: false, inside: false })}><X size={20} /> Close 3D</button>}{inside && !patching && <Inside />}</div> : null
+  if (narrow && patching) return <div className="scene"><StageView /></div>
+  if (narrow) return look ? <Over><StageView />{inside && <Inside />}</Over> : null
   return ever ? <div className="scene" hidden={!seen}><StageView /></div> : null
 }
 function Views() {
@@ -34,7 +47,7 @@ function Views() {
   </>
 }
 export function App() {
-  const mode = useStore((s) => s.mode), ready = useStore((s) => s.loads > 0), dialog = useUi((u) => u.dialog)
+  const mode = useStore((s) => s.mode), ready = useStore((s) => s.loads > 0), dialog = useUi((u) => u.dialog), narrow = useNarrow(), over = useUi((u) => u.look) && narrow && ready && !(mode === 'patch' && !useUi.getState().diagram)
   return <>
     <a className="skip" href="#main">Skip to the instrument</a>
     <Header />
@@ -43,7 +56,7 @@ export function App() {
       {ready ? <Views /> : <p className="wait" role="status">Opening your last project</p>}
     </main>
     <Dock />
-    {!dialog && <Notices />}
+    {!dialog && !over && <Notices />}
     <Dialogs />
   </>
 }

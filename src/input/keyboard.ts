@@ -27,7 +27,7 @@ export function listenKeyboard() {
   window.addEventListener('keydown', (e) => {
     if (/^(Tab|Arrow|Enter|Home|End|Page)/.test(e.key)) pressed = null
     const t = e.target as HTMLElement
-    if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey || !pressed || !t.contains(pressed) || typesText(t) || t.matches('select, body') || document.querySelector('dialog[open]')) return
+    if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey || !pressed || !t.contains(pressed) || typesText(t) || t.matches('select, body') || document.querySelector('dialog[open]:not(.over)')) return
     e.preventDefault()
     e.stopPropagation()
     taken = true
@@ -48,7 +48,7 @@ export function listenKeyboard() {
       if (k === 's') { e.preventDefault(); if (!e.repeat) void saveNow().then(() => { if (state().saved === 'clean') say('Saved') }) }
       return
     }
-    if (e.altKey || document.querySelector('dialog[open]')) return
+    if (e.altKey || document.querySelector('dialog[open]:not(.over)')) return
     if (e.key === 'Escape') {
       if (state().pending) { setState({ pending: null }); say('Cable put down') }
       return

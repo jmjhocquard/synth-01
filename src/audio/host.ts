@@ -95,6 +95,8 @@ class AudioHost {
   private onFailed: () => void = () => {}
   /** Called once when a recording reaches its limit. */
   onTapeFull: () => void = () => {}
+  /** Called when the engine goes away under a recording. What was recorded until then can still be fetched. */
+  onTapeCut: () => void = () => {}
 
   configure(o: { score: () => Score; ready: (again: boolean) => void; failed: () => void }) {
     this.getScore = o.score
@@ -150,6 +152,7 @@ class AudioHost {
     // A take that was running keeps what it has. The next engine knows nothing of it.
     if (this.tape) this.tape.cut = true
     if (this.tape?.done) this.finishTape()
+    else if (this.tape) this.onTapeCut()
   }
   /** Highest sample on the output bus in the last 4096, as a level from 0 to 1. This is the digital signal, not what a speaker does with it. */
   peak(): number {

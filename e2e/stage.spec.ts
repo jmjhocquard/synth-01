@@ -5,7 +5,7 @@ test('the 3D instrument loads, answers the pointer and changes view', async ({ p
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   await expect(page.locator('.flat-note')).toHaveCount(0)
   const box = (await page.locator('.stage-gl canvas').boundingBox())!, seen = new Set<string>()
-  for (let y = 0.25; y < 0.6; y += 0.05) for (let x = 0.15; x < 0.9; x += 0.05) {
+  for (let y = 0.15; y < 0.7; y += 0.04) for (let x = 0.2; x < 0.8; x += 0.025) {
     await page.mouse.move(box.x + box.width * x, box.y + box.height * y)
     const t = await page.locator('.readout').allTextContents()
     if (t[0]) seen.add(t[0])
@@ -19,6 +19,42 @@ test('the 3D instrument loads, answers the pointer and changes view', async ({ p
   await expect(page.locator('.cam')).toBeVisible()
 })
 
+test('the camera goes to a module and to the back by name', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  const look = page.getByRole('combobox', { name: 'Look at' }), box = (await page.locator('.stage-gl canvas').boundingBox())!
+  const middle = async () => {
+    // Nudged, because only a moving pointer names what is under it.
+    await page.mouse.move(box.x + box.width / 2 + 4, box.y + box.height / 2)
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    const seen = new Set<string>()
+    for (let x = 0.2; x < 0.8; x += 0.03) for (const y of [0.35, 0.5, 0.65]) {
+      await page.mouse.move(box.x + box.width * x, box.y + box.height * y)
+      for (const t of await page.locator('.readout').allTextContents()) seen.add(t.split(',')[0])
+    }
+    return [...seen].join('; ')
+  }
+  await look.selectOption({ label: 'Reverb' })
+  await expect(async () => expect(await middle()).toMatch(/Reverb/)).toPass({ timeout: 20000 })
+  await look.selectOption({ label: 'Back' })
+  await expect(async () => expect(await middle()).toBe('')).toPass({ timeout: 20000 })
+})
+
+test('a small window shows the 3D panel in Patch, with its jacks', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 })
+  await page.goto('./')
+  await view(page, 'Patch')
+  await page.getByRole('button', { name: 'Panel', exact: true }).click()
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  const box = (await page.locator('.stage-gl canvas').boundingBox())!, seen = new Set<string>()
+  await expect(async () => {
+    for (let y = 0.2; y < 0.85; y += 0.05) for (let x = 0.1; x < 0.9; x += 0.04) {
+      await page.mouse.move(box.x + box.width * x, box.y + box.height * y)
+      for (const t of await page.locator('.readout').allTextContents()) seen.add(t)
+    }
+    expect([...seen].filter((t) => /\((input|output)\)/.test(t)).length).toBeGreaterThan(5)
+  }).toPass({ timeout: 40000 })
+})
 test('the picture is never empty while the window changes size', async ({ page }) => {
   await page.goto('./')
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })

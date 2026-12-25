@@ -46,8 +46,6 @@ interface Ui {
   /** Which half of Patch is shown: the diagram, or the panel with its jacks. */
   diagram: boolean
   surface: 'keys' | 'pads'
-  /** Notes stay down after the finger is lifted, until the next press. */
-  hold: boolean
   /** Playing nearer the front edge of a key is louder. */
   dynamic: boolean
   /** Choosing a sound plays it, unless the song is playing. */
@@ -58,7 +56,7 @@ interface Ui {
 }
 export const useUi = create<Ui>()(subscribeWithSelector((): Ui => ({
   dialog: null, typing: true, flat: false, stage: 'loading', stageError: '', progress: 0, midi: 'off', midiInputs: [], quantize: 1, zoom: 1, taping: false, exporting: null, exported: '', silent: null, midiChannel: 0, midiDevice: '', midiHeard: '', explain: false,
-  inside: false, swapping: false, look: false, diagram: true, surface: 'keys', hold: false, dynamic: true, audition: true, favourites: [], recent: [],
+  inside: false, swapping: false, look: false, diagram: true, surface: 'keys', dynamic: true, audition: true, favourites: [], recent: [],
 })))
 export const setUi = useUi.setState
 /** After something in a list is removed, puts focus on what took its place, or on the list itself. */
@@ -67,6 +65,11 @@ export function refocus(list: HTMLElement | null, selector: string, i: number) {
     const all = list?.querySelectorAll<HTMLElement>(selector)
     ;(all?.[Math.max(0, Math.min(i, all.length - 1))] ?? list)?.focus()
   })
+}
+/** When the button that was pressed goes away with its press, gives the focus to what comes next. Only after a press with the keyboard. */
+export function landOn(e: { detail: number }, ...selectors: string[]) {
+  if (e.detail) return
+  requestAnimationFrame(() => { for (const s of selectors) { const el = document.querySelector<HTMLElement>(s); if (el) return el.focus() } })
 }
 export const openDialog = (dialog: DialogId | null) => setUi({ dialog })
 

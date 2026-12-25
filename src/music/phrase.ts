@@ -1,9 +1,19 @@
-import type { Note, Pattern } from '../dsp/score.ts'
+import { type Note, type Pattern, space } from '../dsp/score.ts'
 import { type ScaleId, degree } from './theory.ts'
 
 /** Changes to a group of notes. All of them return new notes and leave the rest of the pattern alone. */
 type Ids = ReadonlySet<number>
 export const LONGEST = 64
+/** The shortest note there is, and the closest to the end of a pattern one can begin. */
+export const SHORTEST = 0.05
+/** How far a group can move in time when `by` is asked for. It stops at the edges as a whole, on the grid it moves by. */
+export function shiftRoom(starts: readonly number[], by: number, len: number): number {
+  if (by <= 0) return Math.max(by, -Math.min(...starts))
+  const room = Math.max(0, len - SHORTEST - Math.max(...starts)), unit = Math.min(by, 1)
+  return by <= room ? by : Math.floor(room / unit) * unit
+}
+/** How far a group can move in pitch, so that its chords keep their shape at the ends of the range. */
+export const pitchRoom = (pitches: readonly number[], by: number) => Math.max(-Math.min(...pitches), Math.min(127 - Math.max(...pitches), by))
 
 export type Interval = 'semitone' | 'scale' | 'octave'
 /** Moves a group up or down as a whole, or returns null when a note would leave the MIDI range. */
@@ -12,14 +22,14 @@ export function transposed(notes: readonly Note[], ids: Ids, by: number, unit: I
   if (notes.some((n) => ids.has(n.id) && (to(n.pitch) < 0 || to(n.pitch) > 127))) return null
   return notes.map((n) => (ids.has(n.id) ? { ...n, pitch: to(n.pitch) } : n))
 }
+/** Rounded, so that thirds of a step come back to where they started after a whole turn. */
+const tidy = (v: number) => Math.round(v * 1e6) / 1e6
 /** Moves a group in time. A whole pattern turns like a wheel; a selection stops at the edges. */
 export function shifted(notes: readonly Note[], ids: Ids, by: number, len: number): Note[] {
   const inside = notes.filter((n) => n.start < len), own = inside.filter((n) => ids.has(n.id))
   if (!own.length) return [...notes]
   const starts = own.map((n) => n.start), wheel = own.length === inside.length
-  const step = wheel ? by : Math.max(-Math.min(...starts), Math.min(by, Math.max(0, len - 0.05 - Math.max(...starts))))
-  // Rounded, so that thirds of a step come back to where they started after a whole turn.
-  const tidy = (v: number) => Math.round(v * 1e6) / 1e6
+  const step = wheel ? by : shiftRoom(starts, by, len)
   return notes.map((n) => {
     if (!ids.has(n.id) || n.start >= len) return n
     const at = tidy(n.start + step)
@@ -31,10 +41,10 @@ export function reversed(notes: readonly Note[], ids: Ids, len: number): Note[] 
   const own = notes.filter((n) => ids.has(n.id) && n.start < len)
   if (!own.length) return [...notes]
   const lo = Math.floor(Math.min(...own.map((n) => n.start))), hi = Math.min(len, Math.max(lo + 1, Math.ceil(Math.max(...own.map((n) => n.start + n.length)) - 0.01)))
-  return notes.map((n) => (own.includes(n) ? { ...n, start: Math.max(0, Math.min(len - 0.05, lo + hi - Math.min(hi, n.start + slot(n)))) } : n))
+  return notes.map((n) => (own.includes(n) ? { ...n, start: tidy(Math.max(0, Math.min(len - SHORTEST, lo + hi - Math.min(hi, n.start + slot(n))))) } : n))
 }
 /** The whole grid space a note stands in, so that a short note keeps its place on the beat when time is turned round. */
-const slot = (n: Note) => Math.max(0.25, Math.ceil(n.length * 4 - 0.01) / 4)
+const slot = (n: Note) => (n.length <= 0.26 ? 0.25 : space(n.length))
 /**
  * Holds each note until the next one starts, and a little past it: voices in Legato mode then slide from one to the other.
  * Notes of a chord are held together. The last ones last until the end of the pattern.
@@ -44,7 +54,7 @@ export function tied(notes: readonly Note[], ids: Ids, len: number): Note[] {
   return notes.map((n) => {
     if (!ids.has(n.id) || n.start >= len) return n
     const next = starts.find((s) => s > n.start + 0.05)
-    return { ...n, length: Math.min(LONGEST, next === undefined ? len - n.start : next - n.start + 0.08) }
+    return { ...n, length: Math.min(LONGEST, next === undefined ? Math.max(SHORTEST, len - n.start) : next - n.start + 0.08) }
   })
 }
 /** Twice as long, with everything played again in the second half. Null when it would not fit. */

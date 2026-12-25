@@ -35,7 +35,7 @@ test('played notes are recorded into the pattern', async ({ page }) => {
   await expect.poll(async () => { await page.keyboard.down('a'); await page.waitForTimeout(120); await page.keyboard.up('a'); await page.waitForTimeout(60); return page.locator('.step[data-on="1"], .step[data-on="2"]').count() }, { timeout: 25000 }).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Record notes' })).toHaveAttribute('aria-pressed', 'false')
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
 })
 test('automation is drawn, plays and clears', async ({ page }) => {
   await openFlat(page)
@@ -54,7 +54,7 @@ test('deleting a scene is one undo step', async ({ page }) => {
   const rows = page.getByRole('list', { name: 'Scenes' }).locator('> li'), n = await rows.count()
   await page.getByRole('button', { name: 'Delete scene 2' }).click()
   await expect(rows).toHaveCount(n - 1)
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(rows).toHaveCount(n)
 })
 test('a long export can be cancelled and started again', async ({ page }) => {
@@ -116,7 +116,7 @@ test('a step can be tapped, given repeats, tied and copied to another pattern', 
   await page.getByRole('button', { name: /^Pattern 5/ }).click()
   const step = page.locator('.step[data-cell="0:0"]')
   await step.click()
-  const edit = page.getByRole('group', { name: 'Selected notes' })
+  const edit = page.getByRole('group', { name: 'Selected notes', exact: true })
   await edit.getByRole('slider', { name: 'Repeats' }).focus()
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
@@ -129,7 +129,7 @@ test('a step can be tapped, given repeats, tied and copied to another pattern', 
   await expect(page.locator('.step[data-on="1"]')).toHaveCount(0)
   await page.getByRole('button', { name: /^Paste/ }).click()
   await expect(page.locator('.step[data-on="1"]')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Undo' }).click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(page.locator('.step[data-on="1"]')).toHaveCount(0)
 })
 test('panic silences held notes', async ({ page }) => {

@@ -1,5 +1,6 @@
 import type * as React from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { host } from '../audio/host.ts'
 import { MODULES, moduleById, mustParam } from '../spec/instrument.ts'
 import type { ModuleDef, ParamDef } from '../spec/types.ts'
@@ -18,19 +19,34 @@ export const GROUPS = [
   { id: 'motion', name: 'Motion', of: ['lfo1', 'lfo2', 'util', 'control', 'arp'] },
   { id: 'effects', name: 'Effects', of: ['drive', 'phaser', 'chorus', 'delay', 'reverb', 'master'] },
 ] as const
-const useParams = () => useStore((s) => s.project.parts[s.focus].params)
+/** The settings of one module. Turning a knob elsewhere leaves its picture alone. */
+const useOwn = (m: ModuleDef) => useStore(useShallow((s) => { const v = s.project.parts[s.focus].params; return Object.fromEntries(m.params.map((p) => [p.id, v[p.id]])) }))
 
 /** The filter's curve, which is also a pad: across for the cutoff, up for the resonance. The two dials do the same from the keyboard. */
 function FilterPad() {
-  const p = useParams(), down = useRef(false), cut = mustParam('filter.cutoff'), res = mustParam('filter.res')
+  const p = useOwn(moduleById.get('filter')!), down = useRef<{ x: number; y: number; on: boolean } | null>(null), cut = mustParam('filter.cutoff'), res = mustParam('filter.res')
   const move = (e: React.PointerEvent) => {
     const r = e.currentTarget.getBoundingClientRect()
     setParam(cut.id, fromNorm(cut, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))))
     setParam(res.id, fromNorm(res, Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height))))
   }
   const x = toNorm(cut, p['filter.cutoff']) * 100, y = 40 - p['filter.res'] * 40
-  return <div className="graph pad" title="Drag across for the cutoff, up for the resonance" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); down.current = true; endGesture(); move(e) }}
-    onPointerMove={(e) => { if (down.current) move(e) }} onPointerUp={() => { down.current = false; endGesture() }} onPointerCancel={() => { down.current = false; endGesture() }}>
+  return <div className="graph pad" title="Drag across for the cutoff, up for the resonance" onPointerDown={(e) => {
+    if (e.button || down.current) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    endGesture()
+    // A finger may be about to scroll: it has to move sideways first, or be lifted where it was put down.
+    down.current = { x: e.clientX, y: e.clientY, on: e.pointerType !== 'touch' }
+    if (down.current.on) move(e)
+  }}
+    onPointerMove={(e) => {
+      const d = down.current
+      if (!d) return
+      const dx = Math.abs(e.clientX - d.x)
+      if (!d.on && dx > 6 && dx > Math.abs(e.clientY - d.y)) d.on = true
+      if (d.on) move(e)
+    }}
+    onPointerUp={(e) => { const d = down.current; down.current = null; if (d && !d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) move(e); endGesture() }} onPointerCancel={() => { down.current = null; endGesture() }}>
     <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path className="g-grid" d="M0 14H100M33 0V40M66.5 0V40" /><path className="g-line" d={draw.response(p)} /></svg>
     <i style={{ left: `${x}%`, top: `${y * 2.5}%` }} />
     <Flow m={moduleById.get('filter')!} />
@@ -53,7 +69,7 @@ function Flow({ m }: { m: ModuleDef }) {
   return out === undefined ? null : <b className="flow" ref={bar} aria-hidden="true" />
 }
 function Graph({ m }: { m: ModuleDef }) {
-  const p = useParams(), tempo = useStore((s) => s.project.tempo)
+  const p = useOwn(m), tempo = useStore((s) => s.project.tempo)
   if (m.id === 'filter') return <FilterPad />
   const d = m.id === 'oscA' ? draw.classic(p['oscA.wave'], p['oscA.width']) : m.id === 'oscB' ? draw.table(p['oscB.table'], p['oscB.position'])
     : m.id === 'env1' || m.id === 'env2' ? draw.envelope(p, m.id) : m.id === 'lfo1' || m.id === 'lfo2' ? draw.lfo(p, m.id) : m.id === 'drive' ? draw.transfer(p) : m.id === 'reverb' ? draw.tail(p) : ''
@@ -65,7 +81,7 @@ function Graph({ m }: { m: ModuleDef }) {
 /** Says what the control under the pointer, or the one with the focus, is for. */
 function Explain() {
   const p = useStore((s) => (s.hover?.kind === 'param' ? mustParam(s.hover.id) : null))
-  return <p className="explain" aria-hidden="true">{p ? <><b>{p.name}</b> {p.help}</> : 'Point at a control to see what it does.'}</p>
+  return <p className="explain" aria-hidden="true">{p ? <><b>{p.name}</b> {p.help}</> : `${matchMedia('(pointer: coarse)').matches ? 'Touch' : 'Point at'} a control to see what it does.`}</p>
 }
 function Choice({ p }: { p: ParamDef }) {
   const v = useParam(p.id), id = useId()
@@ -108,7 +124,7 @@ export function Shape() {
   }, [])
   const go = (g: (typeof GROUPS)[number]) => {
     if (narrow) { setState({ module: g.of[0] }); return document.getElementById('main')?.scrollTo(0, 0) }
-    document.getElementById(`g-${g.id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    document.getElementById(`g-${g.id}`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
   const scrolled = () => {
     const el = box.current!, y = el.scrollTop + 80, end = el.scrollTop + el.clientHeight >= el.scrollHeight - 2

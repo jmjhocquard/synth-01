@@ -31,7 +31,7 @@ test('the 3D instrument loads on a phone and its keys answer a finger', async ({
     new MutationObserver(() => { for (const e of document.querySelectorAll<HTMLElement>('.keys .on')) seen.add(e.dataset.note!) }).observe(document.querySelector('.keys')!, { subtree: true, attributes: true })
   })
   const box = (await page.locator('.stage-gl canvas').boundingBox())!
-  for (let x = 0.2; x < 0.6; x += 0.05) for (const y of [0.68, 0.74]) { await page.touchscreen.tap(box.x + box.width * x, box.y + box.height * y); await page.waitForTimeout(60) }
+  for (let y = 0.5; y < 0.9; y += 0.05) for (let x = 0.24; x < 0.5; x += 0.05) { await page.touchscreen.tap(box.x + box.width * x, box.y + box.height * y); await page.waitForTimeout(60) }
   expect(await page.evaluate(() => (window as unknown as { seen: Set<string> }).seen.size)).toBeGreaterThan(2)
 })
 test('the bottom bar plays the song from anywhere on the page', async ({ page }) => {
@@ -92,8 +92,9 @@ test('a finger scrolls the page over the piano roll, and a tap adds a note', asy
   await view(page, 'Sequence')
   const roll = page.getByRole('application'), notes = roll.locator('.nt'), n = await notes.count()
   await roll.scrollIntoViewIfNeeded()
-  const box = (await page.locator('.roll-grid').boundingBox())!
-  const free = await page.evaluate(([x, y]) => { for (let dy = 0; dy < 160; dy += 6) for (let dx = 0; dx < 160; dx += 9) { const e = document.elementFromPoint(x + dx, y + dy); if (e?.classList.contains('rr')) return [x + dx, y + dy] } return null }, [Math.max(box.x, 0) + 60, Math.max(box.y, 120) + 20])
+  // The grid is taller than the window it scrolls in, so look for a free place in what that window shows.
+  const box = (await page.locator('.roll-grid').boundingBox())!, shown = (await page.locator('.roll').boundingBox())!
+  const free = await page.evaluate(([x, y]) => { for (let dy = 0; dy < 160; dy += 6) for (let dx = 0; dx < 160; dx += 9) { const e = document.elementFromPoint(x + dx, y + dy); if (e?.classList.contains('rr')) return [x + dx, y + dy] } return null }, [Math.max(box.x, 0) + 60, Math.max(box.y, shown.y, 120) + 20])
   expect(free).not.toBeNull()
   await page.touchscreen.tap(free![0], free![1])
   await expect(notes).toHaveCount(n + 1)
@@ -135,12 +136,18 @@ test('scrolling over knobs, sliders and the automation lane changes no sound', a
     await page.waitForTimeout(150)
   }
   await view(page, 'Shape')
-  const name = 'Resonance', knob = page.getByRole('slider', { name, exact: true }), face = page.locator('.dial-face', { has: knob }), undo = page.getByRole('button', { name: 'Undo' })
+  const name = 'Resonance', knob = page.getByRole('slider', { name, exact: true }), face = page.locator('.dial-face', { has: knob }), undo = page.getByRole('button', { name: 'Undo', exact: true })
   await face.evaluate((e) => e.scrollIntoView({ block: 'center' }))
   const was = await knob.inputValue(), b = (await face.boundingBox())!, top = await scrolled(page)
   await swipe(b.x + b.width / 2, b.y + b.height / 2, 0, -140)
   expect(await scrolled(page)).toBeGreaterThan(top)
   await expect(knob).toHaveValue(was)
+  await expect(undo).toBeDisabled()
+  const pad = page.locator('.pad'), cut = page.getByRole('slider', { name: 'Cutoff', exact: true })
+  await pad.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  const cutoff = await cut.inputValue(), o = (await pad.boundingBox())!
+  await swipe(o.x + 60, o.y + 90, 0, -80)
+  await expect(cut).toHaveValue(cutoff)
   await expect(undo).toBeDisabled()
   // Sideways it turns.
   await face.evaluate((e) => e.scrollIntoView({ block: 'center' }))
@@ -155,12 +162,28 @@ test('scrolling over knobs, sliders and the automation lane changes no sound', a
   await swipe(200, l.y + 100, 0, -90)
   expect(await scrolled(page)).toBeGreaterThan(y)
   expect(await values()).toBe(drawn)
+  const volume = page.getByRole('slider', { name: 'Volume', exact: true }), loud = await volume.inputValue()
+  await volume.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  const s = (await volume.boundingBox())!
+  await swipe(s.x + 12, s.y + s.height / 2, 0, -60)
+  await expect(volume).toHaveValue(loud)
   // On the display's own page nothing scrolls, and a knob turns upwards too.
   await view(page, 'Perform')
   const quick = page.locator('.quick .dial-face').first(), q = (await quick.boundingBox())!, first = page.locator('.quick').getByRole('slider').first()
   const before = Number(await first.inputValue())
   await swipe(q.x + q.width / 2, q.y + q.height / 2, 0, 60)
   expect(Number(await first.inputValue())).toBeLessThan(before)
+})
+test('the 3D view on a phone takes over the page and gives it back', async ({ page }) => {
+  await openFlat(page)
+  const open = page.getByRole('button', { name: '3D', exact: true })
+  await open.tap()
+  const over = page.getByRole('dialog', { name: '3D instrument' })
+  await expect(over).toBeVisible()
+  expect(await over.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, Math.round(r.width - innerWidth), Math.round(r.height - innerHeight)] })).toEqual([0, 0, 0, 0])
+  await over.getByRole('button', { name: 'Close 3D' }).tap()
+  await expect(over).toHaveCount(0)
+  await expect(open).toBeFocused()
 })
 test('the keys on the screen follow the octave', async ({ page }) => {
   await openFlat(page)

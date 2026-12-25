@@ -4,7 +4,7 @@ import { TELE } from '../audio/protocol.ts'
 import { OUTPUTS } from '../spec/instrument.ts'
 import type { LayerId } from '../three/model.ts'
 import { Slide, portName } from './parts.tsx'
-import { setUi, useUi, view } from './ui.ts'
+import { landOn, setUi, useUi, view } from './ui.ts'
 
 const LAYERS: { id: LayerId; name: string; text: string }[] = [
   { id: 'panel', name: 'Control panel', text: 'Knobs, faders, switches and jacks. Each one moves a value in the sound engine directly; nothing here is painted on.' },
@@ -40,7 +40,7 @@ export function Inside() {
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard
     <section className="side" aria-label="Inside the instrument" tabIndex={0}>
-      <div className="bar"><h2>Inside the instrument</h2><button type="button" onClick={() => setUi({ inside: false })}>Close it up</button></div>
+      <div className="bar"><h2>Inside the instrument</h2><button type="button" onClick={(e) => { setUi({ inside: false }); landOn(e, '.cam [aria-pressed]', '#main') }}>Close it up</button></div>
       {three && <Slide label="Take apart" value={open} min={0} max={1} step={0.01} text={`${Math.round(open * 100)}%`} onChange={setOpen} />}
       <div className="layers" role="group" aria-label="Show one layer">
         {three && <button type="button" aria-pressed={layer === null} onClick={() => setLayer(null)}>Everything</button>}

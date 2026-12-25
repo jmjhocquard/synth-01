@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
 import { type Cable, checkConnection } from '../patch/rules.ts'
-import { BODY, INPUTS, OUTPUTS, PARAMS, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
+import { BODY, DECK, INPUTS, OUTPUTS, PARAMS, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
 import { clamp, fromNorm, isStepped, toNorm } from '../spec/values.ts'
 import * as engine from '../state/engine.ts'
 import { edit, endGesture, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
@@ -271,13 +271,28 @@ export class Stage {
   private view(mode: Pose): View {
     const tall = this.camera.aspect < 1
     const v = (x: number, y: number, z: number) => new Vector3(x, y, z).normalize()
-    if (mode === 'patch') {
-      const { w, h, rakeDeg } = BODY.panel, a = (rakeDeg * Math.PI) / 180, m = this.panel.matrixWorld
-      const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => new Vector3(x / 1000, y / 1000, 0.012).applyMatrix4(m))
-      return this.frameOn(corners, v(0, Math.cos(a), Math.sin(a) + 0.02), 0.95)
-    }
+    if (mode === 'patch') return this.panelView()
     if (mode === 'inside') return this.frameOn(corners8(this.model!.openBounds), v(-0.62, 0.5, 1), 0.98)
     return this.frameOn(corners8(this.model!.bounds), v(tall ? 0 : -0.2, tall ? 1.35 : 0.95, 1), 0.93)
+  }
+  /** The whole module panel, seen square on. */
+  private panelView(): View {
+    const { w, h, rakeDeg } = BODY.panel, a = (rakeDeg * Math.PI) / 180, m = this.panel.matrixWorld
+    const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => new Vector3(x / 1000, y / 1000, 0.012).applyMatrix4(m))
+    return this.frameOn(corners, new Vector3(0, Math.cos(a), Math.sin(a) + 0.02).normalize(), 0.95)
+  }
+  /** Goes to a place worth seeing: `whole`, `panel`, `keys`, `back`, or a module. */
+  lookAt(spot: string) {
+    if (!this.model) return
+    if (spot === 'whole') { this.userMoved = false; return this.travel(this.view('instrument'), false) }
+    if (moduleById.has(spot)) return this.focusModule(spot)
+    this.userMoved = true
+    if (spot === 'panel') return this.travel(this.panelView(), false)
+    if (spot === 'back') return this.travel(this.frameOn(corners8(this.open > 0.5 ? this.model.openBounds : this.model.bounds), new Vector3(0.42, 0.5, -1).normalize(), 0.9), false)
+    if (spot !== 'keys') return
+    const { x, y, count, whitePitch, whiteL } = DECK.keys, right = x + Math.ceil((count * 7) / 12) * whitePitch
+    const at = [[0, 0], [right, 0], [0, y + whiteL], [right, y + whiteL]].map(([px, py]) => new Vector3(px / 1000, py / 1000, 0.01).applyMatrix4(this.pivot('deck').matrixWorld))
+    this.travel(this.frameOn(at, new Vector3(0, 1.3, 1).normalize(), 0.94), false)
   }
   /** Aims and backs away until every point sits inside `fill` of the picture. */
   private frameOn(points: Vector3[], dir: Vector3, fill: number): View {
@@ -350,9 +365,8 @@ export class Stage {
   /** Goes round to the connectors, or back to the front. */
   turnAround() {
     if (!this.model) return
-    if (this.camera.position.z < this.controls.target.z) return this.resetView()
-    this.userMoved = true
-    this.travel(this.frameOn(corners8(this.open > 0.5 ? this.model.openBounds : this.model.bounds), new Vector3(0.42, 0.5, -1).normalize(), 0.9), false)
+    if (this.camera.position.z < this.controls.target.z) this.resetView()
+    else this.lookAt('back')
   }
   /** Keeps the camera above the table. */
   private floor() {
@@ -375,7 +389,9 @@ export class Stage {
   }
   /** Where the page itself scrolls, a finger moving up or down over the picture scrolls it, unless it holds a control. */
   private scrolls() {
-    this.renderer.domElement.style.touchAction = document.documentElement.scrollHeight > innerHeight + 4 ? 'pan-y' : 'none'
+    const m = this.el.closest('dialog') ? null : this.el.closest('main'), taller = (e: Element) => e.scrollHeight > e.clientHeight + 4
+    const page = m && getComputedStyle(m).overflowY === 'auto' ? taller(m) : !!m && taller(document.documentElement)
+    this.renderer.domElement.style.touchAction = page ? 'pan-y' : 'none'
   }
   private travel(v: View, instant: boolean) {
     if (instant || this.reduced.matches) {

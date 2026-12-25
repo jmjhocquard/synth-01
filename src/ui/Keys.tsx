@@ -10,24 +10,21 @@ const BLACK = new Set([1, 3, 6, 8, 10])
 let press = 0
 /** Everything keys and pads have in common: several fingers, sliding, holding, and how hard. */
 function Surface({ label, className, children }: { label: string; className: string; children: (on: ReadonlySet<number>, touch: (n: number) => React.ButtonHTMLAttributes<HTMLButtonElement>) => ReactNode }) {
-  const [on, setOn] = useState<ReadonlySet<number>>(new Set()), hold = useUi((u) => u.hold)
+  const [on, setOn] = useState<ReadonlySet<number>>(new Set())
   const box = useRef<HTMLDivElement>(null), held = useRef(new Map<number, { note: number; src: string }>())
   useEffect(() => onKeys(setOn), [])
   useEffect(() => () => releaseSources('flat:'), [])
-  // biome-ignore lint/correctness/useExhaustiveDependencies: letting go of Hold ends what it held
-  useEffect(() => () => releaseSources('flat:'), [hold])
   const under = (e: React.PointerEvent) => {
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-note]')
     if (!el || !box.current?.contains(el)) return null
     const r = el.getBoundingClientRect(), base = state().touchVelocity
     return { note: Number(el.dataset.note), vel: useUi.getState().dynamic ? Math.max(0.05, Math.min(1, base * (0.55 + 0.6 * ((e.clientY - r.top) / r.height)))) : base }
   }
-  const play = (id: number, x: { note: number; vel: number }) => {
-    const src = `flat:${++press}`
+  const play = (id: number, x: { note: number; vel: number }, src = `flat:${++press}`) => {
     held.current.set(id, { note: x.note, src })
     noteOn(src, x.note, x.vel)
   }
-  const lift = (e: React.PointerEvent) => { const h = held.current.get(e.pointerId); if (held.current.delete(e.pointerId) && !hold) noteOff(h!.src) }
+  const lift = (e: React.PointerEvent) => { const h = held.current.get(e.pointerId); if (held.current.delete(e.pointerId)) noteOff(h!.src) }
   return (
     <div ref={box} className={className} role="group" aria-label={label}
       onPointerDown={(e) => {
@@ -35,13 +32,11 @@ function Surface({ label, className, children }: { label: string; className: str
         if (!x || e.button) return
         e.preventDefault()
         ;(e.target as HTMLElement).releasePointerCapture?.(e.pointerId)
-        // With Hold on, a new chord replaces the one that was held.
-        if (hold && !held.current.size) releaseSources('flat:')
         play(e.pointerId, x)
       }}
       onPointerMove={(e) => {
         const was = held.current.get(e.pointerId), x = was && under(e)
-        if (x && x.note !== was.note) { noteOff(was.src); play(e.pointerId, x) }
+        if (x && x.note !== was.note) play(e.pointerId, x, was.src)
       }}
       onPointerUp={lift} onPointerCancel={lift} onPointerLeave={lift}>
       {children(on, (n) => ({

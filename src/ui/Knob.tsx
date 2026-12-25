@@ -43,7 +43,7 @@ export interface DialProps {
  * a second finger, makes the move fine. Under it lies a native range input for the keyboard and screen readers. Its value can be typed.
  */
 export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm', help, onNorm, onReset, onType, live, id: param, children }: DialProps) {
-  const id = useId(), [typing, setTyping] = useState(false), drag = useRef<{ id: number; x: number; y: number; n: number; fine: boolean; moved: boolean; across: boolean } | null>(null)
+  const id = useId(), [typing, setTyping] = useState(false), left = useRef(false), drag = useRef<{ id: number; x: number; y: number; n: number; fine: boolean; moved: boolean; across: boolean } | null>(null)
   const dot = useRef<SVGCircleElement>(null), tap = useRef(0), liveRef = useRef(live)
   liveRef.current = live
   const watching = !!live
@@ -106,18 +106,21 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
             const up = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key]
             if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); endGesture(); onReset?.(); endGesture() }
             else if (e.key === 'Enter' && onType) { e.preventDefault(); setTyping(true) }
-            else if (up) { e.preventDefault(); onNorm(Math.max(0, Math.min(1, norm + up * jump * (e.shiftKey && !steps ? 5 : 1)))) }
+            else if (up) { e.preventDefault(); onNorm(Math.max(0, Math.min(1, norm + up * jump * (e.shiftKey && (!steps || steps > 25) ? 5 : 1)))) }
           }} />
       </div>
       {label !== '' && <span className="dial-label" aria-hidden="true">{label ?? name}</span>}
       {typing && onType ? <input className="dial-type" aria-label={`${name}, type a value`} defaultValue={text} autoCapitalize="off" autoCorrect="off" spellCheck={false}
         ref={(el) => { if (el && document.activeElement !== el) { el.focus(); el.select() } }}
+        onFocus={() => { left.current = false }}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') { e.stopPropagation(); setTyping(false); document.getElementById(id)?.focus() }
+          // Moving the focus away also ends the typing, so it has to know that this was settled here.
+          const back = () => { left.current = true; setTyping(false); document.getElementById(id)?.focus() }
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); back() }
           if (e.key !== 'Enter') return
-          if (onType(e.currentTarget.value)) { setTyping(false); document.getElementById(id)?.focus() } else { e.currentTarget.setAttribute('aria-invalid', 'true'); say(`${name} cannot be ${e.currentTarget.value}`) }
+          if (e.currentTarget.value === e.currentTarget.defaultValue || onType(e.currentTarget.value)) back(); else { e.currentTarget.setAttribute('aria-invalid', 'true'); say(`${name} cannot be ${e.currentTarget.value}`) }
         }}
-        onBlur={(e) => { onType(e.currentTarget.value); setTyping(false) }} />
+        onBlur={(e) => { if (left.current) return; if (e.currentTarget.value !== e.currentTarget.defaultValue) onType(e.currentTarget.value); setTyping(false) }} />
         : <button type="button" className="dial-value" tabIndex={-1} aria-label={`${name}: ${text}. Type a value`} disabled={!onType} onClick={() => setTyping(true)}>{text}</button>}
       {children}
       {help && <span id={`${id}h`} className="sr">{help}</span>}
@@ -132,11 +135,13 @@ export function ParamDial({ p, size, label }: { p: ParamDef; size?: 'l' | 'm' | 
   const steps = synced ? DIVISIONS.length : isStepped(p) ? p.max - p.min + 1 : 0
   const norm = synced ? divisionFromNorm(toNorm(p, v)) / (DIVISIONS.length - 1) : toNorm(p, v)
   const lane = useStore((s) => { const x = s.project.parts[s.focus]; return x.patterns[x.active].lanes.some((l) => l.param === p.id) })
-  return <Dial name={p.name} id={p.id} label={label} norm={norm} text={formatValue(p, v, synced)} steps={steps <= 25 ? steps : 0} zero={p.min < 0 ? -p.min / (p.max - p.min) : 0} size={size} help={p.help}
+  // Spoken as it is written: away from its module a knob says whose it is.
+  const name = label && !p.name.toLowerCase().includes(label.toLowerCase()) ? label : p.name, shown = learning ? 'Move it' : cc ? `CC ${cc}` : 'Assign'
+  return <Dial name={name} id={p.id} label={label} norm={norm} text={formatValue(p, v, synced)} steps={steps} zero={p.min < 0 ? -p.min / (p.max - p.min) : 0} size={size} help={p.help}
     onNorm={(n) => setParam(p.id, fromNorm(p, n))}
     onReset={() => { endGesture(); setParam(p.id, p.def); endGesture(); say(`${p.name} back to ${formatValue(p, p.def)}`) }}
     onType={(t) => { const x = parseValue(p, t, v, synced); if (x === null) return false; endGesture(); setParam(p.id, x); endGesture(); return true }}
     live={lane ? () => { const x = host.param(p.index); return x === undefined ? null : toNorm(p, x) } : undefined}>
-    {midi && <button type="button" className="learn" aria-pressed={learning} aria-label={`Assign a MIDI controller to ${p.name}`} onClick={() => setState({ learn: learning ? null : p.id })}>{learning ? 'Move it' : cc ? `CC ${cc}` : 'Assign'}</button>}
+    {midi && <button type="button" className="learn" aria-pressed={learning} aria-label={`${shown === 'Assign' ? '' : `${shown}. `}Assign a MIDI controller to ${name}`} onClick={() => setState({ learn: learning ? null : p.id })}>{shown}</button>}
   </Dial>
 }

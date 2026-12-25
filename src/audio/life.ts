@@ -29,9 +29,10 @@ class Route {
     if (s) {
       if (this.how === 'session' && s.type === 'playback') return
       try { s.type = 'playback' } catch (e) { note(`audio session refused: ${e}`) }
-      this.how = 'session'
-      note(`audio session is ${s.type}`)
-    } else if (isIos()) {
+      if (this.how !== 'element') note(`audio session is ${s.type}`)
+      if (s.type === 'playback') { this.how = 'session'; return }
+    }
+    if (isIos()) {
       if (!this.el) {
         const el = new Audio(new URL('./silence.wav', document.baseURI).href)
         el.loop = true
@@ -136,15 +137,18 @@ export class Life {
   /** Any tap or key while the sound should be running and is not. */
   gesture() {
     const c = this.ctx
+    // The press that started the sound may have been no user activation, and a call can stop the element while the context goes on.
+    if (c) this.route.claim((x) => this.note(x))
     if (!c || !this.built || (this.state === 'running' && c.state === 'running')) {
       if (c && c.state !== 'running') this.resume()
       return
     }
-    if (this.stuck) { void this.restart(); return }
+    // A repair that has had its moment and did not help is not worth another wait: whoever taps now wants sound now.
+    const repaired = this.mended && !this.mending && this.state === 'interrupted' && performance.now() - this.bootAt > SETTLE
+    if (this.stuck || repaired) { void this.restart(); return }
     if (c.state === 'running') return
     if (this.asked && performance.now() - this.asked > PATIENCE) { void this.restart(); return }
     if (!this.asked) this.asked = performance.now()
-    this.route.claim((x) => this.note(x))
     this.resume()
   }
   private resume() {

@@ -22,6 +22,7 @@ import { TELE } from '../audio/protocol.ts'
 import { panic, play, record, stop } from '../state/engine.ts'
 import { type Mode, edit, endGesture, redo, setState, undo, useStore } from '../state/store.ts'
 import { SoundStatus } from './Sound.tsx'
+import { useFinger } from './parts.tsx'
 import { Parts } from './Perform.tsx'
 import { openDialog, useNarrow } from './ui.ts'
 
@@ -83,8 +84,8 @@ function Meter() {
   return <div className="meter"><span ref={pos} className="pos" /><canvas ref={cv} width={168} height={24} role="img" aria-label="Output level" /></div>
 }
 function Volume() {
-  const volume = useStore((s) => s.project.volume), id = useId()
-  return <div className="vol"><label htmlFor={id}><SpeakerHigh size={18} aria-hidden="true" /><span className="sr">Volume</span></label><input id={id} type="range" min={0} max={1} step={0.01} value={volume} aria-valuetext={`${Math.round(volume * 100)}%`} style={{ '--a': '0%', '--b': `${volume * 100}%` } as React.CSSProperties} onChange={(e) => edit('volume', (p) => ({ ...p, volume: Number(e.target.value) }))} onPointerUp={endGesture} onBlur={endGesture} /></div>
+  const volume = useStore((s) => s.project.volume), id = useId(), finger = useFinger((v) => edit('volume', (p) => ({ ...p, volume: v })))
+  return <div className="vol"><label htmlFor={id}><SpeakerHigh size={18} aria-hidden="true" /><span className="sr">Volume</span></label><input id={id} type="range" min={0} max={1} step={0.01} value={volume} aria-valuetext={`${Math.round(volume * 100)}%`} style={{ '--a': '0%', '--b': `${volume * 100}%` } as React.CSSProperties} {...finger} /></div>
 }
 /** Recording, metronome, tempo, place in the song, level and volume. */
 export function Transport() {

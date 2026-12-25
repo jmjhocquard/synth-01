@@ -11,12 +11,12 @@ import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
 import { type Note, REPEATS, strikeGap } from '../dsp/score.ts'
 import { DRUMS, isKit } from '../music/kit.ts'
-import { type Clip, type Interval, LONGEST, clip, doubled, placed, reversed, shifted, tied, transposed } from '../music/phrase.ts'
+import { type Clip, type Interval, LONGEST, clip, doubled, pitchRoom, placed, reversed, shiftRoom, shifted, tied, transposed } from '../music/phrase.ts'
 import { inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
 import { MAX_NOTES } from '../project/schema.ts'
 import { clamp } from '../spec/values.ts'
 import { noteOff, noteOn } from '../state/engine.ts'
-import { addNote, addNotes, changeNotes, editPattern, endGesture, pattern, removeNotes, say, state, useStore } from '../state/store.ts'
+import { addNote, addNotes, changeNotes, editPattern, endGesture, notify, pattern, removeNotes, say, state, useStore } from '../state/store.ts'
 import { Field, Slide } from './parts.tsx'
 import { setUi, useUi } from './ui.ts'
 
@@ -82,10 +82,11 @@ export function copy() {
 }
 /** Puts the copy down at the cursor, in whichever pattern or part is open, and moves on by its length. */
 export function paste() {
-  const { copy: c, at } = useSel.getState(), len = pattern().length
+  const { copy: c, at: wanted } = useSel.getState(), len = pattern().length, at = Math.min(wanted, len - 1)
   if (!c) return
   const fit = placed(c, at, len), ids = addNotes(fit)
-  if (!ids.length) return say('Nothing fits after the cursor')
+  if (!fit.length) return notify('info', `Nothing of the copy fits after step ${at + 1}.`)
+  if (!ids.length) return
   select(ids)
   useSel.setState({ at: (at + c.span) % len })
   say(`Pasted ${ids.length} at step ${at + 1}${fit.length < c.notes.length ? `, ${c.notes.length - fit.length} did not fit` : ''}`)
@@ -96,12 +97,15 @@ export function NoteEdit() {
   const p = usePart(), pat = p.patterns[p.active], sel = useSel((s) => s.ids), quant = useUi((u) => u.quantize), len = pat.length, unit = quant || 0.25
   const chosen = pat.notes.filter((n) => sel.has(n.id)), one = chosen[0]
   const set = (k: string, f: (n: Note) => Note) => changeNotes(sel, f, k), kit = isKit(p)
+  // Moved as a group from where they stand, so chords and rhythms keep their shape at the ends.
+  const lift = (v: number) => { const by = pitchRoom(chosen.map((n) => n.pitch), v - one.pitch); set('pitch', (n) => ({ ...n, pitch: n.pitch + by })) }
+  const slide = (v: number) => { const by = shiftRoom(chosen.map((n) => n.start), v - one.start, len); set('start', (n) => ({ ...n, start: n.start + by })) }
   const name = (n: number) => (kit && n >= 60 && n < 72 ? DRUMS[n % 12] : noteName(n)), times = one?.repeat ?? 1
   return <div className="note-edit" role="group" aria-label="Selected notes">
     {one ? <>
       <p>{chosen.length === 1 ? `${name(one.pitch)} at step ${Math.round((one.start + 1) * 100) / 100}` : `${chosen.length} notes`}</p>
-      <Slide label="Pitch" value={one.pitch} min={0} max={127} step={1} text={name(one.pitch)} onChange={(v) => set('pitch', (n) => ({ ...n, pitch: Math.max(0, Math.min(127, n.pitch + v - one.pitch)) }))} />
-      <Slide label="Start" value={one.start} min={0} max={Math.max(unit, len - unit)} step={unit} text={`step ${Math.round((one.start + 1) * 100) / 100}`} onChange={(v) => set('start', (n) => ({ ...n, start: Math.max(0, Math.min(len - 0.05, n.start + v - one.start)) }))} />
+      <Slide label="Pitch" value={one.pitch} min={0} max={127} step={1} text={name(one.pitch)} onChange={lift} />
+      <Slide label="Start" value={one.start} min={0} max={Math.max(unit, len - unit)} step={unit} text={`step ${Math.round((one.start + 1) * 100) / 100}`} onChange={slide} />
       <Slide label="Velocity" value={one.velocity} min={0.05} max={1} step={0.01} text={`${Math.round(one.velocity * 127)}`} onChange={(velocity) => set('vel', (n) => ({ ...n, velocity }))} />
       <Slide label="Length" value={Math.min(16, one.length)} min={0.1} max={16} step={0.05} text={`${one.length.toFixed(2)} steps`} onChange={(length) => set('len', (n) => ({ ...n, length }))} />
       <Slide label="Chance" value={one.probability} min={0} max={1} step={0.05} text={`${Math.round(one.probability * 100)}%`} onChange={(probability) => set('prob', (n) => ({ ...n, probability }))} />
@@ -156,11 +160,13 @@ const LOW = 24, HIGH = 96
 /** Pixels per step, and whether one is small enough to see a whole pattern. */
 const ZOOMS = [10, 17, 28, 44, 64]
 const GRIDS = [[4, '1/4'], [2, '1/8'], [4 / 3, '1/8 triplet'], [1, '1/16'], [2 / 3, '1/16 triplet'], [0.5, '1/32'], [0, 'Free']] as const
-type Grab = { kind: 'move' | 'size' | 'box'; x: number; y: number; from: Note[]; step: number; pitch: number; moved: boolean }
+type Grab = { kind: 'move' | 'size' | 'box'; x: number; y: number; from: Note[]; step: number; pitch: number; moved: boolean; where: string }
+/** The pattern on screen. A drag that began in another one must not go on in this one. */
+const place = () => { const s = state(); return `${s.loads}:${s.focus}:${s.project.parts[s.focus].active}` }
 export function PianoRoll() {
   const p = usePart(), pat = p.patterns[p.active], quant = useUi((u) => u.quantize)
   const key = useStore((s) => s.project.key), raw = useStore((s) => s.project.scale), scale = isScale(raw) ? raw : 'chromatic', kit = isKit(p)
-  const sel = useSel((x) => x.ids), setSel = (ids: ReadonlySet<number>) => select(ids), [cur, setCur] = useState({ step: 0, pitch: 60 }), [box, setBox] = useState<[number, number, number, number] | null>(null)
+  const sel = useSel((x) => x.ids), setSel = (ids: ReadonlySet<number>) => select(ids), [spot, setSpot] = useState({ step: 0, pitch: 60 }), [box, setBox] = useState<[number, number, number, number] | null>(null)
   const grab = useRef<Grab | null>(null), svg = useRef<SVGSVGElement>(null), head = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null)
   useHead(head, pat.length)
   // Rows are taller where a finger has to hit them.
@@ -173,7 +179,9 @@ export function PianoRoll() {
     if (el) el.scrollTop = (HIGH - mid) * ROW - el.clientHeight / 2
     select([])
   }, [p.active, focus, loads])
-  useEffect(() => useSel.setState({ at: cur.step }), [cur.step])
+  // A pattern may have become shorter than where the cursor stood.
+  const cur = { step: Math.min(spot.step, len - 1), pitch: spot.pitch }
+  const setCur = (c: { step: number; pitch: number }) => { setSpot(c); useSel.setState({ at: c.step }) }
   const chosen = pat.notes.filter((n) => sel.has(n.id)), one = chosen[0]
   const at = (e: React.PointerEvent) => {
     const r = svg.current!.getBoundingClientRect()
@@ -190,33 +198,35 @@ export function PianoRoll() {
       const next = sel.has(n.id) ? sel : e.shiftKey ? new Set([...sel, n.id]) : new Set([n.id])
       setSel(next)
       const edge = (e.target as Element).classList.contains('grip')
-      grab.current = { kind: edge ? 'size' : 'move', x: q.step, y: q.pitch, from: pat.notes.filter((x) => next.has(x.id)), step: q.step, pitch: q.pitch, moved: false }
+      grab.current = { kind: edge ? 'size' : 'move', x: q.step, y: q.pitch, from: pat.notes.filter((x) => next.has(x.id)), step: q.step, pitch: q.pitch, moved: false, where: place() }
       setCur({ step: Math.floor(n.start), pitch: n.pitch })
       hear(n.pitch, n.velocity)
-    } else grab.current = { kind: 'box', x: q.step, y: q.pitch, from: [], step: q.step, pitch: q.pitch, moved: false }
+    } else grab.current = { kind: 'box', x: q.step, y: q.pitch, from: [], step: q.step, pitch: q.pitch, moved: false, where: place() }
   }
   const drag = (e: React.PointerEvent) => {
     const g = grab.current
     if (!g) return
+    if (g.where !== place()) { grab.current = null; setBox(null); return }
     const q = at(e), dx = q.step - g.x, dy = q.pitch - g.y
     if (Math.abs(dx) * (svg.current!.clientWidth / len) > 4 || dy) g.moved = true
     if (!g.moved) return
     if (g.kind === 'box') return setBox([Math.min(g.x, q.step), Math.min(g.y, q.pitch), Math.max(g.x, q.step), Math.max(g.y, q.pitch)])
-    const was = new Map(g.from.map((n) => [n.id, n])), lo = -Math.min(...g.from.map((n) => n.start))
-    const ds = Math.max(lo, snapTo(dx))
+    const was = new Map(g.from.map((n) => [n.id, n])), want = snapTo(dx), room = shiftRoom(g.from.map((n) => n.start), want, len), dp = pitchRoom(g.from.map((n) => n.pitch), dy)
+    // Held back by the right edge, the notes stop on the grid.
+    const ds = quant && room < want ? Math.floor(room / quant + 1e-6) * quant : room
     changeNotes(new Set(was.keys()), (n) => {
       const o = was.get(n.id)!
       return g.kind === 'size' ? { ...n, length: Math.min(64, Math.max(unit / 2, o.length + snapTo(dx))) }
-        : { ...n, start: Math.min(len - 0.05, o.start + ds), pitch: Math.max(0, Math.min(127, o.pitch + dy)) }
+        : { ...n, start: o.start + ds, pitch: o.pitch + dp }
     }, 'roll')
   }
   const up = (e: React.PointerEvent) => {
     const g = grab.current
     grab.current = null
     endGesture()
-    if (!g) return
+    if (!g || g.where !== place()) return setBox(null)
     if (g.kind === 'box') {
-      if (box) setSel(new Set(pat.notes.filter((n) => n.start < box[2] && n.start + n.length > box[0] && n.pitch >= box[1] && n.pitch <= box[3]).map((n) => n.id)))
+      if (box) setSel(new Set(pat.notes.filter((n) => n.start < Math.min(len, box[2]) && n.start + n.length > box[0] && n.pitch >= box[1] && n.pitch <= box[3]).map((n) => n.id)))
       else if (sel.size > 1 && !e.shiftKey) setSel(new Set())
       else {
         const start = quant ? Math.floor(g.step / quant) * quant : g.step, id = addNote({ start, pitch: g.pitch, length: (quant || 1) * 0.95 })
@@ -243,15 +253,15 @@ export function PianoRoll() {
     const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]
     if (arrow) {
       e.preventDefault()
-      if (sel.size && e.shiftKey) {
-        const k = one!.id, starts = chosen.map((n) => n.start), pitches = chosen.map((n) => n.pitch)
+      if (one && e.shiftKey) {
+        const k = one.id
         // The group stops at an edge as a whole, so its rhythm and its chords survive.
-        const right = clamp(arrow[0] * unit, -Math.min(...starts), Math.max(0, len - 0.05 - Math.max(...starts))), up = clamp(arrow[1], -Math.min(...pitches), 127 - Math.max(...pitches))
+        const right = shiftRoom(chosen.map((n) => n.start), arrow[0] * unit, len), up = pitchRoom(chosen.map((n) => n.pitch), arrow[1])
         changeNotes(sel, (n) => ({ ...n, start: n.start + right, pitch: n.pitch + up }), 'roll')
         const n = pattern().notes.find((x) => x.id === k)!
         setCur({ step: Math.floor(n.start), pitch: n.pitch })
         show(n.pitch)
-        return say(`${sel.size > 1 ? `${sel.size} notes, first at ` : ''}${noteSpoken(n.pitch)}, step ${Math.round((n.start + 1) * 100) / 100}`)
+        return say(`${chosen.length > 1 ? `${chosen.length} notes, first at ` : ''}${noteSpoken(n.pitch)}, step ${Math.round((n.start + 1) * 100) / 100}`)
       }
       const step = Math.max(0, Math.min(len - 1, cur.step + arrow[0])), pitch = Math.max(LOW, Math.min(HIGH, cur.pitch + arrow[1]))
       setCur({ step, pitch })
@@ -261,28 +271,27 @@ export function PianoRoll() {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       const n = pat.notes.find((x) => x.pitch === cur.pitch && x.start < cur.step + 1 && x.start + x.length > cur.step)
-      if (n) { setSel(new Set([n.id])); say(`Selected ${noteSpoken(n.pitch)}`) } else { const id = addNote({ start: cur.step, pitch: cur.pitch, length: 0.95 }); setSel(new Set([id])); hear(cur.pitch); say(`Added ${noteSpoken(cur.pitch)}`) }
+      if (n) { setSel(new Set([n.id])); say(`Selected ${noteSpoken(n.pitch)}`) } else { const id = addNote({ start: cur.step, pitch: cur.pitch, length: 0.95 }); if (id > 0) { setSel(new Set([id])); hear(cur.pitch); say(`Added ${noteSpoken(cur.pitch)}`) } }
     } else if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'v'].includes(e.key.toLowerCase())) {
       const k = e.key.toLowerCase()
       if (k === 'v' ? !useSel.getState().copy : !chosen.length) return
       e.preventDefault()
       if (k === 'v') paste()
       else { copy(); if (k === 'x') { removeNotes(sel); select([]) } }
-    } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (sel.size) { say(`Deleted ${sel.size}`); removeNotes(sel); setSel(new Set()) } }
+    } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (chosen.length) { say(`Deleted ${chosen.length}`); removeNotes(sel); setSel(new Set()) } }
     else if (e.key === 'Escape') setSel(new Set())
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(new Set(pat.notes.map((n) => n.id))); say(`${pat.notes.length} selected`) }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); const all = pat.notes.filter((n) => n.start < len); setSel(new Set(all.map((n) => n.id))); say(`${all.length} selected`) }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && chosen.length) {
       e.preventDefault()
-      const lo = Math.min(...chosen.map((n) => n.start)), hi = Math.max(...chosen.map((n) => n.start + n.length)), by = Math.max(1, Math.ceil(hi - lo)), ids: number[] = []
-      for (const n of chosen) if (n.start + by < len) ids.push(addNote({ ...n, start: n.start + by }, 'dup'))
-      endGesture()
+      const lo = Math.min(...chosen.map((n) => n.start)), hi = Math.max(...chosen.map((n) => n.start + n.length)), by = Math.max(1, Math.ceil(hi - lo))
+      const ids = addNotes(chosen.filter((n) => n.start + by < len).map(({ id: _, ...n }) => ({ ...n, start: n.start + by })))
       if (ids.length) setSel(new Set(ids))
     }
   }
   return <section aria-labelledby="roll-h">
     <div className="bar"><h2 id="roll-h">Piano roll</h2>
       <Field label="Grid">{(id) => <select id={id} value={quant} onChange={(e) => useUi.setState({ quantize: Number(e.target.value) })}>{GRIDS.map(([v, name]) => <option key={name} value={v}>{name}</option>)}</select>}</Field>
-      <button type="button" disabled={!pat.notes.length || !quant} onClick={() => { const ids = sel.size ? sel : new Set(pat.notes.map((n) => n.id)); endGesture(); changeNotes(ids, (n) => ({ ...n, start: Math.min(len - unit, Math.round(n.start / unit) * unit) }), '') }}>Quantize</button>
+      <button type="button" disabled={!pat.notes.length || !quant} onClick={() => { const own = pat.notes.filter((n) => n.start < len), some = own.filter((n) => sel.has(n.id)); endGesture(); changeNotes(new Set((some.length ? some : own).map((n) => n.id)), (n) => ({ ...n, start: Math.max(0, Math.min(len - unit, Math.round(n.start / unit) * unit)) }), '') }}>Quantize</button>
       <div className="row zoom" role="group" aria-label="Zoom">
         <button type="button" className="icon" aria-label="Zoom out" disabled={zoom === 0} onClick={() => setUi({ zoom: zoom - 1 })}><MagnifyingGlassMinus size={18} /></button>
         <button type="button" className="icon" aria-label="Zoom in" disabled={zoom === ZOOMS.length - 1} onClick={() => setUi({ zoom: zoom + 1 })}><MagnifyingGlassPlus size={18} /></button>

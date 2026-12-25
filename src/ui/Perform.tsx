@@ -13,7 +13,7 @@ import { quickFor } from '../project/schema.ts'
 import { MODULES, moduleById, mustParam } from '../spec/instrument.ts'
 import { formatValue } from '../spec/values.ts'
 import { db } from '../state/db.ts'
-import { bend, importSample, onWheels, openFile, wheel, wheels } from '../state/engine.ts'
+import { bend, importSample, onWheels, openFile, setHold, wheel, wheels } from '../state/engine.ts'
 import { edit, editPart, loadPatch, notify, part, say, setFocus, setState, state, useStore } from '../state/store.ts'
 import { classic } from './graphs.ts'
 import { Keys, Pads } from './Keys.tsx'
@@ -21,7 +21,7 @@ import { ParamDial } from './Knob.tsx'
 import { type Entry, SHELVES, type Shelf, browse, choose, everything, favour, hush, refreshOwn, refuse, step, useOrigin, useOwn } from './library.ts'
 import { Dialog, Field, Import, Slide } from './parts.tsx'
 import { drawSpectrum, drawWave } from './scope.ts'
-import { openDialog, refocus, setUi, useNarrow, useUi } from './ui.ts'
+import { landOn, openDialog, refocus, setUi, useNarrow, useUi } from './ui.ts'
 
 /** What is heard, as a wave and as a spectrum. While nothing sounds it shows the shape oscillator A is set to. */
 function Scope() {
@@ -55,7 +55,8 @@ function Scope() {
     const offs = [host.onTele(() => draw()), host.watch(() => { last = 0; draw() }), useStore.subscribe((s) => s.project.parts[s.focus].params, () => draw())]
     return () => { w.disconnect(); for (const f of offs) f() }
   }, [])
-  return <canvas ref={cv} className="scope" role="img" aria-label="Waveform and spectrum of what is heard" />
+  // The canvas lies on top of a box of its own: its pixels must never decide how large the display is.
+  return <div className="scope"><canvas ref={cv} role="img" aria-label="Waveform and spectrum of what is heard" /></div>
 }
 /** Name and value of the control that moved last, for a moment, wherever it was moved from. */
 function useMoved() {
@@ -89,7 +90,7 @@ export function Screen() {
     {p && <p className="screen-value" aria-hidden="true"><span>{moduleById.get(p.module)!.name}, {p.name}</span><b>{formatValue(p, value, /^(delay\.time|lfo[12]\.rate)$/.test(p.id) && state().project.parts[focus].params[`${p.module}.sync`] > 0.5)}</b></p>}
     <div className="screen-foot">
       {entry && <button type="button" aria-pressed={fav} aria-label={`${entry.name}, favourite`} onClick={() => favour(entry.id)}><Star size={18} weight={fav ? 'fill' : 'regular'} />{!narrow && ' Favourite'}</button>}
-      {changed && entry && <button type="button" onClick={() => { loadPatch(entry); say(`${entry.name} as it was`) }}>Undo changes</button>}
+      {changed && entry && <button type="button" onClick={(e) => { loadPatch(entry); say(`${entry.name} as it was`); landOn(e, '.screen-name') }}>Undo changes</button>}
       <button type="button" onClick={() => openDialog('save')}><FloppyDisk size={18} /> {narrow ? 'Save' : 'Save sound'}</button>
       {narrow && <button type="button" onClick={() => setUi({ look: true })}><Cube size={18} /> 3D</button>}
       {narrow && <Swap />}
@@ -110,7 +111,15 @@ const quickLabel = (id: string) => {
 export function Quick() {
   const p = useStore((s) => s.project.parts[s.focus]), ids = useMemo(() => quickFor(p), [p]), editing = useUi((u) => u.swapping), narrow = useNarrow()
   const swap = (i: number, id: string) => editPart('', (x) => { const now = quickFor(x), next = now.map((v, k) => (k === i ? id : v === id ? now[i] : v)); return { ...x, quick: next } })
-  return <section className="quick" aria-label="Quick controls">
+  // Where the page is taller than the window, a finger moving up or down on a knob scrolls instead of turning it.
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = box.current!, main = document.getElementById('main')!, look = () => { el.classList.toggle('scrolls', getComputedStyle(main).overflowY === 'auto' && main.scrollHeight > main.clientHeight + 2) }
+    const w = new ResizeObserver(look)
+    for (const x of [main, ...main.children]) w.observe(x)
+    return () => w.disconnect()
+  }, [])
+  return <section ref={box} className="quick" aria-label="Quick controls">
     <div className="quick-dials">{ids.map((id, i) => { const d = mustParam(id); return <div key={i} className="quick-one">
       <ParamDial p={d} size="l" label={quickLabel(id)} />
       {editing && <select aria-label={`Quick control ${i + 1}`} value={id} onChange={(e) => swap(i, e.target.value)}>{MODULES.map((m) => <optgroup key={m.id} label={m.name}>{m.params.filter((x) => !x.options).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}</select>}
@@ -194,7 +203,7 @@ export function KeyAndScale() {
 }
 /** Everything the hands need: wheels, what a key plays, and the keys or pads themselves. */
 export function Deck({ keys }: { keys: boolean }) {
-  const octave = useStore((s) => s.octave), chord = useStore((s) => s.chord), lock = useStore((s) => s.lock), surface = useUi((u) => u.surface), hold = useUi((u) => u.hold), narrow = useNarrow(), [more, setMore] = useState(false)
+  const octave = useStore((s) => s.octave), chord = useStore((s) => s.chord), lock = useStore((s) => s.lock), surface = useUi((u) => u.surface), hold = useStore((s) => s.hold), flat = useUi((u) => u.flat || u.stage === 'failed'), narrow = useNarrow(), [more, setMore] = useState(false)
   const from = 48 + octave * 12, help = <>
     <Field label="Chord">{(id) => <select id={id} value={chord} onChange={(e) => setState({ chord: e.target.value as ChordId })}>{Object.entries(CHORDS).map(([k, c]) => <option key={k} value={k}>{c.name}</option>)}</select>}</Field>
     <KeyAndScale />
@@ -202,9 +211,9 @@ export function Deck({ keys }: { keys: boolean }) {
   </>
   return <section className="deck" aria-label="Playing">
     <div className="deck-bar">
-      <div className="oct" role="group" aria-label="Octave" title="Moves the letter keys and the keys on the screen"><button type="button" className="icon" aria-label="Octave down" disabled={octave <= -3} onClick={() => shiftOctave(-1)}>−</button><span>{!narrow && 'Octave '}{octave > 0 ? `+${octave}` : octave}</span><button type="button" className="icon" aria-label="Octave up" disabled={octave >= 3} onClick={() => shiftOctave(1)}>+</button></div>
+      <div className="oct" role="group" aria-label="Octave" title={keys || flat ? 'Moves the letter keys and the keys on the screen' : 'Moves the letter keys'}><button type="button" className="icon" aria-label="Octave down" disabled={octave <= -3} onClick={() => shiftOctave(-1)}>−</button><span>{!narrow && 'Octave '}{octave > 0 ? `+${octave}` : octave}</span><button type="button" className="icon" aria-label="Octave up" disabled={octave >= 3} onClick={() => shiftOctave(1)}>+</button></div>
       {narrow ? <button type="button" aria-expanded={more} aria-pressed={chord !== 'off' || lock} onClick={() => setMore(!more)}>Chords</button> : help}
-      <button type="button" aria-pressed={hold} title="Notes stay down until the next press" onClick={() => setUi({ hold: !hold })}>Hold</button>
+      <button type="button" aria-pressed={hold} title="Notes stay down until the next press" onClick={() => setHold(!hold)}>Hold</button>
       {keys && narrow && <button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: surface === 'pads' ? 'keys' : 'pads' })}>Pads</button>}
       {keys && !narrow && <div className="seg" role="group" aria-label="Play with"><button type="button" aria-pressed={surface === 'keys'} onClick={() => setUi({ surface: 'keys' })}>Keys</button><button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: 'pads' })}>Pads</button></div>}
       {!narrow && <Wheels />}
@@ -217,5 +226,5 @@ export function Deck({ keys }: { keys: boolean }) {
 export function Parts() {
   const parts = useStore((s) => s.project.parts), focus = useStore((s) => s.focus), box = useRef<HTMLDivElement>(null)
   useEffect(() => host.onTele(() => { box.current?.querySelectorAll<HTMLElement>('.part').forEach((b, i) => { b.style.setProperty('--v', String(Math.min(1, Math.sqrt(host.tele[TELE.parts + i]) * 1.4))) }) }), [])
-  return <div className="parts" ref={box} role="group" aria-label="Part">{parts.map((p, i) => <button key={i} type="button" className={`part${p.mute ? ' muted' : ''}`} aria-pressed={i === focus} aria-label={`Part ${'ABCD'[i]}, ${p.name}${p.mute ? ', muted' : ''}`} onClick={() => setFocus(i)}><b>{'ABCD'[i]}</b><span>{p.name}</span><i /></button>)}</div>
+  return <div className="parts" ref={box} role="group" aria-label="Part">{parts.map((p, i) => <button key={i} type="button" className={`part${p.mute ? ' muted' : ''}`} aria-pressed={i === focus} onClick={() => setFocus(i)}><b><span className="sr">Part </span>{'ABCD'[i]}<span className="sr">, </span></b><span className="part-name">{p.name}</span>{p.mute && <span className="sr">, muted</span>}<i /></button>)}</div>
 }
