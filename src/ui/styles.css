@@ -155,7 +155,7 @@ body { overflow: hidden; }
 .scope { position: relative; min-height: 52px; } .scope canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .screen-value { position: absolute; inset: 56px 0 auto; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 4px 16px; background: var(--glass); pointer-events: none; }
 .screen-value b { font: 400 26px/1 'Departure Mono', monospace; color: var(--trace); white-space: nowrap; }
-.mark { position: absolute; right: 12px; top: 54px; font: 400 12px/1 Engraved, sans-serif; letter-spacing: .08em; color: var(--pale-2); pointer-events: none; }
+.mark { position: absolute; right: 6px; top: 50px; padding: 4px 6px; background: var(--glass); font: 400 12px/1 Engraved, sans-serif; letter-spacing: .08em; color: var(--pale-2); pointer-events: none; }
 .screen-foot { display: flex; justify-content: center; flex-wrap: wrap; padding: 0 6px 4px; font-size: 14px; color: var(--pale-2); }
 
 /* ---- dials */
@@ -513,10 +513,11 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .diagram { align-items: start; }
   .patch-head { padding: 10px 14px; }
   .shape .pad { height: 84px; } .choice { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
-  .sequence .bar { gap: 6px 10px; } .bar .ctl-range { width: 100%; grid-template-columns: auto 1fr auto; } .bar .ctl-range input { grid-column: 2; grid-row: 1; } .bar .ctl-range output { grid-column: 3; }
+  .sequence .bar { gap: 6px 10px; } .bar .ctl-range { width: 100%; grid-template-columns: auto 1fr auto; align-items: center; } .bar .ctl-range input { grid-column: 2; grid-row: 1; } .bar .ctl-range output { grid-column: 3; }
   .more-rows { margin-top: 10px; }
-  /* Until the sound is on, the button for it takes the place of what makes no sense yet, and the keys keep theirs. */
-  .gate { padding: 6px 10px; gap: 6px 10px; } .gate ~ .m-perform > .transport, .gate ~ .m-perform .screen-foot { display: none; }
+  /* Until the sound is on, the button for it takes the place of the transport, so that the keys keep theirs. The button says what the line would. */
+  .gate { padding: 6px 10px; gap: 6px 10px; } .gate:not(.on) p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .gate ~ .m-perform > .transport { display: none; }
   .browser-foot { position: static; }
   .mixer { grid-template-columns: 1fr 1fr; gap: 8px; } .mixer fieldset { padding: 10px; }
   .note-edit { grid-template-columns: 1fr 1fr; }
@@ -536,7 +537,7 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .top, .gate, .main { grid-column: 2; }
   .top { display: flex; } .top-row { flex: 1 1 50%; min-width: 0; } .top-row.second { border: 0; }
   .m-perform .strip { flex-direction: row; min-height: 122px; } .m-perform .screen { flex: 1 1 50%; } .quick { flex: 1 1 50%; }
-  .screen-foot { display: none; }
+  .screen-foot, .mark { display: none; }
   /* Too low for bars that stay in place. */
   .m-shape .deck, .m-patch .deck, .groups { position: static; } .explain { display: none; } .m-shape, .m-patch { scroll-padding: 8px; }
   .m-perform .keys, .m-perform .pads { min-height: 104px; }
