@@ -15,6 +15,7 @@ import { edit, endGesture, setFocus, setParam, setState, state, toggleStep, touc
 import { drawDisplay, touched } from '../ui/display.ts'
 import { CABLE_COLORS } from '../patch/colors.ts'
 import { CableGeometry, cableMaterial } from './cable.ts'
+import { moved } from './orbit.ts'
 import { Bed, type Lie, POINTS, type Spot } from './route.ts'
 import { installTone } from './tone.ts'
 import { InstrumentModel, type LayerId, poseOf } from './model.ts'
@@ -142,6 +143,7 @@ export class Stage {
   private soft: boolean
   /** Average time one frame really takes, from back-to-back frames. */
   private cost = 16
+  private drawing = false
   private chained = false
   private timer = 0
 
@@ -186,7 +188,8 @@ export class Stage {
     c.minPolarAngle = 0.12
     c.zoomSpeed = 0.7
     c.rotateSpeed = 0.55
-    c.addEventListener('change', () => this.invalidate())
+    // The frame being drawn finds out by itself whether another is needed.
+    c.addEventListener('change', () => { if (!this.drawing) this.invalidate() })
     c.addEventListener('start', () => { this.goal = null; this.spot = ''; this.userMoved = true })
 
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
@@ -470,7 +473,9 @@ export class Stage {
       busy = true
     }
     this.floor()
-    if (this.controls.update()) busy = true
+    this.drawing = true
+    if (moved(this.controls)) busy = true
+    this.drawing = false
     // The limits on distance and angle can keep the camera short of its goal. Once it gets no closer it has arrived, or it would be drawn for ever.
     if (from && trip > 0.002 && from.distanceTo(this.camera.position) < 1e-5) this.goal = null
     const m = this.model
