@@ -32,7 +32,7 @@ async function drop(page: Page, files: ReturnType<typeof file>[], let_go = true)
 }
 const sampling = (page: Page) => page.evaluate(async () => {
   const open = (name: string) => new Promise<IDBDatabase>((yes, no) => { const r = indexedDB.open(name); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error) })
-  const d = await open('synth-01'), all = await new Promise<{ name: string; data: { parts: { sampling?: { zones: { name: string; lo: number; hi: number }[] } }[] } }[]>((yes) => { const r = d.transaction('projects').objectStore('projects').getAll(); r.onsuccess = () => yes(r.result) })
+  const d = await open(location.pathname.includes('/mk2/') ? 'synth-01-preview' : 'synth-01'), all = await new Promise<{ name: string; data: { parts: { sampling?: { zones: { name: string; lo: number; hi: number }[] } }[] } }[]>((yes) => { const r = d.transaction('projects').objectStore('projects').getAll(); r.onsuccess = () => yes(r.result) })
   return all.map((p) => [p.name, p.data.parts[0].sampling?.zones.map((z) => `${z.name} ${z.lo}-${z.hi}`).join()])
 })
 
@@ -195,7 +195,7 @@ test('a recording that is missing is named, and the same file or another one tak
 test('audio imported before 2.3 is brought into the list by a button', async ({ page }) => {
   await openFlat(page, './')
   await page.evaluate(async () => {
-    const d = await new Promise<IDBDatabase>((yes) => { const r = indexedDB.open('synth-01'); r.onsuccess = () => yes(r.result) }), t = d.transaction('samples', 'readwrite')
+    const d = await new Promise<IDBDatabase>((yes) => { const r = indexedDB.open(location.pathname.includes('/mk2/') ? 'synth-01-preview' : 'synth-01'); r.onsuccess = () => yes(r.result) }), t = d.transaction('samples', 'readwrite')
     t.objectStore('samples').put({ key: 'a'.repeat(64), name: 'Old door.wav', rate: 44100, root: 0, data: Float32Array.from({ length: 22050 }, (_, i) => Math.sin(i / 9) / 3).buffer })
     await new Promise((yes) => { t.oncomplete = yes })
   })

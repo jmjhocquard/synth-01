@@ -155,7 +155,7 @@ test('damaged layouts give way to the first ones, and every window size keeps al
   await expect(panel(page, 'mixer')).toBeVisible()
   await page.waitForTimeout(500)
   await page.evaluate(() => new Promise<void>((done, fail) => {
-    const open = indexedDB.open('synth-01')
+    const open = indexedDB.open(location.pathname.includes('/mk2/') ? 'synth-01-preview' : 'synth-01')
     open.onerror = () => fail(open.error)
     open.onsuccess = () => {
       const t = open.result.transaction('settings', 'readwrite'), s = t.objectStore('settings'), all = s.getAllKeys()

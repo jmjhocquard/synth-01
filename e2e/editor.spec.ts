@@ -365,13 +365,13 @@ test('an instrument with audio from before 2.3 is not changed by looking at it',
   await button(page, 'Close').click()
   await page.waitForTimeout(1500)
   const stored = () => page.evaluate(async () => {
-    const d = await new Promise<IDBDatabase>((yes) => { const r = indexedDB.open('synth-01'); r.onsuccess = () => yes(r.result) }), all = await new Promise<{ data: { parts: { sampling?: unknown; sampleKey?: string }[] } }[]>((yes) => { const q = d.transaction('projects').objectStore('projects').getAll(); q.onsuccess = () => yes(q.result) })
+    const d = await new Promise<IDBDatabase>((yes) => { const r = indexedDB.open(location.pathname.includes('/mk2/') ? 'synth-01-preview' : 'synth-01'); r.onsuccess = () => yes(r.result) }), all = await new Promise<{ data: { parts: { sampling?: unknown; sampleKey?: string }[] } }[]>((yes) => { const q = d.transaction('projects').objectStore('projects').getAll(); q.onsuccess = () => yes(q.result) })
     d.close()
     return all.map((r) => ({ zones: !!r.data.parts[0].sampling, old: r.data.parts[0].sampleKey?.length ?? 0 }))
   })
   // The project becomes one of those days: a key to the audio, and no zones.
   await page.evaluate(async () => {
-    const d = await new Promise<IDBDatabase>((yes) => { const r = indexedDB.open('synth-01'); r.onsuccess = () => yes(r.result) }), t = d.transaction(['projects', 'samples'], 'readwrite'), key = 'a'.repeat(64)
+    const d = await new Promise<IDBDatabase>((yes) => { const r = indexedDB.open(location.pathname.includes('/mk2/') ? 'synth-01-preview' : 'synth-01'); r.onsuccess = () => yes(r.result) }), t = d.transaction(['projects', 'samples'], 'readwrite'), key = 'a'.repeat(64)
     t.objectStore('samples').put({ key, name: 'Old door', rate: 44100, root: 0, data: Float32Array.from({ length: 44100 }, (_, i) => Math.sin(i / 9) / 3).buffer })
     const q = t.objectStore('projects').getAll()
     q.onsuccess = () => { for (const r of q.result) { delete r.data.parts[0].sampling; Object.assign(r.data.parts[0], { sampleKey: key, sampleName: 'Old door' }); t.objectStore('projects').put(r) } }
