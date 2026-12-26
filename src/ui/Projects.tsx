@@ -6,12 +6,13 @@ import { DEMOS, DEMO_LICENCE, songFacts, starter } from '../content/demos.ts'
 import { TEMPLATES } from '../content/templates.ts'
 import { type Project, parseProject } from '../project/schema.ts'
 import { type ProjectRow, db, deleteProject, duplicateProject, openStored } from '../state/db.ts'
-import { openFile, saveCopy, saveNow } from '../state/engine.ts'
+import { saveCopy, saveNow } from '../state/engine.ts'
 import { edit, endGesture, notify, openProject, say, state, useStore } from '../state/store.ts'
 import { ProjectPicture, SongPicture } from './Drawing.tsx'
 import { refuse } from './library.ts'
 import { away } from './Menu.tsx'
 import { Field, Import } from './parts.tsx'
+import { openWith } from './samples/import.ts'
 import { openDialog, refocus } from './ui.ts'
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -53,7 +54,7 @@ export function Projects() {
     </div>
     <div className="row"><button type="button" onClick={() => void saveCopy().then((ok) => (ok ? refresh() : undefined))}>Save a copy</button>
       <button type="button" onClick={() => void leave(() => openProject(starter(), null))}>New project</button>
-      <Import label="Open a project or MIDI file" accept=".json,application/json,.mid,.midi,audio/midi" onFile={(f) => void leave(() => openFile(f))} /></div>
+      <Import label="Open a project or MIDI file" accept=".json,application/json,.zip,application/zip,.mid,.midi,audio/midi" onFile={(f) => void leave(() => openWith(f))} /></div>
     <h3>On this device</h3>
     {rows?.length ? <ul className="list kept-projects" ref={list} tabIndex={-1} aria-label="Projects on this device">{rows.map((r, i) => <li key={r.id}>
       <button type="button" className={r.id === id ? 'card on' : 'card'} aria-pressed={r.id === id} onClick={() => void leave(async () => {
@@ -62,7 +63,7 @@ export function Projects() {
       <button type="button" className="icon" aria-label={`Duplicate ${r.name}`} title="Duplicate" onClick={() => void duplicateProject(r.id).then(async (n) => { await refresh(); if (n) say(`${n} added`) }, refuse)}><Copy size={18} /></button>
       {r.id !== id && <button type="button" className="icon" aria-label={`Delete ${r.name}`} title="Delete" onClick={() => void remove(r, i)}><Trash size={18} /></button>}
     </li>)}</ul> : rows && <p>Projects save themselves here as you work.</p>}
-    <p className="help">Everything stays in this browser. Clearing site data removes it, so export anything you want to keep.</p>
+    <p className="help">Everything stays in this browser. Clearing site data removes it, so export anything you want to keep. The file of a project brings its recordings along.</p>
   </>
 }
 /** What is stored may be damaged or from another version, so it is read as carefully as a file. */

@@ -57,8 +57,9 @@
 .kept-projects { gap: 4px; } .kept-projects .card { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center; } .kept-projects .card > :is(b, span) { grid-column: 1; } .kept-projects .card > :is(svg, .no-pic) { grid-column: 2; grid-row: 1 / 4; width: 150px; height: 46px; } .kept-projects .no-pic { display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 3px; }
 
 /* Above the list of sounds in its panel: the other places, small. */
-.browser-top > .places { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; } .browser-top > .places :is(svg, .places-of) { display: none; }
+.browser-top > .places { display: grid; grid-template-columns: repeat(5, auto); gap: 2px; } .browser-top > .places :is(svg, .places-of) { display: none; }
 .browser-top > .places button { justify-content: center; min-height: 28px; padding: 0 4px; font-size: 14px; }
+@container panel (max-width: 300px) { .browser-top > .places { grid-template-columns: repeat(3, 1fr); } }
 .browser-top .count { gap: 5px; } .browser-top .count .small { margin-left: auto; }
 /* A low panel has one line of places, as it has one line of families. */
 @container panel (max-height: 640px) { .browser-top > .places { display: flex; overflow-x: auto; scrollbar-width: thin; } .browser-top > .places button { flex: none; padding: 0 9px; } }
@@ -66,7 +67,7 @@
 
 @media (max-width: 900px), (max-height: 480px) {
   .lib { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .lib > .places { position: static; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0; } .lib > .places .places-of { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lib > .places { position: static; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0; } .lib > .places .places-of { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .lib > .places button { flex-direction: column; justify-content: center; gap: 1px; min-height: 52px; padding: 4px 2px; font-size: 14px; border-color: var(--line); }
   .lib .browser-top { top: 58px; } .target button { gap: 5px; padding: 0 7px; }
   .sift .seg { display: flex; width: 100%; } .sift .seg button { flex: 1 1 auto; padding: 0 5px; }
@@ -74,6 +75,7 @@
   .pick-more { padding-left: 0; } .note-pic, .curve-pic { width: 104px; } .pick { gap: 11px; } .kept-projects .card > :is(svg, .no-pic) { width: 96px; }
   .pick-more .row button { flex: 1 1 100%; } .open .note-pic, .open .curve-pic { width: 104px; height: 50px; }
 }
+@media (max-width: 350px) { .lib > .places { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* On its side a phone has no height to give away: the places stand beside the page again, without words of their own. */
 @media (max-height: 480px) and (min-width: 560px) { .lib { grid-template-columns: 172px minmax(0, 1fr); } .lib > .places { grid-template-columns: 1fr 1fr; } }
 @media (pointer: coarse) { .places button, .browser-top > .places button, .target button, .sift .seg button { min-height: 44px; } }

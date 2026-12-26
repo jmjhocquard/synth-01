@@ -83,6 +83,17 @@ it('asks iOS for media playback before the context exists, so the silent switch 
   fire('pageshow')
   expect(audioSession!.type).toBe('playback')
 })
+it('leaves the audio session alone while the microphone is open, and asks for playback again afterwards', async () => {
+  await life.start()
+  audioSession!.type = 'play-and-record'
+  tap()
+  fire('pageshow')
+  expect(audioSession!.type).toBe('play-and-record')
+  // The microphone puts back what was there. Whatever that was, coming back to the page asks for playback.
+  audioSession!.type = 'auto'
+  fire('pageshow')
+  expect(audioSession!.type).toBe('playback')
+})
 it('plays a silent media element on iOS versions that have no audio session', async () => {
   audioSession = undefined
   const played: string[] = []

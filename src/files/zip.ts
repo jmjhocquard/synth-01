@@ -8,23 +8,35 @@ export function crc(b: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0
 }
 const LIMIT = 0xffffffff, broken = () => new FileProblem('damaged', 'This project file is damaged.')
-/** The parts of the file stay as they are, so nothing is copied together in memory. */
-export function zip(files: readonly { name: string; bytes: Uint8Array<ArrayBuffer> }[]): Blob {
-  const parts: BlobPart[] = [], list: BlobPart[] = [], text = new TextEncoder()
-  let at = 0, width = 0
-  for (const { name, bytes } of files) {
-    const n = text.encode(name), sum = crc(bytes), local = new DataView(new ArrayBuffer(30)), entry = new DataView(new ArrayBuffer(46))
+/** Something to put into a ZIP. One that lies in a Blob already comes with its sum, worked out in a worker. */
+export type Packed = { name: string; bytes: Uint8Array<ArrayBuffer> } | { name: string; bytes: Blob; sum: number }
+/** Puts a file together. Each entry becomes a Blob at once, which a browser may keep on disk, so that many recordings need not stand in memory together. */
+export class Packer {
+  private readonly parts: BlobPart[] = []
+  private readonly list: BlobPart[] = []
+  private at = 0
+  private width = 0
+  private count = 0
+  add(x: Packed) {
+    const n = new TextEncoder().encode(x.name), sum = 'sum' in x ? x.sum : crc(x.bytes), body = 'sum' in x ? x.bytes : new Blob([x.bytes]), size = body.size, local = new DataView(new ArrayBuffer(30)), entry = new DataView(new ArrayBuffer(46))
     // Fixed date, the first that ZIP knows, so that the same project gives the same file.
-    const both = (v: DataView, o: number) => { v.setUint16(o, 20, true); v.setUint16(o + 2, 0x800, true); v.setUint16(o + 4, 0, true); v.setUint16(o + 6, 0, true); v.setUint16(o + 8, 33, true); v.setUint32(o + 10, sum, true); v.setUint32(o + 14, bytes.length, true); v.setUint32(o + 18, bytes.length, true); v.setUint16(o + 22, n.length, true) }
+    const both = (v: DataView, o: number) => { v.setUint16(o, 20, true); v.setUint16(o + 2, 0x800, true); v.setUint16(o + 4, 0, true); v.setUint16(o + 6, 0, true); v.setUint16(o + 8, 33, true); v.setUint32(o + 10, sum, true); v.setUint32(o + 14, size, true); v.setUint32(o + 18, size, true); v.setUint16(o + 22, n.length, true) }
     local.setUint32(0, 0x04034b50, true); both(local, 4)
-    entry.setUint32(0, 0x02014b50, true); entry.setUint16(4, 20, true); both(entry, 6); entry.setUint32(42, at, true)
-    parts.push(local.buffer as ArrayBuffer, n, bytes); list.push(entry.buffer as ArrayBuffer, n)
-    at += 30 + n.length + bytes.length; width += 46 + n.length
-    if (at + width > LIMIT || files.length > 65535) throw new FileProblem('large', 'That is too much for one file.')
+    entry.setUint32(0, 0x02014b50, true); entry.setUint16(4, 20, true); both(entry, 6); entry.setUint32(42, this.at, true)
+    this.parts.push(local.buffer as ArrayBuffer, n, body); this.list.push(entry.buffer as ArrayBuffer, n)
+    this.at += 30 + n.length + size; this.width += 46 + n.length
+    if (this.at + this.width > LIMIT || ++this.count > 65535) throw new FileProblem('large', 'That is too much for one file.')
   }
-  const end = new DataView(new ArrayBuffer(22))
-  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, width, true); end.setUint32(16, at, true)
-  return new Blob([...parts, ...list, end.buffer as ArrayBuffer], { type: 'application/zip' })
+  blob(): Blob {
+    const end = new DataView(new ArrayBuffer(22))
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, this.count, true); end.setUint16(10, this.count, true); end.setUint32(12, this.width, true); end.setUint32(16, this.at, true)
+    return new Blob([...this.parts, ...this.list, end.buffer as ArrayBuffer], { type: 'application/zip' })
+  }
+}
+export function zip(files: readonly Packed[]): Blob {
+  const p = new Packer()
+  for (const f of files) p.add(f)
+  return p.blob()
 }
 export interface Entry { name: string; size: number; /** Unpacks it, and checks that it is what was packed. */ bytes: () => Promise<Uint8Array<ArrayBuffer>> }
 export const isZip = (head: Uint8Array) => head[0] === 0x50 && head[1] === 0x4b && head[2] === 3 && head[3] === 4
@@ -36,6 +48,8 @@ export async function unzip(file: Blob, most: number): Promise<Entry[]> {
   if (e < 0) throw broken()
   const count = t.getUint16(e + 10, true), size = t.getUint32(e + 12, true), from = t.getUint32(e + 16, true)
   if (from + size > tail + e) throw broken()
+  // The list of a real project is some hundred bytes for each recording.
+  if (size > 16 * 1024 * 1024) throw new FileProblem('large', 'There is too much in this file.')
   const v = new DataView(await file.slice(from, from + size).arrayBuffer()), out: Entry[] = [], text = new TextDecoder()
   for (let i = 0, p = 0; i < count; i++) {
     if (p + 46 > v.byteLength || v.getUint32(p, true) !== 0x02014b50) throw broken()

@@ -63,7 +63,7 @@ export function freshName(name: string, taken: readonly string[]): string {
 /** Adds sounds to the ones on this device. One that is there already, by name and content, is left out; another of the same name gets a number. */
 export async function addSounds(sounds: readonly Patch[], taken: readonly string[] = []): Promise<number> {
   return db.transaction('rw', db.patches, async () => {
-    const rows = await db.patches.toArray(), names = [...taken, ...rows.map((r) => r.name)], print = (p: Patch) => JSON.stringify([Object.entries(p.params).sort(), p.cables.map((c) => [c.from, c.to, c.amount])])
+    const rows = await db.patches.toArray(), names = [...taken, ...rows.map((r) => r.name)], print = (p: Patch) => JSON.stringify([Object.entries(p.params).sort(), p.cables.map((c) => [c.from, c.to, c.amount]), ...(p.sampling ? [p.sampling.pick, p.sampling.zones.map((z) => Object.entries(z).sort())] : p.sampleKey ? [p.sampleKey] : [])])
     const own = (p: Patch, name: string) => `${name.replace(/ \d+$/, '').slice(0, 36)}${print(p)}`
     // Also under the number it was given when it came in before.
     const have = new Set(rows.map((r) => own(r.data, r.name)))

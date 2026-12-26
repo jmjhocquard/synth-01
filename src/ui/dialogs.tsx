@@ -1,63 +1,18 @@
-import { useMemo, useState } from 'react'
-import { host } from '../audio/host.ts'
-import type { WavFormat } from '../audio/wav.ts'
+import { useMemo } from 'react'
 import { chooseMidi, connectMidi, disconnectMidi } from '../input/midi.ts'
-import { toMidi } from '../music/midi.ts'
 import { LAYOUTS, type LayoutId } from '../input/layout.ts'
-import { LETTERS, slotOf } from '../dsp/score.ts'
-import { patchJson, quickFor, written } from '../project/schema.ts'
-import { ccName, download, fileName } from '../state/engine.ts'
-import { called, edit, notify, part, setState, spotName, useStore } from '../state/store.ts'
+import { ccName } from '../state/engine.ts'
+import { edit, part, setState, spotName, useStore } from '../state/store.ts'
 import { Skins } from './Menu.tsx'
 import { Dialog, Field, Slide } from './parts.tsx'
 import { SaveSound } from './Browser.tsx'
-import { type WavOptions, exportWav, tape } from './jobs.ts'
+import { Exports } from './Exports.tsx'
+import { SamplingDialog } from './editor/Editor.tsx'
 import { MacroDialog, SnapDialog } from './Live.tsx'
 import { Library } from './Explore.tsx'
 import { SoundDialog } from './Sound.tsx'
 import { landOn, openDialog, setUi, useCoarse, useUi } from './ui.ts'
 
-function Exports() {
-  const p = useStore((s) => s.project), taping = useUi((u) => u.taping), busy = useUi((u) => u.exporting), done = useUi((u) => u.exported), silent = useUi((u) => u.silent)
-  const [bits, setBits] = useState<WavFormat>(24), [rate, setRate] = useState(48000), [loops, setLoops] = useState(2), [what, setWhat] = useState<WavOptions['what']>('mix'), heard = (i: number) => !p.parts[i].mute && (p.parts[i].solo || !p.parts.some((q) => q.solo))
-  // By seat, so that a choice stays with its instrument when the list changes under the open dialog.
-  const [off, setOff] = useState(() => new Set(p.parts.flatMap((_, i) => (heard(i) ? [] : [slotOf(p, i)])))), which = p.parts.flatMap((_, i) => (off.has(slotOf(p, i)) ? [] : [i]))
-  const base = fileName(p.name)
-  const midi = () => { if (!p.parts.some((q) => q.patterns.some((x) => x.notes.length))) return notify('error', 'There are no notes to export yet.'); try { download(toMidi(p), `${base}.mid`, 'audio/midi') } catch (e) { notify('error', e instanceof Error ? e.message : 'The export failed.') } }
-  const x = part()
-  return <Dialog title="Export">
-    <h3>Audio</h3>
-    <div className="grid2">
-      <Field label="What">{(id) => <select id={id} value={what} onChange={(e) => setWhat(e.target.value as WavOptions['what'])}><option value="mix">Whole mix</option><option value="some">Chosen instruments, in one file</option><option value="stems">One file for each instrument</option></select>}</Field>
-      <Field label="Format">{(id) => <select id={id} value={bits} onChange={(e) => setBits(Number(e.target.value) as WavFormat)}><option value={16}>16-bit</option><option value={24}>24-bit</option><option value={32}>32-bit float</option></select>}</Field>
-      <Field label="Sample rate">{(id) => <select id={id} value={rate} onChange={(e) => setRate(Number(e.target.value))}><option value={44100}>44.1 kHz</option><option value={48000}>48 kHz</option><option value={96000}>96 kHz</option></select>}</Field>
-      {p.mode === 'pattern' && <Field label="Repeats">{(id) => <select id={id} value={loops} onChange={(e) => setLoops(Number(e.target.value))}>{[1, 2, 4, 8, 16].map((n) => <option key={n}>{n}</option>)}</select>}</Field>}
-    </div>
-    {what !== 'mix' && <fieldset className="stems"><legend>Instruments</legend>{p.parts.map((q, i) => { const slot = slotOf(p, i); return <label key={slot}><input type="checkbox" checked={!off.has(slot)} onChange={(e) => setOff((was) => { const now = new Set(was); if (e.target.checked) now.delete(slot); else now.add(slot); return now })} /><span>{LETTERS[i]} {called(q)}{q.mute ? ', muted' : ''}</span></label> })}
-      <p className="help">{what === 'some' ? 'What you choose is heard also when it is muted.' : bits === 32 ? 'All files start together. In this format they are made without the limiter, so together they are exactly the mix before its limiter.' : 'All files start together. Each has a limiter of its own, which only a very loud instrument reaches; choose 32-bit float to leave it out.'}</p></fieldset>}
-    {/* One button for both, so keyboard focus stays where it is when the export starts and ends. */}
-    <div className="row">
-      <button type="button" className={busy === null ? 'primary' : ''} onClick={() => (busy === null ? void exportWav({ bits, rate, loops, what, which }) : host.cancelRender())}>{busy === null ? 'Export WAV' : 'Cancel export'}</button>
-      {busy !== null && <><progress value={busy} aria-label="Export progress" /><span>{Math.round(busy * 100)}%</span></>}
-    </div>
-    {silent && busy === null && <div className="warning" role="alert">
-      <p><b>{done ? 'One of the files' : 'This export'} would be silent, so it was not saved.</b></p>
-      <ul>{silent.why.map((w) => <li key={w}>{w}</li>)}</ul>
-      <button type="button" onClick={() => void exportWav(silent.options, true)}>Export silence anyway</button>
-    </div>}
-    <p role="status">{done}</p>
-    <h3>Record a performance</h3>
-    <p className="help">Records the song and what you play, including knob moves. The metronome and previews are left out.</p>
-    <button type="button" className={taping ? 'primary' : ''} aria-pressed={taping} onClick={() => void tape(bits)}>{taping ? 'Stop and save' : 'Start recording'}</button>
-    <h3>Other files</h3>
-    <div className="row">
-      <button type="button" onClick={midi}>MIDI file</button>
-      <button type="button" onClick={() => download(written(p), `${base}.synth01.json`, 'application/json')}>Project file</button>
-      <button type="button" onClick={() => download(patchJson({ name: x.name, params: x.params, cables: x.cables, quick: quickFor(x), ...(x.macros ? { macros: x.macros } : {}) }), `${fileName(x.name)}.patch.json`, 'application/json')}>Sound file</button>
-    </div>
-    {p.parts.some((q) => q.sampleKey) && <p className="help">Imported audio files are not included in the project file. Load them again on another device.</p>}
-  </Dialog>
-}
 function Settings() {
   const u = useUi(), cc = useStore((s) => s.ccMap), vel = useStore((s) => s.touchVelocity), volume = useStore((s) => s.project.volume)
   const midi = { off: 'Not connected.', asking: 'Waiting for permission.', on: u.midiInputs.length ? `Listening to ${u.midiInputs.join(', ')}.` : 'On, but no device is plugged in.', denied: 'The browser refused access. Allow MIDI for this page in the site settings, then try again.', unsupported: 'This browser has no Web MIDI. Chrome, Edge, Opera and Firefox do; Safari does not.' }[u.midi]
@@ -124,5 +79,5 @@ function Help() {
 }
 export function Dialogs() {
   const d = useUi((u) => u.dialog)
-  return d === 'presets' || d === 'projects' || d === 'explore' ? <Library /> : d === 'export' ? <Exports /> : d === 'settings' ? <Settings /> : d === 'help' ? <Help /> : d === 'sound' ? <SoundDialog /> : d === 'save' ? <SaveSound /> : d === 'macros' ? <MacroDialog /> : d === 'snaps' ? <SnapDialog /> : null
+  return d === 'presets' || d === 'projects' || d === 'explore' ? <Library /> : d === 'export' ? <Exports /> : d === 'settings' ? <Settings /> : d === 'help' ? <Help /> : d === 'sound' ? <SoundDialog /> : d === 'save' ? <SaveSound /> : d === 'macros' ? <MacroDialog /> : d === 'snaps' ? <SnapDialog /> : d === 'sampling' ? <SamplingDialog /> : null
 }

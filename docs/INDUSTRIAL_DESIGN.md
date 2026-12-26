@@ -111,8 +111,22 @@ Three WebP textures:
 - a 2048 x 1024 board map with routed traces and component colour swatches;
 - a small tiling normal map for the paint grain, fine and faint like powder coat, repeated through `KHR_texture_transform` at one scale on every painted part. The deck's folded front edge has its own unrolled patch in the atlas, so the grain does not stretch over the bend.
 
+## Surfaces in the browser
+The model knows one roughness for each material. `src/three/surface.ts` adds what a real surface has, from one tile of 256 by 256 points that is made when the page starts, so the file does not grow:
+- a fine grain, with a relief of some hundredths of a millimetre on moulded parts, and broad soft patches where polish is uneven. `MAKES` holds the numbers for each material;
+- rings around the middle of each metal piece, two to the millimetre, as a lathe leaves them. They fade before a pixel holds a third of one, or they would draw patterns of their own.
+
+The tile is laid on by the place of a point on its own piece, along the side its face looks to, so no piece needs a chart. Pieces of one kind are shifted against each other. Seen from far, the tile is its own average, and a surface has the roughness it was modelled with. Without a graphics card none of this is drawn.
+
+The room that metal reflects (`studio()` in `stage.ts`) has two narrow bright strips with a dark one beside each. The table works out its own shadow (`softGround`): sharp at the case, and 17 cm softer for each metre away from it.
+
+The Blender renders do not have these surfaces: `materials.wear()` changes colours only.
+
 ## Colour in the browser
 Renders and browser share one view transform. Blender uses AgX with the Medium High Contrast look; `src/three/tone.ts` is a curve fitted to it, with a mean error of about 1.5 of 255 on the instrument's colours, checked by `tests/unit/tone.test.ts`. Three.js's own AgX is an older version that turns the orange pink. Its neutral transform keeps full saturation, which made the cream look yellow. The material colours are the same in both.
+
+## Back
+The rear wall is two sheets with a joint 1.4 mm wide at a height of 98 mm. Both are screwed to a strip behind it. The lower one carries the connectors and a riveted rating plate; the plate names no approval, because there is none. `enclosure.py` builds it, `layout.py` holds the lettering.
 
 ## Interior
 Boards, power supply, keybed and wheel bracket stand on posts and rails fixed to the enclosure, with ribbon, mains and audio cables between them (`interior.py`, `wiring.py`). Sockets and vents have backs.

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
+import { OUT, type Out, cleanOut } from '../audio/plan.ts'
 import { getSetting, putSetting } from '../state/db.ts'
 import { CLICK, CLICKS, type ClickSettings } from '../dsp/monitor.ts'
 import { LAYOUTS, type LayoutId } from '../input/layout.ts'
@@ -12,7 +13,7 @@ import type { KeySize } from './Keys.tsx'
 
 export type PreviewAs = 'phrase' | 'note' | 'chord'
 export type Sort = 'kind' | 'name' | 'newest'
-export type DialogId = 'presets' | 'projects' | 'export' | 'settings' | 'help' | 'sound' | 'save' | 'explore' | 'macros' | 'snaps'
+export type DialogId = 'presets' | 'projects' | 'export' | 'settings' | 'help' | 'sound' | 'save' | 'explore' | 'macros' | 'snaps' | 'sampling'
 export type MidiState = 'off' | 'asking' | 'on' | 'denied' | 'unsupported'
 interface Ui {
   dialog: DialogId | null
@@ -30,11 +31,17 @@ interface Ui {
   /** How far the piano roll is zoomed in, 0 to 4. */
   zoom: number
   taping: boolean
-  /** Share of the running WAV export that is done, or null. */
+  /** A recording that has ended is being saved. If that failed, `stranded` says why, and the recording waits to be saved another way. */
+  keeping: boolean
+  stranded: string | null
+  /** Share of the running export that is done, or null, and what it is doing. */
   exporting: number | null
+  phase: string
   exported: string
+  /** What was last chosen for exports. */
+  out: Out
   /** An export that was held back because nobody would hear anything, and why. */
-  silent: { why: string[]; options: import('./jobs.ts').WavOptions } | null
+  silent: { why: string[]; order: import('./jobs.ts').Order } | null
   /** 0 listens to every MIDI channel, 1 to 16 to one. */
   midiChannel: number
   /** Name of the only MIDI device to listen to, or empty for all of them. */
@@ -97,11 +104,11 @@ interface Ui {
   /** The control whose large controls are open, by parameter or macro, with where its dial is. */
   adjust: { id: string; name: string; by: DOMRect } | null
   /** The open place of the library, besides sounds and projects, and the lesson being followed in the project that was opened for it. */
-  explore: 'phrases' | 'rhythms' | 'motion' | 'songs' | 'new' | 'lessons'
+  explore: 'samples' | 'phrases' | 'rhythms' | 'motion' | 'songs' | 'new' | 'lessons'
   lesson: { id: string; step: number; loads: number } | null
 }
 export const useUi = create<Ui>()(subscribeWithSelector((): Ui => ({
-  turn: 'straight', near: '', lane: 'filter.cutoff', stageOn: true, dialog: null, typing: true, skin: 'signal', flat: false, stage: 'loading', stageError: '', progress: 0, midi: 'off', midiInputs: [], quantize: 1, zoom: 1, taping: false, exporting: null, exported: '', silent: null, midiChannel: 0, midiDevice: '', midiHeard: '', explain: false,
+  turn: 'straight', near: '', lane: 'filter.cutoff', stageOn: true, dialog: null, typing: true, skin: 'signal', flat: false, stage: 'loading', stageError: '', progress: 0, midi: 'off', midiInputs: [], quantize: 1, zoom: 1, taping: false, keeping: false, stranded: null, exporting: null, phase: '', exported: '', out: OUT, silent: null, midiChannel: 0, midiDevice: '', midiHeard: '', explain: false,
   inside: false, swapping: false, look: false, diagram: true, surface: 'keys', section: 'steps', live: 'knobs', glideTo: 0, launch: 'bar', launchAll: false, dynamic: true, autoPreview: false, previewLevel: 0.7, previewAs: 'phrase', click: CLICK, countIn: 0, takeHear: 'all', takeInto: 'add', layout: 'auto', keySize: 'normal', allKeys: false, clickWhen: 'playing', muted: false, favourites: [], recent: [], sort: 'kind', editing: null, adjust: null, explore: 'songs', lesson: null,
 })))
 export const setUi = useUi.setState
@@ -161,7 +168,7 @@ export const useTablet = watch('(pointer: coarse) and (max-width: 1400px)')
 export const useCoarse = watch('(pointer: coarse)')
 
 /** What is remembered on this device between visits, besides the projects. */
-const KEPT = ['turn', 'typing', 'flat', 'quantize', 'zoom', 'midiChannel', 'midiDevice', 'surface', 'live', 'glideTo', 'launch', 'launchAll', 'dynamic', 'autoPreview', 'previewLevel', 'previewAs', 'sort', 'click', 'countIn', 'clickWhen', 'takeHear', 'takeInto', 'layout', 'keySize', 'diagram', 'favourites', 'recent'] as const
+const KEPT = ['turn', 'typing', 'flat', 'quantize', 'zoom', 'midiChannel', 'midiDevice', 'surface', 'live', 'glideTo', 'launch', 'launchAll', 'dynamic', 'autoPreview', 'previewLevel', 'previewAs', 'sort', 'click', 'countIn', 'clickWhen', 'takeHear', 'takeInto', 'layout', 'keySize', 'diagram', 'favourites', 'recent', 'out'] as const
 type Kept = Pick<Ui, (typeof KEPT)[number]>
 const pick = (u: Ui): Kept => Object.fromEntries(KEPT.map((k) => [k, u[k]])) as unknown as Kept
 const cleanClick = (c: Partial<ClickSettings>): ClickSettings => {
@@ -185,7 +192,7 @@ export async function restoreSettings() {
     const now = pick(useUi.getState())
     // Only what has the right kind of value is taken over: another version may have written this.
     setUi(Object.fromEntries(KEPT.filter((k) => typeof s[k] === typeof now[k] && Array.isArray(s[k]) === Array.isArray(now[k])).map((k) => [k, s[k]])))
-    setUi((u) => ({ click: cleanClick(u.click), countIn: Math.max(0, Math.min(4, Math.round(u.countIn))) }))
+    setUi((u) => ({ out: cleanOut(u.out), click: cleanClick(u.click), countIn: Math.max(0, Math.min(4, Math.round(u.countIn))) }))
     if (!['knobs', 'macros', 'pad', 'snaps', 'patterns'].includes(useUi.getState().live)) setUi({ live: 'knobs' })
     if (!['bar', 'top', 'now'].includes(useUi.getState().launch)) setUi({ launch: 'bar' })
     if (!['playing', 'recording'].includes(useUi.getState().clickWhen)) setUi({ clickWhen: 'playing' })

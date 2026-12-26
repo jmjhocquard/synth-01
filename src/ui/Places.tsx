@@ -1,4 +1,5 @@
 import { Books } from '@phosphor-icons/react/dist/csr/Books'
+import { FileAudio } from '@phosphor-icons/react/dist/csr/FileAudio'
 import { FilePlus } from '@phosphor-icons/react/dist/csr/FilePlus'
 import { FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen'
 import { GraduationCap } from '@phosphor-icons/react/dist/csr/GraduationCap'
@@ -14,9 +15,9 @@ import { letter } from './library.ts'
 import { setUi } from './ui.ts'
 import { goTo, showPanel } from './work.ts'
 
-/** The places of the library. The first four change the open project; the others open another one. */
+/** The places of the library. The first five change the open project; the others open another one. */
 export const PLACES = {
-  sounds: { name: 'Sounds', here: true, icon: <Waveform size={20} /> }, phrases: { name: 'Phrases', here: true, icon: <PianoKeys size={20} /> }, rhythms: { name: 'Rhythms', here: true, icon: <Glyph name="Drums" /> }, motion: { name: 'Motion', here: true, icon: <Glyph name="lfo1" /> },
+  sounds: { name: 'Sounds', here: true, icon: <Waveform size={20} /> }, samples: { name: 'Samples', here: true, icon: <FileAudio size={20} /> }, phrases: { name: 'Phrases', here: true, icon: <PianoKeys size={20} /> }, rhythms: { name: 'Rhythms', here: true, icon: <Glyph name="Drums" /> }, motion: { name: 'Motion', here: true, icon: <Glyph name="lfo1" /> },
   songs: { name: 'Songs', here: false, icon: <MusicNotes size={20} /> }, projects: { name: 'Projects', here: false, icon: <FolderOpen size={20} /> }, new: { name: 'New', here: false, icon: <FilePlus size={20} /> }, lessons: { name: 'Lessons', here: false, icon: <GraduationCap size={20} /> },
 } as const satisfies Record<string, { name: string; here: boolean; icon: ReactNode }>
 export type Place = keyof typeof PLACES

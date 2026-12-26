@@ -46,6 +46,12 @@
 - Whenever the 3D camera is near something, **Whole instrument** says where it is and brings the full view back. Escape does the same.
 - A module seen from near stands clear of the buttons over the picture, so the names of its jacks can be read.
 
+### The 3D instrument
+- Its surfaces are no longer the same at every point. Moulded parts have a fine grain, keys and paint have the uneven polish that hands leave, and the nuts of the jacks show the rings of the lathe.
+- The room it stands in has narrow bright lights, so metal looks like metal and not like grey plastic.
+- The back is made of two sheets with a joint between them, and carries a rating plate.
+- The shadow on the table is sharp at the case and softens the further it falls.
+
 ### Library
 - One library with eight places, each a press away from the others: sounds, phrases, rhythms, motion, songs, projects, new and lessons.
 - 24 phrases and 17 rhythms, drawn from their notes, to add to a pattern, to replace it or to put in an empty one. Each says beforehand what it would change, and Undo takes it back.

@@ -3,24 +3,31 @@ import { Limiter } from '../dsp/fx.ts'
 import { Rack } from '../dsp/rack.ts'
 import { type Score, slotOf, songSteps } from '../dsp/score.ts'
 import type { SampleData } from '../dsp/voice.ts'
+import type { ZoneSet } from '../dsp/zones.ts'
 
 /** The place of one instrument in the list, or of several, which are then heard also when muted; -1 is the mix as it is heard. */
 export type Which = number | readonly number[]
 export interface RenderJob {
   score: Score
-  samples: (SampleData | null)[]
+  /** What the sampler of each instrument plays: a sample, or zones with their recordings. */
+  samples: (SampleData | ZoneSet | null)[]
   rate: number
   /** Times the pattern repeats in pattern mode. */
   loops: number
+  /** Where it starts, in steps, as Play does from there: what was struck before is not heard. Absent means the first step. */
+  from?: number
   solo: Which
   /** Without the limiter, for a file that can hold any level: then the instruments add up to the mix exactly. */
   open?: boolean
   /** Longest tail allowed after the last step, seconds. */
   tail: number
 }
-export const jobSteps = (j: Pick<RenderJob, 'score' | 'loops'>) =>
-  j.score.mode === 'song' ? songSteps(j.score) : Math.max(...j.score.parts.map((p) => p.patterns[p.active]?.length ?? 0)) * j.loops
-export const jobSeconds = (j: Pick<RenderJob, 'score' | 'loops'>) => (jobSteps(j) * 15) / j.score.tempo
+export const jobSteps = (j: Pick<RenderJob, 'score' | 'loops' | 'from'>) =>
+  (j.score.mode === 'song' ? songSteps(j.score) : Math.max(...j.score.parts.map((p) => p.patterns[p.active]?.length ?? 0)) * j.loops) - (j.from ?? 0)
+export const jobSeconds = (j: Pick<RenderJob, 'score' | 'loops' | 'from'>) => (jobSteps(j) * 15) / j.score.tempo
+
+/** The memory of the recordings in a job, which can go to the worker without a copy. Built-in samples stay: the page keeps those. */
+export const buffersOf = (j: RenderJob) => [...new Set(j.samples.flatMap((s) => (s && 'zones' in s ? s.sounds.flatMap((x) => x.levels.map((d) => d.buffer)) : [])))]
 
 /** Runs the same kernel as live playback, as fast as the machine allows. */
 export function renderJob(j: RenderJob, progress: (f: number) => void = () => {}): { l: Float32Array; r: Float32Array; held: number } {
@@ -41,8 +48,8 @@ export function renderJob(j: RenderJob, progress: (f: number) => void = () => {}
   // Drop the limiter's look-ahead so bar one lands on sample zero.
   let n = -Limiter.LOOKAHEAD, quiet = 0
   const sung = only.map((i) => rack.parts[slotOf(j.score, i)])
-  rack.endAt = jobSteps(j)
-  rack.play(0)
+  rack.endAt = (j.from ?? 0) + jobSteps(j)
+  rack.play(j.from ?? 0)
   while (n < max) {
     rack.render()
     let pk = 0

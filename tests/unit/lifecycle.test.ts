@@ -7,7 +7,7 @@ vi.mock('../../src/audio/host.ts', () => ({
   FIREFOX: false,
   host: {
     get state() { return wire.state },
-    tele: new Float32Array(300), position: () => wire.pos, sample: async () => null, onTele: () => () => {}, onEnded() {}, onPreviewed(_: number) {},
+    tele: new Float32Array(300), position: () => wire.pos, sample: async () => null, onTele: () => () => {}, onEnded() {}, hush() {}, onPreviewed(_: number) {},
     configure(p: { ready(): void; failed(): void }) { wire.parts = p }, watch: (f: () => void) => void wire.watchers.push(f),
     start: async () => true, heard: () => wire.heard(), send: (m: Record<string, unknown>) => void wire.sent.push(m),
   },

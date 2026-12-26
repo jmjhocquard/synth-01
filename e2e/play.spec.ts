@@ -122,12 +122,14 @@ test('exports real audio, MIDI and a project that opens again', async ({ page })
     return { name: d.suggestedFilename(), path: await d.path(), bytes: await readFile(await d.path()) }
   }
   await menu(page, 'Export and record')
-  await page.getByLabel('Format').selectOption('16')
+  await page.getByText('More settings').click()
+  await page.getByLabel('Bits').selectOption('16')
   await page.getByLabel('Repeats').selectOption('1')
   const wav = await save('Export WAV')
   expect(wav.bytes.toString('latin1', 0, 4) + wav.bytes.toString('latin1', 8, 12)).toBe('RIFFWAVE')
   let peak = 0
-  for (let i = 44; i + 1 < wav.bytes.length; i += 2) peak = Math.max(peak, Math.abs(wav.bytes.readInt16LE(i)))
+  // The title of the song stands behind the sound.
+  for (let i = 44; i < 44 + wav.bytes.readUInt32LE(40); i += 2) peak = Math.max(peak, Math.abs(wav.bytes.readInt16LE(i)))
   expect(peak).toBeGreaterThan(3000)
   expect(peak).toBeLessThan(32767)
   expect((await save('MIDI file')).bytes.toString('latin1', 0, 4)).toBe('MThd')

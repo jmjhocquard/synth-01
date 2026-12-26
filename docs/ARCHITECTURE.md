@@ -112,6 +112,7 @@ Projects, sounds and imported audio are kept in IndexedDB. Saves run one after a
 - `model.ts` loads the GLB and draws repeated parts with instancing. `pick.ts` finds what is under the pointer from the specification, not from meshes.
 - `route.ts` lays patch cables: each is one arch, raised until it clears the controls, the plugs and the cables below it.
 - `tone.ts` gives the browser the same view transform as the Blender renders.
+- `surface.ts` adds grain, wear and turned rings to the materials, and a shadow on the table that softens with distance. It writes into the shaders of three.js; `tests/unit/surface.test.ts` fails when a new version moves the places it writes to.
 - The camera goes to the whole instrument, the panel, the keys, the back or any module by name (`lookAt`).
 - Frames are drawn only when something moves. That includes the light that runs along a cable while its signal does. Without WebGL 2 the app shows the flat panel, which plays, patches and edits everything the 3D view does; only the walk around and into the instrument is missing.
 

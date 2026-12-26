@@ -1,0 +1,9 @@
+/* The export dialog. Colours and shapes come from skins.css and styles.css. */
+.out > * { min-width: 0; } .out .field { margin-bottom: 0; align-content: start; }
+.fine { padding: 4px 0; border-block: 1px solid var(--line); }
+.fine > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 6px 0; min-height: 40px; } .fine > summary span { font-weight: 400; color: var(--ink-2); }
+.fine > .out { margin: 4px 0 10px; } .fine > .help { margin: 8px 0; } .fine > .toggle { gap: 16px; }
+.size { margin: 10px 0; font-variant-numeric: tabular-nums; } .phase { min-width: 15ch; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .fine > summary, .fine .toggle { min-height: 44px; } }
+@media (max-width: 599px) { .grid2.out { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; } .phase { min-width: 0; } }
+@media (max-width: 359px) { .grid2.out { grid-template-columns: minmax(0, 1fr); } }

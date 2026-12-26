@@ -5,8 +5,7 @@ import { PARAMS } from '../spec/instrument.ts'
 import { type AudioState, Life } from './life.ts'
 import { type FromKernel, TELE, type ToKernel } from './protocol.ts'
 import type { RenderJob } from './render.ts'
-import type { WavFormat } from './wav.ts'
-import type { Job, Reply } from './worker.ts'
+import type { Job, Polish, Reply, Shape, Sound } from './worker.ts'
 import workletUrl from './worklet.ts?worker&url'
 
 /** Reading outputLatency in Firefox can deadlock the whole tab while an AudioWorklet starts, so a typical value stands in for it. */
@@ -20,13 +19,9 @@ type JobBody = Job extends infer J ? (J extends { id: number } ? Omit<J, 'id'> :
 
 /** A live recording in the pieces the audio thread sent. */
 export interface Take { l: Float32Array[]; r: Float32Array[]; rate: number }
-export interface Rendered {
-  bytes: Uint8Array<ArrayBuffer>
-  seconds: number
-  peak: number
-  /** How far the limiter came down, as a gain; 1 when it had nothing to do. */
-  held: number
-}
+export type { Shape, Sound }
+/** Finished sound, one or two channels, at hand or put aside until it is needed. */
+export type Rendered = Sound & ({ data: Float32Array<ArrayBuffer>[]; aside?: undefined } | { aside: Blob[]; data?: undefined })
 
 /** One background thread and the jobs waiting on it. */
 class Crew {
@@ -244,8 +239,8 @@ class AudioHost {
     const n = Math.max(0, (this.ctx.currentTime - this.latency - e.at) * e.speed)
     return e.from + (e.loop ? n % e.frames : Math.min(n, e.frames))
   }
-  send(m: ToKernel) {
-    this.node?.port.postMessage(m)
+  send(m: ToKernel, transfer: Transferable[] = []) {
+    this.node?.port.postMessage(m, transfer)
   }
   private receive(m: FromKernel) {
     if (m.t === 'tele') {
@@ -315,15 +310,30 @@ class AudioHost {
     }
     return p
   }
-  async render(job: RenderJob, bits: WavFormat, progress?: (f: number) => void): Promise<Rendered> {
-    const r = await this.renderer.run({ t: 'wav', job, bits }, progress)
-    if (r.t !== 'wav') throw new Error('Unexpected reply')
+  async render(job: RenderJob, shape: Shape, progress?: (f: number) => void): Promise<Rendered> {
+    const r = await this.renderer.run({ t: 'render', job, shape }, progress)
+    if (r.t === 'sound') return { ...r.sound, data: r.data }
+    if (r.t === 'aside') return { ...r.sound, aside: r.aside }
+    throw new Error('Unexpected reply')
+  }
+  /** Joins the pieces of a live recording and puts it aside. `t` is empty afterwards. */
+  async gather(t: Take): Promise<Sound & { aside: Blob[] }> {
+    const l = t.l as Float32Array<ArrayBuffer>[], right = t.r as Float32Array<ArrayBuffer>[]
+    const r = await this.helper.run({ t: 'take', l, r: right, rate: t.rate }, undefined, [...l, ...right].map((x) => x.buffer))
+    if (r.t !== 'aside') throw new Error('Unexpected reply')
+    return { ...r.sound, aside: r.aside }
+  }
+  /** Takes up again what was put aside: as long as `frames`, as loud as wanted, in one channel or two. `keep` is for recordings, which no cancelled export may end. */
+  async polish(aside: Blob[], o: Polish, keep = false): Promise<{ data: Float32Array<ArrayBuffer>[]; gain: number }> {
+    const r = await (keep ? this.helper : this.renderer).run({ t: 'polish', aside, ...o })
+    if (r.t !== 'polished') throw new Error('Unexpected reply')
     return r
   }
-  async encode(t: Take, bits: WavFormat): Promise<Rendered> {
-    const x = await this.helper.run({ t: 'encode', ...t, bits }, undefined, [...t.l, ...t.r].map((x) => x.buffer))
-    if (x.t !== 'wav') throw new Error('Unexpected reply')
-    return x
+  /** Turns the bytes of a file into a Blob with its checksum, for an archive. */
+  async seal(bytes: Uint8Array<ArrayBuffer>, type: string): Promise<{ blob: Blob; sum: number }> {
+    const r = await this.renderer.run({ t: 'seal', bytes, type }, undefined, [bytes.buffer])
+    if (r.t !== 'sealed') throw new Error('Unexpected reply')
+    return r
   }
 }
 export const host = new AudioHost()

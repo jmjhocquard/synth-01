@@ -49,6 +49,11 @@ class Synth01 extends AudioWorkletProcessor {
       case 'cables': r.parts[m.part].setCables(m); break
       case 'param': r.parts[m.part].setParam(m.index, m.value); break
       case 'sample': r.setSample(m.part, this.sampleOf(m)); break
+      case 'sounds':
+        if (m.drop) r.dropSounds(m.drop)
+        if (m.add) r.addSounds(m.add)
+        break
+      case 'zones': r.setZones(m.part, m.zones); break
       case 'swap': r.swap(m.part, m); break
       case 'on': r.liveOn(m.part, m.note, m.vel); break
       case 'off': r.liveOff(m.part, m.note); break
@@ -65,6 +70,7 @@ class Synth01 extends AudioWorkletProcessor {
       case 'mute': r.muted = m.on; break
       case 'preview': r.preview.start(m.job); break
       case 'previewSample': r.preview.setSample(m.id, this.sampleOf(m)); break
+      case 'previewZones': r.previewZones(m.id, m.zones); break
       case 'previewLevel': r.preview.setLevel(m.level); break
       case 'previewStop': r.preview.stop(); break
       case 'focus': r.focus = m.part; r.parts[m.part].peaks.fill(0); break
@@ -133,6 +139,7 @@ class Synth01 extends AudioWorkletProcessor {
     b[TELE.allVoices] = r.parts.reduce((n, p) => n + p.voiceCount, r.preview.part.voiceCount)
     b[TELE.held] = r.parts.reduce((n, p) => n + p.heldCount, 0)
     b[TELE.preview] = r.preview.id
+    f.reads(b, TELE.zone)
     r.peak.fill(0)
     r.limiter.reduction = 1
     for (let k = 0; k < MAX_PARTS; k++) b[TELE.parts + k] = k < r.score.parts.length ? r.partPeak[slotOf(r.score, k)] : 0

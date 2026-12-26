@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Pattern } from '../../src/dsp/score.ts'
 
 const wire = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[] }))
-vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'running', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, heard: async () => true, send: (m: Record<string, unknown>) => void wire.sent.push(m) } }))
+vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'running', tele: new Float32Array(300), position: () => 0, configure() {}, hush() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, heard: async () => true, send: (m: Record<string, unknown>) => void wire.sent.push(m) } }))
 const { whySilent } = await import('../../src/audio/audible.ts')
 const { FORMER } = await import('../../src/content/catalog.ts')
 const { MOVEMENTS, holds } = await import('../../src/content/movements.ts')

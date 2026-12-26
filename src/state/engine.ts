@@ -1,7 +1,10 @@
 import { host } from '../audio/host.ts'
 import { TELE, type Told, trim } from '../audio/protocol.ts'
-import { type RenderJob, type Which, jobSeconds } from '../audio/render.ts'
-import type { WavFormat } from '../audio/wav.ts'
+import { type RenderJob, jobSeconds } from '../audio/render.ts'
+import type { Shape } from '../audio/worker.ts'
+import { type Watch, FileProblem } from '../files/files.ts'
+import { HEAD, sniff } from '../files/sniff.ts'
+import { isZip } from '../files/zip.ts'
 import { MidiError, readMidi } from '../music/midifile.ts'
 import { fromMidi } from '../project/frommidi.ts'
 import type { Cue } from '../dsp/rack.ts'
@@ -9,12 +12,17 @@ import { USER_SAMPLE } from '../dsp/samples.ts'
 import { CLICK, type ClickSettings, type PreviewJob } from '../dsp/monitor.ts'
 import { LETTERS, MAX_PARTS, type Score, barSteps, slotOf, swung, unswung } from '../dsp/score.ts'
 import type { SampleData } from '../dsp/voice.ts'
+import type { ZoneSet } from '../dsp/zones.ts'
 import { SNAPS, between } from '../music/live.ts'
 import { voicing, isScale } from '../music/theory.ts'
-import { MAX_FILE, MAX_PATTERNS, type Patch, type Project, ProjectError, emptyPattern, parsePatch, parseProject, parseSounds } from '../project/schema.ts'
+import { MAX_FILE, MAX_PATTERNS, type Patch, type Project, ProjectError, emptyPattern } from '../project/schema.ts'
+import type { Sampling } from '../sampling/zone.ts'
 import { mustParam, outputById } from '../spec/instrument.ts'
 import { isStepped, toNorm } from '../spec/values.ts'
-import { addSounds, copyName, db, dropUnsaved, forgetLast, keepUnsaved, lastProject, loadSample, restoreUnsaved, saveProject, storeSample, tidySamples } from './db.ts'
+import { lacking, listed, openBundle, readJson, tell } from './bundle.ts'
+import { addSounds, copyName, db, dropUnsaved, forgetLast, keepUnsaved, lastProject, restoreUnsaved, saveProject, tidySamples } from './db.ts'
+import { mono, soundFor } from './sampling.ts'
+import { clean, giveZones, newEngine, onFound, release, tellAgain, zonesForJob } from './sounds.ts'
 import { PRESETS } from '../content/presets.ts'
 import { type Hear, addNote, canMove, carry, choosePattern, edit, editPatternAt, editPart, endGesture, heard, loadPatch, notify, onTurn, openProject, part, placeOf, say, seat, setSpot, setState, spotName, state, upTo, useStore, went } from './store.ts'
 
@@ -85,6 +93,8 @@ function sync(a: Project, b: Project) {
 function leave(slot: number) {
   forget(slot)
   sent[slot] = null
+  noZones(slot)
+  clean()
   mods[slot] = 0
   arrive([slot])
 }
@@ -107,10 +117,17 @@ function followTake(a: Project, b: Project) {
   if (take && changed) setState({ take: { ...take, old } })
 }
 
-async function sampleFor(p: Project, i: number): Promise<SampleData | null> {
-  const x = p.parts[placeOf(i, p)], n = x.params['sampler.sample']
-  if (n === USER_SAMPLE) return x.sampleKey ? loadSample(x.sampleKey) : null
-  return host.sample(n)
+/** The zones an instrument plays. With a built-in sample chosen they rest. */
+const zonesOf = (x: Pick<Patch, 'params' | 'sampling'>): Sampling | undefined => (x.params['sampler.sample'] === USER_SAMPLE ? x.sampling : undefined)
+/** Audio imported before 2.3, all of it on every key. */
+async function oldSample(key?: string | null): Promise<SampleData | null> {
+  const s = key ? await soundFor(key) : null
+  return s && { data: mono(s.data), rate: s.rate, root: 0 }
+}
+/** What an instrument plays, for an export. */
+async function sampleFor(p: Project, i: number): Promise<SampleData | ZoneSet | null> {
+  const x = p.parts[placeOf(i, p)], n = x.params['sampler.sample'], zones = zonesOf(x)
+  return zones ? zonesForJob(zones) : n === USER_SAMPLE ? oldSample(x.sampleKey) : host.sample(n)
 }
 const wantsSample = (x: Pick<PreviewJob, 'params' | 'cables'>) => x.params['mixer.sampler'] > 0 || x.params['mixer.grains'] > 0 || x.cables.some((c) => c.from === 'sampler.out' || c.from === 'grains.out')
 /** From here on, `i` is a seat. */
@@ -118,18 +135,31 @@ const usesSample = (p: Project, i: number) => {
   const x = p.parts[placeOf(i, p)]
   return wantsSample(x) || x.patterns.some((q) => q.lanes.some((l) => l.param === 'mixer.sampler' || l.param === 'mixer.grains'))
 }
-const sampleTag = (p: Project, i: number) => { const x = p.parts[placeOf(i, p)]; return `${x.params['sampler.sample']}:${x.sampleKey}` }
-const sent: (string | null)[] = Array(MAX_PARTS).fill(null)
+/** What tells one sound of the sampler from another. Zones are never changed in place, so they stand for themselves. */
+const sampleTag = (p: Project, i: number): string | Sampling => { const x = p.parts[placeOf(i, p)]; return zonesOf(x) ?? `${x.params['sampler.sample']}:${x.sampleKey}` }
+const sent: (string | Sampling | null)[] = Array(MAX_PARTS).fill(null)
+/** Seats that have zones in the engine. */
+const zoned = new Set<number>()
+function noZones(i: number) {
+  if (!zoned.delete(i)) return
+  host.send({ t: 'zones', part: i, zones: null })
+  release(i)
+}
 async function sendSample(i: number) {
   const p = heard(), x = p.parts[placeOf(i, p)]
   if (!x) return
   const tag = sampleTag(p, i)
   if (sent[i] === tag || !usesSample(p, i)) return
   sent[i] = tag
+  if (typeof tag !== 'string') {
+    zoned.add(i)
+    return giveZones(i, tag, (zones) => host.send({ t: 'zones', part: i, zones }), () => sent[i] === tag)
+  }
+  if (zoned.has(i)) { noZones(i); clean() }
   try {
-    const s = await sampleFor(p, i)
+    const n = x.params['sampler.sample'], s = await (n === USER_SAMPLE ? oldSample(x.sampleKey) : host.sample(n))
     if (sent[i] !== tag) return
-    if (!s && x.sampleName) notify('error', `${x.sampleName} is not stored in this browser. Open Sounds and load the file again.`)
+    if (!s && x.sampleName) notify('error', `${x.sampleName} is not stored in this browser. Under Samples in the library you can choose a file for it.`)
     host.send({ t: 'sample', part: i, data: s?.data ?? null, rate: s?.rate ?? 44100, root: s?.root ?? 0, ...(s?.slices ? { slices: s.slices } : {}) })
   } catch (e) {
     sent[i] = null
@@ -297,7 +327,8 @@ export async function preview(id: string, sound: Pick<PreviewJob, 'params' | 'ca
   host.send({ t: 'preview', job: { ...sound, id: mine, sample } })
   if (!sample) return
   // A sound made with an imported file is heard with the file it would play with.
-  const s = await (n !== USER_SAMPLE ? host.sample(n) : own.sampleKey ? loadSample(own.sampleKey) : Promise.resolve(null)).catch(() => null)
+  if (n === USER_SAMPLE && own.sampling) return giveZones('preview', own.sampling, (zones) => host.send({ t: 'previewZones', id: mine, zones }), () => !over(), true)
+  const s = await (n !== USER_SAMPLE ? host.sample(n) : oldSample(own.sampleKey)).catch(() => null)
   if (!over()) host.send({ t: 'previewSample', id: mine, data: s?.data ?? null, rate: s?.rate ?? 44100, root: s?.root ?? 0, ...(s?.slices ? { slices: s.slices } : {}) })
 }
 /**
@@ -308,6 +339,7 @@ export async function hearRecording(id: string, sound: { data: readonly Float32A
   const mine = ++previewId, asked = epoch, over = () => mine !== previewId || asked !== epoch
   host.hush()
   host.send({ t: 'previewStop' })
+  heardOut()
   setState({ previewing: id })
   const ok = (await power()) && !over() && !muted && host.listen(sound.data, sound.rate, o, () => { if (mine === previewId) setState({ previewing: null }) })
   if (!ok && mine === previewId) setState({ previewing: null })
@@ -319,7 +351,10 @@ export function stopPreview() {
   host.hush()
   host.send({ t: 'previewStop' })
   setState({ previewing: null })
+  heardOut()
 }
+/** The engine keeps what a preview still sounds with until it has faded. */
+const heardOut = () => { release('preview'); clean() }
 export const previewLevel = (level: number) => host.send({ t: 'previewLevel', level })
 
 // ---- live notes -------------------------------------------------------------------
@@ -542,44 +577,20 @@ export function recall(n: number, beats: number) {
 
 // ---- samples and files ----------------------------------------------------------------
 
-export async function importSample(file: File) {
-  // A compressed file unpacks to ten times its size or more before it can be trimmed.
-  const limit = /\.(wav|aiff?)$/i.test(file.name) ? 80 : 20
-  if (file.size > limit * 1024 * 1024) return notify('error', `That file is larger than ${limit} MB. Trim it first.`)
-  const { loads } = state(), slot = seat()
-  try {
-    const ctx = new OfflineAudioContext(1, 1, 44100)
-    const a = await ctx.decodeAudioData(await file.arrayBuffer())
-    const n = Math.min(a.length, a.sampleRate * 60)
-    const data = new Float32Array(n)
-    for (let c = 0; c < a.numberOfChannels; c++) { const d = a.getChannelData(c); for (let i = 0; i < n; i++) if (Number.isFinite(d[i])) data[i] += d[i] / a.numberOfChannels }
-    let peak = 0
-    for (const x of data) peak = Math.max(peak, Math.abs(x))
-    if (n < 64 || peak < 1e-4) return notify('error', 'That file is silent.')
-    if (peak > 1) for (let i = 0; i < n; i++) data[i] /= peak
-    let key = ''
-    try { key = await storeSample(file.name, { data, rate: a.sampleRate, root: 0 }) } catch {
-      return notify('error', 'That sound could not be stored. The browser may be out of space or blocking storage.')
-    }
-    if (state().loads !== loads) return notify('info', `${file.name} was not used, because another project was opened.`)
-    if (placeOf(slot) < 0) return notify('info', `${file.name} was not used, because its instrument was deleted.`)
-    endGesture()
-    editPart('', (p) => ({
-      ...p, sampleKey: key, sampleName: file.name.slice(0, 200),
-      params: { ...p.params, 'sampler.sample': USER_SAMPLE, 'mixer.sampler': p.params['mixer.sampler'] || 0.75 },
-    }), placeOf(slot))
-    notify('info', `${file.name} loaded${a.length > n ? ', first 60 seconds' : ''}. It stays on this device.`)
-  } catch {
-    notify('error', 'This browser could not read that audio file. Try WAV or MP3.')
-  }
+/** Recordings that an instrument asked for in vain have come: it is asked again what each one plays. */
+export function recordingsCame() {
+  sent.fill(null)
+  sendAllSamples()
 }
-export async function renderWav(score: Project, o: { bits: WavFormat; rate: number; loops: number; solo: Which; open?: boolean }, progress: (f: number) => void) {
+/** Renders what an export holds. The sounds it needs are fetched first; a signal ends it there too, where no worker is running yet. */
+export async function renderSound(score: Project, o: Pick<RenderJob, 'rate' | 'loops' | 'solo' | 'open' | 'from'>, shape: Shape, progress: (f: number) => void, signal?: AbortSignal) {
   const samples = await Promise.all(score.parts.map((_, i) => (usesSample(score, slotOf(score, i)) ? sampleFor(score, slotOf(score, i)) : null)))
   score.parts.forEach((x, i) => { if (!samples[i] && x.sampleName && usesSample(score, slotOf(score, i)) && o.solo === -1) notify('info', `${x.sampleName} is not stored in this browser, so instrument ${LETTERS[i]} is exported without it.`) })
-  const job: RenderJob = { score, samples, rate: o.rate, loops: o.loops, solo: o.solo, tail: 12, open: o.open }
+  signal?.throwIfAborted()
+  const job: RenderJob = { ...o, score, samples, tail: shape.end === 'cut' ? 0 : 12 }
   if (jobSeconds(job) <= 0) throw new Error('There is nothing to render yet. Add a pattern first.')
-  if (jobSeconds(job) > 900) throw new Error('That is longer than 15 minutes. Shorten the song.')
-  return host.render(job, o.bits, progress)
+  if (jobSeconds(job) > 900) throw new Error('An export reaches as far as 15 minutes. Choose fewer repeats, or a stretch that ends earlier.')
+  return host.render(job, shape, progress)
 }
 export function download(bytes: BlobPart, name: string, type: string) {
   const url = URL.createObjectURL(new Blob([bytes], { type }))
@@ -590,27 +601,44 @@ export function download(bytes: BlobPart, name: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 20000)
 }
 export const fileName = (s: string) => s.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-').toLowerCase() || 'synth-01'
-export async function openFile(file: File) {
-  if (file.size > MAX_FILE) return notify('error', 'That file is too large to be a SYNTH-01 project or sound.')
+/** Opens a project, a MIDI file, a sound or several sounds, with or without their recordings. What it is, its bytes tell and not its name. */
+export async function openFile(file: File, watch?: Watch) {
+  const { loads } = state(), slot = seat()
+  // Not read any further: WebKit gives no answer for an empty file.
+  if (!file.size) return notify('error', `${file.name} is empty.`)
   try {
-    if (/\.midi?$/i.test(file.name)) {
+    const head = new Uint8Array(await file.slice(0, HEAD).arrayBuffer()), packed = isZip(head), midi = String.fromCharCode(...head.subarray(0, 4)) === 'MThd' || (!packed && /\.midi?$/i.test(file.name))
+    if (!packed && file.size > MAX_FILE) return notify('error', 'That file is too large to be a SYNTH-01 project or sound.')
+    if (midi) {
       const { project, left } = fromMidi(readMidi(new Uint8Array(await file.arrayBuffer())), file.name)
+      if (state().loads !== loads) return notify('info', `${file.name} was not opened, because another project was opened.`)
       openProject(project, null)
       void saveNow()
       return notify('info', left ? `${file.name} opened as a new project. It did not all fit: left out ${left}.` : `${file.name} opened as a new project.`)
     }
-    const raw: unknown = JSON.parse(await file.text())
-    if ((raw as { format?: string })?.format === 'synth-01-patch') return loadPatch(parsePatch(raw))
-    if ((raw as { format?: string })?.format === 'synth-01-sounds') {
-      const { sounds, bad } = parseSounds(raw), added = await addSounds(sounds, PRESETS.map((p) => p.name)).catch(() => -1)
+    if (!packed && (await sniff(file))) return notify('info', `${file.name} is an audio file. Import it under Samples in the library.`)
+    const x = packed ? await openBundle(file, watch) : { ...readJson(JSON.parse(await file.text())), trouble: [] }
+    if (x.kind === 'sounds') {
+      const added = await addSounds(x.sounds, PRESETS.map((p) => p.name)).catch(() => -1)
       if (added < 0) return notify('error', 'The sounds could not be stored. This browser has no room left, or blocks storage.')
-      return notify('info', `${added} ${added === 1 ? 'sound' : 'sounds'} added under Yours.${added < sounds.length ? ` ${sounds.length - added} were there already.` : ''}${bad ? ` ${bad} could not be read.` : ''}`)
+      return notify(x.trouble.length ? 'error' : 'info', `${added} ${added === 1 ? 'sound' : 'sounds'} added under Yours.${added < x.sounds.length ? ` ${x.sounds.length - added} were there already.` : ''}${x.bad ? ` ${x.bad} could not be read.` : ''}${x.trouble.length ? ` ${tell(x.trouble)}` : ''}`)
     }
-    openProject(parseProject(raw), null)
-    void saveNow()
-    say('Project opened')
+    if (state().loads !== loads) return notify('info', `${file.name} was not opened, because another project was opened.`)
+    if (x.kind === 'sound') {
+      const at = placeOf(slot)
+      if (at < 0) return notify('info', `${file.name} was not used, because its instrument was deleted.`)
+      loadPatch(x.sound, at)
+    } else {
+      openProject(x.project, null)
+      void saveNow()
+      say('Project opened')
+    }
+    // Also in a plain file, which may speak of recordings it does not bring.
+    const gone = await lacking({ parts: x.kind === 'project' ? x.project.parts : [x.sound] }), why = x.trouble.length ? tell(x.trouble) : gone.length ? `${listed(gone.map((w) => w.name))} ${gone.length > 1 ? 'are' : 'is'} not in the file and not on this device.` : ''
+    if (why) notify('error', `${x.kind === 'project' ? 'The project is open' : 'The sound is loaded'}, but not all of its recordings came with it. ${why} Under Samples in the library you can choose a file for ${gone.length > 1 ? 'each of them' : 'it'}.`)
   } catch (e) {
-    notify('error', e instanceof ProjectError || e instanceof MidiError ? e.message : 'That file could not be read.')
+    if ((e as Error)?.name === 'AbortError') return say('Stopped')
+    notify('error', e instanceof ProjectError || e instanceof MidiError || e instanceof FileProblem ? e.message : `${file.name} could not be read.`)
   }
 }
 
@@ -706,6 +734,8 @@ export function boot(fallback: () => Project) {
     ready: () => {
       mods.forEach((value, part) => { if (value) host.send({ t: 'wheel', part, value }) })
       sent.fill(null)
+      zoned.clear()
+      newEngine()
       sendScore(heard())
       host.send({ t: 'focus', part: seat() })
       const pr = state().probe
@@ -730,7 +760,8 @@ export function boot(fallback: () => Project) {
   })
   useStore.subscribe((s) => s.playing, (on) => { if (!on) setCue([]) })
   host.onEnded = () => setState({ playing: false })
-  host.onPreviewed = (id) => { if (id === previewId) setState({ previewing: null }) }
+  host.onPreviewed = (id) => { if (id === previewId) { setState({ previewing: null }); heardOut() } }
+  onFound((key) => { for (const i of [...zoned]) { const s = sent[i]; if (s && typeof s !== 'string' && s.zones.some((x) => x.key === key)) { sent[i] = null; void sendSample(i) } } })
   let loads = state().loads
   useStore.subscribe((s) => s.project, (b, a) => {
     if (state().loads === loads) followTake(a, b)
@@ -748,7 +779,10 @@ export function boot(fallback: () => Project) {
       previewId++
       host.send({ t: 'panic' })
       sendScore(b)
+      for (const i of [...zoned]) noZones(i)
+      tellAgain()
       sendAllSamples()
+      clean()
       return
     }
     if (state().saved !== 'pending') setState({ saved: 'pending' })

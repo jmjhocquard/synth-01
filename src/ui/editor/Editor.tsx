@@ -1,0 +1,164 @@
+import { ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
+import { ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { USER_SAMPLE } from '../../dsp/samples.ts'
+import { addCut, cutAt, dropCut, equalParts, moveCut } from '../../sampling/slices.ts'
+import { WAYS, type WayId, goWay, swap, wayOf, whyNot, withMore } from '../../sampling/ways.ts'
+import { LEAST, MAX_ZONES, type Sampling, type Zone } from '../../sampling/zone.ts'
+import { noteName } from '../../music/theory.ts'
+import { stopPreview } from '../../state/engine.ts'
+import type { Recording } from '../../state/recordings.ts'
+import { zonesToEdit } from '../../state/sampling.ts'
+import { letterOf, notify, placeOf, redo, say, seat, setParam, state, undo, useStore } from '../../state/store.ts'
+import { Dialog, Field } from '../parts.tsx'
+import { openDialog, useNarrow } from '../ui.ts'
+import { marksFor, mine as instrument, only, put, recut, wake, withZone, wouldStray } from './act.ts'
+import { ChangePanel } from './Change.tsx'
+import { type At, KeyMap, LoopPanel, SoundPanel, ZoneList } from './panels.tsx'
+import { forget, useSound } from './sound.ts'
+import { MicPage, hasTake } from './MicPage.tsx'
+import { Pick } from './Pick.tsx'
+import { PLAN, type Plan, SlicePanel } from './Slices.tsx'
+import { type Cuts, type Go, type Handle, Wave } from './Wave.tsx'
+
+type Tab = 'keys' | 'sound' | 'loop' | 'slices' | 'change'
+const TABS: readonly (readonly [Tab, string])[] = [['keys', 'Zones'], ['sound', 'Sound'], ['loop', 'Loop'], ['slices', 'Slices'], ['change', 'Change']]
+
+/** The recordings an instrument plays, opened from the Sampler in Shape. */
+export function SamplingDialog() {
+  const [slot] = useState(() => seat()), at = useStore((s) => placeOf(slot, s.project)), loads = useStore((s) => s.loads), [first] = useState(loads), p = useStore((s) => s.project.parts[at])
+  const [draft, setDraft] = useState<Sampling | null | undefined>(undefined), [trouble, setTrouble] = useState(''), own = p?.sampling, old = p?.sampleKey, s = own ?? draft
+  // An instrument with audio from before 2.3 gets its zone here, and the project only once something is changed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the audio file is what matters, not each change of the zones
+  useEffect(() => {
+    if (own) return
+    let on = true
+    setDraft(undefined)
+    zonesToEdit(placeOf(slot)).then((d) => { if (on) setDraft(d) }, (e: unknown) => { if (on) { setDraft(null); setTrouble(e instanceof Error ? e.message : 'The recording could not be read.') } })
+    return () => { on = false }
+  }, [!own, old, slot])
+  useEffect(() => () => { if (state().previewing?.startsWith('edit:')) stopPreview(); forget() }, [])
+  const [id, setId] = useState(0), [page, setPage] = useState<'edit' | 'pick' | 'mic'>(() => (hasTake() ? 'mic' : 'edit')), chosen = s?.zones.find((q) => q.id === id) ?? s?.zones[0]
+  /** Puts a recording into the instrument: as its first, beside the others, or in place of the chosen one. */
+  const bring = (r: Recording, instead: boolean) => {
+    if (!s || !chosen) { put(slot, only(r)); return setId(0) }
+    if (instead) return void put(slot, { ...s, zones: s.zones.map((q) => (q.id === chosen.id ? swap(q, r) : q)) })
+    const more = withMore(s, r)
+    if (!more) return notify('info', 'An instrument holds 128 zones. Remove one first.')
+    put(slot, more.to)
+    setId(more.id)
+    if (s.zones.length === 1 && wayOf(more.to) === 'kit') notify('info', `Each recording has a key of its own now: ${more.to.zones.map((q) => noteName(q.lo)).join(' and ')}. Undo brings the single sound back.`)
+  }
+  const gone = at < 0 || loads !== first
+  useEffect(() => { if (gone) openDialog(null) }, [gone])
+  if (gone || !p) return null
+  return <Dialog title={`Recordings of instrument ${letterOf(at)}`} wide>
+    <div className="ed">
+      {trouble && <p className="warning" role="alert">{trouble}</p>}
+      {s === undefined ? <p role="status">Loading</p>
+        : page === 'mic' ? <MicPage inZone={chosen?.name} onBack={() => setPage(s ? 'edit' : 'pick')} onKept={(r, use) => { if (use === 'no') say(`${r.name} is kept in the library`); else bring(r, use === 'swap'); setPage(s || use !== 'no' ? 'edit' : 'pick') }} />
+          : !s || page === 'pick' ? <Pick swap={chosen?.name} onUse={(r, instead) => { bring(r, instead); setPage('edit') }} onMic={() => setPage('mic')} onBack={s ? () => setPage('edit') : undefined} />
+            : <Edit slot={slot} s={s} id={chosen!.id} setId={setId} onAdd={() => setPage('pick')} />}
+    </div>
+  </Dialog>
+}
+
+function Edit({ slot, s, id, setId, onAdd }: { slot: number; s: Sampling; id: number; setId(id: number): void; onAdd(): void }) {
+  const narrow = useNarrow(), z = s.zones.find((q) => q.id === id) ?? s.zones[0], { x, failed } = useSound(z.key)
+  const [tab, setTab] = useState<Tab>('sound'), [sel, setSel] = useState<[number, number] | null>(null), [cursor, setCursor] = useState(0), [why, setWhy] = useState('')
+  const [plan, setPlan] = useState<Plan>(PLAN), [proposed, setProposed] = useState<readonly number[]>([]), [ask, setAsk] = useState<Question | null>(null)
+  const past = useStore((q) => q.past.length), future = useStore((q) => q.future.length), way = wayOf(s), here = !narrow && tab === 'keys' ? 'sound' : tab
+  // A place in one recording means nothing in another.
+  const key = useRef(z.key)
+  useEffect(() => { if (key.current !== z.key) { key.current = z.key; setSel(null); setCursor(0) } }, [z.key])
+  const frames = x?.peaks.frames ?? 0, mine = useMemo(() => s.zones.filter((q) => q.key === z.key), [s, z.key])
+  const choose = (n: number) => { setId(n); setSel(null) }
+  const at: At = { slot, s, z, x, choose, sel, setSel, cursor }
+
+  /** Every movement of a handle counts from the zones as they were when it began, so that what it pushes aside comes back. */
+  const base = useRef(s)
+  const drag = (go: Go, change: (q: Zone) => Partial<Zone>) => { if (go === 'first') base.current = s; const q = base.current.zones.find((a) => a.id === z.id); if (q) put(slot, withZone(base.current, z.id, change(q)), go) }
+  /** In Slices the markers are what is moved, and Start and End make room for them. */
+  const cutting = here === 'slices' && way === 'slices', handles: Handle[] = []
+  const cuts: Cuts | undefined = cutting && !plan.open ? { list: mine.map((q, i) => ({ id: q.id, at: q.from, name: `${i + 1}` })), chosen: z.id, pick: setId, move: (n, f, go) => { if (go === 'first') base.current = s; put(slot, { ...base.current, zones: moveCut(base.current.zones, n, f) }, go) } } : undefined
+  /** Other slices, at once or after the player was told that written notes will play others. */
+  const change = (to: Sampling, done: () => void = () => {}) => {
+    const p = instrument(slot), n = p?.sampling ? wouldStray(p, to) : { notes: 0, patterns: 0 }, then = (along: boolean) => { recut(slot, to, along); setAsk(null); done() }
+    if (n.notes) setAsk({ ...n, for: s, then })
+    else then(false)
+  }
+  const more = cutting ? addCut(s.zones, z.key, cursor) : null
+  if (x) {
+    const rate = x.rate, fade = (f: number) => Math.max(0, Math.min(10, (z.to - z.from) / rate, f / rate)), says = (v: number) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(2)} s`)
+    if (!cutting) handles.push(
+      { id: 'from', name: 'Start', flag: 'Start', at: z.from, row: 'top', side: 1, snaps: true, move: (f, go) => drag(go, (q) => ({ from: Math.min(f, q.to - LEAST) })) },
+      { id: 'to', name: 'End', flag: 'End', at: z.to, row: 'top', side: -1, snaps: true, move: (f, go) => drag(go, (q) => ({ to: Math.max(f, q.from + LEAST) })) },
+    )
+    if (here === 'sound') handles.push(
+      { id: 'in', name: 'Fade in', flag: 'Fade in', at: Math.round(z.from + z.fadeIn * rate), row: 'mid', side: 1, snaps: false, text: says(z.fadeIn), move: (f, go) => drag(go, (q) => ({ fadeIn: fade(f - q.from) })) },
+      { id: 'out', name: 'Fade out', flag: 'Fade out', at: Math.round(z.to - z.fadeOut * rate), row: 'mid', side: -1, snaps: false, text: says(z.fadeOut), move: (f, go) => drag(go, (q) => ({ fadeOut: fade(q.to - f) })) },
+    )
+    if (here === 'loop' && z.loop) handles.push(
+      { id: 'lfrom', name: 'Loop begins', flag: 'Loop', at: z.loop.from, row: 'low', side: 1, snaps: true, move: (f, go) => drag(go, (q) => ({ loop: { ...q.loop!, from: Math.max(q.from, Math.min(f, q.loop!.to - LEAST)) } })) },
+      { id: 'lto', name: 'Loop ends', flag: 'Loop', at: z.loop.to, row: 'low', side: -1, snaps: true, move: (f, go) => drag(go, (q) => ({ loop: { ...q.loop!, to: Math.min(q.to, Math.max(f, q.loop!.from + LEAST)) } })) },
+    )
+  }
+  /** Eight equal parts where no beginnings are found: a pad or a voice has none. */
+  const byItself = (q: Zone) => { const m = x ? marksFor({ by: 'sound', sense: 0.5 }, x, q.from, q.to, 120) : []; return cutAt(m.length > 1 ? m : equalParts(q.from, q.to, 8), q.to, q) }
+  const go = (to: WayId) => {
+    const no = whyNot(s, to)
+    setWhy(no)
+    if (no) return
+    const next = goWay(s, to, z.id, byItself)
+    put(slot, next)
+    if (!next.zones.some((q) => q.id === z.id)) choose(next.zones[0].id)
+    if (to === 'loop' || to === 'keys' || to === 'shot') setTab(to === 'loop' ? 'loop' : 'sound')
+    say(WAYS.find((w) => w.id === to)!.says)
+  }
+  const panels: Record<Tab, () => React.ReactNode> = {
+    keys: () => <ZoneList {...at} onAdd={onAdd} />, sound: () => <SoundPanel {...at} />, loop: () => <LoopPanel {...at} />,
+    slices: () => <SlicePanel {...at} plan={plan} setPlan={setPlan} setProposed={setProposed} change={change} />, change: () => <ChangePanel key={z.key} {...at} />,
+  }
+  return <>
+    <Rest slot={slot} s={s} />
+    <div className="ed-top">
+      <Field label="How it plays">{(f) => <select id={f} value={way ?? ''} disabled={!x} onChange={(e) => go(e.target.value as WayId)}>{!way && <option value="">Your own arrangement</option>}{WAYS.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>}</Field>
+      <p className="help" role="status">{why || (WAYS.find((w) => w.id === way)?.says ?? 'Every zone plays the keys you gave it.')}</p>
+      <span className="ed-undo"><button type="button" className="icon" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!past} onClick={undo}><ArrowCounterClockwise size={20} /></button><button type="button" className="icon" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!future} onClick={redo}><ArrowClockwise size={20} /></button></span>
+    </div>
+    {x ? <Wave x={x} zones={mine} chosen={z} handles={handles} cuts={cuts} proposed={proposed} showLoop={here === 'loop'} sel={sel} setSel={setSel} cursor={Math.min(cursor, frames)} setCursor={setCursor} what={s.zones.length > 1 ? `Hear ${z.name}` : 'Hear the stretch'}
+      onPress={(f) => { const q = mine.find((a) => f >= a.from && f < a.to); if (q && q.id !== z.id) setId(q.id) }}>
+      {sel && <button type="button" onClick={() => { put(slot, withZone(s, z.id, { from: sel[0], to: sel[1] })); setSel(null) }}>Play only this</button>}
+      {cutting && !plan.open && !sel && <><button type="button" disabled={!more} title={more ? 'Cuts at the dotted line in the picture' : s.zones.length >= MAX_ZONES ? 'There can be no more than 128 slices' : 'Press a place inside a slice first'} onClick={() => { if (more) change({ ...s, zones: more }) }}>Add marker</button>
+        <button type="button" disabled={s.zones.length < 2} title="The slice joins the one before it" onClick={() => { const i = s.zones.findIndex((q) => q.id === z.id), left = dropCut(s.zones, z.id); change({ ...s, zones: left }, () => setId(left[Math.max(0, i - 1)].id)) }}>Delete marker {mine.indexOf(z) + 1}</button></>}
+    </Wave>
+      : <div className="wave-none" role="status">{x === undefined ? 'Loading the recording' : failed ? 'This recording could not be read. Load the page again, or use another one.' : `${z.name} is not on this device. Open the project file it came with, or use another recording.`}</div>}
+    {ask && ask.for === s && <Ask {...ask} cancel={() => setAsk(null)} />}
+    <div className="ed-body">
+      {!narrow && <div className="ed-side"><KeyMap {...at} /><ZoneList {...at} onAdd={onAdd} /></div>}
+      <div className="ed-main">
+        <nav className="shelves ed-tabs" aria-label="Settings">{TABS.filter(([t]) => narrow || t !== 'keys').map(([t, name]) => <button key={t} type="button" aria-current={t === here ? 'true' : undefined} aria-pressed={t === here} onClick={() => setTab(t)}>{name}</button>)}</nav>
+        {narrow && here === 'keys' && <KeyMap {...at} />}
+        <div className="ed-panel">{panels[here]()}</div>
+      </div>
+    </div>
+  </>
+}
+/** Notes that would play another slice, and what to do with them. `for` is the arrangement it was asked about: when that changed, the question is over. */
+interface Question { notes: number; patterns: number; for: Sampling; then(along: boolean): void }
+function Ask({ notes, patterns, then, cancel }: Question & { cancel(): void }) {
+  const box = useRef<HTMLDivElement>(null), n = notes === 1 ? 'One written note' : `${notes} written notes`
+  useEffect(() => { const back = document.activeElement as HTMLElement | null; box.current?.querySelector('button')?.focus({ preventScroll: true }); box.current?.scrollIntoView({ block: 'nearest' }); return () => back?.focus?.({ preventScroll: true }) }, [])
+  return <div className="ed-ask" ref={box} role="alertdialog" aria-label="Notes would play other slices" aria-describedby="ed-ask" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() } }}>
+    <p id="ed-ask"><b>Some slices get other keys by this.</b> {n}{patterns > 1 ? ` in ${patterns} patterns` : ''} would then play another slice.</p>
+    <div className="row"><button type="button" className="primary" onClick={() => then(true)}>Move the notes along</button><button type="button" onClick={() => then(false)}>Leave the notes</button><button type="button" onClick={cancel}>Cancel</button></div>
+  </div>
+}
+/** Why the instrument would not play these recordings now, and one button that changes it. */
+function Rest({ slot, s }: { slot: number; s: Sampling }) {
+  const at = useStore((q) => placeOf(slot, q.project)), v = useStore((q) => q.project.parts[at]?.params), kept = useStore((q) => !!q.project.parts[at]?.sampling)
+  if (!v) return null
+  if (kept && v['sampler.sample'] !== USER_SAMPLE) return <div className="ed-rest"><p>The instrument plays a built-in sample now, and these recordings rest.</p><button type="button" onClick={() => wake(slot, s)}>Play the recordings</button></div>
+  if (v['sampler.sample'] === USER_SAMPLE && !(v['mixer.sampler'] > 0) && !(v['mixer.grains'] > 0)) return <div className="ed-rest"><p>The Sampler is turned down in the Mixer, so these recordings are not heard.</p><button type="button" onClick={() => setParam('mixer.sampler', 0.75, at)}>Turn it up</button></div>
+  return null
+}

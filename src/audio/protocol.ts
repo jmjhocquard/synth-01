@@ -1,5 +1,6 @@
 import type { ClickSettings, PreviewJob } from '../dsp/monitor.ts'
 import type { Cue } from '../dsp/rack.ts'
+import type { Sound, Zones } from '../dsp/zones.ts'
 import { MAX_PARTS, type Pattern, type Score } from '../dsp/score.ts'
 import type { Cable } from '../patch/rules.ts'
 import { OUTPUTS } from '../spec/instrument.ts'
@@ -35,6 +36,10 @@ export type ToKernel =
   | { t: 'swap'; part: number; params: Record<string, number>; cables: Cable[]; waits: boolean }
   | { t: 'param'; part: number; index: number; value: number }
   | { t: 'sample'; part: number; data: Float32Array | null; rate: number; root: number; slices?: readonly number[] }
+  /** Recordings by number, for every seat and the preview alike. Those named in `drop` are not needed any more. Their memory comes along, it is not copied. */
+  | { t: 'sounds'; add?: Sound[]; drop?: number[] }
+  /** The zones of one instrument, which name recordings sent before. Small enough to be sent at every step of a drag. Null: it plays a sample again, or nothing. */
+  | { t: 'zones'; part: number; zones: Zones | null }
   | { t: 'on'; part: number; note: number; vel: number }
   | { t: 'off'; part: number; note: number }
   /** The note just recorded is sounding already, so the sequencer leaves it out at this one position. */
@@ -48,6 +53,7 @@ export type ToKernel =
   | { t: 'mute'; on: boolean }
   | { t: 'preview'; job: PreviewJob }
   | { t: 'previewSample'; id: number; data: Float32Array | null; rate: number; root: number; slices?: readonly number[] }
+  | { t: 'previewZones'; id: number; zones: Zones }
   | { t: 'previewLevel'; level: number }
   | { t: 'previewStop' }
   | { t: 'focus'; part: number }
@@ -66,8 +72,10 @@ export const TELE = {
   pos: 0, playing: 1, clock: 2, peakL: 3, peakR: 4, reduction: 5, voices: 6, load: 7, scene: 8, countIn: 9,
   /** Voices of all parts and the preview, keys the engine takes for held, and the preview in progress. */
   allVoices: 10, held: 11, preview: 12,
+  /** Where the newest voice of the instrument in focus reads: the `id` of its zone, and the frame of that recording at its own rate. Both -1 when no zone sounds. */
+  zone: 13, frame: 14,
   /** One place for each instrument, in the order of the list. */
-  parts: 13,
-  jacks: 13 + MAX_PARTS,
-  params: 13 + MAX_PARTS + OUTPUTS.length,
+  parts: 15,
+  jacks: 15 + MAX_PARTS,
+  params: 15 + MAX_PARTS + OUTPUTS.length,
 } as const

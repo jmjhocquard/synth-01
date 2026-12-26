@@ -3,8 +3,10 @@ import { isStepped, sanitize } from '../spec/values.ts'
 import { Chorus, Delay, Drive, Phaser, Reverb, type Resting, hushed, syncedSteps } from './fx.ts'
 import { GATED_BY, type Graph, MODULE_INDEX, MODULE_OF_OUTPUT, compile, isVoice } from './graph.ts'
 import { BLOCK, MAX_VOICES, Rng, exp2, hash01, onePole, sin1, softClip } from './math.ts'
+import type { Choice } from '../sampling/zone.ts'
 import { type PartScore, swung, unswung } from './score.ts'
 import { type Buf, Env, Filter, Grains, Noise, OscA, OscB, type Params, type SampleData, Sampler } from './voice.ts'
+import { Chooser, type Ready, ZoneGrains, ZoneSampler, answers } from './zones.ts'
 
 const P = (id: string) => mustParam(id).index
 const IN = (id: string) => INPUTS.find((i) => i.id === id)!.index
@@ -40,7 +42,7 @@ const OI = {
   rand: OUT('control.random'), clock: OUT('control.clock'),
 }
 const FX = (['drive', 'phaser', 'chorus', 'delay', 'reverb'] as const).map((id) => ({ id, module: M(id), in: IN(`${id}.in`), out: OUT(`${id}.out`) }))
-const LFOS = [M('lfo1'), M('lfo2')]
+const LFOS = [M('lfo1'), M('lfo2')], SAMPLER = M('sampler')
 const MASTER_IN = IN('master.in')
 
 const ZERO: Buf = new Float32Array(BLOCK)
@@ -108,6 +110,17 @@ export class Part {
 
   private sample: SampleData | null = null
   private nextSample: SampleData | null | undefined
+  /** Zones of recordings go before the sample. With null there are none, and nothing of them runs. */
+  private zones: Ready[] | null = null
+  private pick: Choice = 'turn'
+  private nextZones: Ready[] | null | undefined
+  private zoned!: ZoneSampler
+  private cloud!: ZoneGrains
+  private chooser: Chooser
+  /** The zone chosen for the note of each voice. */
+  private zoneAt: (Ready | null)[] = Array(MAX_VOICES).fill(null)
+  /** Its key is up, but its zone plays to its end first. */
+  private late = new Uint8Array(MAX_VOICES)
 
   private note = new Int16Array(MAX_VOICES).fill(-1)
   private gateOn = new Uint8Array(MAX_VOICES)
@@ -205,6 +218,7 @@ export class Part {
     this.build()
     this.rng = new Rng(seed * 31 + 17)
     this.lfoRng = new Rng(seed * 131 + 29)
+    this.chooser = new Chooser(seed)
     for (const p of PARAMS) this.base[p.index] = this.target[p.index] = this.params.a[p.index] = this.params.b[p.index] = p.def
   }
 
@@ -216,6 +230,8 @@ export class Part {
     this.noise = new Noise(rate, seed)
     this.sampler = new Sampler(rate)
     this.grains = new Grains(rate, seed)
+    this.zoned = new ZoneSampler(rate)
+    this.cloud = new ZoneGrains(rate, seed)
     this.filter = new Filter(rate)
     this.env1 = new Env(rate, 'env1')
     this.env2 = new Env(rate, 'env2')
@@ -257,7 +273,7 @@ export class Part {
     this.nextParams = new Float32Array(PARAMS.map((p) => sanitize(p, s.params[p.id] ?? p.def)))
     this.nextGraph = compile(s.cables)
     // Its sample is still being made. The old one must not stand in for it.
-    if (s.waits) this.nextSample = null
+    if (s.waits) { this.nextSample = null; this.nextZones = null }
     this.wiping = true
   }
   private jumpAmounts() {
@@ -281,6 +297,30 @@ export class Part {
     if (instant) this.sample = s
     else this.nextSample = s
   }
+  /**
+   * Other zones, or none. While zones play, new ones take their place at once: a voice goes on where it was, so moving an edge under a held note is
+   * heard and does not cut it. Between zones and a sample the instrument fades for a few milliseconds, as between two samples.
+   */
+  setZones(z: Ready[] | null, pick: Choice = 'turn', instant = false) {
+    if (z) this.pick = pick
+    if (instant) { this.zones = z; this.nextZones = undefined }
+    else if (z && this.zones && this.nextZones === undefined && !this.wiping) {
+      this.zones = z
+      for (let v = 0; v < MAX_VOICES; v++) { const x = this.zoneAt[v]; this.zoneAt[v] = (x && z.find((y) => y.id === x.id && y.snd === x.snd)) ?? null }
+      this.zoned.follow(z)
+    } else if (z || this.zones || this.nextZones) this.nextZones = z
+  }
+  /** What `ready` needs to know of the zones before. */
+  get zonesNow(): readonly Ready[] { return this.nextZones ?? this.zones ?? [] }
+  /** Where the newest voice that sounds reads: the number of its zone and the frame of the recording. False when no zone is heard. */
+  reads(out: Float32Array, at: number): boolean {
+    let best = -1
+    if (this.zones) for (let v = 0; v < MAX_VOICES; v++) if (this.active[v] && (best < 0 || this.age[v] > this.age[best]) && (this.zoned.frame(v) >= 0 || this.cloud.frame(v) >= 0)) best = v
+    const s = best < 0 ? -1 : this.zoned.frame(best), from = s >= 0 && this.need[SAMPLER] ? this.zoned : this.cloud, frame = best < 0 ? -1 : from === this.zoned ? s : this.cloud.frame(best)
+    out[at] = frame < 0 ? -1 : from.zone(best)!.id
+    out[at + 1] = frame
+    return frame >= 0
+  }
   value(index: number) {
     return this.params.b[index]
   }
@@ -297,12 +337,12 @@ export class Part {
     this.evFrom[v][n] = from
     this.evN[v] = n + 1
   }
-  private start(v: number, note: number, pitch: number, vel: number, off: number, retrigger: boolean, from: number, side: number) {
+  private start(v: number, note: number, pitch: number, vel: number, off: number, retrigger: boolean, from: number, side: number, z: Ready | null = null) {
     if (!this.active[v]) {
       this.active[v] = 1
       this.quiet[v] = 0
       this.fadeA[v] = this.fadeB[v] = 1
-      this.oscA.reset(v); this.oscB.reset(v); this.sampler.reset(v); this.grains.reset(v)
+      this.oscA.reset(v); this.oscB.reset(v); this.sampler.reset(v); this.grains.reset(v); this.zoned.reset(v); this.cloud.reset(v)
       this.filter.reset(v); this.env1.reset(v); this.env2.reset(v)
       for (const b of this.vOut[v]) b.fill(0)
       this.gateNow[v] = 0
@@ -314,6 +354,9 @@ export class Part {
       this.pitchNow[v] = Number.NaN
       this.dcX[v] = this.dcY[v] = 0
     }
+    this.late[v] = 0
+    // Tied notes stay in the zone that sounds, if it answers to the new key as well.
+    if (this.zones && (retrigger || z !== this.zoneAt[v])) { this.zoneAt[v] = z; this.zoned.expect(v, !!z, retrigger ? -1 : off) }
     this.side[v] = side * (0.35 + 0.65 * (((v >> 1) + 1) / 4))
     this.note[v] = note
     this.gateOn[v] = 1
@@ -324,7 +367,17 @@ export class Part {
   private stop(v: number, off: number) {
     if (!this.gateOn[v]) return
     this.gateOn[v] = 0
-    this.push(v, off, 0, 0, 0)
+    if (this.rings(v)) this.late[v] = 1
+    else this.push(v, off, 0, 0, 0)
+  }
+  /** The voice plays a zone that goes on to its end whatever the key does. Not where something other than the key starts the sampler: that would never end. */
+  private rings(v: number) {
+    // Before the first block it is not known yet which modules are heard. One that is not never gets to its end either.
+    return !!this.zoneAt[v]?.whole && !this.zoned.over(v) && !this.graph.edges[II.sGate].patched && (this.needKey < 0 || this.need[SAMPLER] === 1)
+  }
+  /** Stop: zones that play to their end do not. */
+  cut(off = 0) {
+    for (let v = 0; v < MAX_VOICES; v++) if (this.late[v]) { this.late[v] = 0; this.push(v, off, 0, 0, 0) }
   }
   private play(note: number, vel: number, off: number) {
     const mode = this.params.b[PI.mode] | 0
@@ -336,6 +389,9 @@ export class Part {
     }
     const from = Number.isNaN(this.glideFrom) ? pitch : this.glideFrom
     this.lastPitch = pitch
+    let z: Ready | null = null
+    // Once for each note, also when several voices play it.
+    if (this.zones) z = mode === 1 && this.gateOn[0] && this.zoneAt[0] && answers(this.zoneAt[0], note, vel) ? this.zoneAt[0] : this.chooser.choose(this.zones, this.pick, note, vel)
     if (mode === 2) {
       let v = -1
       for (let i = 0; i < MAX_VOICES; i++) if (this.note[i] === note && this.gateOn[i]) v = i
@@ -348,15 +404,15 @@ export class Part {
         }
       }
       // Sides alternate from note to note, so a single line does not lean to one of them.
-      this.start(v, note, pitch, vel, off, true, from, this.notes++ & 1 ? -1 : 1)
+      this.start(v, note, pitch, vel, off, true, from, this.notes++ & 1 ? -1 : 1, z)
     } else if (mode === 3) {
       const d = this.params.b[PI.detune]
       for (let i = 0; i < 4; i++) {
         const apart = ((i - 1.5) / 1.5) * d * d * 0.05
-        this.start(i, note, pitch + apart, vel, off, true, from + apart, i & 1 ? -1 : 1)
+        this.start(i, note, pitch + apart, vel, off, true, from + apart, i & 1 ? -1 : 1, z)
       }
       this.lead = 0
-    } else this.start(0, note, pitch, vel, off, mode === 0 || !this.gateOn[0], from, 0)
+    } else this.start(0, note, pitch, vel, off, mode === 0 || !this.gateOn[0], from, 0, z)
   }
   private lift(note: number, off: number) {
     const mode = this.params.b[PI.mode] | 0
@@ -424,6 +480,8 @@ export class Part {
     this.lfoRng.reseed(seed * 131 + 29)
     this.noise.reseed(seed, this.active)
     this.grains.reseed(seed)
+    this.cloud.reseed(seed)
+    this.chooser.reseed(seed, this.zones, this.nextZones)
     this.notes = 0
     this.lastPitch = Number.NaN
   }
@@ -432,6 +490,8 @@ export class Part {
     this.reseed(this.seed)
     this.lfoPh.fill(0)
     this.lfoVal.fill(0)
+    // A note that begins inside a block glides for some milliseconds from what its voice had last. In an export that is nothing, so here as well.
+    for (let v = 0; v < MAX_VOICES; v++) if (!this.active[v]) this.pitchTo[v] = this.vel[v] = this.velNow[v] = this.rnd[v] = this.panA[v] = this.panB[v] = 0
   }
   /** Silence within a few milliseconds: voices, echoes and reverb. Keys pressed from now on play. */
   panic() {
@@ -453,6 +513,8 @@ export class Part {
     this.retrig.fill(0)
     this.note.fill(-1)
     this.evN.fill(0)
+    this.late.fill(0)
+    this.zoneAt.fill(null)
     this.arpAgain = this.arpNote
     this.arpNote = -1
     // An LFO led past the amplifier has nothing left to play for. Without this it would sound until its gate had closed.
@@ -663,7 +725,7 @@ export class Part {
     this.evN[v] = 0
     this.pitchNow[v] = now
     this.pitchTo[v] = to
-    const at = p[PI.vSpread] * this.side[v]
+    const own = this.zoneAt[v]?.pan ?? 0, spread = p[PI.vSpread] * this.side[v], at = own ? Math.max(-1, Math.min(1, spread + own)) : spread
     this.panA[v] = fresh ? at : this.panB[v]
     this.panB[v] = fresh ? at : this.panB[v] + (at - this.panB[v]) * 0.2
     const w0 = this.wheelA, dw = (this.wheelB - w0) / BLOCK, md = o[OI.mod]
@@ -681,8 +743,10 @@ export class Part {
       case 'oscA': this.oscA.process(v, p, this.forVoice(II.aPitch, v), this.forVoice(II.aFm, v), this.forVoice(II.aPwm, v), this.graph.edges[II.aSync].patched ? this.forVoice(II.aSync, v) : null, o[OI.aSub], o[OI.a]); break
       case 'oscB': this.oscB.process(v, p, this.forVoice(II.bPitch, v), this.forVoice(II.bFm, v), this.forVoice(II.bScan, v), o[OI.b]); break
       case 'noise': this.noise.process(v, p, this.graph.edges[II.nIn].patched ? this.forVoice(II.nIn, v) : null, this.forVoice(II.nTrig, v), o[OI.hold], o[OI.noise]); break
-      case 'sampler': this.sampler.process(v, p, this.sample, this.forVoice(II.sPitch, v), this.forVoice(II.sGate, v), this.forVoice(II.sStart, v), o[OI.smp]); break
-      case 'grains': this.grains.process(v, p, this.sample, this.forVoice(II.gPitch, v), this.forVoice(II.gPos, v), o[OI.gr]); break
+      case 'sampler': if (this.zones) this.zoned.process(v, p, this.zoneAt[v], this.forVoice(II.sPitch, v), this.forVoice(II.sGate, v), this.forVoice(II.sStart, v), this.late[v] === 1, o[OI.smp])
+        else this.sampler.process(v, p, this.sample, this.forVoice(II.sPitch, v), this.forVoice(II.sGate, v), this.forVoice(II.sStart, v), o[OI.smp]); break
+      case 'grains': if (this.zones) this.cloud.process(v, p, this.zoneAt[v], this.forVoice(II.gPitch, v), this.forVoice(II.gPos, v), o[OI.gr])
+        else this.grains.process(v, p, this.sample, this.forVoice(II.gPitch, v), this.forVoice(II.gPos, v), o[OI.gr]); break
       case 'mixer': {
         const out = o[OI.mix]
         out.fill(0)
@@ -913,11 +977,24 @@ export class Part {
         this.sample = this.nextSample
         for (let v = 0; v < MAX_VOICES; v++) { this.sampler.reset(v); this.grains.reset(v) }
       }
+      if (this.nextZones !== undefined) {
+        this.zones = this.nextZones
+        // Nobody hears the sample under zones, so it need not stay in memory.
+        if (this.zones) this.sample = null
+        for (let v = 0; v < MAX_VOICES; v++) {
+          this.zoned.reset(v); this.cloud.reset(v); this.sampler.reset(v); this.grains.reset(v)
+          // A held note goes on in the new sound.
+          const z = this.zoneAt[v] = this.zones && this.active[v] && this.gateOn[v] ? this.chooser.choose(this.zones, this.pick, this.note[v], this.vel[v]) : null
+          this.zoned.expect(v, !!z)
+        }
+      }
       this.nextGraph = null
       this.nextSample = undefined
+      this.nextZones = undefined
       this.needKey = -1
       if (wiped) this.strikeHeld()
     }
+    for (let v = 0; v < MAX_VOICES; v++) if (this.late[v] && !this.rings(v)) { this.late[v] = 0; this.push(v, 0, 0, 0, 0) }
     // A voice is over once its gate is down and it has been silent for 60 ms, or for longer than the
     // slowest tremolo closes if an envelope is still falling.
     const over = (0.06 * this.rate) / BLOCK, wait = (2.5 * this.rate) / BLOCK
@@ -985,7 +1062,7 @@ export class Part {
   }
   /** The old sound is still fading, so nothing new is heard yet. */
   get changing() {
-    return this.wiping || this.nextGraph !== null || this.nextSample !== undefined
+    return this.wiping || this.nextGraph !== null || this.nextSample !== undefined || this.nextZones !== undefined
   }
   /** The signal at any output jack, for the scope. */
   tap(output: number): Buf {

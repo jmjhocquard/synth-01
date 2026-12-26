@@ -75,9 +75,11 @@ export function cleanSampling(raw: unknown): Sampling | undefined {
   const r = samplingShape.safeParse(raw)
   return r.success ? tidyAll(r.data) : undefined
 }
+/** The engine reports the number of the zone that sounds as a 32-bit float, which holds whole numbers up to here. */
+const COUNTED = 2 ** 24
 /** Tidies all zones and gives each a number of its own. */
 export function tidyAll(s: Sampling): Sampling {
-  const ids = new Set<number>(), fresh = s.zones.every((x) => !ids.has(x.id) && ids.add(x.id))
+  const ids = new Set<number>(), fresh = s.zones.every((x) => x.id < COUNTED && !ids.has(x.id) && ids.add(x.id))
   return { pick: s.pick, zones: s.zones.map((x, i) => tidy(fresh ? x : { ...x, id: i })) }
 }
 export const nextId = (zones: readonly { id: number }[]) => zones.reduce((n, x) => Math.max(n, x.id + 1), 0)

@@ -15,6 +15,7 @@ import { Motion } from './Motion.tsx'
 import { Dialog } from './parts.tsx'
 import { PLACES, type Place, Places, Target, placeOf } from './Places.tsx'
 import { New, Projects, Songs } from './Projects.tsx'
+import { Samples } from './samples/Samples.tsx'
 import { landOn, setUi, useUi } from './ui.ts'
 import { goTo } from './work.ts'
 
@@ -33,6 +34,7 @@ const Lessons = () => <>
 /** What choosing something here does to the music, in one line. */
 const LINES: Record<Place, (part: string) => string> = {
   sounds: (p) => `A sound changes how instrument ${p} is heard, never its notes.`,
+  samples: (p) => `Recordings on this device. Instrument ${p} can play one of them over the keyboard, or several as a kit. Its notes stay as they are.`,
   phrases: (p) => `A phrase writes notes into instrument ${p}: a melody, chords or a bass line. You choose where, and Undo takes it back.`,
   rhythms: (p) => `A rhythm writes drums into instrument ${p}. You choose where, and Undo takes it back.`,
   motion: (p) => `A movement makes instrument ${p} change by itself. Its notes stay as they are, and Undo takes it back.`,
@@ -41,7 +43,7 @@ const LINES: Record<Place, (part: string) => string> = {
   new: () => 'A new project starts without a note. What you changed in the open one is saved first and stays under Projects.',
   lessons: () => 'A lesson opens a project of its own. What you changed in the open one is saved first and stays under Projects.',
 }
-const PAGES: Record<Place, () => React.ReactNode> = { sounds: () => <><Target /><Browser inside /></>, phrases: Phrases, rhythms: Rhythms, motion: Motion, songs: Songs, projects: Projects, new: New, lessons: Lessons }
+const PAGES: Record<Place, () => React.ReactNode> = { sounds: () => <><Target /><Browser inside /></>, samples: Samples, phrases: Phrases, rhythms: Rhythms, motion: Motion, songs: Songs, projects: Projects, new: New, lessons: Lessons }
 /** The library: every place in one dialog. On a wide screen the sounds are also a panel of their own. */
 export function Library() {
   const at = useUi((u) => placeOf(u.dialog, u.explore)), focus = useStore((s) => s.focus), Page = PAGES[at], part = letter(focus), page = useRef<HTMLDivElement>(null), first = useRef(true)

@@ -12,6 +12,7 @@ import { ModulePorts } from './Patch.tsx'
 import * as draw from './graphs.ts'
 import { useSolid } from './gesture.ts'
 import { ParamDial } from './Knob.tsx'
+import { ZonePicture } from './editor/ZonePicture.tsx'
 import { Vary } from './Live.tsx'
 import { useParam } from './parts.tsx'
 import { GROUPS, useNarrow, usePhone } from './ui.ts'
@@ -67,6 +68,7 @@ function Flow({ m }: { m: ModuleDef }) {
 function Graph({ m }: { m: ModuleDef }) {
   const p = useOwn(m), tempo = useStore((s) => s.project.tempo)
   if (m.id === 'filter') return <FilterPad />
+  if (m.id === 'sampler' || m.id === 'grains') return <ZonePicture grains={m.id === 'grains'} />
   const d = m.id === 'oscA' ? draw.classic(p['oscA.wave'], p['oscA.width']) : m.id === 'oscB' ? draw.table(p['oscB.table'], p['oscB.position'])
     : m.id === 'env1' || m.id === 'env2' ? draw.envelope(p, m.id) : m.id === 'lfo1' || m.id === 'lfo2' ? draw.lfo(p, m.id) : m.id === 'drive' ? draw.transfer(p) : m.id === 'reverb' ? draw.tail(p) : ''
   if (!d && m.id !== 'delay') return null

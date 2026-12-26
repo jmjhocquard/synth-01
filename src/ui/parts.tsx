@@ -53,7 +53,8 @@ export function Dialog({ title, wide, children }: { title: string; wide?: boolea
   }, [])
   return (
     <dialog ref={ref} className={wide ? 'dialog wide' : 'dialog'} aria-labelledby={id}
-      onCancel={(e) => { e.preventDefault(); openDialog(null) }}
+      // A file chooser that is closed without a file says "cancel" too, and that must not close the window it was opened from.
+      onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); openDialog(null) }}
       onPointerDown={(e) => {
         // Outside the box only: a press on the dialog's own scrollbar also has the dialog as its target.
         const r = ref.current!.getBoundingClientRect()

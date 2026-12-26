@@ -3,7 +3,9 @@ import type { Cable } from '../patch/rules.ts'
 import { BLOCK, Rng, sin1 } from './math.ts'
 import { Part } from './part.ts'
 import { METERS, type Score } from './score.ts'
+import type { Choice } from '../sampling/zone.ts'
 import type { Buf, SampleData } from './voice.ts'
+import type { Ready } from './zones.ts'
 
 export const CLICKS = ['Electronic', 'Wood', 'Rim', 'Analog', 'Soft', 'Digital'] as const
 /** `hz` for the first beat of a bar, a beat and what lies between. `ratio` and `share` describe one overtone, `drop` how far the pitch falls. */
@@ -96,7 +98,7 @@ export interface PreviewJob {
   tempo: number
   /** Times in seconds. */
   notes: PreviewNote[]
-  /** The sound plays a sample, which is sent on its own. Nothing starts before it is there. */
+  /** The sound plays a sample or zones, which are sent on their own. Nothing starts before it is there. */
   sample: boolean
 }
 /** Longest phrase, longest time to ring on after it, and the fade that ends it, in seconds. */
@@ -144,6 +146,11 @@ export class Preview {
     this.part.setSample(s)
     this.ready = true
   }
+  setZones(id: number, z: Ready[], pick: Choice) {
+    if (!this.job || id !== this.job.id) return
+    this.part.setZones(z, pick)
+    this.ready = true
+  }
   setLevel(level: number) {
     if (this.job) this.job.level = Math.min(1, Math.max(0, level))
   }
@@ -157,6 +164,8 @@ export class Preview {
   drop() {
     this.job = null
     this.part.panic()
+    // Recordings of a preview that is over need not stay in memory.
+    this.part.setZones(null)
   }
   /** Adds one block to both sides. False when nothing sounds. */
   render(l: Buf, r: Buf, volume: number): boolean {

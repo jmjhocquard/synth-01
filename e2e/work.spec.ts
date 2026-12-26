@@ -99,7 +99,8 @@ test('what is heard can be recorded to a file', async ({ page }) => {
   const bytes = await readFile(await d.path())
   expect(bytes.toString('latin1', 0, 4)).toBe('RIFF')
   let peak = 0
-  for (let i = 44; i + 2 < bytes.length; i += 3) peak = Math.max(peak, Math.abs(bytes.readIntLE(i, 3)))
+  // The title of the song stands behind the sound.
+  for (let i = 44; i < 44 + bytes.readUInt32LE(40); i += 3) peak = Math.max(peak, Math.abs(bytes.readIntLE(i, 3)))
   expect(peak / 2 ** 23).toBeGreaterThan(0.05)
 })
 test('an export nobody would hear is held back, explained, and made only on request', async ({ page }) => {
@@ -280,9 +281,14 @@ test('step input on a fine grid goes round the pattern instead of piling up at i
 })
 test('a project that cannot be drawn can be saved as a file and left behind', async ({ page, problems }) => {
   await openFlat(page)
-  // Broken from inside: no file that opens can do this.
-  await page.evaluate(() => { const real = Array.prototype.map; Object.assign(window, { heal: () => { Array.prototype.map = real } }); Array.prototype.map = (() => { throw new Error('broken on purpose') }) as never })
-  await page.getByRole('button', { name: 'Shape', exact: true }).first().click()
+  // Broken from inside: no file that opens can do this. Pressed in the same breath, because a page that draws itself by chance has no button left.
+  await page.getByRole('button', { name: 'Shape', exact: true }).first().evaluate((b: HTMLElement) => {
+    const real = Array.prototype.map
+    Object.assign(window, { heal: () => { Array.prototype.map = real } })
+    Array.prototype.map = (() => { throw new Error('broken on purpose') }) as never
+    b.click()
+  })
+  await page.waitForFunction(() => document.querySelector('main h1')?.textContent === 'This project could not be shown')
   await page.evaluate(() => (window as never as { heal: () => void }).heal())
   await expect(page.getByRole('heading', { name: 'This project could not be shown' })).toBeVisible()
   const file = page.waitForEvent('download')

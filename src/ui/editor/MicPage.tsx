@@ -1,0 +1,137 @@
+import { Microphone } from '@phosphor-icons/react/dist/csr/Microphone'
+import { Record as Dot } from '@phosphor-icons/react/dist/csr/Record'
+import { SpeakerX } from '@phosphor-icons/react/dist/csr/SpeakerX'
+import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { MIC_LIMIT, Mic, type MicProblem, PLAIN, SAYS, type Take, type Treat } from '../../sampling/mic.ts'
+import { LEAST, wholeZone } from '../../sampling/zone.ts'
+import { pause, stopPreview } from '../../state/engine.ts'
+import { type Recording, addRecording } from '../../state/recordings.ts'
+import { notify, say, state, useStore } from '../../state/store.ts'
+import { Field } from '../parts.tsx'
+import { setUi, useUi } from '../ui.ts'
+import { type Loaded, prepare } from './sound.ts'
+import { clock } from './view.ts'
+import { type Handle, Wave } from './Wave.tsx'
+
+/** A take that nobody has kept or thrown away yet. It outlives the dialog, so that closing it by mistake loses nothing. */
+let left: { take: Take; x: Loaded } | null = null
+export const hasTake = () => !!left
+const ENDED = { limit: `The take ended after ${MIC_LIMIT / 60} minutes, which is the most one can hold.`, unplugged: 'The microphone was unplugged, so the take ended there.', hidden: 'The page went out of sight, so the microphone was switched off.' }
+
+/** Records from the microphone, trims the take and keeps it. Nothing is asked for, recorded or played without its own button. */
+export function MicPage({ inZone, onKept, onBack }: { /** The zone the take could go into in place of what it plays. */ inZone?: string; onKept(r: Recording, use: 'add' | 'swap' | 'no'): void; onBack(): void }) {
+  const [mic] = useState(() => new Mic()), [phase, setPhase] = useState<'closed' | 'asking' | 'open' | 'recording' | 'busy'>('closed'), [problem, setProblem] = useState<MicProblem | null>(null), [note, setNote] = useState(''), [treat, setTreat] = useState<Treat>(PLAIN), [device, setDevice] = useState(''), [devices, setDevices] = useState<{ id: string; name: string }[]>([])
+  const [got, setGot] = useState(left), muted = useUi((u) => u.muted), playing = useStore((s) => s.playing), alive = useRef(true)
+  const keep = useCallback(async (take: Take | null, said = '') => {
+    if (!take) { setNote(said || 'Nothing arrived from the microphone. Try again.'); return }
+    const x = await prepare(`take:${Date.now()}`, 'Take', take.data, take.rate)
+    left = { take, x }
+    if (alive.current) { setGot(left); setNote(said) }
+  }, [])
+  useEffect(() => {
+    alive.current = true
+    mic.onEnd = (why, take) => { setPhase('closed'); setNote(ENDED[why]); say(ENDED[why]); if (take) void keep(take, ENDED[why]) }
+    const hide = () => { if (document.visibilityState === 'hidden') mic.end('hidden') }, go = () => mic.end('hidden')
+    document.addEventListener('visibilitychange', hide)
+    window.addEventListener('pagehide', go)
+    return () => {
+      alive.current = false
+      document.removeEventListener('visibilitychange', hide)
+      window.removeEventListener('pagehide', go)
+      // The dialog closes in the middle of a take: the take is kept for the next visit, and the microphone goes off now.
+      const take = mic.recording ? mic.stop() : null
+      mic.close()
+      if (take) { void keep(take); notify('info', 'The microphone is off. The take waits where you recorded it.') }
+    }
+  }, [mic, keep])
+  const open = async (t = treat, d = device) => {
+    setPhase('asking'); setProblem(null); setNote('')
+    const no = await mic.open(t, d)
+    if (no === false || !alive.current) return
+    setProblem(no)
+    setPhase(no ? 'closed' : 'open')
+    // Names are told only once a microphone is allowed.
+    if (!no) { const all = await navigator.mediaDevices.enumerateDevices().catch(() => []); if (alive.current) { setDevices(all.filter((q) => q.kind === 'audioinput' && q.deviceId).map((q, i) => ({ id: q.deviceId, name: q.label || `Microphone ${i + 1}` }))); setDevice(mic.device?.id ?? '') } }
+  }
+  const change = (t: Treat, d = device) => { setTreat(t); setDevice(d); if (phase === 'open') void open(t, d) }
+  const start = () => { stopPreview(); mic.record(); setPhase('recording'); say('Recording') }
+  const stop = () => { const take = mic.stop(); mic.close(); setPhase('closed'); say('Recording stopped. The microphone is off.'); void keep(take) }
+  if (got) return <TakePage x={got.x} take={got.take} note={note} inZone={inZone} onKept={(r, use) => { left = null; onKept(r, use) }} onDrop={() => { stopPreview(); left = null; setGot(null); setNote('') }} onBack={onBack} />
+  const on = phase === 'open' || phase === 'recording'
+  return <div className="ed-mic">
+    <h3>Record with the microphone</h3>
+    {!on && <p>The browser asks whether this page may listen. The sound stays on this device, and it is not played back while it records.</p>}
+    {on && !muted && <div className="ed-rest"><p>What the speakers play is recorded too. Use headphones, or mute the speakers.</p><button type="button" onClick={() => setUi({ muted: true })}><SpeakerX size={18} />Mute the speakers</button></div>}
+    {on && playing && <div className="ed-rest"><p>The song is playing.</p><button type="button" onClick={() => pause()}>Pause it</button></div>}
+    {problem && <p className="warning" role="alert">{SAYS[problem]}</p>}
+    {note && <p role="status">{note}</p>}
+    {on && <Meter mic={mic} recording={phase === 'recording'} />}
+    <div className="row">
+      {phase === 'recording' ? <button type="button" className="primary" onClick={stop}><Stop size={18} weight="fill" />Stop</button>
+        : phase === 'open' ? <button type="button" className="ed-red" onClick={start}><Dot size={18} weight="fill" />Record</button>
+          : <button type="button" className="primary" disabled={phase === 'asking'} onClick={() => void open()}><Microphone size={18} />{phase === 'asking' ? 'Waiting for the browser' : 'Turn on the microphone'}</button>}
+      {phase === 'open' && <button type="button" onClick={() => { mic.close(); setPhase('closed') }}>Turn it off</button>}
+      <button type="button" onClick={onBack} disabled={phase === 'recording'}>Back</button>
+    </div>
+    {phase !== 'recording' && <details className="ed-more"><summary>Settings of the microphone</summary>
+      {devices.length > 1 && <Field label="Microphone">{(id) => <select id={id} value={device} onChange={(e) => change(treat, e.target.value)}>{devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>}</Field>}
+      <p className="help">Browsers can clean up speech for calls. For music it is better left off.</p>
+      {([['echo', 'Take out what the speakers play'], ['noise', 'Take out steady noise'], ['gain', 'Even out loud and soft']] as const).map(([k, name]) => <label key={k} className="toggle">{name}<input type="checkbox" role="switch" checked={treat[k]} onChange={(e) => change({ ...treat, [k]: e.target.checked })} /></label>)}
+    </details>}
+  </div>
+}
+/** The level, before and during a recording, and the time. */
+function Meter({ mic, recording }: { mic: Mic; recording: boolean }) {
+  const bar = useRef<HTMLElement>(null), time = useRef<HTMLElement>(null), hot = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    let raf = 0, shown = 0, over = 0
+    const tick = () => {
+      const v = mic.level()
+      shown = Math.max(v, shown * 0.93)
+      if (v > 0.985) over = performance.now()
+      // From -60 decibels to full.
+      const n = Math.max(0, Math.min(1, 1 + (20 * Math.log10(Math.max(shown, 1e-6))) / 60))
+      if (bar.current) { bar.current.style.transform = `scaleX(${n.toFixed(3)})`; bar.current.parentElement!.dataset.level = n.toFixed(3) }
+      if (hot.current) hot.current.style.visibility = over && performance.now() - over < 1500 ? 'visible' : 'hidden'
+      if (time.current) time.current.textContent = clock(mic.seconds, 1)
+      raf = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(raf)
+  }, [mic])
+  return <div className={recording ? 'ed-meter on' : 'ed-meter'}>
+    {recording ? <p className="ed-now"><i aria-hidden="true" />Recording <b ref={time} /> <small>of {MIC_LIMIT / 60} minutes at most</small></p> : <p>The microphone is on. Nothing is recorded yet.</p>}
+    <div className="ed-level" role="img" aria-label="Level of the microphone"><i ref={bar} /></div>
+    <span ref={hot} className="ed-hot">Too loud. Move away, or turn the microphone down.</span>
+  </div>
+}
+/** The take: what is kept of it, its name, and where it goes. */
+function TakePage({ x, take, note, inZone, onKept, onDrop, onBack }: { x: Loaded; take: Take; note: string; inZone?: string; onKept(r: Recording, use: 'add' | 'swap' | 'no'): void; onDrop(): void; onBack(): void }) {
+  const frames = x.peaks.frames, [cut, setCut] = useState<[number, number]>([0, frames]), [sel, setSel] = useState<[number, number] | null>(null), [cursor, setCursor] = useState(0), [name, setName] = useState('Take'), [busy, setBusy] = useState(false), silent = x.peaks.levels.every((l) => l.hi.every((v) => v < 1e-4) && l.lo.every((v) => v > -1e-4))
+  const handles: Handle[] = [
+    { id: 'from', name: 'Start', flag: 'Start', at: cut[0], row: 'top', side: 1, snaps: true, move: (f) => setCut(([, b]) => [Math.min(f, b - LEAST), b]) },
+    { id: 'to', name: 'End', flag: 'End', at: cut[1], row: 'top', side: -1, snaps: true, move: (f) => setCut(([a]) => [a, Math.max(f, a + LEAST)]) },
+  ]
+  const zone = { ...wholeZone({ key: x.key, name: 'the take', frames }), from: cut[0], to: cut[1] }
+  const keep = async (use: 'add' | 'swap' | 'no') => {
+    setBusy(true)
+    if (state().previewing?.startsWith('edit:')) stopPreview()
+    try { const { recording } = await addRecording(take.data.map((d) => d.slice(cut[0], cut[1])), take.rate, name.trim() || 'Take', ['Microphone']); onKept(recording, use) } catch (e) { setBusy(false); notify('error', e instanceof Error && e.message ? e.message : 'The take could not be stored.') }
+  }
+  return <div className="ed-mic">
+    <h3>Your take</h3>
+    {note && <p role="status">{note}</p>}
+    {silent && <p className="warning" role="alert">There is only silence in this take. Look whether the microphone is muted, or choose another one in its settings.</p>}
+    <Wave x={x} zones={[zone]} chosen={zone} handles={handles} sel={sel} setSel={setSel} cursor={cursor} setCursor={setCursor} what="Hear the take">{sel && <button type="button" onClick={() => { setCut(sel); setSel(null) }}>Keep only this</button>}</Wave>
+    <Field label="Name">{(id) => <input id={id} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}</Field>
+    <div className="row">
+      <button type="button" className="primary" disabled={busy} onClick={() => void keep('add')}>{inZone ? 'Keep and add to the instrument' : 'Keep and play it on the keys'}</button>
+      {inZone && <button type="button" disabled={busy} onClick={() => void keep('swap')}>Keep and use it for {inZone}</button>}
+      <button type="button" disabled={busy} onClick={() => void keep('no')}>Only keep it</button>
+      <button type="button" disabled={busy} onClick={onDrop}>Throw it away</button>
+      <button type="button" disabled={busy} onClick={onBack}>Back</button>
+    </div>
+    <p className="help">Kept recordings are in the library on this device. Only what lies between Start and End is kept.</p>
+  </div>
+}

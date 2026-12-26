@@ -6,7 +6,7 @@ import { USER_SAMPLE } from '../../src/dsp/samples.ts'
 import { openIn22 } from '../schema-2.2.ts'
 
 vi.mock('../../src/audio/host.ts', () => ({ host: { send: () => {}, configure: () => {}, sample: async () => null, rate: 48000 } }))
-const { mono, playWith, setSampling, soundFor, zonesToEdit, missing } = await import('../../src/state/sampling.ts')
+const { mono, playWith, setSampling, soundFor, storedKeys, zonesToEdit, missing } = await import('../../src/state/sampling.ts')
 const { openProject, part, state, undo, setParam, endGesture } = await import('../../src/state/store.ts')
 const { keepSnap, recall } = await import('../../src/state/engine.ts')
 const { addRecording, recordings } = await import('../../src/state/recordings.ts')
@@ -111,6 +111,8 @@ describe('recordings in an instrument', () => {
     const now = (await addRecording([wave(), wave()], 48000, 'Stereo')).recording, old = await storeSample('old.wav', { data: wave(50), rate: 22050, root: 0 })
     expect([(await soundFor(now.key))!.data.length, (await soundFor(old))!.rate, await soundFor(key(9))]).toEqual([2, 22050, null])
     expect(await missing({ pick: 'turn', zones: [wholeZone(now), wholeZone(src(9))] })).toEqual([key(9)])
+    const here = await storedKeys({ parts: [{ sampling: { pick: 'turn', zones: [wholeZone(now), wholeZone(src(9))] } }, {}] })
+    expect([here(now.key), here(key(9))]).toEqual([true, false])
   })
   it('a file from before 2.3 becomes a zone, with a copy that 2.2 cannot delete', async () => {
     expect(await zonesToEdit()).toBeNull()

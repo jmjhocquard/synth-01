@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { encodeWav } from '../../src/audio/wav.ts'
-import { extended, readAiff, readCaf, readPlain } from '../../src/files/pcm.ts'
+import { extended, readAiff, readCaf, readPlain, readWav } from '../../src/files/pcm.ts'
 import { FileProblem } from '../../src/files/problem.ts'
-import { look, stretch } from '../../src/files/read.ts'
-import { fold } from '../../src/files/shape.ts'
+import { look, scan, stretch } from '../../src/files/read.ts'
+import { Peaks, fold, shapeOf } from '../../src/files/shape.ts'
+import { DESKTOP, PHONE, longest } from '../../src/files/limits.ts'
 import { containerOf, sniff, tagSize } from '../../src/files/sniff.ts'
 import { RATES, encodeAiff, write } from '../../src/files/write.ts'
 
@@ -71,6 +72,74 @@ describe('AIFF and CAF', () => {
   it('samples that are no numbers become silence', async () => {
     const f = caf('lpcm', 3, 32, 1, [...new Uint8Array(new Float32Array([Number.NaN, Number.POSITIVE_INFINITY, 1]).buffer)])
     expect([...(await readPlain(f, await readCaf(f), 0, 3))[0]]).toEqual([0, 0, 1])
+  })
+})
+describe('WAV files that are not what they say', () => {
+  /** A header of 44 bytes that says whatever it is told to, and the sound after it. */
+  const wav = (o: { kind?: number; ch?: number; rate?: number; bits?: number; riff?: number; size?: number; block?: number }, data: ArrayBuffer | number[]) => {
+    const { kind = 1, ch = 1, rate = 44100, bits = 16 } = o, n = Array.isArray(data) ? data.length : data.byteLength, v = new DataView(new ArrayBuffer(44)), tag = (at: number, s: string) => { for (let i = 0; i < 4; i++) v.setUint8(at + i, s.charCodeAt(i)) }
+    tag(0, 'RIFF'); v.setUint32(4, o.riff ?? 36 + n, true); tag(8, 'WAVE'); tag(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, kind, true); v.setUint16(22, ch, true); v.setUint32(24, rate, true)
+    v.setUint32(28, 0, true); v.setUint16(32, o.block ?? (ch * bits) / 8, true); v.setUint16(34, bits, true); tag(36, 'data'); v.setUint32(40, o.size ?? n, true)
+    return bytes(v.buffer, data)
+  }
+  const s16 = (n: number) => Int16Array.from({ length: n }, (_, i) => Math.round(9000 * Math.sin(i / 9))).buffer
+  it('one that was cut off gives what is there, and says how much is gone', async () => {
+    const f = wav({ size: 44100 * 2 * 3 }, s16(44100)), l = await look(f)
+    expect([l.seconds, l.cut]).toEqual([1, 2])
+    expect((await look(wav({}, s16(44100)))).cut).toBeNull()
+    expect((await look(new Blob([encodeAiff([wave(1000)], 1000, 16).subarray(0, 54 + 1000)]))).cut).toBe(0.5)
+  })
+  it.each([['sizes of nothing', 0, 0], ['the largest sizes there are', 0xffffffff, 0xffffffff], ['a size of 4 GB for the sound alone', 36, 0xfffffff0]])('%s do not lose the sound', async (_, riff, size) => {
+    const l = await look(wav({ riff, size }, s16(4410)))
+    expect(l.seconds).toBe(0.1)
+    // Only the last one claims to be longer than it is; the others were never finished.
+    expect(l.cut === null).toBe(size !== 0xfffffff0)
+  })
+  it.each([['no channel', { ch: 0 }], ['no rate', { rate: 0 }], ['a rate of 4 GHz', { rate: 4e9 }], ['100 channels', { ch: 100 }], ['no bits', { bits: 0, block: 0 }], ['99 bits', { bits: 99 }], ['a float of 16 bits', { kind: 3 }]])('%s is damage, not a sound', async (_, o) => expect(await why(look(wav(o, s16(4410))))).toBe('damaged'))
+  it('nothing after the header is no sound, and neither is a list of names after an empty one', async () => {
+    expect(await why(look(wav({}, [])))).toBe('empty')
+    expect(await why(look(wav({ riff: 60, size: 0 }, [...text('LIST'), 12, 0, 0, 0, ...text('INFOISFTabcd')])))).toBe('empty')
+  })
+  it('eight channels at 192 kHz come down to two, and every plain width is read right', async () => {
+    const eight = Float32Array.from({ length: 8 * 19200 }, () => 0.25), s = await stretch(wav({ kind: 3, ch: 8, rate: 192000, bits: 32 }, eight.buffer), 0, 9)
+    expect([s.data.length, s.rate, s.data[0].length, s.data[0][19000], s.data[1][5]]).toEqual([2, 192000, 19200, 0.25, 0.25])
+    const one = async (o: object, d: number[] | ArrayBuffer) => { const f = wav(o, d), p = (await readWav(f))!; return [...(await readPlain(f, p, 0, 9))[0]] }
+    expect(await one({ bits: 8 }, [0, 128, 192])).toEqual([-1, 0, 0.5])
+    expect(await one({ bits: 24 }, [0, 0, 0x40, 0, 0, 0xc0])).toEqual([0.5, -0.5])
+    expect(await one({ bits: 24, block: 4 }, [0, 0, 0, 0x40, 0, 0, 0, 0xc0])).toEqual([0.5, -0.5])
+    expect(await one({ kind: 3, bits: 64 }, new Float64Array([0.5, Number.NaN, -0.5]).buffer)).toEqual([0.5, 0, -0.5])
+    expect(await readWav(wav({ kind: 7, bits: 8 }, [1, 2]))).toBeNull()
+  })
+  it('a rate with a fraction, as old computers had it, can be stored', async () => {
+    const b = encodeAiff([wave(500)], 22254, 16)
+    new DataView(b.buffer).setUint32(30 + 4, 0x45d1745d)
+    expect((await stretch(new Blob([b]), 0, 1)).rate).toBe(22254)
+  })
+})
+describe('the picture of a long file', () => {
+  it('drawn piece by piece it is the same as drawn at once, wherever the pieces end', () => {
+    const x = [wave(10000), wave(10000, 31)], p = new Peaks(10000, 256), out = new Int8Array(512)
+    let told = 0
+    for (let at = 0; at < 10000; at += 777) {
+      p.add(x.map((d) => d.subarray(at, at + 777)), at)
+      const got = p.take(at + 777 >= 10000)
+      if (got) { expect(got.from).toBe(told); told += got.peaks.length / 2; out.set(got.peaks, got.from * 2) }
+    }
+    expect(told).toBe(256)
+    // Where one stretch ends inside a sample the two may differ by that sample.
+    const all = shapeOf(x)
+    out.forEach((v, i) => { expect(Math.abs(v - all[i])).toBeLessThan(4) })
+  })
+  it('of a file comes in order and ends with its length', async () => {
+    const got: number[] = []
+    let bins = 0
+    expect(await scan(new Blob([encodeWav([wave(44100 * 3)], 44100, 16)]), 1000, (from, peaks, of) => { got.push(from); bins += peaks.length / 2; expect(of).toBe(1000) })).toBe(3)
+    expect([bins, got[0]]).toEqual([1000, 0])
+  })
+})
+describe('how much is taken in at once', () => {
+  it('depends on the rate and the channels as they are stored, not on the time alone', () => {
+    expect([longest({ rate: 48000, channels: 2 }, DESKTOP), longest({ rate: 192000, channels: 8 }, DESKTOP), longest({ rate: 192000, channels: 1 }, DESKTOP), longest({ rate: 48000, channels: 2 }, PHONE)]).toEqual([300, 174, 300, 120])
   })
 })
 describe('reading and writing', () => {

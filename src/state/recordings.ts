@@ -3,11 +3,12 @@
  * every start what none of its projects uses, and must not find these when someone goes back to it.
  */
 import Dexie, { type Table } from 'dexie'
-import { keep, kept, nameOfSound } from '../files/exact.ts'
+import { type Kept, kept, pack, unpack } from '../files/exact.ts'
 import { readPlain } from '../files/pcm.ts'
 import { FileProblem } from '../files/problem.ts'
 import { HOME, db } from './db.ts'
 
+export { SHAPE, shapeOf } from '../files/shape.ts'
 /** What is known of a recording without loading its sound. */
 export interface Recording {
   /** The hash of its sound. */
@@ -24,7 +25,6 @@ export interface Recording {
   /** Lowest and highest value of each of 256 stretches, from -127 to 127, to draw it small. */
   shape: Int8Array<ArrayBuffer>
 }
-export const SHAPE = 256
 class Db extends Dexie {
   list!: Table<Recording, string>
   /** Apart from the list, so that showing the list loads no sound. */
@@ -36,42 +36,29 @@ class Db extends Dexie {
 }
 export const recordings = new Db()
 
-export function shapeOf(channels: readonly Float32Array[]): Int8Array<ArrayBuffer> {
-  const n = channels[0]?.length ?? 0, out = new Int8Array(SHAPE * 2)
-  for (let k = 0; k < SHAPE; k++) {
-    const from = Math.floor((k * n) / SHAPE), to = Math.min(n, Math.max(from + 1, Math.floor(((k + 1) * n) / SHAPE)))
-    let lo = 1, hi = -1
-    for (const d of channels) for (let i = from; i < to; i++) { if (d[i] < lo) lo = d[i]; if (d[i] > hi) hi = d[i] }
-    if (hi >= lo) { out[k * 2] = Math.round(Math.max(-1, Math.min(1, lo)) * 127); out[k * 2 + 1] = Math.round(Math.max(-1, Math.min(1, hi)) * 127) }
-  }
-  return out
-}
 const clean = (name: string) => name.replace(/\p{Cc}/gu, ' ').trim().slice(0, 80) || 'Recording'
-const full = (e: unknown): never => {
-  if (/quota/i.test(`${(e as Error)?.name} ${(e as { inner?: Error })?.inner?.name}`)) throw new FileProblem('large', 'This browser has no room left for recordings. Delete some, or free space on the device.')
+const refused = (e: unknown): never => {
+  const names = `${(e as Error)?.name} ${(e as { inner?: Error })?.inner?.name}`
+  if (/quota/i.test(names)) throw new FileProblem('large', 'This browser has no room left for recordings. Delete some, or free space on the device.')
+  if (/open|missingapi|invalidstate|security|databaseclosed|unknown/i.test(names)) throw new FileProblem('refused', 'This browser is blocking storage, so recordings cannot be kept here.')
   throw e
 }
-async function put(bytes: Uint8Array<ArrayBuffer>, key: string, sound: { data: readonly Float32Array[]; rate: number }, more: { name: string; tags?: string[] }): Promise<{ recording: Recording; known: boolean }> {
-  const recording: Recording = { key, name: clean(more.name), added: Date.now(), rate: sound.rate, channels: sound.data.length, frames: sound.data[0].length, size: bytes.length, tags: more.tags ?? [], star: false, shape: shapeOf(sound.data) }
+/** Stores a recording that is ready. The same sound again is found, not stored twice: `known` says so. */
+export async function putRecording(k: Kept, name: string, tags: string[] = []): Promise<{ recording: Recording; known: boolean }> {
+  const { bytes, ...about } = k, recording: Recording = { ...about, name: clean(name), added: Date.now(), size: bytes.length, tags, star: false }
   return recordings.transaction('rw', recordings.list, recordings.sound, async () => {
-    const was = await recordings.list.get(key)
+    const was = await recordings.list.get(k.key)
     // A recording that is here keeps the name, tags and star it was given.
-    if (was && (await recordings.sound.where('key').equals(key).count())) return { recording: was, known: true }
-    await recordings.sound.put({ key, bytes: bytes.buffer })
+    if (was && (await recordings.sound.where('key').equals(k.key).count())) return { recording: was, known: true }
+    await recordings.sound.put({ key: k.key, bytes: bytes.buffer })
     await recordings.list.put(was ?? recording)
     return { recording: was ?? recording, known: false }
-  }).catch(full)
+  }).catch(refused)
 }
-/** Keeps a sound. The same one again is found, not stored twice: `known` says so. */
-export async function addRecording(data: readonly Float32Array[], rate: number, name: string, tags?: string[]) {
-  const bytes = keep(data, rate)
-  return put(bytes, await nameOfSound(bytes), { data, rate }, { name, tags })
-}
+/** Keeps a sound, and works on the page to do it. Whole files are better made ready in the worker, with `takeStretch` or `packSound`. */
+export const addRecording = async (data: readonly Float32Array[], rate: number, name: string, tags?: string[]) => putRecording(await pack(data, rate), name, tags)
 /** Takes in a recording from a project file. What it is called there is not believed: its key is worked out from its sound. */
-export async function takeIn(bytes: Uint8Array<ArrayBuffer>, name: string) {
-  const file = new Blob([bytes]), p = await kept(file)
-  return put(bytes, await nameOfSound(bytes), { data: await readPlain(file, p, 0, p.frames), rate: p.rate }, { name })
-}
+export const takeIn = async (bytes: Uint8Array<ArrayBuffer>, name: string) => putRecording(await unpack(bytes), name)
 /** The bytes as they are kept, for a project file. */
 export const bytesOf = async (key: string) => { const r = await recordings.sound.get(key); return r ? new Uint8Array(r.bytes) : null }
 export async function soundOf(key: string): Promise<{ data: Float32Array[]; rate: number } | null> {
@@ -91,13 +78,18 @@ export function keysIn(x: unknown, out = new Set<string>()): Set<string> {
   else if (typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)) out.add(x)
   return out
 }
-/** The projects and sounds on this device that use a recording. */
-export async function usersOf(key: string): Promise<{ projects: string[]; sounds: string[] }> {
-  const projects: string[] = [], sounds: string[] = []
-  await db.projects.each((r) => { if (keysIn(r.data).has(key)) projects.push(r.name) })
-  await db.patches.each((r) => { if (keysIn(r.data).has(key)) sounds.push(r.name) })
-  return { projects, sounds }
+export interface Users { projects: string[]; sounds: string[] }
+/** Everything stored on this device that uses recordings, by key, read once for all of them. `open` is the project on the screen, whose stored state may be behind it, and is left out. */
+export async function users(open: string | null = null): Promise<Map<string, Users>> {
+  const all = new Map<string, Users>(), add = (x: unknown, name: string, where: keyof Users) => {
+    for (const k of keysIn(x)) { let u = all.get(k); if (!u) all.set(k, u = { projects: [], sounds: [] }); u[where].push(name) }
+  }
+  await db.projects.each((r) => { if (r.id !== open) add(r.data, r.name, 'projects') })
+  await db.patches.each((r) => add(r.data, r.name, 'sounds'))
+  return all
 }
+/** The projects and sounds on this device that use a recording. */
+export const usersOf = async (key: string): Promise<Users> => (await users()).get(key) ?? { projects: [], sounds: [] }
 /** Deletes recordings. Whoever calls it has shown what uses them; nothing here deletes on its own. */
 export const removeRecordings = (keys: readonly string[]) => recordings.transaction('rw', recordings.list, recordings.sound, async () => {
   await recordings.list.bulkDelete([...keys])

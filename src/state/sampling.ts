@@ -46,6 +46,11 @@ export async function zonesToEdit(at = state().focus): Promise<Sampling | null> 
   const { recording } = await addRecording([old.data], old.rate, p.sampleName ?? 'Imported audio')
   return { pick: 'turn', zones: [wholeZone(recording)] }
 }
+/** The recordings of a project that are on this device, for `whySilent`, which cannot wait for the database itself. */
+export async function storedKeys(p: { parts: readonly { sampling?: Sampling }[] }): Promise<(key: string) => boolean> {
+  const lost = new Set((await Promise.all(p.parts.map((x) => missing(x.sampling)))).flat())
+  return (key) => !lost.has(key)
+}
 /** The recordings of an instrument that are not on this device. */
 export async function missing(s?: Sampling): Promise<string[]> {
   const keys = [...new Set(s?.zones.map((x) => x.key))], here = new Set(await recordings.sound.where('key').anyOf(keys).primaryKeys())

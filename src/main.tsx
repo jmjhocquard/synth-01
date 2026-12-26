@@ -9,6 +9,7 @@ import { Rescue } from './ui/Rescue.tsx'
 import './ui/styles.css'
 import './ui/tracks.css'
 import './ui/library.css'
+import './ui/editor/editor.css'
 import { openDialog, restoreSettings, restoreSkin } from './ui/ui.ts'
 import { restorePanels } from './ui/work.ts'
 

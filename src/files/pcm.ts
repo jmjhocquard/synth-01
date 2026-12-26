@@ -1,4 +1,7 @@
-/** Reads AIFF, AIFF-C and CAF files that hold plain samples. No browser does this in all engines. */
+/**
+ * Reads WAV, AIFF, AIFF-C and CAF files that hold plain samples. No browser reads the last three in all engines. WAV is here because what a
+ * recorder left unfinished, or a header that states wrong sizes, must neither lose the sound nor go unnoticed.
+ */
 import { FileProblem } from './problem.ts'
 
 /** Where the samples lie in a file and how they are written there. */
@@ -14,6 +17,8 @@ export interface Plain {
   float: boolean
   little: boolean
   unsigned: boolean
+  /** Frames the file says it has and does not hold, because it was cut off. */
+  lost?: number
 }
 const damaged = (what: string) => new FileProblem('damaged', `This ${what} file is damaged.`)
 const view = async (file: Blob, at: number, n: number) => new DataView(await file.slice(at, at + n).arrayBuffer())
@@ -29,7 +34,35 @@ function sound(p: Plain, what: string, size: number): Plain {
   const frames = Math.min(p.frames, Math.floor(Math.max(0, size - p.at) / (p.wide * p.channels)))
   if (!(p.rate >= 1000 && p.rate <= 768000) || !(p.channels >= 1 && p.channels <= 64)) throw damaged(what)
   if (frames < 1) throw new FileProblem('empty', `This ${what} file has no sound in it.`)
-  return { ...p, frames }
+  // Some old files have a rate with a fraction, by which nobody hears a difference.
+  return { ...p, rate: Math.round(p.rate), frames, ...(p.frames > frames ? { lost: p.frames - frames } : {}) }
+}
+/** Null for a WAV file that is compressed. */
+export async function readWav(file: Blob): Promise<Plain | null> {
+  const riff = (await view(file, 4, 4)).getUint32(0, true)
+  let fmt: DataView | null = null, at = 0, bytes = 0, big = 0, p = 12
+  while (p + 8 <= file.size && !(fmt && at)) {
+    const h = await view(file, p, 8), id = four(h, 0)
+    let size = h.getUint32(4, true)
+    if (id === 'ds64') { const v = await view(file, p + 8, 16); if (v.byteLength === 16) big = Number(v.getBigUint64(8, true)) }
+    else if (id === 'fmt ') fmt = await view(file, p + 8, Math.min(size, 40))
+    else if (id === 'data') {
+      at = p + 8
+      // A recorder that was still writing leaves 0 or the largest number there is: the sound goes on to the end of the file.
+      const unfinished = size === 0xffffffff ? !big : size === 0 && riff + 8 <= at
+      bytes = size = unfinished ? file.size - at : size === 0xffffffff ? big : size
+    }
+    p += 8 + size + (size & 1)
+  }
+  if (!fmt || fmt.byteLength < 14) throw damaged('WAV')
+  if (!at) throw p > file.size + 1 ? damaged('WAV') : new FileProblem('empty', 'This WAV file has no sound in it.')
+  const long = fmt.byteLength >= 26 && fmt.getUint16(0, true) === 0xfffe, kind = fmt.getUint16(long ? 24 : 0, true), channels = fmt.getUint16(2, true), block = fmt.getUint16(12, true) / channels
+  if (kind !== 1 && kind !== 3) return null
+  const bits = fmt.byteLength >= 16 ? fmt.getUint16(14, true) : 8, float = kind === 3, own = float && bits === 64 ? 8 : whole(bits)
+  // 24 bits may stand in four bytes. The size of a block says so, if it can be believed.
+  const wide = !float && own && block > own && block <= 4 && Number.isInteger(block) ? (block as Plain['wide']) : own
+  if (!wide || !channels || (float && wide < 4)) throw damaged('WAV')
+  return sound({ codec: `pcm-${float ? 'f' : wide === 1 ? 'u' : 's'}${wide * 8}`, rate: fmt.getUint32(4, true), channels, frames: Math.floor(bytes / (wide * channels)), at, wide, float, little: true, unsigned: wide === 1 }, 'WAV', file.size)
 }
 /** AIFF-C kinds that are plain samples: width in bytes, float, little endian, unsigned. */
 const KINDS: Readonly<Record<string, readonly [number, boolean, boolean, boolean]>> = {

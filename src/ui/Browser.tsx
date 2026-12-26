@@ -10,14 +10,16 @@ import type * as React from 'react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { BANKS } from '../content/catalog.ts'
 import { CATEGORIES } from '../content/presets.ts'
-import { soundsJson } from '../project/schema.ts'
 import { db } from '../state/db.ts'
-import { download, importSample, openFile, previewLevel, stopPreview } from '../state/engine.ts'
+import { soundsFile } from '../state/bundle.ts'
+import { previewLevel, stopPreview } from '../state/engine.ts'
 import { editPart, notify, part, say, state, useStore } from '../state/store.ts'
 import { Glyph } from './Glyph.tsx'
 import { ANY, type Entry, FACTORY_NAMES, NARROW, SHELVES, type Shelf, audition, browse, choices, choose, duplicate, everything, favour, keepSound, letter, refreshOwn, refuse, setDetails, useFind, useOrigin, useOwn } from './library.ts'
 import { Dialog, Field, Import, Slide } from './parts.tsx'
 import { Places } from './Places.tsx'
+import { ImportAudio } from './samples/Samples.tsx'
+import { giveFile, openWith } from './samples/import.ts'
 import { SoundInfo } from './SoundInfo.tsx'
 import { type PreviewAs, type Sort, openDialog, refocus, setUi, useUi } from './ui.ts'
 
@@ -96,16 +98,17 @@ export function Browser({ inside = false }: { inside?: boolean }) {
 const AS: Record<PreviewAs, string> = { phrase: 'A phrase', note: 'One note', chord: 'A chord' }
 function Foot({ own }: { own: Entry[] }) {
   const hearId = useId(), auto = useUi((u) => u.autoPreview), loud = useUi((u) => u.previewLevel), as = useUi((u) => u.previewAs), previewing = useStore((s) => s.previewing), name = previewing && everything().find((e) => e.id === previewing)?.name
+  const all = () => giveFile('Writing your sounds', (w) => soundsFile(own, w))
   return <div className="browser-foot">
-    {previewing && <div className="now"><span>Preview: {name}</span><button type="button" onClick={stopPreview}><Stop size={16} weight="fill" /> Stop preview</button></div>}
+    {previewing && <div className="now"><span>{name ? `Preview: ${name}` : 'A sample is playing'}</span><button type="button" onClick={stopPreview}><Stop size={16} weight="fill" /> Stop preview</button></div>}
     <details><summary>Previews<span>{AS[as].toLowerCase()} at {Math.round(loud * 100)}%{auto ? ', on every choice' : ''}</span></summary>
       <Slide label="Preview volume" value={loud} min={0.1} max={1} step={0.05} text={`${Math.round(loud * 100)}%`} onChange={(v) => { setUi({ previewLevel: v }); previewLevel(v) }} />
       <Field label="Preview plays">{(id) => <select id={id} value={as} onChange={(e) => setUi({ previewAs: e.target.value as PreviewAs })}>{Object.entries(AS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Field>
       <div className="toggle"><label htmlFor={hearId}>Preview a sound when I choose it</label><input id={hearId} type="checkbox" role="switch" checked={auto} onChange={(e) => setUi({ autoPreview: e.target.checked })} /></div>
     </details>
     <details><summary>Files</summary>
-      <div className="row"><Import label="Import sounds" accept=".json,application/json" onFile={(f) => void openFile(f).then(refreshOwn)} /><Import label="Load a sample" accept="audio/*" onFile={(f) => void importSample(f)} />
-        {own.length > 0 && <button type="button" onClick={() => download(soundsJson(own.map((e) => ({ name: e.name, params: e.params, cables: e.cables, quick: e.quick, macros: e.macros, category: e.category, tags: e.tags }))), 'synth-01-sounds.json', 'application/json')}>Export all of yours</button>}</div>
+      <div className="row"><Import label="Import sounds" accept=".json,application/json,.zip,application/zip" onFile={(f) => void openWith(f).then(refreshOwn)} /><ImportAudio />
+        {own.length > 0 && <button type="button" onClick={() => void all()}>Export all of yours</button>}</div>
     </details>
   </div>
 }

@@ -295,10 +295,10 @@ export function setFocus(focus: number) {
   endGesture()
   set({ focus, page: 0, pending: null, cable: null })
 }
-export function loadPatch(x: Patch) {
+export function loadPatch(x: Patch, at = get().focus) {
   endGesture()
-  editPart('', (p) => ({ ...p, name: x.name.slice(0, 40), params: { ...x.params }, quick: x.quick && [...x.quick], macros: x.macros && structuredClone(x.macros), cables: x.cables.map((c) => ({ ...c, id: cableId() })), ...(x.sampleKey || x.sampling ? { sampleKey: x.sampleKey ?? null, sampleName: x.sampleName ?? null, sampling: x.sampling } : {}) }))
-  set({ pending: null, cable: null, announce: `Loaded ${x.name} into instrument ${letterOf()}` })
+  editPart('', (p) => ({ ...p, name: x.name.slice(0, 40), params: { ...x.params }, quick: x.quick && [...x.quick], macros: x.macros && structuredClone(x.macros), cables: x.cables.map((c) => ({ ...c, id: cableId() })), ...(x.sampleKey || x.sampling ? { sampleKey: x.sampleKey ?? null, sampleName: x.sampleName ?? null, sampling: x.sampling } : {}) }), at)
+  set({ pending: null, cable: null, announce: `Loaded ${x.name} into instrument ${letterOf(at)}` })
 }
 export function openProject(project: Project, projectId: string | null) {
   endGesture()

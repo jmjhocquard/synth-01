@@ -17,6 +17,7 @@ import { SoundGate } from './Sound.tsx'
 import { StageView } from './StageView.tsx'
 import { Slot, Transport } from './Transport.tsx'
 import { Workspace } from './Workspace.tsx'
+import { Bringing } from './samples/Bringing.tsx'
 import { setUi, useCoarse, useLow, useNarrow, useUi } from './ui.ts'
 
 /** A small screen gives itself over to the 3D instrument. A native modal, so the page behind it is out of reach meanwhile. */
@@ -65,6 +66,7 @@ export function App() {
     <Dock />
     {!dialog && !over && <Notices />}
     <Dialogs />
+    <Bringing />
     {allKeys && <FullKeys />}
     {!over && <><Adjust /><Reading /></>}
   </>

@@ -6,6 +6,7 @@ import { Metronome, Preview } from './monitor.ts'
 import { Part } from './part.ts'
 import { MAX_PARTS, type Note, type PartScore, type Pattern, type Score, slotOf, songSteps, strikeGap, swung } from './score.ts'
 import type { SampleData } from './voice.ts'
+import { type Sound, type Zones, type ZoneSet, ready } from './zones.ts'
 
 interface Off { note: number; at: number }
 /** For each seat the pattern waiting to take over, and the place in the song where it does. */
@@ -79,6 +80,8 @@ export class Rack {
   private volume = 0.8
   private countIn = 0
   private cue: Cue = []
+  /** Recordings by number. Every seat and the preview may play the same one, which is here once. */
+  private bank = new Map<number, Sound>()
   readonly rate: number
 
   /** `seats`: how many parts to make at once. Those a score needs beyond that are made when it arrives, which takes too long for live sound. */
@@ -167,9 +170,21 @@ export class Rack {
     this.parts[part].swap(s)
     this.cleared = true
   }
-  setSample(part: number, s: SampleData | null, instant = false) {
-    this.parts[part]?.setSample(s, instant)
+  /** The sound of the sampler and the grains: a sample, or zones that bring their recordings along. */
+  setSample(part: number, s: SampleData | ZoneSet | null, instant = false) {
+    if (!s || !('zones' in s)) return this.parts[part]?.setSample(s, instant)
+    this.addSounds(s.sounds)
+    this.setZones(part, s, instant)
   }
+  addSounds(sounds: readonly Sound[]) { for (const s of sounds) this.bank.set(s.id, s) }
+  /** Voices and zones that still play one of these keep it until they are done. */
+  dropSounds(ids: readonly number[]) { for (const id of ids) this.bank.delete(id) }
+  /** Zones go before the sample. Their recordings must be here already; a zone whose recording is not stays silent. */
+  setZones(part: number, z: Zones | null, instant = false) {
+    const p = this.parts[part]
+    p?.setZones(z && ready(z, this.bank, p.zonesNow), z?.pick, instant)
+  }
+  previewZones(id: number, z: Zones) { this.preview.setZones(id, ready(z, this.bank), z.pick) }
 
   play(from?: number, countIn = 0) {
     if (from !== undefined) this.pos = from
@@ -187,6 +202,8 @@ export class Rack {
     this.countIn = 0
     this.metronome.hush()
     this.silenceSequencer(off, park)
+    // At its end a song lets the last hit ring, and so does its export.
+    if (!park) for (const p of this.parts) p.cut(off)
   }
   private silenceSequencer(off = 0, park = false) {
     this.parked = park

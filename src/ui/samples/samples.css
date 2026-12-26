@@ -1,0 +1,64 @@
+/* ---- samples: the recordings on this device, files on their way in, and the stretch of a long one */
+
+/* What comes from outside is dropped anywhere. */
+.drop-sign { position: fixed; inset: 0; width: auto; height: auto; margin: 0; padding: 18px; border: 0; background: color-mix(in srgb, var(--head) 34%, #0000); color: var(--on-frame); pointer-events: none; }
+.drop-sign:popover-open { display: grid; }
+.drop-sign > div { display: grid; place-content: center; justify-items: center; gap: 8px; padding: 20px; border: 3px dashed var(--signal); border-radius: 8px; background: color-mix(in srgb, var(--frame) 90%, #0000); text-align: center; }
+.drop-sign svg { color: var(--signal); } .drop-sign b { font: 700 24px/1.2 var(--title); } .drop-sign span { max-width: 44ch; }
+
+.rec-top { display: flex; flex-wrap: wrap; gap: 8px; } .rec-top input[type='search'] { flex: 1 1 180px; width: auto; } .rec-top select { flex: 0 1 150px; width: auto; }
+.rec-shelves { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; color: var(--ink-2); } .rec-shelves [role='status'] { margin-right: auto; } .rec-shelves button { color: var(--ink); } .rec-shelves button[aria-pressed='true'] { color: var(--on-ink); }
+.no-recs { display: grid; justify-items: start; gap: 10px; max-width: 62ch; padding: 22px 0; }
+
+.recs { border-top: 1px solid var(--line); outline-offset: 4px; }
+.recs > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 67px; }
+.recs > li > button { background: transparent; border-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.recs > li > .icon[aria-pressed='true'] { color: var(--accent); } .recs .hear[aria-pressed='true'] { background: var(--ink); color: var(--on-ink) !important; }
+.recs .rec { flex: 1 1 200px; min-width: 0; min-height: 66px; justify-content: flex-start; gap: 14px; padding: 7px 8px; text-align: left; white-space: normal; color: var(--ink); border-radius: 0; }
+@media (hover: hover) { .recs .rec:hover { background: transparent; } .rec:hover b { text-decoration: underline 2px; text-underline-offset: 4px; } }
+.recs > li.chosen { box-shadow: inset 4px 0 var(--accent); background: var(--raised); }
+.rec-pic { position: relative; flex: none; } .rec-pic i { position: absolute; left: 4px; top: 4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--signal); color: var(--on-signal); font: 600 13px/20px var(--text); text-align: center; }
+.wave-pic { display: block; width: 132px; height: 48px; border-radius: 3px; background: var(--glass); } .wave-pic path { fill: var(--trace-2); } .chosen .wave-pic path { fill: var(--trace); }
+.rec-text { flex: 1; display: grid; min-width: 0; line-height: 1.3; } .rec-text b { font-weight: 600; overflow-wrap: anywhere; } .rec-text small { color: var(--ink-2); } .rec-text .there { margin-right: 10px; color: var(--ink); }
+.rec-more { flex: 1 0 100%; display: grid; grid-template-columns: 1fr 1.4fr; gap: 4px 18px; padding: 4px 8px 14px 50px; animation: arrive var(--soft) var(--ease); } .rec-more > :is(p, .row) { grid-column: 1 / -1; margin: 0; font-size: 14px; } .rec-more > .row { margin-top: 6px; }
+.rec-foot { font-size: 14px; } .rec-foot summary { padding: 6px 0; font-weight: 600; cursor: pointer; } .rec-foot p { max-width: 70ch; margin-bottom: 10px; color: var(--ink-2); } .rec-foot .ctl { max-width: 340px; }
+
+/* Stays in reach at the lower edge, however long the list is. */
+.picked { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 3px solid var(--accent); background: var(--surface-2); }
+.picked p { flex: 1 1 260px; margin: 0; font-size: 14px; line-height: 1.4; } .picked p b { display: block; font-size: 15px; overflow-wrap: anywhere; }
+
+/* What has the focus is never left under that bar. */
+.recs :is(button, input, .rec-more) { scroll-margin-block: 80px 130px; }
+
+.said { position: relative; padding: 12px 14px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); font-size: 14px; line-height: 1.4; } .said.warning { border: 2px solid var(--accent); }
+.said p { margin: 0 0 6px; } .said.said ul { display: grid; gap: 6px; margin: 0; padding: 0; } .said ul > li { margin: 0; padding: 0; list-style: none; } .said ul + ul { margin-top: 8px; } .said li { overflow-wrap: anywhere; } .said > .icon { float: right; margin: -6px -8px 4px 8px; border-color: transparent; background: transparent; }
+.gone li { display: flex; align-items: center; gap: 12px; } .gone span { flex: 1; font-weight: 600; }
+
+/* A file may have a name of any length. */
+.dialog-top h2 { min-width: 0; overflow-wrap: anywhere; }
+/* A long file on black glass, with the stretch that is taken lit up. */
+.long-wave { padding: 0 26px; border-radius: 5px; background: var(--glass); overflow: hidden; }
+.long-in { position: relative; height: 168px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .long-in:active { cursor: grabbing; }
+.long-in canvas { display: block; width: 100%; height: 100%; color: var(--trace-2); }
+.long-cut { position: absolute; inset: 0 auto; min-width: 2px; background: color-mix(in srgb, var(--trace) 26%, #0000); border-inline: 2px solid var(--trace); }
+/* Each handle stands outside its end, so that the two never lie on each other. */
+.grip { position: absolute; top: 0; bottom: 0; width: 24px; background: var(--trace); cursor: ew-resize; touch-action: none; } .grip.from { translate: -100%; border-radius: 4px 0 0 4px; } .grip.to { border-radius: 0 4px 4px 0; }
+.grip::after { content: ''; position: absolute; inset: 40% 10px; border-inline: 1.5px solid #0009; } .grip::before { content: ''; position: absolute; inset: 0 -12px; } .grip.from::before { right: 0; } .grip.to::before { left: 0; }
+.long-wave :focus-visible { outline-color: var(--focus-frame); outline-offset: -3px; z-index: 1; }
+.long-foot { display: flex; justify-content: space-between; gap: 10px; min-height: 22px; font: 400 14px/1.5 var(--readout); color: var(--ink-2); } .dialog-in > .long-foot { margin-top: 5px; } .long-foot [role='status'] { font-family: var(--text); }
+.long-times { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 0 14px; max-width: 460px; } .long-times p { min-width: 96px; padding-bottom: 17px; } .long-times input { font-variant-numeric: tabular-nums; }
+.long-share { min-width: 42px; text-align: right; }
+
+/* Nine places: five and four. */
+.browser-top > .places.places { grid-template-columns: repeat(5, 1fr); } .browser-top > .places.places button { padding: 0 2px; }
+@container panel (max-height: 640px) { .browser-top > .places.places button { padding: 0 9px; } }
+@media (max-width: 900px), (max-height: 480px) {
+  .lib > .places.places { grid-template-columns: repeat(5, minmax(0, 1fr)); } .lib > .places.places button { font-size: 13px; padding: 4px 0; }
+  .picked { margin-inline: -14px; gap: 8px 14px; } .rec-more { grid-template-columns: minmax(0, 1fr); padding-left: 8px; } .long-in { height: 132px; }
+}
+@media (max-width: 559px) { .wave-pic { width: 84px; } .recs .rec { gap: 10px; padding-inline: 4px; flex-basis: 150px; } .rec-top select { flex: 1 1 130px; } .picked .row { width: 100%; flex-wrap: nowrap; } .picked .primary { flex: 1; } .picked p { flex-basis: 100%; } }
+/* On a phone the two smaller buttons are their signs alone, so that the list keeps the screen. */
+@media (max-width: 559px), (max-height: 480px) { .picked .row button:not(.primary) { width: 44px; padding: 0; justify-content: center; } .picked .row button:not(.primary) span { display: none; } }
+@media (pointer: coarse) { .rec-shelves .shelves button { min-width: 44px; } .rec-foot summary { min-height: 44px; padding: 12px 0; } }
+@media (max-height: 480px) and (min-width: 560px) { .lib > .places.places { grid-template-columns: 1fr 1fr; } .long-in { height: 84px; } }
+@media (prefers-reduced-motion: reduce) { .rec-more { animation: none; } }
