@@ -1,6 +1,10 @@
 # Changelog
 
-## 2.2.0 (MK II), 2026-12-26
+## 2.2.1 (MK II), 2026-12-26
+
+The first version of 2.2 on the public site, with everything listed under 2.2.0. The tag `v2.2.0` stands on the commit of its own preview, for which GitHub Pages keeps serving the preview's files, so that version was never online. The instrument is the same; the publishing workflow now refuses such a tag, and one test leaves a busy machine more time.
+
+## 2.2.0 (MK II), 2026-12-26, not published
 
 ### Touch
 - Knobs turn with a finger that moves up, down, sideways or at a slant, everywhere, and the page no longer scrolls away under them. Touching a knob does not change it.

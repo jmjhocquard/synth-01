@@ -115,6 +115,9 @@ test('a pattern chosen while playing waits for the next bar, and Stop forgets it
   await box.getByRole('button', { name: /^Pattern 3/ }).click()
   await expect(box.getByRole('button', { name: /^Pattern 3/ })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('switch', { name: 'All parts' }).check()
+  // Slow, so that a busy machine can press within one bar.
+  await page.getByLabel('Tempo', { exact: true }).fill('40')
+  await page.getByLabel('Tempo', { exact: true }).press('Enter')
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
   await page.waitForTimeout(400)

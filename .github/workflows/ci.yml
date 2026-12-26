@@ -21,6 +21,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      # GitHub Pages names a deployment after its commit and goes on serving the first files it got for it. A release on the commit of its preview would never appear (v2.2.0).
+      - name: Refuse a tag on a commit that a preview shares with another tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          others=$(git ls-remote --tags "https://github.com/$GITHUB_REPOSITORY" | grep "^$GITHUB_SHA" | sed 's#.*refs/tags/##; s#\^{}$##' | grep -vxF "$GITHUB_REF_NAME" | sort -u | tr '\n' ' ' || true)
+          if [[ -n "$others" && "$GITHUB_REF_NAME $others" == *-preview.* ]]; then echo "$GITHUB_REF_NAME is on the same commit as $others: give it a commit of its own"; exit 1; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
