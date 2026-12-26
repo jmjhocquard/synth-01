@@ -40,8 +40,8 @@ const tooLong = (rate: number) => `Recordings are kept up to ${lengthText(longes
 /** Keeps a sound as a recording, and says so. */
 async function keepSound(data: Data, rate: number, k: Keep, name = k.name): Promise<{ recording: Recording; said: string }> {
   if (data[0].length > longestKept(rate) * rate) throw new Error(tooLong(rate))
-  const { recording, known } = await putRecording(await packSound(data as Float32Array<ArrayBuffer>[], rate, undefined, true), name.trim() || 'Recording', k.tag.trim() ? [k.tag] : [])
-  return { recording, said: known ? `The same sound is in your recordings already, as ${recording.name}` : `${recording.name} is in your recordings` }
+  const { recording, known } = await putRecording(await packSound(data as Float32Array<ArrayBuffer>[], rate, undefined, true), name.trim() || 'Recording', [...new Set(k.tag.split(',').map((t) => t.trim().slice(0, 40)).filter(Boolean))].slice(0, 12))
+  return { recording, said: known ? `The same sound is in your samples already, as ${recording.name}` : `${recording.name} is in your samples` }
 }
 /** Gives a recording to an instrument, or to a new one that plays nothing else. `loads` and the seat tell whether they are still the ones that were meant. */
 function playIt(r: Recording, into: Keep['into'], more: Partial<Zone>, loads: number): string {

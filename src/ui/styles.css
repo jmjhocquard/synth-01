@@ -86,7 +86,7 @@ body { overflow: hidden; }
 .top button[aria-pressed='true'] { background: var(--on-frame); color: var(--frame); }
 .proj { min-width: 0; max-width: 290px; }
 .proj > span:not(.sr) { overflow: hidden; text-overflow: ellipsis; }
-.proj small { color: var(--on-frame-2); }
+.proj small { color: color-mix(in srgb, var(--on-frame) 88%, var(--frame)); }
 .proj small:empty { display: none; } 
 /* The word keeps its place, so that the transport beside it stays still while a project is saved. */
 @media (min-width: 1301px) and (min-height: 481px) { .proj small, .proj small:empty { display: block; min-width: 62px; text-align: left; } }
@@ -577,7 +577,8 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .scene.over .stage { position: relative; flex: 1 0 46dvh; } .scene.over .side { flex: 0 1 auto; overflow-y: auto; background: var(--surface); }
   .over .readout { top: 64px; } .over .cam { bottom: max(12px, env(safe-area-inset-bottom)); left: 10px; right: 10px; justify-content: center; }
   .shut { position: absolute; left: 10px; top: max(10px, env(safe-area-inset-top)); z-index: 2; }
-  .group { display: block; border: 0; } .group > h2 { display: none; }
+  /* The buttons above say which section it is. For a screen reader the heading stays, so that no level is missing. */
+  .group { display: block; position: relative; border: 0; } .group > h2 { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .groups { gap: 6px; padding: 6px 10px; } .groups .seg { flex: 1; } .groups .seg button { flex: 1; padding: 0 6px; } .groups > button { flex: none; padding: 0 10px; }
   .mod { flex-basis: 340px; } .pictures label { height: 44px; max-width: none; } .picks > * { max-width: none; }
   .mod { border-left: 0; padding-inline: 14px; } .dials { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
@@ -646,7 +647,11 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   select, select.small, input:not([type='range'], [type='checkbox'], [type='radio']), textarea, .dial input.dial-type, .quick-one select { font-size: 16px; }
   button.icon { width: 44px; }
   input[type='range'] { height: 40px; } .wheels input { height: 32px; }
-  .dial .dial-value, .learn, .dial input.dial-type { min-height: 34px; }
+  .learn { min-height: 34px; }
+  /* A finger gets more than the eye sees: the label above and the gap below lend some of their height. */
+  .dial .dial-value, .dial input.dial-type { min-width: 44px; min-height: 44px; margin-block: -5px; }
+  .top .menu section > button, .menu a, .pop .panel-menu button, .panel-list label, summary, .skip { min-height: 44px; } .top .menu .menu-top button { width: 44px; }
+  summary, .skip { align-content: center; }
   .steps { min-width: 780px; }
   .port { min-height: 44px; } .port i { width: 17px; height: 17px; } .port.in i { margin-left: -9px; } .port.out i { margin-right: -9px; } .node .node-name { min-height: 44px; }
 }
@@ -769,12 +774,12 @@ input[role='switch'], input[role='switch']::before, input[role='switch']::after 
 @media (max-width: 599px) and (min-height: 481px) { .m-sequence { scroll-padding: 60px 0 10px; } .m-sequence > .transport { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); } }
 /* The line about the sound is read out; on its side a phone has room for the buttons alone. */
 @media (max-height: 480px) and (min-width: 560px) { .deck-bar .slot .gate p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
-@media (max-width: 374px) { .adjust input.adjust-value { padding-inline: 2px; font-size: 21px; } .deck-help .field { flex-basis: 32%; } :is(.main, .slot) > .transport .tempo input { width: 54px; } }
+@media (max-width: 374px) { .adjust input.adjust-value { padding-inline: 2px; font-size: 21px; } .deck-help .field { flex-basis: 32%; } :is(.main, .slot) > .transport { padding-inline: 4px; } :is(.main, .slot) > .transport .tempo input { width: 54px; } }
 @media (pointer: coarse) {
   .more { width: 44px; } .vol .icon, .top .part { min-width: 44px; } .mod .reset { min-width: 44px; margin-right: 8px; }
   .flat-wrap .keys { display: none; } .deck > .keys { height: 116px; }
 }
-@media (pointer: coarse) and (max-width: 419px) { .transport .more { width: 32px; } }
+@media (pointer: coarse) and (min-width: 901px) { .steps-name, .plate .step, .quick-bar .seg button { min-height: 44px; } }
 @media (max-height: 480px) and (min-width: 560px) { .deck-help { gap: 6px 8px; padding: 6px 10px; } .deck-help .field { flex: 0 1 auto; } .deck-help .field select { max-width: 130px; } .deck-help .wheels { flex: 1 1 200px; } }
 /* A tablet on its side: one bar above the keys, and what More shows lies over the instrument. */
 .deck.compact { position: relative; } .compact .deck-bar { flex-wrap: nowrap; padding: 4px 12px; } .compact .oct { margin-right: auto; }
@@ -847,9 +852,9 @@ dialog.all-keys { position: fixed; inset: 0; width: 100%; height: 100%; max-widt
 @media (pointer: coarse) { .divider::before { inset: -9px 0; } .divider.across::before { inset: 0 -9px; } }
 .corner { position: absolute; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 0; background: linear-gradient(135deg, transparent 50%, var(--ink-2) 50% 58%, transparent 58% 70%, var(--ink-2) 70% 78%, transparent 78%); cursor: nwse-resize; touch-action: none; }
 .dragging { cursor: grabbing; } .dragging * { cursor: grabbing !important; } .drop { position: absolute; z-index: 30; display: grid; place-items: center; border: 3px solid var(--signal); background: color-mix(in srgb, var(--signal) 26%, transparent); pointer-events: none; } .drop b { padding: 6px 14px; background: var(--frame); color: var(--on-frame); border-radius: var(--r); }
-.panels { display: grid; gap: 14px; max-width: 460px; } .panels fieldset { border: 0; padding: 0; margin: 0; } .panels legend, .panels p { font-weight: 600; margin-bottom: 6px; padding: 0; } .panels .bar { flex-wrap: wrap; } .top .panels button:not(.icon) { border-color: var(--edge); background: var(--surface-2); }
+.panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 460px; } .panels fieldset { border: 0; padding: 0; margin: 0; } .panels legend, .panels p { font-weight: 600; margin-bottom: 6px; padding: 0; } .panels .bar { flex-wrap: wrap; } .top .panels button:not(.icon) { border-color: var(--edge); background: var(--surface-2); }
 .panel-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; } .panel-list label { display: flex; align-items: center; gap: 8px; min-height: 36px; }
-.own-layouts { display: grid; gap: 4px; } .own-layouts li { display: flex; gap: 4px; } .own-layouts li > :first-child { flex: 1; justify-content: flex-start; min-width: 0; }
+.own-layouts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; } .own-layouts li { display: flex; gap: 4px; } .own-layouts li > :first-child { flex: 1; justify-content: flex-start; min-width: 0; } .own-layouts li > .icon { flex: none; } .own-layouts span { overflow: hidden; text-overflow: ellipsis; }
 /* Where the word has no room, a tick says that the work is saved. */
 .kept { display: none; } @media (min-width: 901px) and (max-width: 1600px) and (min-height: 481px) { .kept { display: grid; flex: none; width: 16px; height: 16px; } }
 .top .modes + .icon { margin-right: auto; border-radius: 0; min-width: 48px; }

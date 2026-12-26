@@ -49,7 +49,7 @@ test('the opened instrument has no automatic accessibility violations', async ({
   await expect(page.getByRole('heading', { name: 'Inside the instrument' })).toBeVisible()
   await check(page)
 })
-for (const b of ['Sound library', 'Phrases and rhythms', 'Motion', 'Songs', 'Lessons', 'Projects', 'Export and record', 'Settings and MIDI', 'I hear nothing', 'How to play', 'Save sound']) {
+for (const b of ['Sound library', 'Samples', 'Phrases and rhythms', 'Motion', 'Songs', 'Lessons', 'Projects', 'Export and record', 'Settings and MIDI', 'I hear nothing', 'How to play', 'Save sound']) {
   test(`dialog ${b} is accessible and closes with Escape`, async ({ page }) => {
     await openFlat(page)
     if (b === 'Save sound') await page.getByRole('button', { name: b }).click()
@@ -60,6 +60,25 @@ for (const b of ['Sound library', 'Phrases and rhythms', 'Motion', 'Songs', 'Les
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 }
+test('Tab goes round in the menu and in a small panel, and never to what they cover', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 450 })
+  await openFlat(page)
+  const inside = (what: string) => page.evaluate((what) => !!document.activeElement?.closest(what), what), opener = page.getByRole('button', { name: 'Menu', exact: true })
+  await opener.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Close menu' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.locator('.menu a').last()).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Close menu' })).toBeFocused()
+  for (let i = 0; i < 34; i++) { await page.keyboard.press('Tab'); expect(await inside('.menu')).toBe(true) }
+  await page.keyboard.press('Escape')
+  await expect(opener).toBeFocused()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('button', { name: 'Panels', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  for (let i = 0; i < 34; i++) { await page.keyboard.press('Tab'); expect(await inside('.pop')).toBe(true) }
+})
 for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1920, 1080], [844, 390]]) {
   test(`fits ${w} by ${h}`, async ({ page }, info) => {
     await page.setViewportSize({ width: w, height: h })

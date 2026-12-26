@@ -20,8 +20,12 @@ export function ChangePanel({ slot, s, z, x, sel, setSel }: At) {
   const tempo = useStore((q) => q.project.tempo), [percent, setPercent] = useState(100), [busy, setBusy] = useState<{ what: string; f: number } | null>(null), stop = useRef<AbortController | null>(null), alive = useRef(true)
   // What is being worked out ends with the editor: nothing changes later that nobody is looking at.
   useEffect(() => { alive.current = true; return () => { alive.current = false; stop.current?.abort() } }, [])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: length and work belong to one recording, and end when another is chosen
+  useEffect(() => { setPercent(100); return () => stop.current?.abort() }, [z.key])
   if (!x) return null
   const same = s.zones.filter((q) => q.key === z.key), [from, to] = used(s.zones, z.key), seconds = (to - from) / x.rate, all = new Set(same.map((q) => q.id)), several = same.length > 1
+  // Switched off only in looks while something is worked out, so that the focus stays on what was pressed. `run` lets nothing in.
+  const wait = !!busy || undefined
   const run = async (what: string, name: string, ids: ReadonlySet<number>, make: Parameters<typeof remake>[5]) => {
     if (busy) return
     if (state().previewing?.startsWith('edit:')) stopPreview()
@@ -42,15 +46,15 @@ export function ChangePanel({ slot, s, z, x, sel, setSel }: At) {
       return stretch(x.data, x.rate, from, to, percent / 100, (f) => { if (alive.current) setBusy({ what: 'Stretch', f }) }, c.signal)
     })
   }
-  const full = () => (peakOf(x.data, from, to) < 1e-4 ? notify('info', 'There is only silence in this stretch, so there is nothing to make louder.') : void run('Full level', 'full level', all, () => normalised(x.data, from, to)!))
+  const full = () => (busy ? undefined : peakOf(x.data, from, to) < 1e-4 ? notify('info', 'There is only silence in this stretch, so there is nothing to make louder.') : void run('Full level', 'full level', all, () => normalised(x.data, from, to)!))
   const fits = LENGTHS.filter((n) => ratio(n) >= FASTEST && ratio(n) <= SLOWEST), guess = guessSteps(seconds, tempo), noFade = several ? 'Only for a recording that a single zone plays' : z.fadeIn || z.fadeOut ? '' : 'Set the fades under Sound first'
   return <div className="ed-cols">
     <p className="help">Each of these makes a new recording and plays it here in place of the first, which stays in the library.{several ? ` All ${same.length} zones of this recording go along, except when you cut one out.` : ''}</p>
     <div className="row">
-      <button type="button" disabled={!!busy || whole || b - a < LEAST} title={whole ? 'All of the recording plays already' : undefined} onClick={() => void run('Cut out', 'cut', new Set([z.id]), () => cutOut(x.data, a, b))}>{sel ? 'Cut out the selection' : 'Cut out the stretch'}</button>
-      <button type="button" disabled={!!busy} onClick={full}>Bring to full level</button>
-      <button type="button" disabled={!!busy} onClick={() => void run('Reverse', 'reversed', all, () => reversed(x.data, from, to))}>Reverse</button>
-      <button type="button" disabled={!!busy || !!noFade} title={noFade || undefined} onClick={() => void run('Fades', 'faded', all, () => faded(x.data, from, to, (z.reverse ? z.fadeOut : z.fadeIn) * x.rate, (z.reverse ? z.fadeIn : z.fadeOut) * x.rate))}>Write the fades into it</button>
+      <button type="button" aria-disabled={wait} disabled={whole || b - a < LEAST} title={whole ? 'All of the recording plays already' : undefined} onClick={() => void run('Cut out', 'cut', new Set([z.id]), () => cutOut(x.data, a, b))}>{sel ? 'Cut out the selection' : 'Cut out the stretch'}</button>
+      <button type="button" aria-disabled={wait} onClick={full}>Bring to full level</button>
+      <button type="button" aria-disabled={wait} onClick={() => void run('Reverse', 'reversed', all, () => reversed(x.data, from, to))}>Reverse</button>
+      <button type="button" aria-disabled={wait} disabled={!!noFade} title={noFade || undefined} onClick={() => void run('Fades', 'faded', all, () => faded(x.data, from, to, (z.reverse ? z.fadeOut : z.fadeIn) * x.rate, (z.reverse ? z.fadeIn : z.fadeOut) * x.rate))}>Write the fades into it</button>
     </div>
     <div className="ed-part">
       <h3>Longer or shorter, at the same pitch</h3>
@@ -60,7 +64,7 @@ export function ChangePanel({ slot, s, z, x, sel, setSel }: At) {
       </div>
       <p className="help">{far ? `Only up to ${LONGEST_STRETCH / 60} minutes can be stretched. Move Start and End closer together first.` : 'Best for drums, chords and single tones. A fast vibrato gets flatter, and soft beginnings blur a little.'}</p>
       {/* One button for both, so that the focus stays where it is. */}
-      <div className="row"><button type="button" className={stretching ? '' : 'primary'} disabled={(!!busy && !stretching) || (!busy && (Math.abs(percent - 100) < 0.01 || far))} onClick={() => (stretching ? stop.current?.abort() : slow())}>{stretching ? 'Cancel' : 'Stretch it'}</button>
+      <div className="row"><button type="button" className={stretching ? '' : 'primary'} aria-disabled={!!busy && !stretching || undefined} disabled={!busy && (Math.abs(percent - 100) < 0.01 || far)} onClick={() => (stretching ? stop.current?.abort() : busy ? undefined : slow())}>{stretching ? 'Cancel' : 'Stretch it'}</button>
         {stretching && <><progress value={busy.f} aria-label="Stretching" /><span>{Math.round(busy.f * 100)}%</span></>}</div>
     </div>
   </div>

@@ -10,6 +10,7 @@ import './ui/styles.css'
 import './ui/tracks.css'
 import './ui/library.css'
 import './ui/editor/editor.css'
+import { holdFocus } from './ui/focus.ts'
 import { openDialog, restoreSettings, restoreSkin } from './ui/ui.ts'
 import { restorePanels } from './ui/work.ts'
 
@@ -22,6 +23,7 @@ void boot(() => (location.hash === '#demo' ? DEMOS[0].build() : starter()))
 void restoreSettings()
 void restorePanels()
 listenKeyboard()
+holdFocus()
 // A link that ends in #sound opens the sound page, for help on a phone.
 if (location.hash === '#sound') openDialog('sound')
 createRoot(document.getElementById('root')!).render(<Rescue><App /></Rescue>)

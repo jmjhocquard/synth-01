@@ -181,7 +181,7 @@ The files for single instruments contain them as they are, also when they are mu
 If an export would be silent, SYNTH-01 says why and does not save the file unless you ask for it.
 
 WAV and AIFF are exact copies, FLAC is an exact copy in a smaller file, and MP3 is small but not exact. **More settings** has the sample rate, bits, stereo or mono, the end and the peak. **Closed loop** lays what rings on after the end over the beginning, so that the file goes round without a gap; many players still leave one in an MP3.
-Under **Where to**, an export or a performance can go into your recordings instead of a file, and an instrument can play it at once.
+Under **Where to**, an export or a performance can go into your samples instead of a file, and an instrument can play it at once.
 
 Version 2.2 opens project files with up to four instruments and eight patterns each. A larger one, or one with recordings, it refuses with a message, and changes nothing.
 

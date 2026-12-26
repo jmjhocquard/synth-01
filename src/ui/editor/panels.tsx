@@ -93,7 +93,7 @@ export function ZoneList({ slot, s, z, x, choose, onAdd }: At & { onAdd(): void 
   const list = useRef<HTMLUListElement>(null), playing = useStore((q) => q.previewing), i = s.zones.findIndex((q) => q.id === z.id)
   // The chosen one comes into view in its list, without moving the page.
   useEffect(() => { const ul = list.current, li = ul?.children[i] as HTMLElement | undefined; if (!ul || !li) return; const y = li.offsetTop - ul.offsetTop; if (y < ul.scrollTop) ul.scrollTop = y; else if (y + li.offsetHeight > ul.scrollTop + ul.clientHeight) ul.scrollTop = y + li.offsetHeight - ul.clientHeight }, [i])
-  const once = (change: Partial<Zone>) => put(slot, withZone(s, z.id, change)), shared = s.zones.some((a, k) => s.zones.some((b, m) => m > k && a.lo <= b.hi && b.lo <= a.hi))
+  const once = (change: Partial<Zone>) => put(slot, withZone(s, z.id, change)), rename = (to: string) => { const name = to.trim(); if (name && name !== z.name) once({ name }) }, shared = s.zones.some((a, k) => s.zones.some((b, m) => m > k && a.lo <= b.hi && b.lo <= a.hi))
   return <div className="ed-zones">
     <ul className="ed-list" ref={list} aria-label="Zones">{s.zones.map((q) => <li key={q.id} className={q.id === z.id ? 'on' : ''}>
       <button type="button" className="ed-zone" aria-pressed={q.id === z.id} onClick={() => choose(q.id)}><b>{q.name}</b><small>{range(q)}</small></button>
@@ -102,7 +102,7 @@ export function ZoneList({ slot, s, z, x, choose, onAdd }: At & { onAdd(): void 
     <div className="row"><button type="button" onClick={onAdd}>Add a recording</button>{s.zones.length > 1 && <button type="button" onClick={() => { const left = s.zones.filter((q) => q.id !== z.id); put(slot, { ...s, zones: left }); choose(left[Math.min(i, left.length - 1)].id) }}>Remove {z.name}</button>}</div>
     {shared && <Choose label="Several on one key" value={s.pick} of={[['turn', 'In turn'], ['chance', 'By chance']]} onChange={(pick) => put(slot, { ...s, pick })} />}
     <details className="ed-more"><summary>Name and keys</summary>
-      <Field label="Name">{(id) => <input id={id} key={`${z.id}:${z.name}`} defaultValue={z.name} maxLength={80} onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== z.name) once({ name }) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />}</Field>
+      <Field label="Name">{(id) => <input id={id} key={`${z.id}:${z.name}`} defaultValue={z.name} maxLength={80} onBlur={(e) => rename(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') rename(e.currentTarget.value) }} />}</Field>
       <div className="ed-pair"><KeyPick label="Lowest key" value={z.lo} onChange={(lo) => once({ lo, hi: Math.max(lo, z.hi) })} /><KeyPick label="Highest key" value={z.hi} onChange={(hi) => once({ hi, lo: Math.min(hi, z.lo) })} /></div>
     </details>
   </div>

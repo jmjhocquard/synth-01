@@ -83,7 +83,7 @@ describe('recordings in an instrument', () => {
   it('one or several are put in by one step of Undo, and are heard at once', async () => {
     const a = (await addRecording([wave()], 44100, 'A')).recording, b = (await addRecording([wave(300)], 44100, 'B')).recording
     playWith([a, b], 'kit')
-    expect([part().sampling!.zones.length, part().params['sampler.sample'], part().params['mixer.sampler']]).toEqual([2, USER_SAMPLE, 0.75])
+    expect([part().sampling!.zones.length, part().params['sampler.sample'], part().params['mixer.sampler']]).toEqual([2, USER_SAMPLE, 1])
     playWith([a, b], 'keyboard')
     expect(part().sampling!.zones).toMatchObject([{ key: a.key, to: 400, hi: 127 }])
     undo(); expect(part().sampling!.zones).toHaveLength(2)
@@ -95,7 +95,7 @@ describe('recordings in an instrument', () => {
     const before = part()
     expect(playWith([src(1)], 'keyboard')).toBe(true)
     const { params: v } = part()
-    expect([v['mixer.a'], v['mixer.b'], v['mixer.sub'], v['mixer.noise'], v['mixer.grains'], v['mixer.sampler'], v['env2.sustain'], v['filter.cutoff']]).toEqual([0, 0, 0, 0, 0, 0.75, 1, 18000])
+    expect([v['mixer.a'], v['mixer.b'], v['mixer.sub'], v['mixer.noise'], v['mixer.grains'], v['mixer.sampler'], v['env2.sustain'], v['filter.cutoff']]).toEqual([0, 0, 0, 0, 0, 1, 1, 18000])
     expect([part().name, part().cables, part().patterns]).toEqual([part().sampling!.zones[0].name, [], before.patterns])
     undo(); expect(part()).toEqual(before)
   })

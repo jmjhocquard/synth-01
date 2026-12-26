@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { X } from '@phosphor-icons/react/dist/csr/X'
 import { endGesture, useStore } from '../state/store.ts'
+import { round } from './focus.ts'
 import { Notices } from './notices.tsx'
 import { openDialog } from './ui.ts'
 
@@ -110,7 +111,7 @@ export function Pop({ label, text, icon, wide, onOpen, children }: { label: stri
   const id = useId(), by = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null)
   return <>
     <button ref={by} type="button" className={text ? undefined : icon ? 'icon' : 'more'} aria-label={text ? undefined : label} title={label} popoverTarget={id}>{icon}{text}{!icon && <CaretDown size={14} weight="bold" />}</button>
-    <div id={id} ref={box} popover="auto" className={wide ? 'pop pop-wide' : 'pop'} role="group" aria-label={label} onBeforeToggle={(e) => { if (e.newState === 'open') onOpen?.(true) }} onToggle={(e) => {
+    <div id={id} ref={box} popover="auto" className={wide ? 'pop pop-wide' : 'pop'} role="group" aria-label={label} onKeyDown={(e) => round(e, box.current!)} onBeforeToggle={(e) => { if (e.newState === 'open') onOpen?.(true) }} onToggle={(e) => {
       if (e.newState !== 'open') onOpen?.(false)
       if (e.newState !== 'open') return
       const b = by.current!.getBoundingClientRect(), p = box.current!, below = b.bottom + 6 + p.offsetHeight <= innerHeight

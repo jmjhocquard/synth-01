@@ -55,7 +55,9 @@
 @media (max-width: 559px) { .wave-pic { width: 84px; } .recs .rec { gap: 10px; padding-inline: 4px; flex-basis: 150px; } .rec-shelves { gap: 8px; } .rec-shelves select { flex: 1 1 0; min-width: 0; } .rec-shelves [role='status'] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .picked .row { width: 100%; flex-wrap: nowrap; } .picked .primary { flex: 1; } .picked p { flex-basis: 100%; } }
 /* On a phone the two smaller buttons are their signs alone, and one line says the rest, so that the list keeps the screen. */
 @media (max-width: 559px), (max-height: 480px) { .picked .row button:not(.primary) { width: 44px; padding: 0; justify-content: center; } .picked .row button:not(.primary) span, .picked .full { display: none; }
-  .picked { padding-block: 8px calc(8px + env(safe-area-inset-bottom)); } .picked p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .picked p b { display: inline; } .picked .brief { display: inline; } }
+  .picked { padding-block: 8px calc(8px + env(safe-area-inset-bottom)); } .picked p { display: flex; align-items: baseline; gap: 0 8px; min-width: 0; } .picked .brief { display: block; min-width: 0; overflow-wrap: anywhere; }
+  /* Only the name gives way: what would be lost, and how many find a key, is always said in full. */
+  .picked p b { flex: 1 1 0; min-width: 64px; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 @media (pointer: coarse) { .rec-shelves .shelves button { min-width: 44px; } .rec-foot summary { min-height: 44px; padding: 12px 0; } }
 @media (max-height: 480px) and (min-width: 560px) { .long-in { height: 84px; } }
 @media (prefers-reduced-motion: reduce) { .rec-more { animation: none; } }

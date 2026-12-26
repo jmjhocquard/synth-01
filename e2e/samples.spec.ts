@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, menu, openFlat, test, turnOn } from './app.ts'
 
 /** A tone in a WAV file of 16 bits. `claims` is the length its header states, in frames. */
@@ -303,4 +303,55 @@ test('from a recording to the editor and back: one that plays already, one of a 
   await expect(page.locator('dialog[open]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect.poll(async () => (await sampling(page))[0]?.[1], { timeout: 15000 }).toBe('Kick 36-36,Bell 37-37')
+})
+
+/** A control that is pressed with the keyboard, and what has the focus once it has gone. */
+async function press(page: Page, what: Locator, then: Locator) {
+  await what.focus()
+  await page.keyboard.press('Enter')
+  await expect(then).toBeFocused()
+}
+test('in the list of samples the keyboard goes on from every button that disappears', async ({ page }) => {
+  page.on('dialog', (d) => void d.accept())
+  await openFlat(page, './')
+  await samples(page)
+  await give(page, [file('Kick.wav', wav(0.3, 60)), file('Bell.wav', wav(1, 700)), file('Rain.wav', wav(0.7, 333)), file('Bad.wav', Buffer.from('nothing'))])
+  await expect(box(page).locator('.recs li')).toHaveCount(3)
+  const b = (name: string) => box(page).getByRole('button', { name, exact: true }), rec = (i: number) => box(page).locator('.recs .rec').nth(i)
+  await press(page, b('Close this message'), b('Import audio').first())
+  await press(page, b('Choose none'), rec(0))
+  await press(page, b('Choose all'), b('Make a kit in instrument A'))
+  await box(page).getByRole('searchbox').fill('Rai')
+  await expect(box(page).locator('.recs li')).toHaveCount(1)
+  await press(page, b('Show all'), box(page).getByRole('searchbox'))
+  await expect(box(page).locator('.recs li')).toHaveCount(3)
+  await b('Name and words of Rain').click()
+  const name = box(page).getByLabel('Name', { exact: true })
+  await name.fill('Drizzle')
+  await press(page, name, name)
+  await expect(row(page, 'Drizzle')).toBeVisible()
+  await expect(b('Name and words of Drizzle')).toHaveAttribute('aria-expanded', 'true')
+  // The row goes only after the list was read again, so the focus is looked at once it has.
+  await box(page).locator('.rec-more').getByRole('button', { name: 'Delete' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(box(page).locator('.recs li')).toHaveCount(2)
+  await expect(rec(0)).toBeFocused()
+  await b('Delete the chosen samples').focus()
+  await page.keyboard.press('Enter')
+  await expect(box(page)).toContainText('No samples yet')
+  await expect(box(page).locator('button:focus, select:focus')).toHaveCount(1)
+})
+test('a phone tells in full what a kit replaces and how many keys there are', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await openFlat(page)
+  await samples(page)
+  await give(page, [file('A very long name of a recording made in the kitchen at night.wav', wav(0.3, 60))])
+  const told = box(page).locator('.picked .brief'), whole = () => told.evaluate((e) => { const r = e.getBoundingClientRect(), p = e.closest('.picked')!.getBoundingClientRect(), n = e.parentElement!.querySelector('b')!; return { fits: r.left >= p.left && r.right <= p.right && e.scrollWidth <= e.clientWidth, short: n.scrollWidth > n.clientWidth } })
+  await expect(told).toHaveText('replaces Late stage piano')
+  expect(await whole()).toEqual({ fits: true, short: true })
+  await give(page, Array.from({ length: 95 }, (_, i) => file(`Hit ${i}.wav`, wav(0.05, 100 + i * 7))))
+  await expect(box(page).locator('.recs li')).toHaveCount(96, { timeout: 90000 })
+  await box(page).getByRole('button', { name: 'Choose all' }).click()
+  await expect(told).toHaveText('first 92 of 96, replaces Late stage piano')
+  expect((await whole()).fits).toBe(true)
 })

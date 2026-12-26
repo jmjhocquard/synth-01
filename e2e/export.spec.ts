@@ -135,7 +135,7 @@ test('a note goes into the recordings and on into a new instrument, which plays 
   await box(page).getByLabel('Name').fill('Out and in again')
   await box(page).getByLabel('Then play it with').selectOption('new')
   await box(page).getByRole('button', { name: 'Make a recording' }).click()
-  await expect(status(page)).toContainText('Out and in again is in your recordings', { timeout: 40000 })
+  await expect(status(page)).toContainText('Out and in again is in your samples', { timeout: 40000 })
   await expect(status(page)).toContainText(`instrument ${'ABCDEFGH'[n]} plays it`)
   expect(await kept(page)).toMatchObject([{ name: 'Out and in again', tags: ['export'] }])
   await page.keyboard.press('Escape')

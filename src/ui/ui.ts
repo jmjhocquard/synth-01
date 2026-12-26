@@ -137,7 +137,8 @@ export function refocus(list: HTMLElement | null, selector: string, i: number) {
 /** When the button that was pressed goes away with its press, gives the focus to what comes next. Only after a press with the keyboard. */
 export function landOn(e: { detail: number }, ...selectors: string[]) {
   if (e.detail) return
-  requestAnimationFrame(() => { for (const s of selectors) { const el = document.querySelector<HTMLElement>(s); if (el?.checkVisibility()) return el.focus() } })
+  // Tried one by one: behind an open window everything can be found, and nothing takes the focus.
+  requestAnimationFrame(() => { for (const el of selectors.flatMap((s) => [...document.querySelectorAll<HTMLElement>(s)])) { if (el.checkVisibility()) el.focus(); if (document.activeElement === el) return } })
 }
 export const openDialog = (dialog: DialogId | null) => setUi({ dialog })
 

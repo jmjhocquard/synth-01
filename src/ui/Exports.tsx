@@ -69,7 +69,7 @@ export function Exports() {
         <Count label="Seconds the key is held" value={out.held} min={HELD.min} max={HELD.max} step={0.05} onChange={(held) => set({ held })} />
         <Slide label="How hard it is struck" value={Math.round(out.force * 127)} min={1} max={127} step={1} text={`${Math.round(out.force * 127)}`} onChange={(v) => set({ force: Math.max(0.01, v / 127) })} />
       </>}
-      <Choice label="Where to" value={out.to} all={[['file', 'A file'], ['library', 'My recordings, to play it again']]} onChange={(v) => set({ to: v })} />
+      <Choice label="Where to" value={out.to} all={[['file', 'A file'], ['library', 'My samples, to play it again']]} onChange={(v) => set({ to: v })} />
       {!library && <Choice label="Format" value={format} all={Object.entries(FORMATS).map(([k, v]) => [k as Format, v] as const)} onChange={(v) => set({ format: v })} />}
     </div>
     {(what === 'some' || what === 'stems') && <fieldset className="stems"><legend>Instruments</legend>{p.parts.map((q, i) => { const slot = slotOf(p, i); return <label key={slot}><input type="checkbox" checked={!off.has(slot)} onChange={(e) => setOff((was) => { const now = new Set(was); if (e.target.checked) now.delete(slot); else now.add(slot); return now })} /><span>{LETTERS[i]} {called(q)}{q.mute ? ', muted' : ''}</span></label> })}
@@ -77,7 +77,7 @@ export function Exports() {
     {library ? <>
       <div className="grid2 out">
         {what !== 'stems' && <Field label="Name">{(id) => <input id={id} value={keep.name} maxLength={80} placeholder={title} onChange={(e) => setKeep({ ...keep, name: e.target.value })} />}</Field>}
-        <Field label="Tag, to find it by">{(id) => <input id={id} value={keep.tag} maxLength={40} placeholder="export" onChange={(e) => setKeep({ ...keep, tag: e.target.value })} />}</Field>
+        <Field label="Words to find it by">{(id) => <input id={id} value={keep.tag} maxLength={300} placeholder="export" onChange={(e) => setKeep({ ...keep, tag: e.target.value })} />}</Field>
         {what !== 'stems' && <Choice label="Then play it with" value={keep.into} all={[['none', 'Nothing yet'], ...(p.parts.length < MAX_PARTS ? [['new', 'A new instrument'] as const] : []), ...p.parts.map((q, i) => [slotOf(p, i), `Instrument ${LETTERS[i]}, ${called(q)}`] as const)]} onChange={(into) => setKeep({ ...keep, into })} />}
       </div>
       <p className="help">Kept exactly as it is rendered, on this device. {what === 'stems' ? 'Each instrument becomes a recording.' : typeof keep.into === 'number' ? 'It takes the place of what that instrument plays now. Undo brings that back.' : ''} Recordings are kept up to {lengthText(longestKept(out.rate))}.</p>
@@ -111,7 +111,7 @@ export function Exports() {
     </div>}
     <p role="status">{done}</p>
     <h3>Record a performance</h3>
-    <p className="help">Records the song and what you play, including knob moves. The metronome and previews are left out. {taping ? '' : library ? 'It goes into your recordings, as chosen above.' : `It is saved as ${FORMATS[format]}, as chosen above, at the sample rate of this device.`}</p>
+    <p className="help">Records the song and what you play, including knob moves. The metronome and previews are left out. {taping ? '' : library ? 'It goes into your samples, as chosen above.' : `It is saved as ${FORMATS[format]}, as chosen above, at the sample rate of this device.`}</p>
     {stranded !== null && <div className="warning" role="alert">
       <p><b>The last recording could not be saved, but it is still here.</b> {stranded}</p>
       <div className="row"><button type="button" onClick={(e) => { void saveTake({ to: 'file', format: 'wav' }); landOn(e, '#tape') }}>Save it as WAV</button><button type="button" onClick={(e) => { dropTake(); landOn(e, '#tape') }}>Let it go</button></div>

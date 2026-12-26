@@ -6,6 +6,7 @@ import { Blueprint } from '@phosphor-icons/react/dist/csr/Blueprint'
 import { Cube } from '@phosphor-icons/react/dist/csr/Cube'
 import { Ear } from '@phosphor-icons/react/dist/csr/Ear'
 import { Export } from '@phosphor-icons/react/dist/csr/Export'
+import { FileAudio } from '@phosphor-icons/react/dist/csr/FileAudio'
 import { FilePlus } from '@phosphor-icons/react/dist/csr/FilePlus'
 import { FloppyDisk } from '@phosphor-icons/react/dist/csr/FloppyDisk'
 import { FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen'
@@ -25,6 +26,7 @@ import { mayLeave, saveNow } from '../state/engine.ts'
 import { edit, openProject, redo, say, state, useStore } from '../state/store.ts'
 import { Slide } from './parts.tsx'
 import { Panic } from './Transport.tsx'
+import { round } from './focus.ts'
 import { openDialog, setSkin, setUi, SKINS, useNarrow, useUi } from './ui.ts'
 
 const REPO = 'https://github.com/jmjhocquard/synth-01'
@@ -46,6 +48,7 @@ export function Menu() {
   const item = (Icon: typeof X, text: string, f: () => void, keys?: string, off?: boolean) => <button type="button" disabled={off} aria-label={text} onClick={go(f)}><Icon size={20} /><span>{text}</span>{keys && !narrow && <small aria-hidden="true">{keys}</small>}</button>
   const link = (text: string, href: string) => <a href={href} target="_blank" rel="noreferrer"><ArrowSquareOut size={20} /><span>{text}</span></a>
   const step = (e: React.KeyboardEvent) => {
+    round(e, box.current!)
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || (e.target as HTMLElement).matches('input')) return
     e.preventDefault()
     const all = [...box.current!.querySelectorAll<HTMLElement>('button:not(:disabled), a, input:checked')], i = all.indexOf(e.target as HTMLElement)
@@ -53,7 +56,7 @@ export function Menu() {
   }
   return <>
     <button type="button" className="icon burger" aria-label="Menu" title="Menu" popoverTarget={id}><List size={22} /></button>
-    <div id={id} ref={box} popover="auto" className="menu" role="group" aria-label="Menu" onKeyDown={step}>
+    <div id={id} ref={box} popover="auto" className="menu" role="group" aria-label="Menu" onKeyDown={step} onToggle={(e) => { if (e.newState === 'open') box.current!.querySelector('button')!.focus() }}>
       <div className="menu-top"><button type="button" className="icon" aria-label="Close menu" onClick={go(() => {})}><X size={20} /></button><b>SYNTH-01</b>{narrow && <Panic />}</div>
       {narrow && <div className="menu-vol"><Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} /></div>}
       <section><h2>Song</h2>
@@ -65,6 +68,7 @@ export function Menu() {
       </section>
       <section><h2>Library</h2>
         {item(Waveform, 'Sound library', () => openDialog('presets'))}
+        {item(FileAudio, 'Samples', () => setUi({ dialog: 'explore', explore: 'samples' }))}
         {item(PianoKeys, 'Phrases and rhythms', () => setUi({ dialog: 'explore', explore: 'phrases' }))}
         {item(WaveSine, 'Motion', () => setUi({ dialog: 'explore', explore: 'motion' }))}
         {item(MusicNotes, 'Songs', () => setUi({ dialog: 'explore', explore: 'songs' }))}

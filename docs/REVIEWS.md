@@ -101,6 +101,30 @@ One review by an agent that had not written them: reading, 97 random walks of up
 | "Save a copy" and Save made an extra project when only another tab had changed it | What was not changed here is not written |
 | Long notes of a MIDI file were cut without a word | The notice says so |
 
+### Interface, phones and accessibility
+One review by an agent that had not written them, in Chromium at seven sizes, in all five skins, with axe-core, keys and touch. Nothing critical or high, and no error in any page. Five medium and ten low findings and one suspicion, all fixed.
+
+| Finding | Fix |
+|---|---|
+| The keyboard lost its place when the pressed control went away or was switched off, in Samples, the editor and the microphone | It goes to the same control, or to the nearest one left in that window |
+| On phones, a long name hid the warning that a sound would be replaced | Only the name is shortened |
+| On phones, nobody was told that a kit holds 92 recordings | The bar says "first 92 of 96" |
+| Undo of the step that brought a recording in left no Redo in the editor | Undo and Redo stay on that page |
+| Tab left the open menu for controls hidden under it | It goes round inside |
+| The bar of an import of several files jumped between empty and full | It goes once through all of them |
+| A long layout name pushed buttons out of the Panels window | The name is shortened |
+| "Saved" had too little contrast on phones in the skin Signal | It is lighter |
+| "Use instead" was called something else for voice control, and was offered for the recording in use | Its name begins with these words, and it is left out there |
+| Samples had other names in Export, and no entry in the menu | One name, and an entry |
+| "By the beat" ran past the edge of small windows | The row wraps |
+| A take that waited opened the editor's microphone page without a reason | The page says why |
+| Some targets for fingers were under 44 px | They are 44 px |
+| A project without a name left an empty button | It says "Untitled" |
+| Two facts of a sample were read as one word, and Shape on phones skipped a heading | Both are separate, and the heading is there |
+| "Too loud" at the microphone was not announced | It is, at most every six seconds |
+
+Not looked at: a real screen reader, a real phone, enlarging only the text.
+
 ## Before v2.2.0
 Two reviews of the finished touch and layout work: one read the code, the other used the app in Chromium with an emulated finger at phone, tablet and desktop sizes. Neither had a real phone.
 

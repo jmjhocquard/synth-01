@@ -10,7 +10,7 @@ import { pause, stopPreview } from '../../state/engine.ts'
 import { type Recording, putRecording } from '../../state/recordings.ts'
 import { notify, say, state, useStore } from '../../state/store.ts'
 import { Field } from '../parts.tsx'
-import { setUi, useUi } from '../ui.ts'
+import { landOn, setUi, useUi } from '../ui.ts'
 import { type Loaded, prepare } from './sound.ts'
 import { clock } from './view.ts'
 import { type Handle, Wave } from './Wave.tsx'
@@ -18,11 +18,12 @@ import { type Handle, Wave } from './Wave.tsx'
 /** A take that nobody has kept or thrown away yet. It outlives the dialog, so that closing it by mistake loses nothing. */
 let left: { take: Take; x: Loaded } | null = null
 export const hasTake = () => !!left
+const WAITED = 'You recorded this earlier, and it is neither kept nor thrown away yet. Back lets it wait and goes on to the instrument.'
 const ENDED = { limit: `The take ended after ${MIC_LIMIT / 60} minutes, which is the most one can hold.`, unplugged: 'The microphone was unplugged, so the take ended there.', hidden: 'The page went out of sight, so the microphone was switched off.' }
 
 /** Records from the microphone, trims the take and keeps it. Nothing is asked for, recorded or played without its own button. */
 export function MicPage({ inZone, onKept, onBack }: { /** The zone the take could go into in place of what it plays. */ inZone?: string; onKept(r: Recording, use: 'add' | 'swap' | 'no'): void; onBack(): void }) {
-  const [mic] = useState(() => new Mic()), [phase, setPhase] = useState<'closed' | 'asking' | 'open' | 'recording' | 'busy'>('closed'), [problem, setProblem] = useState<MicProblem | null>(null), [note, setNote] = useState(''), [treat, setTreat] = useState<Treat>(PLAIN), [device, setDevice] = useState(''), [devices, setDevices] = useState<{ id: string; name: string }[]>([])
+  const [mic] = useState(() => new Mic()), [phase, setPhase] = useState<'closed' | 'asking' | 'open' | 'recording' | 'busy'>('closed'), [problem, setProblem] = useState<MicProblem | null>(null), [note, setNote] = useState(left ? WAITED : ''), [treat, setTreat] = useState<Treat>(PLAIN), [device, setDevice] = useState(''), [devices, setDevices] = useState<{ id: string; name: string }[]>([])
   const [got, setGot] = useState(left), muted = useUi((u) => u.muted), playing = useStore((s) => s.playing), alive = useRef(true)
   const keep = useCallback(async (take: Take | null, said = '') => {
     if (!take) { setNote(said || 'Nothing arrived from the microphone. Try again.'); return }
@@ -47,6 +48,7 @@ export function MicPage({ inZone, onKept, onBack }: { /** The zone the take coul
     }
   }, [mic, keep])
   const open = async (t = treat, d = device) => {
+    if (phase === 'asking' || phase === 'busy') return
     setPhase('asking'); setProblem(null); setNote('')
     const no = await mic.open(t, d)
     if (no === false || !alive.current) return
@@ -57,7 +59,7 @@ export function MicPage({ inZone, onKept, onBack }: { /** The zone the take coul
   }
   const change = (t: Treat, d = device) => { setTreat(t); setDevice(d); if (phase === 'open') void open(t, d) }
   const start = () => { stopPreview(); mic.record(); setPhase('recording'); say('Recording') }
-  const stop = () => { const take = mic.stop(); mic.close(); setPhase('closed'); say('Recording stopped. The microphone is off.'); void keep(take) }
+  const stop = () => { const take = mic.stop(); mic.close(); setPhase('busy'); say('Recording stopped. The microphone is off.'); void keep(take).finally(() => setPhase('closed')) }
   if (got) return <TakePage x={got.x} take={got.take} note={note} inZone={inZone} onKept={(r, use) => { left = null; onKept(r, use) }} onDrop={() => { stopPreview(); left = null; setGot(null); setNote('') }} onBack={onBack} />
   const on = phase === 'open' || phase === 'recording'
   return <div className="ed-mic">
@@ -71,8 +73,8 @@ export function MicPage({ inZone, onKept, onBack }: { /** The zone the take coul
     <div className="row">
       {phase === 'recording' ? <button type="button" className="primary" onClick={stop}><Stop size={18} weight="fill" />Stop</button>
         : phase === 'open' ? <button type="button" className="ed-red" onClick={start}><Dot size={18} weight="fill" />Record</button>
-          : <button type="button" className="primary" disabled={phase === 'asking'} onClick={() => void open()}><Microphone size={18} />{phase === 'asking' ? 'Waiting for the browser' : 'Turn on the microphone'}</button>}
-      {phase === 'open' && <button type="button" onClick={() => { mic.close(); setPhase('closed') }}>Turn it off</button>}
+          : <button type="button" className="primary" aria-disabled={phase === 'asking' || phase === 'busy' || undefined} onClick={() => void open()}><Microphone size={18} />{phase === 'asking' ? 'Waiting for the browser' : phase === 'busy' ? 'Reading the take' : 'Turn on the microphone'}</button>}
+      {phase === 'open' && <button type="button" onClick={(e) => { mic.close(); setPhase('closed'); landOn(e, 'dialog[open] .ed-mic .primary') }}>Turn it off</button>}
       <button type="button" onClick={onBack} disabled={phase === 'recording'}>Back</button>
     </div>
     {phase !== 'recording' && <details className="ed-more"><summary>Settings of the microphone</summary>
@@ -82,15 +84,16 @@ export function MicPage({ inZone, onKept, onBack }: { /** The zone the take coul
     </details>}
   </div>
 }
-/** The level, before and during a recording, and the time. */
+const HOT = 'Too loud. Move away, or turn the microphone down.'
+/** The level, before and during a recording, and the time. That it is too loud is also said, though not at every beat. */
 function Meter({ mic, recording }: { mic: Mic; recording: boolean }) {
   const bar = useRef<HTMLElement>(null), time = useRef<HTMLElement>(null), hot = useRef<HTMLSpanElement>(null)
   useEffect(() => {
-    let raf = 0, shown = 0, over = 0
+    let raf = 0, shown = 0, over = 0, told = Number.NEGATIVE_INFINITY
     const tick = () => {
       const v = mic.level()
       shown = Math.max(v, shown * 0.93)
-      if (v > 0.985) over = performance.now()
+      if (v > 0.985) { over = performance.now(); if (over - told > 6000) { told = over; say(HOT) } }
       // From -60 decibels to full.
       const n = Math.max(0, Math.min(1, 1 + (20 * Math.log10(Math.max(shown, 1e-6))) / 60))
       if (bar.current) { bar.current.style.transform = `scaleX(${n.toFixed(3)})`; bar.current.parentElement!.dataset.level = n.toFixed(3) }
@@ -104,7 +107,7 @@ function Meter({ mic, recording }: { mic: Mic; recording: boolean }) {
   return <div className={recording ? 'ed-meter on' : 'ed-meter'}>
     {recording ? <p className="ed-now"><i aria-hidden="true" />Recording <b ref={time} /> <small>of {MIC_LIMIT / 60} minutes at most</small></p> : <p>The microphone is on. Nothing is recorded yet.</p>}
     <div className="ed-level" role="img" aria-label="Level of the microphone"><i ref={bar} /></div>
-    <span ref={hot} className="ed-hot">Too loud. Move away, or turn the microphone down.</span>
+    <span ref={hot} className="ed-hot" aria-hidden="true">{HOT}</span>
   </div>
 }
 /** The take: what is kept of it, its name, and where it goes. */
@@ -115,7 +118,9 @@ function TakePage({ x, take, note, inZone, onKept, onDrop, onBack }: { x: Loaded
     { id: 'to', name: 'End', flag: 'End', at: cut[1], row: 'top', side: -1, snaps: true, move: (f) => setCut(([a]) => [a, Math.max(f, a + LEAST)]) },
   ]
   const zone = { ...wholeZone({ key: x.key, name: 'the take', frames }), from: cut[0], to: cut[1] }
+  // Switched off only in looks while it is stored, so that the focus stays on what was pressed.
   const keep = async (use: 'add' | 'swap' | 'no') => {
+    if (busy) return
     setBusy(true)
     if (state().previewing?.startsWith('edit:')) stopPreview()
     try { const { recording } = await putRecording(await packSound(take.data.map((d) => d.slice(cut[0], cut[1]) as Float32Array<ArrayBuffer>), take.rate, undefined, true), name.trim() || 'Take', ['Microphone']); onKept(recording, use) } catch (e) { setBusy(false); notify('error', e instanceof Error && e.message ? e.message : 'The take could not be stored.') }
@@ -127,11 +132,11 @@ function TakePage({ x, take, note, inZone, onKept, onDrop, onBack }: { x: Loaded
     <Wave x={x} zones={[zone]} chosen={zone} handles={handles} sel={sel} setSel={setSel} cursor={cursor} setCursor={setCursor} what="Hear the take">{sel && <button type="button" onClick={() => { setCut(sel); setSel(null) }}>Keep only this</button>}</Wave>
     <Field label="Name">{(id) => <input id={id} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}</Field>
     <div className="row">
-      <button type="button" className="primary" disabled={busy} onClick={() => void keep('add')}>{inZone ? 'Keep and add to the instrument' : 'Keep and play it on the keys'}</button>
-      {inZone && <button type="button" disabled={busy} onClick={() => void keep('swap')}>Keep and use it for {inZone}</button>}
-      <button type="button" disabled={busy} onClick={() => void keep('no')}>Only keep it</button>
-      <button type="button" disabled={busy} onClick={onDrop}>Throw it away</button>
-      <button type="button" disabled={busy} onClick={onBack}>Back</button>
+      <button type="button" className="primary" aria-disabled={busy || undefined} onClick={() => void keep('add')}>{inZone ? 'Keep and add to the instrument' : 'Keep and play it on the keys'}</button>
+      {inZone && <button type="button" aria-disabled={busy || undefined} onClick={() => void keep('swap')}>Keep and use it for {inZone}</button>}
+      <button type="button" aria-disabled={busy || undefined} onClick={() => void keep('no')}>Only keep it</button>
+      <button type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) onDrop() }}>Throw it away</button>
+      <button type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) onBack() }}>Back</button>
     </div>
     <p className="help">Kept recordings are in the library on this device. Only what lies between Start and End is kept.</p>
   </div>

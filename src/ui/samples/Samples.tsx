@@ -19,7 +19,7 @@ import { notify, say, state, useStore } from '../../state/store.ts'
 import { letter } from '../library.ts'
 import { Field, Slide } from '../parts.tsx'
 import { Target, useQuietEnd } from '../Places.tsx'
-import { refocus, setUi, useUi } from '../ui.ts'
+import { landOn, refocus, setUi, useUi } from '../ui.ts'
 import { AUDIO, bring, bringOlder, changed, hear, hearId, older, putInPlace, reason, useBring } from './import.ts'
 import { editRecording, playedBy } from './editing.ts'
 import { Wave } from './Wave.tsx'
@@ -65,13 +65,14 @@ async function remove(all: readonly Recording[]): Promise<boolean> {
 /** What of its own an instrument would lose to another recording, in words. */
 const instead = (p: ProjectPart) => (!samples(p) ? p.name : p.sampling ? listed([...new Set(p.sampling.zones.map((z) => z.name))], 2) : p.sampleKey ? p.sampleName || 'its sample' : '')
 /** One recording: hearing it, choosing it, and what is known of it. */
-function Row({ r, at, on, by, removed }: { r: Recording; /** Its place among the chosen, from 1, or 0. */ at: number; /** The chosen instrument plays it. */ on: boolean; by: string[]; removed: () => void }) {
+function Row({ r, at, on, by, beside }: { r: Recording; /** Its place among the chosen, from 1, or 0. */ at: number; /** The chosen instrument plays it. */ on: boolean; by: string[]; /** The row that is next when this one goes. */ beside: () => HTMLElement | null | undefined }) {
   const playing = useStore((s) => s.previewing === hearId(r.key)), [more, setMore] = useState(false), id = useId(), focus = useStore((s) => s.focus), [name, setName] = useState(r.name), [tags, setTags] = useState(r.tags.join(', '))
   const save = (to: Parameters<typeof change>[1]) => change(r.key, to).then(changed, (e) => notify('error', reason(e)))
   // Each by itself: saving the name must not take back the words that are being typed meanwhile.
   const words = r.tags.join(', ')
   useEffect(() => setName(r.name), [r.name])
   useEffect(() => setTags(words), [words])
+  const rename = () => { if (name.trim() && name !== r.name) void save({ name }); else setName(r.name) }, retag = () => { if (tags !== words) void save({ tags: tags.split(',') }) }
   const was = useStore((s) => instead(s.project.parts[s.focus])), edit = () => {
     if (!on) playWith([r], 'keyboard', focus)
     editRecording(r.key, () => useBring.setState({ back: r.key }))
@@ -85,17 +86,17 @@ function Row({ r, at, on, by, removed }: { r: Recording; /** Its place among the
     <button type="button" className="icon hear" aria-pressed={playing} aria-label={playing ? `Stop ${r.name}` : `Hear ${r.name}`} title={playing ? 'Stop' : 'Hear it as it is'} onClick={() => void hear(r)}>{playing ? <Stop size={16} weight="fill" /> : <Play size={16} weight="fill" />}</button>
     <button type="button" className="rec" aria-pressed={at > 0} onClick={() => pressed(r.key)}>
       <span className="rec-pic"><Wave shape={r.shape} />{at > 0 && <i>{at}</i>}</span>
-      <span className="rec-text"><b>{r.name}</b><small>{facts(r)}</small>{(on || r.tags.length > 0) && <small>{on && <span className="there"><Check size={14} weight="bold" /> In instrument {letter(focus)}</span>}{r.tags.join(', ')}</small>}</span>
+      <span className="rec-text"><b>{r.name}</b><small>{facts(r)}</small>{(on || r.tags.length > 0) && <small>{on && <span className="there"><Check size={14} weight="bold" /> In instrument {letter(focus)}{r.tags.length > 0 && <span className="sr">, </span>}</span>}{r.tags.join(', ')}</small>}</span>
     </button>
     <button type="button" className="icon star" aria-pressed={r.star} aria-label={`${r.name}, favourite`} onClick={() => void save({ star: !r.star })}><Star size={18} weight={r.star ? 'fill' : 'regular'} /></button>
     <button type="button" className="icon" aria-expanded={more} aria-controls={id} aria-label={`Name and words of ${r.name}`} title="Name, words, delete" onClick={() => setMore(!more)}><CaretDown size={18} className="turn" /></button>
     {more && <div id={id} ref={inner} className="rec-more">
-      <Field label="Name">{(x) => <input id={x} value={name} maxLength={80} autoComplete="off" onChange={(e) => setName(e.target.value)} onBlur={() => { if (name.trim() && name !== r.name) void save({ name }); else setName(r.name) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />}</Field>
-      <Field label="Words to find it by">{(x) => <input id={x} value={tags} maxLength={300} autoComplete="off" placeholder="rain, field, low" onChange={(e) => setTags(e.target.value)} onBlur={() => { if (tags !== words) void save({ tags: tags.split(',') }) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />}</Field>
+      <Field label="Name">{(x) => <input id={x} value={name} maxLength={80} autoComplete="off" onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === 'Enter') rename() }} />}</Field>
+      <Field label="Words to find it by">{(x) => <input id={x} value={tags} maxLength={300} autoComplete="off" placeholder="rain, field, low" onChange={(e) => setTags(e.target.value)} onBlur={retag} onKeyDown={(e) => { if (e.key === 'Enter') retag() }} />}</Field>
       <p>{by.length ? `Used by ${by.join('; and by ')}.` : 'No project and no sound uses it.'} Added {new Date(r.added).toLocaleDateString()}.{r.channels === 2 ? ' It is kept in stereo and plays in mono for now.' : ''}{!on && was ? ` To be edited it takes the place of ${was} in instrument ${letter(focus)}; Undo brings that back.` : ''}</p>
       <div className="row">
         <button type="button" onClick={edit}><PencilSimple size={18} /> {on ? 'Edit' : `Play it in instrument ${letter(focus)} and edit it`}</button>
-        <button type="button" onClick={() => void remove([r]).then((gone) => { if (gone) removed() })}><Trash size={18} /> Delete</button>
+        <button type="button" onClick={() => { const next = beside(); void remove([r]).then((gone) => { if (gone) next?.focus() }) }}><Trash size={18} /> Delete</button>
       </div>
     </div>}
   </li>
@@ -186,21 +187,21 @@ export function Samples() {
         <div className="shelves" role="group" aria-label="Collection">{(['All', 'Favourites', 'Unused'] as const).map((s) => <button key={s} type="button" className="small" aria-pressed={s === shelf} onClick={() => setShelf(s)}>{s}</button>)}</div>
         <select aria-label="Order" value={order} onChange={(e) => setOrder(e.target.value as Order)}><option value="newest">Newest first</option><option value="name">By name</option><option value="longest">Longest first</option></select>
         <span role="status">{count(found.length, 'sample')}</span>
-        {found.length > 1 && found.some((r) => !chosen.includes(r.key)) && <button type="button" className="small" onClick={() => useBring.setState({ chosen: [...picked.map((r) => r.key), ...found.filter((r) => !chosen.includes(r.key)).map((r) => r.key)] })}>Choose all</button>}
-        {narrowed && <button type="button" className="small" onClick={all}>Show all</button>}
+        {found.length > 1 && found.some((r) => !chosen.includes(r.key)) && <button type="button" className="small" onClick={(e) => { useBring.setState({ chosen: [...picked.map((r) => r.key), ...found.filter((r) => !chosen.includes(r.key)).map((r) => r.key)] }); landOn(e, 'dialog[open] .picked .primary') }}>Choose all</button>}
+        {narrowed && <button type="button" className="small" onClick={(e) => { all(); landOn(e, 'dialog[open] .rec-top [type="search"]') }}>Show all</button>}
       </div>
-      <ul className="recs" ref={list} tabIndex={-1} aria-label="Samples">{found.map((r, i) => <Row key={r.key} r={r} at={chosen.indexOf(r.key) + 1} on={mine.has(r.key)} by={usedBy([r.key], known.by, open)} removed={() => refocus(list.current, '.rec', i)} />)}</ul>
+      <ul className="recs" ref={list} tabIndex={-1} aria-label="Samples">{found.map((r, i) => <Row key={r.key} r={r} at={chosen.indexOf(r.key) + 1} on={mine.has(r.key)} by={usedBy([r.key], known.by, open)} beside={() => list.current?.children[i + 1 < found.length ? i + 1 : i - 1]?.querySelector<HTMLElement>('.rec')} />)}</ul>
       {!found.length && <p className="help">{shelf === 'Favourites' && !q && !tag ? 'No favourites yet. Press the star beside a sample to keep it here.' : shelf === 'Unused' && !q && !tag ? 'Every sample is used by a project or a sound.' : 'No sample fits all of this.'}</p>}
       <details className="rec-foot"><summary>Space and volume</summary>
         <p>{count(rows.length, 'sample')} {rows.length === 1 ? 'takes' : 'take'} {size(rows.reduce((n, r) => n + r.size, 0))}.{Number.isFinite(known.free) ? ` This browser has room for about ${size(known.free)} more.` : ''} Everything stays on this device. Clearing site data removes it, so export the projects you want to keep: their files bring their recordings along.</p>
         <Slide label="Volume of listening" value={loud} min={0.1} max={1} step={0.05} text={`${Math.round(loud * 100)}%`} onChange={(v) => setUi({ previewLevel: v })} />
       </details>
     </>}
-    {picked.length > 0 && <Chosen picked={picked} none={none} />}
+    {picked.length > 0 && <Chosen picked={picked} none={none} back={() => refocus(list.current, '.rec', found.findIndex((r) => chosen.includes(r.key)))} />}
   </>
 }
 /** What can be done with the chosen recordings. Nothing is put into an instrument before this is pressed. */
-function Chosen({ picked, none }: { picked: Recording[]; none: () => void }) {
+function Chosen({ picked, none, back }: { picked: Recording[]; none: () => void; /** Gives the focus to the first of them in the list, when this bar goes away. */ back: () => void }) {
   const focus = useStore((s) => s.focus), part = useStore((s) => s.project.parts[s.focus]), one = picked.length === 1, room = Math.min(MAX_ZONES, 128 - FIRST_KEY), used = Math.min(room, picked.length)
   const was = instead(part), playing = playedBy(part).size > 0, same = playing && (one ? part.sampling?.zones.length === 1 && part.sampling.zones[0].key === picked[0].key : part.sampling?.zones.map((z) => z.key).join() === picked.slice(0, room).map((r) => r.key).join())
   const put = () => {
@@ -208,13 +209,14 @@ function Chosen({ picked, none }: { picked: Recording[]; none: () => void }) {
     playWith(picked, one ? 'keyboard' : 'kit', focus)
     notify('info', one ? `Instrument ${letter(focus)} plays ${picked[0].name}, over the whole keyboard.` : `Instrument ${letter(focus)} has a kit of ${used} samples, from ${noteName(FIRST_KEY)} up.`)
   }
-  const brief = same ? `plays in ${letter(focus)}` : was ? `replaces ${was}` : picked.length > room ? `keys for the first ${room}` : one ? 'over the whole keyboard' : `a key each from ${noteName(FIRST_KEY)} up`
+  const most = picked.length > room ? `first ${room} of ${picked.length}` : ''
+  const brief = [most, same ? `${one ? 'plays' : 'play'} in ${letter(focus)}` : was ? `replaces ${was}` : one ? 'over the whole keyboard' : `a key each from ${noteName(FIRST_KEY)} up`].filter(Boolean).join(', ')
   return <section className="picked" aria-label="Chosen samples">
-    <p><b>{one ? picked[0].name : `${picked.length} chosen`}</b> <span className="full">{same ? `Instrument ${letter(focus)} plays ${one ? 'it' : 'them'}.` : <>{one ? `Plays over the whole keyboard, and as it was recorded on ${noteName(60)}.` : `Each gets a key of its own from ${noteName(FIRST_KEY)} up, in the order you chose them.`}{picked.length > room ? ` There are keys for the first ${room}.` : ''}{was ? ` It takes the place of ${was}; Undo brings that back.` : ''}</>}</span><span className="brief">{brief}</span></p>
+    <p><b>{one ? picked[0].name : `${picked.length} chosen`}</b> <span className="full">{same ? `Instrument ${letter(focus)} plays ${most ? `the ${most}` : one ? 'it' : 'them'}.` : <>{one ? `Plays over the whole keyboard, and as it was recorded on ${noteName(60)}.` : `Each gets a key of its own from ${noteName(FIRST_KEY)} up, in the order you chose them.`}{picked.length > room ? ` There are keys for the first ${room}.` : ''}{was ? ` It takes the place of ${was}; Undo brings that back.` : ''}</>}</span><span className="brief">{brief}</span></p>
     <div className="row">
       <button type="button" className="primary" aria-disabled={same || undefined} onClick={put}>{one ? `Play it in instrument ${letter(focus)}` : `Make a kit in instrument ${letter(focus)}`}</button>
-      <button type="button" aria-label="Delete the chosen samples" onClick={() => void remove(picked)}><Trash size={18} /><span>Delete</span></button>
-      <button type="button" aria-label="Choose none" onClick={none}><X size={18} /><span>Choose none</span></button>
+      <button type="button" aria-label="Delete the chosen samples" onClick={(e) => { const keys = !e.detail; void remove(picked).then((gone) => { if (gone && keys) back() }) }}><Trash size={18} /><span>Delete</span></button>
+      <button type="button" aria-label="Choose none" onClick={(e) => { if (!e.detail) back(); none() }}><X size={18} /><span>Choose none</span></button>
     </div>
   </section>
 }

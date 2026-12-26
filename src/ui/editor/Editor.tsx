@@ -1,5 +1,3 @@
-import { ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
-import { ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { USER_SAMPLE } from '../../dsp/samples.ts'
 import { addCut, cutAt, dropCut, equalParts, moveCut } from '../../sampling/slices.ts'
@@ -9,11 +7,12 @@ import { noteName } from '../../music/theory.ts'
 import { stopPreview } from '../../state/engine.ts'
 import type { Recording } from '../../state/recordings.ts'
 import { zonesToEdit } from '../../state/sampling.ts'
-import { letterOf, notify, placeOf, redo, say, seat, setParam, state, undo, useStore } from '../../state/store.ts'
+import { letterOf, notify, placeOf, say, seat, setParam, state, useStore } from '../../state/store.ts'
 import { Dialog, Field } from '../parts.tsx'
 import { openDialog, useNarrow } from '../ui.ts'
 import { asked } from '../samples/editing.ts'
 import { marksFor, mine as instrument, only, put, recut, wake, withZone, wouldStray } from './act.ts'
+import { Again } from './Again.tsx'
 import { ChangePanel } from './Change.tsx'
 import { type At, KeyMap, LoopPanel, SoundPanel, ZoneList } from './panels.tsx'
 import { forget, useSound } from './sound.ts'
@@ -58,7 +57,7 @@ export function SamplingDialog() {
       {trouble && <p className="warning" role="alert">{trouble}</p>}
       {s === undefined ? <p role="status">Loading</p>
         : page === 'mic' ? <MicPage inZone={chosen?.name} onBack={() => setPage(s ? 'edit' : 'pick')} onKept={(r, use) => { if (use === 'no') say(`${r.name} is kept in the library`); else bring(r, use === 'swap'); setPage(s || use !== 'no' ? 'edit' : 'pick') }} />
-          : !s || page === 'pick' ? <Pick swap={chosen?.name} onUse={(r, instead) => { bring(r, instead); setPage('edit') }} onMic={() => setPage('mic')} onBack={s ? () => setPage('edit') : undefined} />
+          : !s || page === 'pick' ? <Pick swap={chosen} onUse={(r, instead) => { bring(r, instead); setPage('edit') }} onMic={() => setPage('mic')} onBack={s ? () => setPage('edit') : undefined} />
             : <Edit slot={slot} s={s} id={chosen!.id} setId={setId} onAdd={() => setPage('pick')} />}
     </div>
   </Dialog>
@@ -68,7 +67,7 @@ function Edit({ slot, s, id, setId, onAdd }: { slot: number; s: Sampling; id: nu
   const narrow = useNarrow(), z = s.zones.find((q) => q.id === id) ?? s.zones[0], { x, failed } = useSound(z.key)
   const [tab, setTab] = useState<Tab>('sound'), [sel, setSel] = useState<[number, number] | null>(null), [cursor, setCursor] = useState(0), [why, setWhy] = useState('')
   const [plan, setPlan] = useState<Plan>(PLAN), [proposed, setProposed] = useState<readonly number[]>([]), [ask, setAsk] = useState<Question | null>(null)
-  const past = useStore((q) => q.past.length), future = useStore((q) => q.future.length), way = wayOf(s), focused = useStore((q) => q.focus === placeOf(slot, q.project)), here = !narrow && tab === 'keys' ? 'sound' : tab
+  const way = wayOf(s), focused = useStore((q) => q.focus === placeOf(slot, q.project)), here = !narrow && tab === 'keys' ? 'sound' : tab
   // A place in one recording means nothing in another.
   const key = useRef(z.key)
   useEffect(() => { if (key.current !== z.key) { key.current = z.key; setSel(null); setCursor(0) } }, [z.key])
@@ -125,14 +124,14 @@ function Edit({ slot, s, id, setId, onAdd }: { slot: number; s: Sampling; id: nu
   }
   const panels: Record<Tab, () => React.ReactNode> = {
     keys: () => <ZoneList {...at} onAdd={onAdd} />, sound: () => <SoundPanel {...at} />, loop: () => <LoopPanel {...at} />,
-    slices: () => <SlicePanel {...at} plan={plan} setPlan={setPlan} setProposed={setProposed} change={change} />, change: () => <ChangePanel key={z.key} {...at} />,
+    slices: () => <SlicePanel {...at} plan={plan} setPlan={setPlan} setProposed={setProposed} change={change} />, change: () => <ChangePanel {...at} />,
   }
   return <>
     <Rest slot={slot} s={s} />
     <div className="ed-top">
       <Field label="How it plays">{(f) => <select id={f} value={way ?? ''} disabled={!x} onChange={(e) => go(e.target.value as WayId)}>{!way && <option value="">Your own arrangement</option>}{WAYS.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>}</Field>
       <p className="help" role="status">{why || (WAYS.find((w) => w.id === way)?.says ?? 'Every zone plays the keys you gave it.')}</p>
-      <span className="ed-undo"><button type="button" className="icon" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!past} onClick={undo}><ArrowCounterClockwise size={20} /></button><button type="button" className="icon" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!future} onClick={redo}><ArrowClockwise size={20} /></button></span>
+      <Again />
     </div>
     {x ? <Wave x={x} zones={mine} live={focused} chosen={z} handles={handles} cuts={cuts} proposed={proposed} showLoop={here === 'loop'} sel={sel} setSel={setSel} cursor={Math.min(cursor, frames)} setCursor={setCursor} what={s.zones.length > 1 ? `Hear ${z.name}` : 'Hear the stretch'}
       onPress={(f) => { const q = mine.find((a) => f >= a.from && f < a.to); if (q && q.id !== z.id) setId(q.id) }}>
@@ -156,7 +155,7 @@ function Edit({ slot, s, id, setId, onAdd }: { slot: number; s: Sampling; id: nu
 interface Question { notes: number; patterns: number; for: Sampling; then(along: boolean): void }
 function Ask({ notes, patterns, then, cancel }: Question & { cancel(): void }) {
   const box = useRef<HTMLDivElement>(null), n = notes === 1 ? 'One written note' : `${notes} written notes`
-  useEffect(() => { const back = document.activeElement as HTMLElement | null; box.current?.querySelector('button')?.focus({ preventScroll: true }); box.current?.scrollIntoView({ block: 'nearest' }); return () => back?.focus?.({ preventScroll: true }) }, [])
+  useEffect(() => { const back = document.activeElement as HTMLElement | null; box.current?.querySelector('button')?.focus({ preventScroll: true }); box.current?.scrollIntoView({ block: 'nearest' }); return () => { if (back?.isConnected) back.focus({ preventScroll: true }) } }, [])
   return <div className="ed-ask" ref={box} role="alertdialog" aria-label="Notes would play other slices" aria-describedby="ed-ask" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() } }}>
     <p id="ed-ask"><b>Some slices get other keys by this.</b> {n}{patterns > 1 ? ` in ${patterns} patterns` : ''} would then play another slice.</p>
     <div className="row"><button type="button" className="primary" onClick={() => then(true)}>Move the notes along</button><button type="button" onClick={() => then(false)}>Leave the notes</button><button type="button" onClick={cancel}>Cancel</button></div>

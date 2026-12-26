@@ -47,6 +47,8 @@ export async function busy<T>(title: string, job: (w: Job) => Promise<T>): Promi
   const t = setTimeout(() => change({ shown: true }), 600)
   try { return await job({ signal: c.signal, progress: (f) => change({ f }), say: (text, f = null) => change({ text, f }) }) } finally { clearTimeout(t); set({ work: null }) }
 }
+/** The share of one of several, as a share of them all. */
+const among = (w: Job, over: () => number, of: number): Job => ({ ...w, progress: (f) => w.progress((over() + f) / of), say: (text, f) => w.say(text, (over() + (f ?? 0)) / of) })
 /** Writes a file that may bring recordings along, and says which of them it had to leave out. */
 export async function giveFile(title: string, make: (w: Job) => Promise<Packed>) {
   const got = await busy(title, make).catch((e) => { if (!stopped(e)) notify('error', reason(e)); return null })
@@ -87,8 +89,10 @@ export async function bring(files: readonly File[]) {
   if (!files.length) return
   void askToKeep().catch(() => {})
   const added: Recording[] = [], problems: Said[] = [], notes: Said[] = [], long: { file: File; look: Look }[] = []
-  let halted = false
-  const went = await busy(files.length === 1 ? `Importing ${files[0].name}` : `Importing ${files.length} files`, async (w) => {
+  let halted = false, over = 0
+  const went = await busy(files.length === 1 ? `Importing ${files[0].name}` : `Importing ${files.length} files`, async (one) => {
+    // The bar goes once through all of the files, not once through each.
+    const w = files.length > 1 ? among(one, () => over, files.length) : one
     const take = async (file: File, look: Look, from: number, to: number) => {
       await roomFor(look, to - from)
       const { kept, missing } = await takeStretch(file, look, from, to, w), name = bare(file.name), { recording, known } = await putRecording(kept, name)
@@ -105,13 +109,15 @@ export async function bring(files: readonly File[]) {
           if (look.seconds > longest(look)) long.push({ file, look })
           else await take(file, look, 0, look.seconds)
         })
+        if (!long.some((x) => x.file === file)) over++
       }
       for (const [i, x] of long.entries()) {
         const at = await choose(x.file, x.look, long.length - i - 1, w.signal)
         if (at === 'stop') break
-        if (at === 'skip') continue
+        if (at === 'skip') { over++; continue }
         w.say(x.file.name)
         await each(x.file, () => take(x.file, x.look, at.from, at.to))
+        over++
         forgetFile()
       }
     } catch (e) { if (!stopped(e)) throw e; halted = true } finally { forgetFile() }
@@ -176,9 +182,10 @@ export async function older(): Promise<string[]> {
 /** Puts a copy of it into the list. The old one stays where it is, for the projects that play it and for a return to version 2.2. */
 export async function bringOlder() {
   const added: string[] = [], failed: string[] = []
-  await busy('Adding your older samples', async (w) => {
+  await busy('Adding your older samples', async (one) => {
     const keys = await older(), done = (await getSetting<string[]>(BROUGHT)) ?? []
     for (const [i, key] of keys.entries()) {
+      const w = among(one, () => i, keys.length)
       w.signal.throwIfAborted()
       const row = await db.samples.get(key), s = await loadSample(key), name = row?.name ?? 'Sample'
       w.say(`${i + 1} of ${keys.length}: ${name}`)

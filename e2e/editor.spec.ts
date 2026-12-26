@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, menu, openFlat, test, view } from './app.ts'
 
 /** Chromium brings a microphone for tests, which beeps, and allows it without asking. */
@@ -206,6 +206,43 @@ test('stretches into a new recording, and Cancel leaves everything as it was', a
   await expect.poll(() => at(page, 'End')).toBe(end)
 })
 
+/** Presses with the keyboard, and looks where the focus is once what was pressed has gone. */
+async function press(page: Page, what: Locator, then: Locator) {
+  await what.focus()
+  await page.keyboard.press('Enter')
+  await expect(then).toBeFocused()
+}
+test('the keyboard goes on from every button that disappears', async ({ page }) => {
+  await open(page)
+  const wave = handle(page, 'Place in the recording'), tabs = (name: string) => box(page).getByRole('navigation', { name: 'Settings' }).getByRole('button', { name, exact: true }).click()
+  const select = async () => { await wave.focus(); await page.keyboard.press('Home'); await page.keyboard.press('PageUp'); await page.keyboard.down('Shift'); for (let i = 0; i < 3; i++) await page.keyboard.press('PageUp'); await page.keyboard.up('Shift') }
+  await tabs('Loop')
+  await select()
+  await press(page, button(page, 'Loop the selection'), button(page, 'Back and forth'))
+  await select()
+  await press(page, button(page, 'Play only this'), box(page).locator('.ed-sound button:focus'))
+  await tabs('Slices')
+  await press(page, button(page, /^Cut into \d+ slices$/), box(page).getByLabel('The loop is this long'))
+  await button(page, 'Equal parts').click()
+  await press(page, button(page, 'Keep the slices as they are'), box(page).getByLabel('The loop is this long'))
+  // Made anew, with all of the panel, once the reversed recording is there.
+  await tabs('Change')
+  await button(page, 'Reverse').evaluate((b) => { b.dataset.old = '1' })
+  await button(page, 'Reverse').focus()
+  await page.keyboard.press('Enter')
+  await expect(button(page, 'Reverse')).not.toHaveAttribute('data-old', { timeout: 20000 })
+  await expect(button(page, 'Reverse')).toBeFocused()
+  await press(page, button(page, 'Add a recording'), button(page, 'Back'))
+  await press(page, button(page, 'Back'), box(page).locator('.ed :focus'))
+  // As far back as it goes: the instrument has no recording any more, and Redo is at hand.
+  await button(page, 'Undo').focus()
+  while (await button(page, 'Undo').isEnabled()) await page.keyboard.press('Enter')
+  await expect(box(page).getByText('This instrument plays no recording of your own yet.')).toBeVisible()
+  await expect(button(page, 'Redo')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(handle(page, 'Start')).toBeVisible()
+})
+
 test.describe('microphone', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium has a microphone for tests')
   /** Counts how often the microphone is asked for, and keeps what the browser gives. */
@@ -294,6 +331,26 @@ test.describe('microphone', () => {
     await expect(box(page).locator('.ed-list')).toContainText('Take')
   })
 
+  test('is worked with the keyboard alone, and says that it is too loud', async ({ page }) => {
+    await spy(page)
+    await toMic(page)
+    await press(page, button(page, 'Turn on the microphone'), button(page, 'Record'))
+    // The microphone for tests beeps as loud as it can.
+    await expect(box(page).getByRole('status').filter({ hasText: 'Too loud.' })).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await expect(button(page, 'Stop')).toBeFocused()
+    await page.waitForTimeout(900)
+    await page.keyboard.press('Enter')
+    await expect(box(page).getByText('Your take')).toBeVisible()
+    await expect(box(page).locator('.ed-mic :focus')).toHaveCount(1)
+    // Closed and opened again, it says why the take is there.
+    await button(page, 'Close').click()
+    await page.getByRole('button', { name: 'Edit the recording' }).first().click()
+    await expect(box(page).getByText('You recorded this earlier')).toBeVisible()
+    await press(page, button(page, 'Only keep it'), box(page).locator('.ed :focus'))
+    await expect(box(page).getByText('Your take')).toHaveCount(0)
+  })
+
   test('says what to do when it is refused', async ({ page }) => {
     await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')) })
     await toMic(page)
@@ -353,6 +410,13 @@ test('nothing in the editor fails the accessibility scan', async ({ page }) => {
 
 test.describe('on a phone', () => {
   test.use({ hasTouch: true })
+  test('one Undo too many is taken back in the window', async ({ page }) => {
+    await open(page, 2.1, hits, { width: 390, height: 664 })
+    while (await button(page, 'Undo').isEnabled()) await button(page, 'Undo').tap()
+    await expect(box(page).getByText('This instrument plays no recording of your own yet.')).toBeVisible()
+    await button(page, 'Redo').tap()
+    await expect(handle(page, 'Start')).toBeVisible()
+  })
   for (const [width, height] of [[390, 844], [844, 390]]) test(`${width} by ${height}: everything can be reached and taken with a finger`, async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'only Chromium takes two fingers from a test')
     await open(page, 2.1, hits, { width, height })
