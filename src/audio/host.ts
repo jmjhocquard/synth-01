@@ -4,7 +4,7 @@ import type { SampleData } from '../dsp/voice.ts'
 import { PARAMS } from '../spec/instrument.ts'
 import { type AudioState, Life } from './life.ts'
 import { type FromKernel, TELE, type ToKernel } from './protocol.ts'
-import type { RenderJob } from './render.ts'
+import { type RenderJob, buffersOf } from './render.ts'
 import type { Job, Polish, Reply, Shape, Sound } from './worker.ts'
 import workletUrl from './worklet.ts?worker&url'
 
@@ -311,7 +311,7 @@ class AudioHost {
     return p
   }
   async render(job: RenderJob, shape: Shape, progress?: (f: number) => void): Promise<Rendered> {
-    const r = await this.renderer.run({ t: 'render', job, shape }, progress)
+    const r = await this.renderer.run({ t: 'render', job, shape }, progress, buffersOf(job))
     if (r.t === 'sound') return { ...r.sound, data: r.data }
     if (r.t === 'aside') return { ...r.sound, aside: r.aside }
     throw new Error('Unexpected reply')

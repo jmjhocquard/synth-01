@@ -79,7 +79,7 @@ export function Exports() {
         <Field label="Tag, to find it by">{(id) => <input id={id} value={keep.tag} maxLength={40} placeholder="export" onChange={(e) => setKeep({ ...keep, tag: e.target.value })} />}</Field>
         {what !== 'stems' && <Choice label="Then play it with" value={keep.into} all={[['none', 'Nothing yet'], ...(p.parts.length < MAX_PARTS ? [['new', 'A new instrument'] as const] : []), ...p.parts.map((q, i) => [slotOf(p, i), `Instrument ${LETTERS[i]}, ${called(q)}`] as const)]} onChange={(into) => setKeep({ ...keep, into })} />}
       </div>
-      <p className="help">Kept exactly as it is rendered, on this device. {what === 'stems' ? 'Each instrument becomes a recording.' : typeof keep.into === 'number' ? 'It takes the place of the recording that instrument plays now. Undo brings that back.' : ''} Recordings are kept up to {LONGEST / 60} minutes.</p>
+      <p className="help">Kept exactly as it is rendered, on this device. {what === 'stems' ? 'Each instrument becomes a recording.' : typeof keep.into === 'number' ? 'It takes the place of what that instrument plays now. Undo brings that back.' : ''} Recordings are kept up to {LONGEST / 60} minutes.</p>
     </> : <p className="help">{about(out)}</p>}
     <details className="fine"><summary>More settings <span>{[khz(out.rate), library ? '' : format === 'mp3' ? `${out.kbps} kbit/s` : `${out.bits} bits`, out.channels === 1 ? 'mono' : 'stereo', out.end === 'loop' ? 'closed loop' : out.end === 'cut' ? 'cut at the end' : ''].filter(Boolean).join(', ')}</span></summary>
       <div className="grid2 out">

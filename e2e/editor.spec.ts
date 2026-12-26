@@ -1,0 +1,306 @@
+import AxeBuilder from '@axe-core/playwright'
+import type { Page } from '@playwright/test'
+import { expect, heard, openFlat, silent, test, view } from './app.ts'
+
+const RATE = 44100
+function wav(seconds: number, f: (t: number) => number): Buffer {
+  const n = Math.round(seconds * RATE), b = Buffer.alloc(44 + n * 2)
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(RATE, 24); b.writeUInt32LE(RATE * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(f(i / RATE) * 32767), 44 + i * 2)
+  return b
+}
+/** Eight hits, a quarter of a second apart. */
+const hits = (t: number) => { const u = t % 0.25; return t < 2 ? Math.sin(2 * Math.PI * 180 * u) * Math.exp(-u * 18) * 0.8 : 0 }
+const box = (page: Page) => page.getByRole('dialog')
+const button = (page: Page, name: string | RegExp) => box(page).getByRole('button', { name, exact: typeof name === 'string' })
+const handle = (page: Page, name: string) => box(page).getByRole('slider', { name, exact: true })
+const at = async (page: Page, name: string) => Number(await handle(page, name).getAttribute('aria-valuenow'))
+const undo = (page: Page) => button(page, 'Undo').click()
+
+/** Loads a recording into the first instrument, as players did before there was an editor, and opens it. */
+async function open(page: Page, seconds = 2.1, sound = hits, size?: { width: number; height: number }) {
+  await openFlat(page, './')
+  await page.getByLabel('Load a sample').first().setInputFiles({ name: 'hits.wav', mimeType: 'audio/wav', buffer: wav(seconds, sound) })
+  await expect(page.getByText('hits.wav loaded')).toBeVisible({ timeout: 30000 })
+  if (size) await page.setViewportSize(size)
+  await view(page, 'Shape')
+  if (size) {
+    await page.getByRole('group', { name: 'Section' }).getByRole('button', { name: 'Source' }).click()
+    await page.getByRole('button', { name: /^Sampler/ }).first().click()
+  }
+  await page.getByRole('button', { name: 'Edit hits.wav' }).first().click()
+  await expect(handle(page, 'Start')).toBeVisible()
+}
+
+test('looking changes nothing, and one drag of a handle is one step back', async ({ page }) => {
+  await open(page)
+  // The project still holds what it held: Shape offers the file by its old name, not the zones of the editor.
+  await button(page, 'Close').click()
+  await page.getByRole('button', { name: 'Edit hits.wav' }).first().click()
+  await expect(handle(page, 'Start')).toBeVisible()
+  const end = await at(page, 'End'), h = (await handle(page, 'Start').boundingBox())!
+  expect(await at(page, 'Start')).toBe(0)
+  await page.mouse.move(h.x + 12, h.y + 10)
+  await page.mouse.down()
+  for (let k = 1; k <= 8; k++) await page.mouse.move(h.x + 12 + k * 30, h.y + 10)
+  await expect(box(page).locator('.ed-wave-near')).toBeVisible()
+  await page.mouse.up()
+  await expect(box(page).locator('.ed-wave-near')).toHaveCount(0)
+  const moved = await at(page, 'Start')
+  expect(moved).toBeGreaterThan(0.15 * end)
+  // The arrow keys go on from there, to where the wave crosses zero next.
+  await handle(page, 'Start').press('ArrowRight')
+  const typed = await at(page, 'Start')
+  expect(typed).toBeGreaterThan(moved)
+  expect(typed).toBeLessThan(moved + 0.02 * RATE)
+  await undo(page)
+  expect(await at(page, 'Start')).toBe(moved)
+  await undo(page)
+  expect(await at(page, 'Start')).toBe(0)
+  // Start never passes End.
+  await handle(page, 'Start').press('End')
+  expect(await at(page, 'Start')).toBeLessThan(end)
+})
+
+test('zooms round the pointer and moves the picture along', async ({ page }) => {
+  await open(page)
+  const pic = (await box(page).locator('.ed-wave').boundingBox())!, strip = handle(page, 'What is in the picture')
+  await expect(strip).toHaveAttribute('aria-valuetext', 'All of the recording')
+  await page.mouse.move(pic.x + pic.width / 2, pic.y + 90)
+  for (let k = 0; k < 6; k++) await page.mouse.wheel(0, -160)
+  await expect(strip).not.toHaveAttribute('aria-valuetext', 'All of the recording')
+  // What was under the pointer is still there: the middle.
+  const from = Number(await strip.getAttribute('aria-valuenow'))
+  expect(from).toBeGreaterThan(0.35 * 2.1 * RATE)
+  expect(from).toBeLessThan(0.5 * 2.1 * RATE)
+  await strip.press('ArrowRight')
+  expect(Number(await strip.getAttribute('aria-valuenow'))).toBeGreaterThan(from)
+  await button(page, 'Show all of the recording').click()
+  await expect(strip).toHaveAttribute('aria-valuetext', 'All of the recording')
+})
+
+test('a selected stretch is heard by its button, once or round and round', async ({ page }) => {
+  await open(page)
+  await silent(page)
+  const pic = (await box(page).locator('.ed-wave').boundingBox())!
+  await page.mouse.move(pic.x + 4, pic.y + 100)
+  await page.mouse.down()
+  await page.mouse.move(pic.x + pic.width / 4, pic.y + 100, { steps: 5 })
+  await page.mouse.up()
+  await button(page, 'Hear it round and round').click()
+  await button(page, 'Hear selection').click()
+  await heard(page)
+  // The stretch lasts half a second, and it goes on.
+  await page.waitForTimeout(1500)
+  await heard(page)
+  await expect.poll(() => box(page).locator('.ed-wave-head').evaluate((e) => getComputedStyle(e).opacity)).toBe('1')
+  await button(page, 'Stop').click()
+  await silent(page)
+  await button(page, 'Hear it round and round').click()
+  await button(page, 'Hear selection').click()
+  await heard(page)
+  // Once: it ends by itself.
+  await expect(button(page, 'Hear selection')).toBeVisible()
+  await silent(page)
+  // Closing the editor ends what it plays.
+  await button(page, 'Hear it round and round').click()
+  await button(page, 'Hear selection').click()
+  await heard(page)
+  await button(page, 'Close').click()
+  await silent(page)
+})
+
+test('ways to play, and a loop with its handles', async ({ page }) => {
+  await open(page)
+  const way = box(page).getByLabel('How it plays')
+  await way.selectOption('loop')
+  await expect(handle(page, 'Loop begins')).toBeVisible()
+  const from = await at(page, 'Loop begins')
+  expect(await at(page, 'Loop ends')).toBeGreaterThan(from)
+  await handle(page, 'Loop begins').press('PageDown')
+  expect(await at(page, 'Loop begins')).toBeLessThan(from)
+  await way.selectOption('shot')
+  await undo(page)
+  await expect(way).toHaveValue('loop')
+  // One recording cannot take turns: the reason is told, and nothing changes.
+  await way.selectOption('turn')
+  await expect(way).toHaveValue('loop')
+})
+
+test('cuts a loop into slices, writes them as a phrase, and warns before notes would play others', async ({ page }) => {
+  await open(page)
+  const zones = box(page).locator('.ed-list li'), ask = page.getByRole('alertdialog')
+  await button(page, 'Slices').click()
+  await button(page, 'Cut, and write into Pattern 1').click()
+  await expect(zones).toHaveCount(8)
+  await expect(box(page).locator('.ed-list')).toContainText('G2')
+  // The slices and their notes are one step.
+  await undo(page)
+  await expect(zones).toHaveCount(1)
+  await button(page, 'Cut, and write into Pattern 1').click()
+  await expect(button(page, 'Replace the notes of Pattern 1')).toBeVisible()
+  const pic = (await box(page).locator('.ed-wave').boundingBox())!
+  await page.mouse.click(pic.x + pic.width * 0.4, pic.y + 90)
+  await button(page, 'Add marker').click()
+  await expect(ask).toContainText('4 written notes')
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await expect(zones).toHaveCount(8)
+  await button(page, 'Add marker').click()
+  await ask.getByRole('button', { name: 'Move the notes along' }).click()
+  await expect(zones).toHaveCount(9)
+  await undo(page)
+  await expect(zones).toHaveCount(8)
+  // The chosen marker is a handle too.
+  const was = await at(page, 'Marker 4')
+  await handle(page, 'Marker 4').press('ArrowRight')
+  expect(await at(page, 'Marker 4')).toBeGreaterThan(was)
+})
+
+test('stretches into a new recording, and Cancel leaves everything as it was', async ({ page }) => {
+  await open(page, 60, (t) => Math.sin(2 * Math.PI * 220 * t) * 0.5)
+  await button(page, 'Change').click()
+  await handle(page, 'Length').fill('200')
+  await button(page, 'Stretch it').click()
+  await button(page, 'Cancel').click()
+  await expect(button(page, 'Stretch it')).toBeVisible()
+  expect(await at(page, 'End')).toBe(60 * RATE)
+  await expect(box(page).locator('.ed-list')).toContainText('hits.wav')
+  // A short one, to its end.
+  await handle(page, 'End').press('Home')
+  for (let k = 0; k < 2; k++) await handle(page, 'End').press('PageUp')
+  const end = await at(page, 'End')
+  await handle(page, 'Length').fill('150')
+  await button(page, 'Stretch it').click()
+  await expect(box(page).locator('.ed-list')).toBeVisible()
+  await expect.poll(() => at(page, 'End'), { timeout: 40000 }).toBeGreaterThan(end * 1.45)
+  expect(await at(page, 'End')).toBeLessThan(end * 1.55)
+  await button(page, 'Add a recording').click()
+  await expect(box(page).locator('.ed-recs')).toContainText('hits.wav, 150%')
+  await button(page, 'Back').click()
+  await undo(page)
+  await expect.poll(() => at(page, 'End')).toBe(end)
+})
+
+test.describe('microphone', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium has a microphone for tests')
+  /** A microphone that beeps, made in the page, so that no browser needs starting in a special way. It counts how often it is asked for and keeps what it gave. */
+  const beeper = (page: Page) => page.addInitScript(() => {
+    const w = window as unknown as { asked: MediaStreamConstraints[]; streams: MediaStream[] }
+    w.asked = []
+    w.streams = []
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      w.asked.push(c!)
+      const ctx = new AudioContext(), o = new OscillatorNode(ctx, { frequency: 440 }), g = new GainNode(ctx, { gain: 0.5 }), out = new MediaStreamAudioDestinationNode(ctx, { channelCount: 1 })
+      o.connect(g).connect(out)
+      o.start()
+      w.streams.push(out.stream)
+      return out.stream
+    }
+  })
+  const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked: MediaStreamConstraints[] }).asked)
+  const live = (page: Page) => page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.some((s) => s.getTracks().some((t) => t.readyState === 'live')))
+  const toMic = async (page: Page) => {
+    await open(page)
+    await button(page, 'Add a recording').click()
+    await button(page, 'Record with the microphone').click()
+  }
+  const start = async (page: Page) => {
+    await button(page, 'Turn on the microphone').click()
+    await expect(button(page, 'Record')).toBeVisible({ timeout: 20000 })
+  }
+
+  test('records only when asked, plays nothing back, and lets go of the microphone', async ({ page }) => {
+    await beeper(page)
+    await toMic(page)
+    expect(await asked(page)).toEqual([])
+    await start(page)
+    const c = (await asked(page))[0].audio as MediaTrackConstraints
+    expect([c.echoCancellation, c.noiseSuppression, c.autoGainControl]).toEqual([false, false, false])
+    await expect.poll(async () => Number(await box(page).locator('.ed-level').getAttribute('data-level'))).toBeGreaterThan(0.5)
+    await button(page, 'Record').click()
+    await expect(box(page).locator('.ed-now')).toContainText('Recording')
+    await page.waitForTimeout(1500)
+    await silent(page)
+    await button(page, 'Stop').click()
+    await expect(handle(page, 'End')).toBeVisible()
+    expect(await live(page)).toBe(false)
+    const long = await at(page, 'End')
+    expect(long).toBeGreaterThan(1.2 * RATE)
+    // Trimmed at will, named, and kept.
+    await handle(page, 'Start').press('PageUp')
+    const from = await at(page, 'Start')
+    expect(from).toBeGreaterThan(0)
+    await box(page).getByLabel('Name').fill('Beeps')
+    await button(page, 'Keep and use it for hits.wav').click()
+    await expect(box(page).locator('.ed-list')).toContainText('Beeps')
+    expect(await at(page, 'End')).toBe(long - from)
+  })
+
+  test('goes off when the editor closes or the page is out of sight, and a take waits', async ({ page }) => {
+    await beeper(page)
+    await toMic(page)
+    await start(page)
+    await button(page, 'Record').click()
+    await page.waitForTimeout(900)
+    await button(page, 'Close').click()
+    await expect.poll(() => live(page)).toBe(false)
+    await page.getByRole('button', { name: 'Edit hits.wav' }).first().click()
+    await expect(box(page).getByText('Your take')).toBeVisible()
+    await button(page, 'Throw it away').click()
+    await start(page)
+    await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')) })
+    await expect.poll(() => live(page)).toBe(false)
+    await expect(box(page).getByText('the microphone was switched off')).toBeVisible()
+  })
+
+  test('says what to do when it is refused', async ({ page }) => {
+    await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')) })
+    await toMic(page)
+    await button(page, 'Turn on the microphone').click()
+    await expect(box(page).getByRole('alert')).toBeVisible()
+    await expect(button(page, 'Turn on the microphone')).toBeEnabled()
+  })
+})
+
+test('nothing in the editor fails the accessibility scan', async ({ page }) => {
+  await open(page)
+  const scan = async () => expect((await new AxeBuilder({ page }).include('dialog').analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  await scan()
+  await button(page, 'Slices').click()
+  await button(page, /^Cut into 8/).click()
+  await scan()
+})
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true })
+  for (const [width, height] of [[390, 844], [844, 390]]) test(`${width} by ${height}: everything can be reached and taken with a finger`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium takes two fingers from a test')
+    await open(page, 2.1, hits, { width, height })
+    for (const t of ['Zones', 'Sound', 'Loop', 'Slices', 'Change']) {
+      await button(page, t).tap()
+      const wrong = await box(page).evaluate((d) => {
+        const list = [...d.querySelectorAll('button, select, summary, .ed-flag')].map((e) => [e, e.getBoundingClientRect()] as const).filter(([, r]) => r.width && (r.height < 43.5 || r.width < 43.5)).map(([e, r]) => `${e.getAttribute('aria-label') ?? e.textContent} ${Math.round(r.width)} by ${Math.round(r.height)}`)
+        return d.scrollWidth > d.clientWidth ? [...list, 'wider than the screen'] : list
+      })
+      expect(wrong, t).toEqual([])
+    }
+    await button(page, 'Sound').tap()
+    await handle(page, 'Start').scrollIntoViewIfNeeded()
+    const cdp = await page.context().newCDPSession(page), touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', pts: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, id) => ({ ...p, id })) }), h = (await handle(page, 'Start').boundingBox())!
+    await touch('touchStart', [{ x: h.x + 20, y: h.y + 30 }])
+    for (let k = 1; k <= 6; k++) await touch('touchMove', [{ x: h.x + 20 + k * 15, y: h.y + 30 }])
+    // The enlarged picture is beside the hand, not under it.
+    const near = (await box(page).locator('.ed-wave-near').boundingBox())!
+    expect(near.x).toBeGreaterThan(h.x + 20 + 90)
+    await touch('touchEnd', [])
+    expect(await at(page, 'Start')).toBeGreaterThan(0.1 * RATE)
+    // Two fingers apart look closer, and select nothing.
+    const pic = (await box(page).locator('.ed-wave').boundingBox())!, y = pic.y + pic.height * 0.7, mid = pic.x + pic.width / 2
+    await touch('touchStart', [{ x: mid - 20, y }, { x: mid + 20, y }])
+    for (let k = 1; k <= 6; k++) await touch('touchMove', [{ x: mid - 20 - k * 12, y }, { x: mid + 20 + k * 12, y }])
+    await touch('touchEnd', [])
+    await expect(handle(page, 'What is in the picture')).not.toHaveAttribute('aria-valuetext', 'All of the recording')
+    await expect(button(page, 'Play only this')).toHaveCount(0)
+  })
+})

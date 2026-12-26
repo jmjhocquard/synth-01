@@ -5,14 +5,14 @@
 import { host } from '../audio/host.ts'
 import { copies } from '../dsp/copies.ts'
 import type { Sound, ZoneSet, Zones } from '../dsp/zones.ts'
-import { type Sampling, keysOf } from '../sampling/zone.ts'
+import { PHONE, type Sampling, keysOf, roomFor } from '../sampling/zone.ts'
 import { recordings } from './recordings.ts'
-import { mono, soundFor } from './sampling.ts'
+import { mono, roomHere, soundFor } from './sampling.ts'
 import { notify } from './store.ts'
 
 /** The seat of an instrument, or the preview. */
 type User = number | 'preview'
-interface Entry { here: boolean; done: Promise<boolean> }
+interface Entry { here: boolean; frames: number; done: Promise<boolean> }
 
 /** A recording keeps its number for as long as the page is open, so a late message can never mean another one. */
 const numbers = new Map<string, number>()
@@ -21,6 +21,8 @@ const there = new Map<string, Entry>()
 const users = new Map<User, ReadonlySet<string>>()
 /** Recordings that were looked for and are not on this device. `told`: the player knows. */
 const gone = new Set<string>(), told = new Set<string>()
+/** Recordings that would take more memory than this device has for them, as when a project comes from a computer to a phone. */
+const big = new Set<string>()
 /** Only then is there an engine to send to. Everything is asked for again when it comes. */
 let up = false
 
@@ -59,19 +61,32 @@ async function load(key: string): Promise<Sound | null> {
     return { id: numberOf(key), rate: s.rate, levels }
   } catch { return null }
 }
+/** Whether a recording fits beside those that are played. What is about to be let go does not count. */
+async function fits(key: string, held: (key: string) => number): Promise<number | null> {
+  const n = (await recordings.list.get(key))?.frames ?? 0
+  return n <= roomFor(held(key), roomHere()) ? n : null
+}
+const played = (key: string) => { const used = new Set([...users.values()].flatMap((x) => [...x])); let n = 0; for (const [k, e] of there) if (k !== key && used.has(k)) n += e.frames; return n }
 /** One at a time: a decoded recording takes several times the room it has in the database. */
 let line: Promise<unknown> = Promise.resolve()
-const inLine = (key: string): Promise<Sound | null> => { const p = line.then(() => load(key)); line = p; return p }
+const inLine = <T>(f: () => Promise<T>): Promise<T> => { const p = line.then(f); line = p.catch(() => {}); return p }
 
 function fetch(key: string): Entry {
   const had = there.get(key)
   if (had) return had
-  const entry: Entry = { here: false, done: Promise.resolve(false) }
+  const entry: Entry = { here: false, frames: 0, done: Promise.resolve(false) }
   there.set(key, entry)
-  entry.done = inLine(key).then((s) => {
+  entry.done = inLine(async () => {
+    if (there.get(key) !== entry) return null
+    const n = await fits(key, played).catch(() => 0)
+    big[n === null ? 'add' : 'delete'](key)
+    if (n === null) return null
+    entry.frames = n
+    return load(key)
+  }).then((s) => {
     // Nobody wants it any more.
     if (there.get(key) !== entry) return false
-    if (!s) { there.delete(key); gone.add(key); return false }
+    if (!s) { there.delete(key); if (!big.has(key)) gone.add(key); return false }
     gone.delete(key)
     told.delete(key)
     host.send({ t: 'sounds', add: [s] }, s.levels.map((d) => d.buffer as ArrayBuffer))
@@ -95,14 +110,16 @@ export function newEngine() {
   for (const [key, e] of there) if (e.here) there.delete(key)
 }
 /** Another project: what is missing there is looked for and said again. */
-export const tellAgain = () => { gone.clear(); told.clear() }
+export const tellAgain = () => { gone.clear(); big.clear(); told.clear() }
 
 /** The zones as the audio thread takes them, without those whose recording is not there. */
 const plain = (s: Sampling, has: (key: string) => boolean): Zones => ({ pick: s.pick, zones: s.zones.filter((x) => has(x.key)).map(({ key, name: _, ...x }) => ({ ...x, sound: numberOf(key) })) })
-const absent = (s: Sampling) => s.zones.filter((x, i, all) => gone.has(x.key) && all.findIndex((y) => y.key === x.key) === i)
+const absent = (s: Sampling, from: ReadonlySet<string>) => s.zones.filter((x, i, all) => from.has(x.key) && all.findIndex((y) => y.key === x.key) === i)
 const listed = (names: readonly string[]) => (names.length < 4 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`)
 function tellMissing(s: Sampling) {
-  const news = absent(s).filter((x) => !told.has(x.key))
+  const large = absent(s, big).filter((x) => !told.has(x.key)), news = absent(s, gone).filter((x) => !told.has(x.key))
+  for (const x of large) told.add(x.key)
+  if (large.length) notify('error', `${listed(large.map((x) => x.name || 'A recording'))} ${large.length === 1 ? 'does' : 'do'} not fit in the memory of this device beside the other recordings, so the keys ${large.length === 1 ? 'it plays' : 'they play'} stay silent. Use shorter recordings${roomHere() === PHONE ? ', or open the project on a computer' : ''}.`)
   if (!news.length) return
   for (const x of news) told.add(x.key)
   const one = news.length === 1
@@ -128,16 +145,25 @@ export async function giveZones(user: User, s: Sampling, tell: (z: Zones) => voi
 }
 
 /** Loads under way for an export, so that two instruments with the same recording share it. */
-const forJob = new Map<string, Promise<Sound | null>>()
+const forJob = new Map<string, Promise<Sound | null>>(), framesInJob = new Map<string, number>()
 /** Zones with their recordings, for an export. The worker takes them along, so they are loaded for it alone. */
 export async function zonesForJob(s: Sampling): Promise<ZoneSet> {
   const keys = keysOf(s), all = await Promise.all(keys.map((key) => {
     let p = forJob.get(key)
-    if (!p) { forJob.set(key, (p = inLine(key))); void p.finally(() => forJob.delete(key)) }
+    if (!p) {
+      p = inLine(async () => {
+        const n = await fits(key, () => [...framesInJob.values()].reduce((a, b) => a + b, 0)).catch(() => 0)
+        if (n === null) return null
+        framesInJob.set(key, n)
+        return load(key)
+      })
+      forJob.set(key, p)
+      void p.finally(() => { forJob.delete(key); if (!forJob.size) framesInJob.clear() })
+    }
     return p
   }))
   const sounds = all.filter((x) => x !== null), lost = s.zones.filter((x, i, zs) => !all[keys.indexOf(x.key)] && zs.findIndex((y) => y.key === x.key) === i)
-  if (lost.length) notify('info', `${listed(lost.map((x) => x.name || 'A recording'))} ${lost.length === 1 ? 'is' : 'are'} not stored in this browser and will be missing from the export.`)
+  if (lost.length) notify('info', `${listed(lost.map((x) => x.name || 'A recording'))} ${lost.length === 1 ? 'is' : 'are'} not stored in this browser, or too long for its memory, and will be missing from the export.`)
   return { ...plain(s, (key) => !!all[keys.indexOf(key)]), sounds }
 }
 

@@ -5,28 +5,29 @@
 .ed-rest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 8px 8px 14px; border: 2px solid var(--accent); border-radius: var(--r); background: var(--raised); }
 
 /* The recording. */
-.wave { display: grid; gap: 6px; min-width: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .wave-box, .wave-strip { --focus: var(--focus-frame); }
-.wave-box { position: relative; height: 236px; background: var(--glass); border-radius: 3px; overflow: hidden; color: var(--on-frame); }
-.wave-pic { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: text; } .wave-pic:focus-visible, .wave-strip:focus-visible { outline-offset: -3px; }
-.wave-head { position: absolute; top: 0; bottom: 18px; left: -1px; width: 2px; background: var(--on-frame); opacity: 0; pointer-events: none; }
-.wave-strip { position: relative; height: 34px; background: var(--glass); border-radius: 3px; touch-action: none; cursor: grab; overflow: hidden; } .wave-strip:active { cursor: grabbing; } .wave-strip canvas { display: block; width: 100%; height: 100%; }
-.wave-strip i { position: absolute; top: 0; bottom: 0; border: 2px solid var(--on-frame); border-radius: 3px; box-shadow: 0 0 0 200vw #0007; } .wave-strip .all { border-color: transparent; }
-.wave-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .wave-sel { flex: 1; min-width: 0; font: 13px var(--readout); color: var(--ink-2); } .wave-zoom { display: flex; gap: 4px; } .hear { min-width: 138px; max-width: 260px; overflow: hidden; }
-.wave-none { display: grid; place-items: center; min-height: 276px; padding: 20px; background: var(--glass); color: var(--on-frame); border-radius: 3px; text-align: center; }
+.ed-sound { display: grid; gap: 6px; min-width: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .ed-wave-box, .ed-wave-strip { --focus: var(--focus-frame); }
+.ed-wave-box { position: relative; height: 236px; background: var(--glass); border-radius: 3px; overflow: hidden; color: var(--on-frame); }
+.ed-wave { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: text; } .ed-wave:focus-visible, .ed-wave-strip:focus-visible { outline-offset: -3px; }
+.ed-wave-head { position: absolute; top: 0; bottom: 18px; left: -1px; width: 2px; background: var(--on-frame); opacity: 0; pointer-events: none; }
+.ed-wave-strip { position: relative; height: 34px; background: var(--glass); border-radius: 3px; touch-action: none; cursor: grab; overflow: hidden; } .ed-wave-strip:active { cursor: grabbing; } .ed-wave-strip canvas { display: block; width: 100%; height: 100%; }
+.ed-wave-strip i { position: absolute; top: 0; bottom: 0; border: 2px solid var(--on-frame); border-radius: 3px; box-shadow: 0 0 0 200vw #0007; } .ed-wave-strip .all { border-color: transparent; }
+.ed-wave-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .ed-wave-sel { flex: 1; min-width: 0; font: 13px var(--readout); color: var(--ink-2); } .ed-wave-zoom { display: flex; gap: 4px; } .ed-wave-more { order: 9; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; } .ed-wave-more:empty { display: none; } .ed-hear { min-width: 138px; max-width: 280px; } .ed-hear svg { flex: none; } .ed-hear > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-wave-none { display: grid; place-items: center; min-height: 276px; padding: 20px; background: var(--glass); color: var(--on-frame); border-radius: 3px; text-align: center; }
 
 /* Handles: a line to see, a flag to take. The flag is 44 px high for a finger and looks smaller. */
-.flag { position: absolute; left: 0; width: 58px; height: 44px; margin-left: -1px; touch-action: none; cursor: ew-resize; color: var(--trace); --glass-ink: var(--glass); } .flag.back { margin-left: -57px; }
-.flag-top { top: 0; } .flag-mid { top: 44px; color: var(--on-frame); } .flag-low { bottom: 18px; color: var(--trace-2); }
-.flag i { position: absolute; left: 0; width: 2px; background: currentColor; pointer-events: none; } .flag.back i { left: auto; right: 0; } .flag-top i { top: 0; height: 218px; } .flag-mid i { top: 0; height: 30px; } .flag-low i { bottom: 0; height: 30px; }
-.flag b { position: absolute; left: 0; min-width: 48px; padding: 3px 7px 4px; font: 600 13px/1.2 var(--text); white-space: nowrap; text-align: center; color: var(--glass); background: currentColor; border-radius: 0 3px 3px 0; } .flag b { background: var(--flag); } .flag.back b { left: auto; right: 0; border-radius: 3px 0 0 3px; }
-.flag-top { --flag: var(--trace); } .flag-mid { --flag: var(--on-frame); } .flag-low { --flag: var(--trace-2); } .flag-top b { top: 0; } .flag-mid b { top: 4px; } .flag-low b { bottom: 0; }
-.flag:focus { z-index: 2; outline: none; } .flag:focus-visible b { outline: 2px solid var(--on-frame); outline-offset: 2px; } .flag.out { opacity: 0; pointer-events: none; }
-.wave-near { position: absolute; top: 8px; left: 8px; z-index: 3; width: 168px; padding: 3px; background: var(--frame-2); border: 1px solid var(--frame-line); border-radius: 4px; pointer-events: none; } .wave-near.right { left: auto; right: 8px; } .wave-near canvas { display: block; width: 100%; height: 74px; background: var(--glass); border-radius: 2px; } .wave-near span { display: block; padding: 3px 4px 1px; font: 13px var(--readout); white-space: nowrap; }
+.ed-flag { position: absolute; left: 0; width: 58px; height: 44px; margin-left: -1px; touch-action: none; cursor: ew-resize; color: var(--trace); --glass-ink: var(--glass); } .ed-flag.back { margin-left: -57px; }
+.ed-flag-top { top: 0; } .ed-flag-mid { top: 44px; color: var(--on-frame); } .ed-flag-low { bottom: 18px; color: var(--trace-2); }
+.ed-flag i { position: absolute; left: 0; width: 2px; background: currentColor; pointer-events: none; } .ed-flag.back i { left: auto; right: 0; } .ed-flag-top i { top: 0; height: 218px; } .ed-flag-mid i { top: 0; height: 30px; } .ed-flag-low i { bottom: 0; height: 30px; }
+.ed-flag b { position: absolute; left: 0; min-width: 48px; padding: 3px 7px 4px; font: 600 13px/1.2 var(--text); white-space: nowrap; text-align: center; color: var(--glass); background: currentColor; border-radius: 0 3px 3px 0; } .ed-flag b { background: var(--flag); } .ed-flag.back b { left: auto; right: 0; border-radius: 3px 0 0 3px; }
+.ed-flag-top { --flag: var(--trace); } .ed-flag-mid { --flag: var(--on-frame); } .ed-flag-low { --flag: var(--trace-2); } .ed-flag-top b { top: 0; } .ed-flag-mid b { top: 4px; } .ed-flag-low b { bottom: 0; }
+.ed-flag-cut { width: 44px; --flag: var(--trace); color: var(--trace); } .ed-flag-cut.back { margin-left: -43px; } .ed-flag-cut b { min-width: 26px; } .ed-flag-cut i { top: auto; height: 218px; }
+.ed-flag:focus { z-index: 2; outline: none; } .ed-flag:focus-visible b { outline: 2px solid var(--on-frame); outline-offset: 2px; } .ed-flag.out { opacity: 0; pointer-events: none; }
+.ed-wave-near { position: absolute; top: 8px; left: 8px; z-index: 3; width: 168px; padding: 3px; background: var(--frame-2); border: 1px solid var(--frame-line); border-radius: 4px; pointer-events: none; } .ed-wave-near.right { left: auto; right: 8px; } .ed-wave-near canvas { display: block; width: 100%; height: 74px; background: var(--glass); border-radius: 2px; } .ed-wave-near span { display: block; padding: 3px 4px 1px; font: 13px var(--readout); white-space: nowrap; }
 
 /* Zones and settings. */
 .ed-body { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 14px 28px; align-items: start; } .ed-side, .ed-main, .ed-panel, .ed-zones { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
-.keymap { position: relative; height: 46px; border-radius: 3px; overflow: hidden; background: #f0eee5; touch-action: pan-y; cursor: pointer; } .keymap div { display: flex; height: 26px; } .keymap i { flex: 1; } .keymap .b { background: #191a18; height: 62%; }
-.keymap span { position: absolute; bottom: 0; height: 18px; min-width: 2px; background: var(--source); border: 0 solid #f0eee5; border-right-width: 1px; background-color: #8d938c; } .keymap .on { background: var(--signal); min-width: 5px; z-index: 1; }
+.ed-keymap { position: relative; height: 46px; border-radius: 3px; overflow: hidden; background: #f0eee5; touch-action: pan-y; cursor: pointer; } .ed-keymap div { display: flex; height: 26px; } .ed-keymap i { flex: 1; } .ed-keymap .b { background: #191a18; height: 62%; }
+.ed-keymap span { position: absolute; bottom: 0; height: 18px; min-width: 2px; background: var(--source); border: 0 solid #f0eee5; border-right-width: 1px; background-color: #8d938c; } .ed-keymap .on { background: var(--signal); min-width: 5px; z-index: 1; }
 .ed-list { max-height: 214px; overflow-y: auto; border-block: 1px solid var(--line); scrollbar-width: thin; } .ed-list li { display: flex; align-items: center; border-bottom: 1px solid var(--line); } .ed-list li:last-child { border: 0; } .ed-list .on { background: var(--ink); color: var(--on-ink); }
 .ed-list button { background: transparent; border-color: transparent; color: inherit; } .ed-list .on :focus-visible { outline-color: var(--focus-frame); outline-offset: -3px; } .ed-zone { flex: 1; min-width: 0; justify-content: space-between; padding: 0 10px; border-radius: 0; } .ed-zone b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; } .ed-zone small { flex: none; font-size: 13.5px; }
 @media (hover: hover) { .ed-list li:not(.on) button:hover { background: var(--raised); } .ed-list .on button:hover { background: transparent; } }
@@ -38,21 +39,24 @@
 
 @media (max-width: 900px), (max-height: 480px) {
   .ed { gap: 10px; } .ed-top { grid-template-columns: minmax(0, 1fr) auto; } .ed-top .help { grid-column: 1 / -1; grid-row: 2; min-height: 0; font-size: 14px; }
-  .wave-box { height: 200px; } .flag-top i { height: 182px; } .ed-body { grid-template-columns: minmax(0, 1fr); } .ed-list { max-height: 300px; }
-  .wave-sel { order: 9; flex: 1 1 100%; } .wave-sel:empty { display: none; }
+  .ed-wave-box { height: 200px; } :is(.ed-flag-top, .ed-flag-cut) i { height: 182px; } .ed-body { grid-template-columns: minmax(0, 1fr); } .ed-list { max-height: 300px; }
+  .ed-wave-sel { order: 9; flex: 1 1 100%; } .ed-wave-sel:empty { display: none; }
 }
-@media (max-width: 599px) { .ed-cols { grid-template-columns: minmax(0, 1fr); } .hear { min-width: 0; flex: 1; } .dialog .ed-tabs button { padding: 0 4px; } }
-/* On its side a phone shows the recording and the settings beside each other. */
-@media (max-height: 480px) and (min-width: 560px) { .wave-box { height: 158px; } .flag-top i { height: 140px; } }
-@media (pointer: coarse) { .wave-strip { height: 44px; } .ed-list li button { min-height: 46px; } }
+@media (max-width: 599px) { .ed-cols { grid-template-columns: minmax(0, 1fr); } .ed-hear { min-width: 0; flex: 1; } .ed-hear-what { display: none; } .dialog .ed-tabs button { padding: 0 4px; } }
+/* On its side a phone shows the recording and the settings beside each other, and the recording stays where it is. */
+@media (max-height: 480px) and (min-width: 700px) {
+  .ed:has(> .ed-body) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 10px 16px; align-items: start; } .ed > :is(.ed-rest, .ed-ask) { grid-column: 1 / -1; } .ed > :is(.ed-sound, .ed-wave-none) { grid-column: 1; grid-row: 1 / span 4; position: sticky; top: 60px; } .ed > :is(.ed-top, .ed-body, .ed-ask, .ed-rest) { grid-column: 2; }
+  .ed-wave-box { height: 158px; } :is(.ed-flag-top, .ed-flag-cut) i { height: 140px; } .ed-wave-none { min-height: 200px; } .ed .ed-cols { grid-template-columns: minmax(0, 1fr); } .ed-hear { min-width: 0; flex: 1; } .ed-hear-what { display: none; } .dialog .ed-tabs button { padding: 0 4px; }
+}
+@media (pointer: coarse) { .ed-wave-strip { height: 44px; } .ed-more summary { min-height: 44px; align-content: center; } .ed-list li button { min-height: 46px; } }
 
 /* In Shape: what the Sampler and the Grains play. */
-.zone-pic { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; margin: 6px 0 10px; } .zone-pic .graph { grid-column: 1 / -1; margin: 0; } .zone-pic small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mod .zone-pic .small { border-color: var(--line); color: inherit; max-width: 100%; overflow: hidden; }
-.zone-pic .g-line { stroke-width: 1; } .zone-pic .dim { opacity: .35; } .zone-pic .at { stroke: var(--trace-2); stroke-width: 2; }
+.ed-zone-pic { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; margin: 6px 0 10px; } .ed-zone-pic .graph { grid-column: 1 / -1; margin: 0; } .ed-zone-pic small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mod .ed-zone-pic .small { border-color: var(--line); color: inherit; max-width: 100%; overflow: hidden; }
+.ed-zone-pic .g-line { stroke-width: 1; } .ed-zone-pic .dim { opacity: .35; } .ed-zone-pic .at { stroke: var(--trace-2); stroke-width: 2; }
 .ed-part h3 { margin: 0; } .ed-part { grid-column: 1 / -1; display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); } .ed-part > .field { max-width: 460px; }
 
 /* Other recordings, and the microphone. */
-.ed-pick, .ed-mic { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; } .ed-mic { max-width: 760px; } .ed-mic:has(.wave) { max-width: none; } :is(.ed-pick, .ed-mic) > * { margin: 0; } .ed-mic > .field { max-width: 420px; }
+.ed-pick, .ed-mic { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; } .ed-mic { max-width: 760px; } .ed-mic:has(.ed-sound) { max-width: none; } :is(.ed-pick, .ed-mic) > * { margin: 0; } .ed-mic > .field { max-width: 420px; }
 .ed-recs { display: grid; border-top: 1px solid var(--line); } .ed-recs li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); } .ed-recs svg { flex: none; width: 110px; height: 40px; background: var(--glass); border-radius: 3px; } .ed-recs path { stroke: var(--trace); fill: none; vector-effect: non-scaling-stroke; } .ed-recs span { flex: 1; display: grid; min-width: 0; } .ed-recs b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .ed-recs small { font-size: 13.5px; color: var(--ink-2); }
 .ed-meter { display: grid; gap: 8px; padding: 12px 14px; border: 2px solid var(--line); border-radius: var(--r); } .ed-meter.on { border-color: var(--alarm); }
 .ed-now { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 700; color: var(--alarm); } .ed-now i { width: 14px; height: 14px; border-radius: 50%; background: var(--alarm); } .ed-now b { min-width: 64px; font: 18px var(--readout); } .ed-now small { font-weight: 400; color: var(--ink-2); }

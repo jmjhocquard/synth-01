@@ -6,7 +6,7 @@ const box = (page: Page) => page.getByRole('dialog')
 const places = (page: Page) => box(page).getByRole('navigation', { name: 'Library' })
 const to = (page: Page, name: string) => places(page).getByRole('button', { name, exact: true }).click()
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo', exact: true }).click()
-const TITLES = { Sounds: 'Sounds for instrument A', Phrases: 'Phrases for instrument A', Rhythms: 'Rhythms for instrument A', Motion: 'Motion for instrument A', Songs: 'Songs', Projects: 'Projects', New: 'New project', Lessons: 'Lessons' }
+const TITLES = { Sounds: 'Sounds for instrument A', Samples: 'Samples for instrument A', Phrases: 'Phrases for instrument A', Rhythms: 'Rhythms for instrument A', Motion: 'Motion for instrument A', Songs: 'Songs', Projects: 'Projects', New: 'New project', Lessons: 'Lessons' }
 
 test('every place is one press from every other and says what choosing does', async ({ page }) => {
   await openFlat(page)

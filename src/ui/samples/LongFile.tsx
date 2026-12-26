@@ -121,7 +121,7 @@ export function LongFile({ file, look, left, done }: Long) {
     } catch (e) { if (!stopped(e)) setTrouble(reason(e)) } finally { if (asked.current === c) setReading(null) }
   }
   const pos = (s: number) => `${((s - view.from) / (view.to - view.from)) * 100}%`, length = cut.to - cut.from, whole = view.to - view.from > total - 0.001
-  const handle = (kind: 'from' | 'to', name: string) => <div role="slider" tabIndex={0} data-end={kind} className={`grip ${kind}`} style={{ left: pos(cut[kind]) }} aria-label={name} aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(cut[kind] * 100) / 100} aria-valuetext={clock(cut[kind])} onKeyDown={keys(kind)} />
+  const handle = (kind: 'from' | 'to', name: string) => <div role="slider" tabIndex={0} data-end={kind} className={`cut-grip ${kind}`} style={{ left: pos(cut[kind]) }} aria-label={name} aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(cut[kind] * 100) / 100} aria-valuetext={clock(cut[kind])} onKeyDown={keys(kind)} />
   return <Sheet title={`Choose a stretch of ${file.name}`} wide onClose={() => done('stop')}>
     <p>{nameOf(look.container)}, {about(file, look)}. A recording can be up to {time(longest(look))} long here, so choose what you need. The file itself stays as it is.</p>
     <div className="long-wave">

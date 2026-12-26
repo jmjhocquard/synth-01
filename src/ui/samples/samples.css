@@ -6,7 +6,7 @@
 .drop-sign > div { display: grid; place-content: center; justify-items: center; gap: 8px; padding: 20px; border: 3px dashed var(--signal); border-radius: 8px; background: color-mix(in srgb, var(--frame) 90%, #0000); text-align: center; }
 .drop-sign svg { color: var(--signal); } .drop-sign b { font: 700 24px/1.2 var(--title); } .drop-sign span { max-width: 44ch; }
 
-.rec-top { display: flex; flex-wrap: wrap; gap: 8px; } .rec-top input[type='search'] { flex: 1 1 180px; width: auto; } .rec-top select { flex: 0 1 150px; width: auto; }
+.rec-top { display: flex; flex-wrap: wrap; gap: 8px; } .rec-top input[type='search'] { flex: 1 1 180px; width: auto; } .rec-top select { flex: 0 1 150px; width: auto; } .rec-shelves select { width: auto; }
 .rec-shelves { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; color: var(--ink-2); } .rec-shelves [role='status'] { margin-right: auto; } .rec-shelves button { color: var(--ink); } .rec-shelves button[aria-pressed='true'] { color: var(--on-ink); }
 .no-recs { display: grid; justify-items: start; gap: 10px; max-width: 62ch; padding: 22px 0; }
 
@@ -25,40 +25,37 @@
 
 /* Stays in reach at the lower edge, however long the list is. */
 .picked { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); border-top: 3px solid var(--accent); background: var(--surface-2); }
-.picked p { flex: 1 1 260px; margin: 0; font-size: 14px; line-height: 1.4; } .picked p b { display: block; font-size: 15px; overflow-wrap: anywhere; }
+.picked p { flex: 1 1 260px; margin: 0; font-size: 14px; line-height: 1.4; } .picked p b { display: block; font-size: 15px; overflow-wrap: anywhere; } .picked .brief { display: none; }
 
 /* What has the focus is never left under that bar. */
-.recs :is(button, input, .rec-more) { scroll-margin-block: 80px 130px; }
+.recs > li, .recs :is(button, input, .rec-more) { scroll-margin-block: 80px 130px; }
 
 .said { position: relative; padding: 12px 14px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--raised); font-size: 14px; line-height: 1.4; } .said.warning { border: 2px solid var(--accent); }
 .said p { margin: 0 0 6px; } .said.said ul { display: grid; gap: 6px; margin: 0; padding: 0; } .said ul > li { margin: 0; padding: 0; list-style: none; } .said ul + ul { margin-top: 8px; } .said li { overflow-wrap: anywhere; } .said > .icon { float: right; margin: -6px -8px 4px 8px; border-color: transparent; background: transparent; }
 .gone li { display: flex; align-items: center; gap: 12px; } .gone span { flex: 1; font-weight: 600; }
 
 /* A file may have a name of any length. */
-.dialog-top h2 { min-width: 0; overflow-wrap: anywhere; }
+.sheet .dialog-top h2 { min-width: 0; overflow-wrap: anywhere; }
 /* A long file on black glass, with the stretch that is taken lit up. */
 .long-wave { padding: 0 26px; border-radius: 5px; background: var(--glass); overflow: hidden; }
 .long-in { position: relative; height: 168px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .long-in:active { cursor: grabbing; }
 .long-in canvas { display: block; width: 100%; height: 100%; color: var(--trace-2); }
 .long-cut { position: absolute; inset: 0 auto; min-width: 2px; background: color-mix(in srgb, var(--trace) 26%, #0000); border-inline: 2px solid var(--trace); }
 /* Each handle stands outside its end, so that the two never lie on each other. */
-.grip { position: absolute; top: 0; bottom: 0; width: 24px; background: var(--trace); cursor: ew-resize; touch-action: none; } .grip.from { translate: -100%; border-radius: 4px 0 0 4px; } .grip.to { border-radius: 0 4px 4px 0; }
-.grip::after { content: ''; position: absolute; inset: 40% 10px; border-inline: 1.5px solid #0009; } .grip::before { content: ''; position: absolute; inset: 0 -12px; } .grip.from::before { right: 0; } .grip.to::before { left: 0; }
+.cut-grip { position: absolute; top: 0; bottom: 0; width: 24px; background: var(--trace); cursor: ew-resize; touch-action: none; } .cut-grip.from { translate: -100%; border-radius: 4px 0 0 4px; } .cut-grip.to { border-radius: 0 4px 4px 0; }
+.cut-grip::after { content: ''; position: absolute; inset: 40% 10px; border-inline: 1.5px solid #0009; } .cut-grip::before { content: ''; position: absolute; inset: 0 -12px; } .cut-grip.from::before { right: 0; } .cut-grip.to::before { left: 0; }
 .long-wave :focus-visible { outline-color: var(--focus-frame); outline-offset: -3px; z-index: 1; }
 .long-foot { display: flex; justify-content: space-between; gap: 10px; min-height: 22px; font: 400 14px/1.5 var(--readout); color: var(--ink-2); } .dialog-in > .long-foot { margin-top: 5px; } .long-foot [role='status'] { font-family: var(--text); }
 .long-times { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 0 14px; max-width: 460px; } .long-times p { min-width: 96px; padding-bottom: 17px; } .long-times input { font-variant-numeric: tabular-nums; }
 .long-share { min-width: 42px; text-align: right; }
 
-/* Nine places: five and four. */
-.browser-top > .places.places { grid-template-columns: repeat(5, 1fr); } .browser-top > .places.places button { padding: 0 2px; }
-@container panel (max-height: 640px) { .browser-top > .places.places button { padding: 0 9px; } }
 @media (max-width: 900px), (max-height: 480px) {
-  .lib > .places.places { grid-template-columns: repeat(5, minmax(0, 1fr)); } .lib > .places.places button { font-size: 13px; padding: 4px 0; }
   .picked { margin-inline: -14px; gap: 8px 14px; } .rec-more { grid-template-columns: minmax(0, 1fr); padding-left: 8px; } .long-in { height: 132px; }
 }
-@media (max-width: 559px) { .wave-pic { width: 84px; } .recs .rec { gap: 10px; padding-inline: 4px; flex-basis: 150px; } .rec-top select { flex: 1 1 130px; } .picked .row { width: 100%; flex-wrap: nowrap; } .picked .primary { flex: 1; } .picked p { flex-basis: 100%; } }
-/* On a phone the two smaller buttons are their signs alone, so that the list keeps the screen. */
-@media (max-width: 559px), (max-height: 480px) { .picked .row button:not(.primary) { width: 44px; padding: 0; justify-content: center; } .picked .row button:not(.primary) span { display: none; } }
+@media (max-width: 559px) { .wave-pic { width: 84px; } .recs .rec { gap: 10px; padding-inline: 4px; flex-basis: 150px; } .rec-shelves { gap: 8px; } .rec-shelves select { flex: 1 1 0; min-width: 0; } .rec-shelves [role='status'] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .picked .row { width: 100%; flex-wrap: nowrap; } .picked .primary { flex: 1; } .picked p { flex-basis: 100%; } }
+/* On a phone the two smaller buttons are their signs alone, and one line says the rest, so that the list keeps the screen. */
+@media (max-width: 559px), (max-height: 480px) { .picked .row button:not(.primary) { width: 44px; padding: 0; justify-content: center; } .picked .row button:not(.primary) span, .picked .full { display: none; }
+  .picked { padding-block: 8px calc(8px + env(safe-area-inset-bottom)); } .picked p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .picked p b { display: inline; } .picked .brief { display: inline; } }
 @media (pointer: coarse) { .rec-shelves .shelves button { min-width: 44px; } .rec-foot summary { min-height: 44px; padding: 12px 0; } }
-@media (max-height: 480px) and (min-width: 560px) { .lib > .places.places { grid-template-columns: 1fr 1fr; } .long-in { height: 84px; } }
+@media (max-height: 480px) and (min-width: 560px) { .long-in { height: 84px; } }
 @media (prefers-reduced-motion: reduce) { .rec-more { animation: none; } }

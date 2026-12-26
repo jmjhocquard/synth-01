@@ -5,17 +5,15 @@ import { type Out, type Plan, type Stretch, dbText, goalOf, noteOf, planOf, sett
 import type { Which } from '../audio/render.ts'
 import type { Sound } from '../audio/worker.ts'
 import { LETTERS, slotOf } from '../dsp/score.ts'
-import { USER_SAMPLE } from '../dsp/samples.ts'
 import { writeFile } from '../files/files.ts'
 import { KINDS, holds } from '../files/formats.ts'
 import { zip } from '../files/zip.ts'
 import { noteName } from '../music/theory.ts'
-import { newPart } from '../project/schema.ts'
 import { type Zone, wholeZone } from '../sampling/zone.ts'
 import { type Recording, addRecording } from '../state/recordings.ts'
-import { setSampling, storedKeys } from '../state/sampling.ts'
+import { alone, storedKeys, takeOver } from '../state/sampling.ts'
 import { download, fileName, power, renderSound } from '../state/engine.ts'
-import { addInstrument, called, endGesture, notify, state } from '../state/store.ts'
+import { addInstrument, called, notify, state } from '../state/store.ts'
 import { setUi, useUi } from './ui.ts'
 
 /**
@@ -53,16 +51,12 @@ function playIt(r: Recording, into: Keep['into'], more: Partial<Zone>, loads: nu
   if (state().loads !== loads) return '. It was not given to an instrument, because another project was opened'
   const sampling = { pick: 'turn' as const, zones: [wholeZone(r, more)] }
   if (into === 'new') {
-    const { params } = newPart(0)
-    // Nothing but the recording: no oscillator beside it, an open filter, and an envelope that leaves its shape alone.
-    const alone = { 'mixer.a': 0, 'mixer.sampler': 0.75, 'sampler.sample': USER_SAMPLE, 'filter.cutoff': 18000, 'filter.res': 0, 'filter.env': 0, 'filter.track': 0, 'filter.drive': 0, 'env2.attack': 0.001, 'env2.sustain': 1, 'env2.release': 0.05, 'vca.spread': 0 }
-    if (!addInstrument({ name: r.name.slice(0, 40), params: { ...params, ...alone }, cables: [], sampling })) return '. There was no room for another instrument'
+    if (!addInstrument({ name: r.name.slice(0, 40), params: alone(), cables: [], sampling })) return '. There was no room for another instrument'
     return `, and instrument ${LETTERS[state().focus]} plays it`
   }
   const p = state().project, at = p.parts.findIndex((_, i) => slotOf(p, i) === into)
   if (at < 0) return '. It was not given to an instrument, because that one was deleted'
-  endGesture()
-  setSampling(sampling, '', at)
+  takeOver(sampling, r.name, at)
   return `, and instrument ${LETTERS[at]} plays it`
 }
 

@@ -239,3 +239,66 @@ test('a long import can be stopped, and says what came in', async ({ page }) => 
   await expect(box(page).locator('.recs li')).toHaveCount(1)
   await expect(row(page, 'Short').locator('.rec')).toHaveAttribute('aria-pressed', 'true')
 })
+test('on a small phone an import shows what came in: the row is clear of the bar, and the bar is whole', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await openFlat(page, './')
+  await drop(page, [file('Kick.wav', wav(0.3, 60)), file('A door in the long corridor behind the kitchen.wav', wav(0.5, 140)), file('Bell.wav', wav(1, 700)), file('Letter.wav', Buffer.from('Dear reader'))])
+  await expect(box(page).locator('.recs li')).toHaveCount(3)
+  const bar = box(page).getByRole('region', { name: 'Chosen samples' })
+  const clear = async (name: string) => { const r = (await row(page, name).boundingBox())!, b = (await bar.boundingBox())!, top = (await box(page).locator('.dialog-top').boundingBox())!; return r.y >= top.y + top.height - 1 && r.y + r.height <= b.y + 1 }
+  // Newest first, so the last one stands on top.
+  await expect.poll(() => clear('Bell')).toBe(true)
+  const b = (await bar.boundingBox())!
+  expect(b.y + b.height).toBeLessThanOrEqual(664)
+  expect(b.height).toBeLessThan(110)
+  for (const name of ['Make a kit in instrument A', 'Delete the chosen samples', 'Choose none']) {
+    const r = (await bar.getByRole('button', { name }).boundingBox())!
+    expect(r.x >= 0 && r.x + r.width <= 390 && r.y + r.height <= 664, name).toBe(true)
+  }
+  // Also with a search that would hide it.
+  await box(page).getByRole('searchbox', { name: 'Search samples' }).fill('door')
+  await drop(page, [file('Rain.wav', wav(0.7, 333))])
+  await expect.poll(() => row(page, 'Rain').count()).toBe(1)
+  await expect.poll(() => clear('Rain')).toBe(true)
+})
+test('an import that takes longer shows how far it is and can be cancelled half way', async ({ page }) => {
+  await openFlat(page, './')
+  await samples(page)
+  await give(page, Array.from({ length: 150 }, (_, i) => file(`Tone ${i}.wav`, wav(0.6, 100 + i * 7))))
+  const work = page.getByRole('dialog', { name: 'Importing 150 files' })
+  await expect(work.locator('.dialog-in').getByRole('status')).toContainText(/\d+ of 150: Tone \d+\.wav/)
+  await work.getByRole('button', { name: 'Cancel' }).last().click()
+  await expect(work).toHaveCount(0)
+  await expect(box(page).getByText(/^Stopped\. \d+ of 150 (is|are) in your samples\.$/)).toBeVisible()
+  const n = await box(page).locator('.recs li').count()
+  expect(n).toBeGreaterThan(0)
+  expect(n).toBeLessThan(150)
+})
+test('from a recording to the editor and back: one that plays already, one of a kit, and one that has to be put in first', async ({ page }) => {
+  await openFlat(page, './')
+  await samples(page)
+  await give(page, [file('Kick.wav', wav(0.3, 60)), file('Bell.wav', wav(1, 700)), file('Rain.wav', wav(0.7, 333))])
+  await expect(box(page).locator('.recs li')).toHaveCount(3)
+  await row(page, 'Rain').locator('.rec').click()
+  await box(page).getByRole('button', { name: 'Make a kit in instrument A' }).click()
+  const editor = page.getByRole('dialog', { name: 'Recordings of instrument A' }), open = (name: string) => row(page, name).getByRole('button', { name: /^Name and words/ }).click()
+  // The second of the kit, and not the first that the editor would show by itself.
+  await open('Bell')
+  await row(page, 'Bell').getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(editor.getByRole('list', { name: 'Zones' }).getByRole('button', { name: /^Bell/ })).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(editor).toHaveCount(0)
+  await expect(row(page, 'Bell').locator('.rec')).toBeFocused()
+  // Not in the instrument yet: the button and the line above it say what will happen, and one Undo takes it back.
+  await open('Rain')
+  await expect(row(page, 'Rain')).toContainText('To be edited it takes the place of Kick and Bell in instrument A; Undo brings that back.')
+  await row(page, 'Rain').getByRole('button', { name: 'Play it in instrument A and edit it' }).click()
+  await expect(editor).toBeVisible()
+  await expect.poll(async () => (await sampling(page))[0]?.[1], { timeout: 15000 }).toBe('Rain 0-127')
+  await editor.getByRole('button', { name: 'Close' }).first().click()
+  await expect(row(page, 'Rain').locator('.rec')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect.poll(async () => (await sampling(page))[0]?.[1], { timeout: 15000 }).toBe('Kick 36-36,Bell 37-37')
+})

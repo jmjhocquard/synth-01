@@ -10,7 +10,7 @@ export function Sheet({ title, onClose, wide, children }: { title: string; onClo
     if (!d.open) d.showModal()
     return () => { d.close(); back?.focus?.({ preventScroll: true }) }
   }, [])
-  return <dialog ref={ref} className={wide ? 'dialog wide' : 'dialog'} aria-labelledby={id} onCancel={(e) => { e.stopPropagation(); if (e.target !== ref.current) return; e.preventDefault(); onClose() }}>
+  return <dialog ref={ref} className={wide ? 'dialog sheet wide' : 'dialog sheet'} aria-labelledby={id} onCancel={(e) => { e.stopPropagation(); if (e.target !== ref.current) return; e.preventDefault(); onClose() }}>
     <div className="dialog-in"><div className="dialog-top"><h2 id={id}>{title}</h2><button type="button" className="icon" onClick={onClose} aria-label="Cancel"><X size={20} /></button></div>{children}</div>
     <Notices />
   </dialog>

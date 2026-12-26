@@ -42,7 +42,7 @@ Pressing a sound loads it and plays nothing, unless **Preview a sound when I cho
 - **Save sound** keeps your own version under **Yours**, with a family and tags. There you can rename, duplicate, replace and delete it, and under **Files** export all your sounds as one file.
 
 ## Learning by doing
-The library has eight places, each a press away from the others. **Sounds, Phrases, Rhythms** and **Motion** are for the open instrument; **Songs, Projects, New** and **Lessons** open something else. Opening another project saves the one you have first.
+The library has nine places, each a press away from the others. **Sounds, Samples, Phrases, Rhythms** and **Motion** are for the open instrument; **Songs, Projects, New** and **Lessons** open something else. Opening another project saves the one you have first.
 
 - **A new project** is empty, with an electric piano ready as instrument A. It is also what a first visit opens. **Hear a demo song** beside **Turn on sound** opens one of the songs.
 - **Songs:** twelve songs in twelve styles, each with a hint of what to try. A song opens as a project of its own.
@@ -133,26 +133,60 @@ The mixer is the full list of instruments: level, pan, mute, solo, the level eac
 The three dots beside a name open what can be done with an instrument: give it a name of its own, choose another sound, duplicate it with its patterns, move it earlier or later, or delete it. Each is one step of Undo and works while the song plays. When the order changes, letters change with it, but notes you hold, recording, automation and scenes stay with their instrument. The last instrument cannot be deleted.
 An instrument that is silent costs almost nothing. If many together are too much for your device, **Sound may crackle** appears at the top and says what helps.
 
+## Your own recordings
+**Samples** in the library keeps your recordings on this device. Nothing is uploaded.
+
+- **Import audio** reads WAV, AIFF, CAF, FLAC, MP3 and Ogg, and M4A where the browser can. A recording holds up to five minutes, on a phone two. If a file is longer, you choose the part you want.
+- Hear a recording first, give it a name, words to find it by or a star. **Play it in instrument A** makes it the sound of that instrument and leaves the notes as they are. Choose several to make a kit. **Edit** opens the editor below.
+- To mix a recording with the sound you have, open the Sampler in **Shape** instead and press **Use your own recording**.
+- Before one is deleted, SYNTH-01 says which projects play it.
+
+### Editing
+In **Shape**, the Sampler shows the recording it plays; **Edit the recording** opens it. Drag Start and End in the picture, zoom with the wheel or two fingers, and press **Hear the stretch**. Every change is one step of Undo.
+
+| How it plays | |
+|---|---|
+| **One sound over the keys** | Every key plays the sound at its own pitch, for as long as it is held |
+| **One shot** | A short press plays it to its end |
+| **Loop** | A stretch goes round while a key is held |
+| **Slices on keys** | Cut into pieces, each with a key of its own |
+| **Kit** | Every recording has a key of its own |
+| **Side by side** | Several recordings share the keyboard |
+| **By turns**, **By chance** | Every press plays another one |
+
+- **Sound** has the level, fine tune, fades, place, direction and the **root note**, the key on which it sounds as recorded.
+- **Loop** goes round, or back and forth. A crossfade hides the seam.
+- **Slices** cuts where sounds begin, by the beat or in equal parts. Move, add or delete markers until it fits, then **Play the loop from the pattern** writes one note for each slice, and the loop follows the tempo.
+- **Change** makes a new recording and keeps the first: longer or shorter at the same pitch, at full level, backwards, or cut.
+
+### The microphone
+**Record with the microphone** asks the browser for permission. A take holds up to three minutes. Use headphones or mute the speakers, because what they play is recorded too. Listen to the take and trim it before you keep it. The microphone is switched off as soon as you leave.
+
+The **Grains** play the same recording as a cloud.
+
 ## Projects
 Projects save themselves on this device. **Save a copy** keeps the project as it is and goes on in a copy. **Duplicate** copies a stored one.
-Clearing the browser's data deletes everything, so export a project file of what you want to keep.
+Clearing the browser's data deletes everything, recordings too, so export a project file of what you want to keep.
 
 ## Files
 | Export | Content |
 |---|---|
-| WAV | Whole mix, chosen instruments in one file, or one file for each instrument. 16, 24 or 32-bit; 44.1, 48 or 96 kHz; up to 15 minutes |
+| WAV, AIFF, FLAC, MP3 | The mix, chosen instruments, a file for each instrument, or a single note or chord. All of the song, a scene, some bars or the open patterns, up to 15 minutes |
 | Live recording | What you play and the song, up to 15 minutes. The metronome and previews are left out |
 | MIDI | The instruments you hear as tracks with their names, with tempo, swing, repeats and the notes that chance let through. Muted instruments are left out |
-| Project, sound | JSON. Audio you imported is not included |
+| Project, sound | One file. If it plays recordings, it is a ZIP file that holds them too |
 
 The files for single instruments contain them as they are, also when they are muted. In 32-bit they go without the limiter, so that together they give exactly the mix before it.
 
 If an export would be silent, SYNTH-01 says why and does not save the file unless you ask for it.
 
-Version 2.2 opens project files with up to four instruments and eight patterns each. A larger one it refuses with a message, and changes nothing.
+WAV and AIFF are exact copies, FLAC is an exact copy in a smaller file, and MP3 is small but not exact. **More settings** has the sample rate, bits, stereo or mono, the end and the peak. **Closed loop** lays what rings on after the end over the beginning, so that the file goes round without a gap; many players still leave one in an MP3.
+Under **Where to**, an export or a performance can go into your recordings instead of a file, and an instrument can play it at once.
+
+Version 2.2 opens project files with up to four instruments and eight patterns each. A larger one, or one with recordings, it refuses with a message, and changes nothing.
 
 You can open project files, sound files and **MIDI files**. A MIDI file becomes a new project: up to eight tracks and 128 bars, with a message about anything that did not fit.
-You can also load your own audio into the sampler and the grains (WAV up to 80 MB, compressed files up to 20 MB, first 60 seconds). It never leaves your device.
+Audio files go into **Samples** in the library, see above. You can also drop any of these files on the page.
 
 ## MIDI keyboards
 Open Settings and press **Connect MIDI**. Notes, velocity, pitch bend, mod wheel and the sustain pedal work at once. You can listen to one device or one channel, and

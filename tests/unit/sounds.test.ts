@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ToKernel } from '../../src/audio/protocol.ts'
 
 /** The way to the audio thread, which takes memory along as a real one does. */
@@ -16,11 +16,11 @@ for (const t of ['window', 'document']) vi.stubGlobal(t, { addEventListener() {}
 vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} })
 const engine = await import('../../src/state/engine.ts'), { host } = await import('../../src/audio/host.ts')
 const { editPart, loadPatch, openProject, part, setParam, setState, state, undo } = await import('../../src/state/store.ts')
-const { playWith, setSampling } = await import('../../src/state/sampling.ts')
+const { playWith, roomLeft, setSampling } = await import('../../src/state/sampling.ts')
 const { addRecording, recordings } = await import('../../src/state/recordings.ts')
 const recordingsModule = await import('../../src/state/recordings.ts')
 const { newProject } = await import('../../src/project/schema.ts')
-const { kitOf, wholeZone } = await import('../../src/sampling/zone.ts')
+const { COMPUTER, PHONE, kitOf, roomFor, wholeZone } = await import('../../src/sampling/zone.ts')
 const { Rack } = await import('../../src/dsp/rack.ts')
 const { storeSample } = await import('../../src/state/db.ts')
 const { USER_SAMPLE } = await import('../../src/dsp/samples.ts')
@@ -139,6 +139,40 @@ describe('a recording that is not here', () => {
     await recordingsModule.takeIn(bytes, 'A')
     await settle()
     expect(zonesNow()!.zones).toHaveLength(1)
+  })
+})
+
+describe('memory', () => {
+  afterEach(() => { vi.unstubAllGlobals(); for (const t of ['window', 'document']) vi.stubGlobal(t, { addEventListener() {}, setTimeout, visibilityState: 'visible' }) })
+  const long = async (name: string, minutes: number) => { const r = await record(name); await recordings.list.update(r.key, { frames: minutes * 60 * 48000 }); return r }
+  const two = (a: { key: string; name: string; frames: number }, b: typeof a) => {
+    const p = newProject()
+    p.parts = [a, b].map((x, slot) => ({ ...p.parts[0], slot, params: { ...p.parts[0].params, 'sampler.sample': USER_SAMPLE, 'mixer.sampler': 1 }, sampling: { pick: 'turn' as const, zones: [wholeZone(x)] } }))
+    return p
+  }
+  it('of a phone does not take a project made on a computer whole: what fits plays, and what does not is named once', async () => {
+    const p = two(await long('Rain', 3), await long('Waves', 3))
+    openProject(p, null)
+    await settle()
+    expect([brought().length, errors()]).toEqual([2, []])
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)' })
+    openProject(newProject(), null)
+    await settle()
+    wire.sent.length = 0
+    openProject(p, null)
+    await settle()
+    expect(brought()).toHaveLength(1)
+    expect(errors()).toEqual([expect.stringMatching(/^Waves does not fit in the memory of this device/)])
+    await engine.renderSound(p, { rate: 44100, loops: 1, solo: -1 }, { end: 'tail', skip: 0, channels: 2, peak: null, limit: true }, () => {})
+    expect((wire.job as { samples: { sounds: unknown[] }[] }).samples.map((x) => x.sounds.length)).toEqual([1, 0])
+  })
+  it('that is left is told to whoever imports, less what the project plays and without what is replaced', async () => {
+    const a = await long('Rain', 4), b = await long('Waves', 13)
+    expect(await roomLeft(newProject())).toBe(COMPUTER.one)
+    expect(await roomLeft(two(a, a))).toBe(COMPUTER.one)
+    expect(await roomLeft(two(a, b))).toBe(3 * 60 * 48000)
+    expect(await roomLeft(two(a, b), [b.key])).toBe(COMPUTER.one)
+    expect([roomFor(0, PHONE), roomFor(4 * 60 * 48000, PHONE), roomFor(9e9, PHONE)]).toEqual([PHONE.one, 60 * 48000, 0])
   })
 })
 

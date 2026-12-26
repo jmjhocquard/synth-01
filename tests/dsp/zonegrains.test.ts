@@ -53,9 +53,13 @@ describe('grains of a zone', () => {
     expect(wide).toBeLessThan(0.001)
     const r = of(s, {}, { 'grains.spray': 1, 'grains.density': 60 })
     expect(third(cloud(r, 60, 1, (i) => { if (i % 40 === 0) r.setZones(0, set([s], [zone(s, { from: i * 20, to: i * 20 + 9000 })])) }))).toBeLessThan(0.001)
+    // A new gain comes as a ramp: a corner where it begins, so it is held to the step a click would make.
+    const q = of(s, {}, { 'grains.spray': 1, 'grains.density': 60 }), step = (x: Float32Array) => x.reduce((m, y, i) => (i ? Math.max(m, Math.abs(y - x[i - 1])) : 0), 0)
+    const louder = cloud(q, 60, 1, (i) => { if (i % 40 === 0) q.setZones(0, set([s], [zone(s, { gain: i % 80 ? -6 : 0 })])) })
+    expect(step(louder)).toBeLessThan(0.03)
     // Turning round inside a wave makes a corner there, but no step.
     const short = cloud(of(s, { from: 1000, to: 1400 }, { 'grains.size': 0.5, 'grains.density': 20 }), 60, 1)
-    expect(short.reduce((m, x, i) => (i ? Math.max(m, Math.abs(x - short[i - 1])) : 0), 0)).toBeLessThan(0.06)
+    expect(step(short)).toBeLessThan(0.06)
   })
   it('stay finite and in bounds with any zone and any setting', () => {
     const x = new Rng(77), s = sound(noise)

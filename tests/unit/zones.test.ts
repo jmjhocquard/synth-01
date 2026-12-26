@@ -7,7 +7,7 @@ import { openIn22 } from '../schema-2.2.ts'
 
 vi.mock('../../src/audio/host.ts', () => ({ host: { send: () => {}, configure: () => {}, sample: async () => null, rate: 48000 } }))
 const { mono, playWith, setSampling, soundFor, storedKeys, zonesToEdit, missing } = await import('../../src/state/sampling.ts')
-const { openProject, part, state, undo, setParam, endGesture } = await import('../../src/state/store.ts')
+const { editPart, openProject, part, state, undo, setParam, endGesture } = await import('../../src/state/store.ts')
 const { keepSnap, recall } = await import('../../src/state/engine.ts')
 const { addRecording, recordings } = await import('../../src/state/recordings.ts')
 const { db, storeSample } = await import('../../src/state/db.ts')
@@ -89,6 +89,26 @@ describe('recordings in an instrument', () => {
     undo(); expect(part().sampling!.zones).toHaveLength(2)
     undo(); expect(part().sampling).toBeUndefined()
     playWith([], 'kit'); expect(part().sampling).toBeUndefined()
+  })
+  it('become the sound of an instrument that played something else, by one step of Undo', () => {
+    editPart('', (p) => ({ ...p, name: 'Late stage piano', params: { ...p.params, 'mixer.a': 0.8, 'mixer.b': 0.12, 'env2.sustain': 0, 'filter.cutoff': 900 }, cables: [{ id: 'c', from: 'lfo1.out', to: 'filter.cv', amount: 1, color: 0 }] }))
+    const before = part()
+    expect(playWith([src(1)], 'keyboard')).toBe(true)
+    const { params: v } = part()
+    expect([v['mixer.a'], v['mixer.b'], v['mixer.sub'], v['mixer.noise'], v['mixer.grains'], v['mixer.sampler'], v['env2.sustain'], v['filter.cutoff']]).toEqual([0, 0, 0, 0, 0, 0.75, 1, 18000])
+    expect([part().name, part().cables, part().patterns]).toEqual([part().sampling!.zones[0].name, [], before.patterns])
+    undo(); expect(part()).toEqual(before)
+  })
+  it('keep the settings of an instrument that plays recordings already, and mix with a sound when they come from its sampler', () => {
+    setParam('mixer.a', 0.5); endGesture()
+    setSampling({ pick: 'turn', zones: [wholeZone(src(1))] })
+    expect(part().params['mixer.a']).toBe(0.5)
+    setParam('filter.cutoff', 700); endGesture()
+    expect(playWith([src(2)], 'keyboard')).toBe(false)
+    expect([part().params['filter.cutoff'], part().params['mixer.a'], part().sampling!.zones[0].key]).toEqual([700, 0.5, key(2)])
+    // A built-in sample is a sound like any other.
+    setParam('sampler.sample', 0); endGesture()
+    expect(playWith([src(3)], 'keyboard')).toBe(true)
   })
   it('steps of one drag are one step of Undo, and a sampler that was turned down stays down', async () => {
     playWith([src(1)], 'keyboard')

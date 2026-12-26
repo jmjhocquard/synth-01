@@ -1,6 +1,6 @@
 # SYNTH-01 MK II
 
-**A modular synthesizer you can play in the browser.** Real synthesis, real patch cables, 110 sounds, a full sequencer, and a 3D instrument in which every knob, key and jack works. On a computer or a phone.
+**A modular synthesizer you can play in the browser.** Real synthesis, real patch cables, a sampler for your own recordings, 110 sounds, a full sequencer, and a 3D instrument in which every knob, key and jack works. On a computer or a phone.
 
 ### [▶ Play it now](https://jmjhocquard.github.io/synth-01/)
 
@@ -14,8 +14,10 @@ Nothing to install, no account, no tracking. Your music stays on your device.
 - **Shape it.** 21 modules, 98 controls, 68 jacks: two oscillators, wavetables, FM, sub, noise, sampler, granular cloud, multimode filter, envelopes, LFOs, arpeggiator and five effects. Pictures show what the main ones do. On a touch screen, knobs turn under your finger and a tap opens large controls for exact values.
 - **Play it live.** Four quick knobs, four macros that move several controls each, a pad for two at once, and snapshots of a sound that arrive over some beats.
 - **Patch it.** Any sensible pair of jacks can be connected, on a diagram, in a list or with cables in 3D. Modules are already wired inside, and a cable replaces that wiring.
-- **Write with it.** One to eight instruments, each with up to 32 patterns of 4 to 64 steps, piano roll, step input, even rhythms, variations, ties, swing, chance, automation, scenes and songs. **Twelve songs** to take apart, seventeen phrases and five lessons.
-- **Take it with you.** WAV and MIDI out, MIDI files in, MIDI keyboards with controls you can assign.
+- **Write with it.** One to eight instruments, each with up to 32 patterns of 4 to 64 steps, piano roll, step input, even rhythms, variations, ties, swing, chance, automation, scenes and songs. **Twelve songs** to take apart, 24 phrases, 17 rhythms, twelve movements and five lessons.
+- **Sample it.** Bring in your own audio or record with the microphone. Play it over the keys, in slices, in loops or as a kit, and edit it on its picture.
+- **Take it with you.** WAV, AIFF, FLAC, MP3 and MIDI out, as a mix, a loop or a file for each instrument. Project files bring their recordings along. MIDI files in, MIDI keyboards with controls you can assign.
+- **Arrange the page.** On a wide screen, panels can be moved, resized, floated and saved as a layout.
 - **Five skins** colour the page and the instrument together.
 - **Works without 3D.** A flat panel plays, patches and edits everything the 3D view does, for keyboards, screen readers and older devices.
 
@@ -113,8 +115,8 @@ Slower machines get fewer pixels instead of fewer frames. These are figures from
 
 - No person has judged the sound by ear yet. What is said about its quality here rests on measurements.
 - At extreme settings some aliasing remains: about -38 dB with full filter drive on the highest octave.
-- Projects live in the browser's storage. Clearing it deletes them, so export a project file to keep one.
-- Imported audio is not included in project files.
+- Projects live in the browser's storage. Clearing it deletes them and your recordings, so export a project file to keep one.
+- A recording holds up to five minutes, and up to two on a phone. Of a longer file you choose a part.
 - The instrument is a visual design, not a buildable product.
 
 ## Development
@@ -143,6 +145,6 @@ Each release was reviewed by AI agents that had not worked on the code. Their fi
 
 The source code is under the [MIT licence](LICENSE). The original 3D model, textures, pictures, sounds and songs are under [CC BY 4.0](LICENSE-ASSETS.md): use them, also commercially, and name the source. Music you make with SYNTH-01 is yours.
 
-Built with React, Three.js, Zustand, Zod, Dexie (Apache 2.0), meshoptimizer, Phosphor Icons and the typefaces Mattone, Ronzino and Departure Mono (SIL Open Font License). Their licences are in [third-party-notices.txt](public/third-party-notices.txt). The headings use the instrument's own engraved alphabet.
+Built with React, Three.js, Zustand, Zod, Dexie (Apache 2.0), Mediabunny (MPL 2.0) with LAME (LGPL) and libFLAC (BSD), meshoptimizer, Phosphor Icons and the typefaces Mattone, Ronzino and Departure Mono (SIL Open Font License). Their licences are in [third-party-notices.txt](public/third-party-notices.txt). The headings use the instrument's own engraved alphabet.
 
 SYNTH-01 is an independent project. It is not connected to any maker of instruments, and no existing product was used as a model.

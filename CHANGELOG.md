@@ -46,6 +46,26 @@
 - Whenever the 3D camera is near something, **Whole instrument** says where it is and brings the full view back. Escape does the same.
 - A module seen from near stands clear of the buttons over the picture, so the names of its jacks can be read.
 
+### Your own recordings
+- The sampler plays what you give it. **Samples**, a new place in the library, keeps recordings on this device: import them, hear them, name, tag and star them, and find out which project uses one before you delete it.
+- An editor for the recordings of an instrument, opened from the Sampler in Shape: a picture to zoom into, start and end, fades, level, fine tune, place, direction, root note, and a loop with a crossfade.
+- One recording over the keys, as a one shot or as a loop; cut into slices, each on a key of its own; or several as a kit, side by side, by turns or by chance. Up to 128 zones for each instrument, also by how hard a key is struck.
+- Slices are found where sounds begin, by the beat, or in equal parts. SYNTH-01 can write the notes that play them, so that a loop follows the tempo.
+- A recording can be made longer or shorter at the same pitch, brought to full level, reversed or cut. That makes a new recording, and the first one stays.
+- Record with the microphone, up to three minutes, with a level, a warning when it is too loud, and a trim before you keep it. The page asks first, and nothing leaves your device.
+- Recordings play cleanly far above their own pitch, where the old sampler added tones that were not in them.
+- Audio you imported before plays as it did.
+
+### Audio files
+- Import reads WAV, AIFF, CAF, FLAC, MP3 and Ogg by their content and not by their name, and M4A where the browser can. Of a long file you choose the part you need. A damaged file is refused with its reason and changes nothing.
+- Export writes WAV, AIFF, FLAC or MP3: the mix, chosen instruments, one file for each or all of them in one ZIP file, a single note or chord, a scene, some bars, or a loop that closes without a gap.
+- An export or a performance can go straight into your recordings and be played again, by an instrument there is or by a new one.
+- Choose the sample rate, bits, stereo or mono, how it ends and how loud its peak is. An export can be cancelled at any moment.
+- **Project files bring their recordings.** A project that plays recordings is saved as one ZIP file with all of them, and opens on another device as it was. Sounds of your own do the same. If a recording is missing, SYNTH-01 names it and lets you choose a file for it.
+
+### Fixed
+- A song now sounds the same as its export also after you played by hand. A note that began on a voice you had used took over its place, loudness and pitch for some milliseconds.
+
 ### The 3D instrument
 - Its surfaces are no longer the same at every point. Moulded parts have a fine grain, keys and paint have the uneven polish that hands leave, and the nuts of the jacks show the rings of the lathe.
 - The room it stands in has narrow bright lights, so metal looks like metal and not like grey plastic.
@@ -53,7 +73,7 @@
 - The shadow on the table is sharp at the case and softens the further it falls.
 
 ### Library
-- One library with eight places, each a press away from the others: sounds, phrases, rhythms, motion, songs, projects, new and lessons.
+- One library with nine places, each a press away from the others: sounds, samples, phrases, rhythms, motion, songs, projects, new and lessons.
 - 24 phrases and 17 rhythms, drawn from their notes, to add to a pattern, to replace it or to put in an empty one. Each says beforehand what it would change, and Undo takes it back.
 - Twelve ready movements for filter, loudness, space and stereo. They say what they replace.
 - Four sets of instruments ready to play, without notes, and a soft drum kit.

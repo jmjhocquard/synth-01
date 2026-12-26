@@ -64,7 +64,7 @@ export function LoopPanel({ slot, s, z, x, sel, setSel }: At) {
     <Choose label="While a key is held" value={loop?.way ?? 'off'} of={[['off', 'No loop'], ['round', 'Round'], ['back and forth', 'Back and forth']]} onChange={(way) => put1(way === 'off' ? undefined : { ...(loop ?? { ...(from ?? { from: Math.round(z.from + n * 0.4), to: Math.round(z.from + n * 0.9) }), fade: 0.02 }), way })} />
     {loop && <Time label="Crossfade" value={loop.fade} most={most} onChange={(fade) => slide(slot, withZone(s, z.id, { loop: { ...loop, fade } }), `${z.id}:cross`)} />}
     {from && <div className="row"><button type="button" onClick={() => { put1({ fade: 0.02, way: 'round', ...loop, ...from }); setSel(null) }}>Loop the selection</button></div>}
-    <p className="help">{loop ? 'Move the two green handles in the picture. A crossfade hides the place where the end meets the beginning.' : 'Choose Round, or select a stretch in the picture first and loop that.'}</p>
+    <p className="help">{loop ? 'Move the two Loop handles in the picture. A crossfade hides the place where the end meets the beginning.' : 'Choose Round, or select a stretch in the picture first and loop that.'}</p>
   </div>
 }
 
@@ -73,7 +73,7 @@ export function KeyMap({ s, z, choose }: Pick<At, 's' | 'z' | 'choose'>) {
   const box = useRef<HTMLDivElement>(null), near = (n: number) => [...s.zones].sort((a, b) => Math.max(a.lo - n, n - a.hi, 0) - Math.max(b.lo - n, n - b.hi, 0))[0]
   const go = (e: React.PointerEvent) => { const r = box.current!.getBoundingClientRect(), to = near(Math.floor(((e.clientX - r.left) / r.width) * 128)); if (to.id !== z.id) choose(to.id) }
   const order = [...s.zones].sort((a, b) => a.lo - b.lo || a.from - b.from), i = order.findIndex((q) => q.id === z.id)
-  return <div className="keymap" ref={box} role="slider" tabIndex={0} aria-label="Zones on the keys" aria-valuemin={1} aria-valuemax={order.length} aria-valuenow={i + 1} aria-valuetext={`${z.name}, ${range(z, noteSpoken)}`}
+  return <div className="ed-keymap" ref={box} role="slider" tabIndex={0} aria-label="Zones on the keys" aria-valuemin={1} aria-valuemax={order.length} aria-valuenow={i + 1} aria-valuetext={`${z.name}, ${range(z, noteSpoken)}`}
     onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); go(e) }} onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) go(e) }}
     onKeyDown={(e) => {
       const to = { ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: order.length - 1 }[e.key]

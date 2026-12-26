@@ -8,6 +8,7 @@ import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
 import type * as React from 'react'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { host } from '../../audio/host.ts'
+import { TELE } from '../../audio/protocol.ts'
 import { nearZero, nextZero } from '../../sampling/peaks.ts'
 import type { Zone } from '../../sampling/zone.ts'
 import { endGesture, useStore } from '../../state/store.ts'
@@ -38,6 +39,8 @@ interface Props {
   x: Loaded
   zones: readonly Zone[]
   chosen?: Zone
+  /** Whether these zones are those of the instrument in focus, whose notes the engine reports. */
+  live?: boolean
   handles: readonly Handle[]
   cuts?: Cuts
   proposed?: readonly number[]
@@ -58,11 +61,17 @@ const FLAG = 58, SLACK = { mouse: 3, touch: 8 }
 const REACH = 0.012
 const isTouch = (e: { pointerType: string }) => e.pointerType === 'touch'
 
-/** The place that is heard at this moment, in frames of the recording, or -1. The engine reports none yet for the zones it plays; when it does, that belongs here. */
-const heardAt = () => (useStore.getState().previewing?.startsWith('edit:') ? host.listening() : -1)
+/** The place that is heard at this moment, in frames of the recording, or -1: of the stretch played here, or of the newest note that plays one of these zones. */
+const heardAt = (zones: readonly Zone[] | null) => {
+  if (useStore.getState().previewing?.startsWith('edit:')) return host.listening()
+  // Before its first word and after its last one the engine tells nothing that is true now.
+  if (!zones || performance.now() - host.teleAt > 250) return -1
+  const id = host.tele[TELE.zone]
+  return zones.some((z) => z.id === id) ? host.tele[TELE.frame] : -1
+}
 
 /** A recording to look into: zoom, select, hear, and handles for whatever is being set on it. */
-export function Wave({ x, zones, chosen, handles, cuts, proposed = [], showLoop, sel, setSel, cursor, setCursor, onPress, what, children }: Props) {
+export function Wave({ x, zones, chosen, live, handles, cuts, proposed = [], showLoop, sel, setSel, cursor, setCursor, onPress, what, children }: Props) {
   const frames = x.peaks.frames, box = useRef<HTMLDivElement>(null), pic = useRef<HTMLCanvasElement>(null), strip = useRef<HTMLCanvasElement>(null), head = useRef<HTMLElement>(null)
   const [w, setW] = useState(0), [asked, setLook] = useState<{ key: string; l: Look } | null>(null), [snap, setSnap] = useState(true), [round, setRound] = useState(false), [near, setNear] = useState<{ at: number; name: string; text?: string; left: boolean } | null>(null)
   const skin = useUi((u) => u.skin), playing = useStore((s) => s.previewing), l = asked?.key === x.key && w ? clampLook(asked.l, w, frames) : around(0, frames, Math.max(1, w), frames)
@@ -88,18 +97,19 @@ export function Wave({ x, zones, chosen, handles, cuts, proposed = [], showLoop,
   useLayoutEffect(() => { if (w) drawWave(pic.current!, x, l, shown) })
   // biome-ignore lint/correctness/useExhaustiveDependencies: the skin changes the colours the canvas reads
   useLayoutEffect(() => { if (w) drawStrip(strip.current!, x, zones, id ?? -1) }, [x, zones, id, w, skin])
-  const mine = !!playing?.startsWith('edit:')
+  const here = !!playing?.startsWith('edit:'), played = useRef<readonly Zone[] | null>(null)
+  played.current = live ? zones : null
   useEffect(() => {
-    if (!mine) return
+    if (!here && !live) return
     let raf = 0
     const tick = () => {
-      const at = heardAt(), px = at < 0 ? -1 : xOf(now.current.l, at), el = head.current
+      const at = heardAt(played.current), px = at < 0 ? -1 : xOf(now.current.l, at), el = head.current
       if (el) { el.style.opacity = px >= 0 && px <= now.current.w ? '1' : '0'; el.style.transform = `translateX(${px.toFixed(1)}px)` }
       raf = requestAnimationFrame(tick)
     }
     tick()
     return () => { cancelAnimationFrame(raf); if (head.current) head.current.style.opacity = '0' }
-  }, [mine])
+  }, [here, live])
 
   const to = (at: number, snaps: boolean) => (snaps && snap ? nearZero(x.mono, at, Math.min(x.rate * REACH, Math.max(2, now.current.l.per * 14))) : Math.max(0, Math.min(frames, Math.round(at))))
   /** Where a pointer is, across the picture. It stays in the picture: whoever wants to go on moves the picture. */
@@ -186,15 +196,15 @@ export function Wave({ x, zones, chosen, handles, cuts, proposed = [], showLoop,
   // ---- the strip
   const slide = useRef<{ id: number; off: number } | null>(null), per = frames / Math.max(1, w), left = l.from / per, wide = Math.max(6, (l.per * w) / per), all = l.per >= per * 0.999
   const pan = (px: number) => show((v, width, n) => clampLook({ ...v, from: px * per }, width, n))
-  return <div className="wave">
-    <div className="wave-box" ref={box}>
-      <canvas ref={pic} className="wave-pic" tabIndex={0} role="slider" aria-label="Place in the recording" aria-valuemin={0} aria-valuemax={frames} aria-valuenow={cursor} aria-valuetext={sel ? `${time(sel[0])} to ${time(sel[1])} selected` : time(cursor)} aria-keyshortcuts="+ - Enter"
+  return <div className="ed-sound">
+    <div className="ed-wave-box" ref={box}>
+      <canvas ref={pic} className="ed-wave" tabIndex={0} role="slider" aria-label="Place in the recording" aria-valuemin={0} aria-valuemax={frames} aria-valuenow={cursor} aria-valuetext={sel ? `${time(sel[0])} to ${time(sel[1])} selected` : time(cursor)} aria-keyshortcuts="+ - Enter"
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={(e) => up(e, true)} onKeyDown={keys} />
-      <i className="wave-head" ref={head} aria-hidden="true" />
+      <i className="ed-wave-head" ref={head} aria-hidden="true" />
       {w > 0 && handles.map((h) => <Flag key={h.id} h={h} l={l} w={w} others={handles} valueMax={frames} text={h.text ?? time(h.at)} across={across} at={(px) => frameAt(l, px, frames)} to={to} step={step} reveal={(f) => show((v, width, n) => reveal(v, f, width, n))} near={(at, left) => setNear(at === null ? null : { at, name: h.flag, left })} />)}
       {near && <Near x={x} per={l.per} {...near} text={handles.find((h) => h.flag === near.name)?.text ?? time(near.at)} />}
     </div>
-    <div className="wave-strip" role="slider" tabIndex={0} aria-label="What is in the picture" aria-valuemin={0} aria-valuemax={frames} aria-valuenow={Math.round(l.from)} aria-valuetext={all ? 'All of the recording' : `${time(l.from)} to ${time(l.from + l.per * w)}`}
+    <div className="ed-wave-strip" role="slider" tabIndex={0} aria-label="What is in the picture" aria-valuemin={0} aria-valuemax={frames} aria-valuenow={Math.round(l.from)} aria-valuetext={all ? 'All of the recording' : `${time(l.from)} to ${time(l.from + l.per * w)}`}
       onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); const px = across(e), inside = px >= left - 10 && px <= left + wide + 10; slide.current = { id: e.pointerId, off: inside ? px - left : wide / 2 }; if (!inside) pan(px - wide / 2) }}
       onPointerMove={(e) => { if (slide.current?.id === e.pointerId) pan(across(e) - slide.current.off) }} onPointerUp={() => { slide.current = null }} onPointerCancel={() => { slide.current = null }}
       onKeyDown={(e) => {
@@ -204,17 +214,17 @@ export function Wave({ x, zones, chosen, handles, cuts, proposed = [], showLoop,
       <canvas ref={strip} />
       <i style={{ left, width: wide }} className={all ? 'all' : ''} aria-hidden="true" />
     </div>
-    <div className="wave-tools">
-      <button type="button" className="hear" aria-pressed={playing === 'edit:stretch'} onClick={listen}>{playing === 'edit:stretch' ? <Stop size={18} weight="fill" /> : <Play size={18} weight="fill" />}{playing === 'edit:stretch' ? 'Stop' : sel ? 'Hear selection' : what}</button>
+    <div className="ed-wave-tools">
+      <button type="button" className="ed-hear" aria-label={playing === 'edit:stretch' ? 'Stop' : sel ? 'Hear selection' : what} onClick={listen}>{playing === 'edit:stretch' ? <Stop size={18} weight="fill" /> : <Play size={18} weight="fill" />}{playing === 'edit:stretch' ? 'Stop' : <span>Hear<span className="ed-hear-what"> {sel ? 'selection' : what.replace('Hear ', '')}</span></span>}</button>
       <button type="button" className="icon" aria-pressed={round} aria-label="Hear it round and round" title="Hear it round and round" onClick={() => setRound(!round)}><Repeat size={20} /></button>
-      {children}
-      <span className="wave-sel" role="status">{sel ? `${time(sel[0])} to ${time(sel[1])}` : ''}</span>
+      <span className="ed-wave-sel" role="status">{sel ? `${time(sel[0])} to ${time(sel[1])}` : ''}</span>
       <button type="button" className="icon" aria-pressed={snap} aria-label="Snap to where the wave crosses zero" title="Snap to where the wave crosses zero. A cut there does not click" onClick={() => setSnap(!snap)}><Magnet size={20} /></button>
-      <span className="wave-zoom" role="group" aria-label="Zoom">
+      <span className="ed-wave-zoom" role="group" aria-label="Zoom">
         <button type="button" className="icon" aria-label="Zoom out" title="Zoom out (−)" disabled={all} onClick={() => zoom(1 / 2)}><MagnifyingGlassMinus size={20} /></button>
         <button type="button" className="icon" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoom(2)}><MagnifyingGlassPlus size={20} /></button>
         <button type="button" className="icon" aria-label={all && (sel || chosen) ? 'Show only the stretch' : 'Show all of the recording'} title={all && (sel || chosen) ? 'Show only the stretch' : 'Show all of the recording'} onClick={() => { const [a, b] = sel ?? (chosen ? [chosen.from, chosen.to] : [0, frames]); show((_, width, n) => (all ? around(a, b, width, n, 0.06) : around(0, n, width, n))) }}><ArrowsOutLineHorizontal size={20} /></button>
       </span>
+      {children && <div className="ed-wave-more">{children}</div>}
     </div>
   </div>
 }
@@ -223,7 +233,7 @@ export function Wave({ x, zones, chosen, handles, cuts, proposed = [], showLoop,
 function Near({ x, at, name, text, left, per }: { x: Loaded; at: number; name: string; text: string; left: boolean; per: number }) {
   const c = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => drawNear(c.current!, x, at, per), [x, at, per])
-  return <div className={left ? 'wave-near' : 'wave-near right'} aria-hidden="true"><canvas ref={c} /><span>{name} {text}</span></div>
+  return <div className={left ? 'ed-wave-near' : 'ed-wave-near right'} aria-hidden="true"><canvas ref={c} /><span>{name} {text}</span></div>
 }
 
 interface FlagProps { h: Handle; l: Look; w: number; others: readonly Handle[]; valueMax: number; text: string; across(e: { clientX: number }): number; at(px: number): number; to(at: number, snaps: boolean): number; step(e: React.KeyboardEvent, at: number, snaps: boolean): number | null; reveal(f: number): void; near(at: number | null, left: boolean): void }
@@ -233,7 +243,7 @@ function Flag({ h, l, w, others, valueMax, text, across, at, to, step, reveal, n
   // Inside what it bounds, unless there it would lie over its neighbour or leave the picture.
   const tight = others.some((o) => o !== h && o.row === h.row && o.side !== h.side && (xOf(l, o.at) - px) * h.side < FLAG * 2 && (xOf(l, o.at) - px) * h.side >= 0), room = (s: number) => (s > 0 ? px + FLAG <= w : px - FLAG >= 0), side = (tight || !room(h.side)) && room(-h.side) ? -h.side : h.side
   const end = (e: React.PointerEvent) => { if (drag.current?.id !== e.pointerId) return; if (drag.current.went) endGesture(); drag.current = null; near(null, false) }
-  return <div className={`flag flag-${h.row} flag-${h.id}${out ? ' out' : ''}${side < 0 ? ' back' : ''}`} style={{ transform: `translateX(${Math.max(0, Math.min(w, px)).toFixed(1)}px)` }} role="slider" tabIndex={0} aria-label={h.name} aria-valuemin={0} aria-valuemax={valueMax} aria-valuenow={h.at} aria-valuetext={text}
+  return <div className={`ed-flag ed-flag-${h.row} ed-flag-${h.id}${out ? ' out' : ''}${side < 0 ? ' back' : ''}`} style={{ transform: `translateX(${Math.max(0, Math.min(w, px)).toFixed(1)}px)` }} role="slider" tabIndex={0} aria-label={h.name} aria-valuemin={0} aria-valuemax={valueMax} aria-valuenow={h.at} aria-valuetext={text}
     onFocus={(e) => { if (out && e.currentTarget.matches(':focus-visible')) reveal(h.at) }}
     onPointerDown={(e) => { if (e.button || drag.current) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); const p = across(e); drag.current = { id: e.pointerId, x: p, off: h.at - at(p), went: false }; e.currentTarget.focus({ preventScroll: true }) }}
     onPointerMove={(e) => {

@@ -11,6 +11,7 @@ import { mono } from '../../state/sampling.ts'
 import { edit, notify, say, state } from '../../state/store.ts'
 import { away } from '../Menu.tsx'
 import { setUi, useUi } from '../ui.ts'
+import { forgetWay } from './editing.ts'
 import { bare, count, rate, sides, size, time } from './words.ts'
 
 export const AUDIO = 'audio/*,.wav,.aif,.aiff,.aifc,.caf,.flac,.mp3,.ogg,.oga,.opus,.m4a,.mp4,.aac,.webm'
@@ -25,10 +26,14 @@ interface Bring {
   report: { problems: Said[]; notes: Said[] } | null
   /** The recordings chosen in the list, in the order they were chosen, which is the order of a kit. */
   chosen: string[]
+  /** What has just come in and is to be brought into view. */
+  fresh: string[]
+  /** The recording the player comes back to from the editor. */
+  back: string
   /** Counts changes of the stored recordings, so that the list is read again. */
   turn: number
 }
-export const useBring = create<Bring>()(() => ({ work: null, long: null, report: null, chosen: [], turn: 0 }))
+export const useBring = create<Bring>()(() => ({ work: null, long: null, report: null, chosen: [], fresh: [], back: '', turn: 0 }))
 const set = useBring.setState
 export const changed = () => set((s) => ({ turn: s.turn + 1 }))
 export const stopped = (e: unknown) => (e as Error)?.name === 'AbortError'
@@ -128,7 +133,7 @@ function finish(added: Recording[], problems: Said[], notes: Said[], halted: boo
   }
   if (!added.length && !problems.length) return
   // Chosen, so that the page offers to play them in the instrument. Nothing is put anywhere before the player says so.
-  set((s) => ({ report: problems.length || notes.length ? { problems, notes } : null, chosen: added.length ? added.map((r) => r.key) : s.chosen }))
+  set((s) => ({ report: problems.length || notes.length ? { problems, notes } : null, chosen: added.length ? added.map((r) => r.key) : s.chosen, fresh: added.map((r) => r.key) }))
   if (added.length) say(`${added.length === 1 ? added[0].name : count(added.length, 'recording')} imported`)
   if (!open) setUi({ dialog: 'explore', explore: 'samples' })
 }
@@ -140,7 +145,7 @@ export async function receive(files: readonly File[]) {
     const head = f.size && !known ? new TextDecoder('latin1').decode(await f.slice(0, 64).arrayBuffer().catch(() => new ArrayBuffer(0))) : ''
     ;(known || !(/^(PK|MThd|\s*\{|\xef\xbb\xbf\s*\{)/.test(head) || /\.(json|zip|midi?)$/i.test(f.name)) ? audio : others).push(f)
   }
-  for (const f of others) await away(async () => { setUi({ dialog: null }); await openWith(f) })
+  for (const f of others) await away(async () => { forgetWay(); setUi({ dialog: null }); await openWith(f) })
   await bring(audio)
 }
 

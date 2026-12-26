@@ -22,7 +22,7 @@ export function ZonePicture({ grains }: { grains?: boolean }) {
     return () => { on = false }
   }, [key])
   const a = z && r ? (z.from / r.frames) * 100 : 0, b = z && r ? (z.to / r.frames) * 100 : 0, more = (s?.zones.length ?? 0) - 1
-  return <div className="zone-pic">
+  return <div className="ed-zone-pic">
     {z && r && <div className="graph"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path className="g-line dim" d={shapePath(r.shape)} /><path className="g-line" d={shapePath(r.shape, a, b)} />{grains && <path className="g-line at" d={`M${a + (b - a) * pos} 0V40`} />}</svg></div>}
     <button type="button" className="small" onClick={() => openDialog('sampling')}><PencilSimple size={16} />{z ? 'Edit the recording' : old ? `Edit ${old}` : 'Use your own recording'}</button>
     {z && <small>{!user ? 'Rests while a built-in sample is chosen' : more > 0 ? `${z.name} and ${more} more` : z.name}</small>}

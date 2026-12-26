@@ -80,7 +80,8 @@ export function drawWave(c: HTMLCanvasElement, x: Loaded, l: Look, s: Shown) {
     if (f > 2) { g.strokeStyle = second; g.beginPath(); g.moveTo(p2 - f, foot); g.lineTo(p2, 0); g.moveTo(p2 - f, 0); g.lineTo(p2, foot); g.stroke() }
   }
   if (z) {
-    const fi = z.fadeIn * x.rate / l.per, fo = z.fadeOut * x.rate / l.per, p1 = at(z.from), p2 = at(z.to)
+    // Played backward, the sound begins at the end.
+    const fi = (z.reverse ? z.fadeOut : z.fadeIn) * x.rate / l.per, fo = (z.reverse ? z.fadeIn : z.fadeOut) * x.rate / l.per, p1 = at(z.from), p2 = at(z.to)
     g.strokeStyle = pale
     if (fi > 1) { g.beginPath(); g.moveTo(p1, foot); g.lineTo(p1 + fi, 0); g.stroke() }
     if (fo > 1) { g.beginPath(); g.moveTo(p2, foot); g.lineTo(p2 - fo, 0); g.stroke() }

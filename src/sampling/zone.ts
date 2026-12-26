@@ -97,5 +97,18 @@ export const kitOf = (all: readonly Source[], first = FIRST_KEY): Sampling => ({
 })
 /** The zones that answer to a key struck this hard, in the order of the list. */
 export const answering = (zones: readonly Zone[], note: number, velocity: number) => zones.filter((x) => note >= x.lo && note <= x.hi && (!x.force || (velocity >= x.force[0] && velocity <= x.force[1])))
+/**
+ * How much of recordings fits, in frames at any rate, whether they have one channel or two.
+ *
+ * Measured in Node on 26 December 2026: the engine keeps 8 bytes for each frame, the recording and its copies, and loading takes up to 26 for a moment.
+ * An export needs the 8 once more, in its worker. So with everything in use at once, 16 for each frame of the project and 18 more for each of the
+ * longest recording: about 1.4 GB on a computer and 390 MB on a phone.
+ * Chosen by arithmetic from there and not tried out on a device: iPhones end a page somewhere above 1 GB, and the rest of the instrument needs its part.
+ */
+export interface Room { one: number; project: number }
+const MINUTE = 60 * 48000
+export const COMPUTER: Room = { one: 10 * MINUTE, project: 20 * MINUTE }, PHONE: Room = { one: 3 * MINUTE, project: 5 * MINUTE }
+/** How many frames another recording may have beside the `held` frames that the project plays already. 0 when nothing more fits. */
+export const roomFor = (held: number, most: Room) => Math.max(0, Math.min(most.one, most.project - held))
 /** Every recording that is needed, once each. */
 export const keysOf = (s?: Sampling | null) => [...new Set(s?.zones.map((x) => x.key))]

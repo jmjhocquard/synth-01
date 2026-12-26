@@ -46,7 +46,7 @@ export function ChangePanel({ slot, s, z, x, sel, setSel }: At) {
       <button type="button" disabled={!!busy || whole || b - a < LEAST} title={whole ? 'All of the recording plays already' : undefined} onClick={() => void run('Cut out', 'cut', new Set([z.id]), () => cutOut(x.data, a, b))}>{sel ? 'Cut out the selection' : 'Cut out the stretch'}</button>
       <button type="button" disabled={!!busy} onClick={full}>Bring to full level</button>
       <button type="button" disabled={!!busy} onClick={() => void run('Reverse', 'reversed', all, () => reversed(x.data, from, to))}>Reverse</button>
-      <button type="button" disabled={!!busy || !!noFade} title={noFade || undefined} onClick={() => void run('Fades', 'faded', all, () => faded(x.data, from, to, z.fadeIn * x.rate, z.fadeOut * x.rate))}>Write the fades into it</button>
+      <button type="button" disabled={!!busy || !!noFade} title={noFade || undefined} onClick={() => void run('Fades', 'faded', all, () => faded(x.data, from, to, (z.reverse ? z.fadeOut : z.fadeIn) * x.rate, (z.reverse ? z.fadeIn : z.fadeOut) * x.rate))}>Write the fades into it</button>
     </div>
     <div className="ed-part">
       <h3>Longer or shorter, at the same pitch</h3>

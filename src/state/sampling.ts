@@ -1,6 +1,8 @@
 /** Recordings and instruments: which sound a key stands for, and putting recordings into an instrument. */
+import { isIos } from '../audio/life.ts'
 import { USER_SAMPLE } from '../dsp/samples.ts'
-import { type Sampling, type Source, kitOf, wholeZone } from '../sampling/zone.ts'
+import { type Patch, defaultParams } from '../project/schema.ts'
+import { COMPUTER, PHONE, type Room, type Sampling, type Source, keysOf, kitOf, roomFor, wholeZone } from '../sampling/zone.ts'
 import { loadSample } from './db.ts'
 import { addRecording, recordings, soundOf } from './recordings.ts'
 import { editPart, endGesture, part, state } from './store.ts'
@@ -28,11 +30,28 @@ const opened = (params: Record<string, number>) => ({ ...params, 'sampler.sample
 export function setSampling(to: Sampling, gesture = '', at = state().focus) {
   editPart(gesture && `zones:${gesture}`, (p) => ({ ...p, sampling: to, params: p.params['sampler.sample'] === USER_SAMPLE ? p.params : opened(p.params) }), at)
 }
-/** Puts recordings into an instrument: one over the whole keyboard, or each on a key of its own. One step of Undo, and silent. */
-export function playWith(all: readonly Source[], how: 'keyboard' | 'kit', at = state().focus) {
-  if (!all.length) return
+/** The settings of a sound that is nothing but its recordings: no oscillator beside them, an open filter, and an envelope that leaves their shape alone. */
+export const alone = (): Record<string, number> => ({
+  ...defaultParams(), 'mixer.a': 0, 'mixer.sampler': 0.75, 'sampler.sample': USER_SAMPLE, 'filter.cutoff': 18000, 'filter.res': 0, 'filter.env': 0, 'filter.track': 0, 'filter.drive': 0, 'env2.attack': 0.001, 'env2.sustain': 1, 'env2.release': 0.05, 'vca.spread': 0,
+})
+/** Whether the sampler of an instrument is on recordings of the player's own, and not on a built-in sample. */
+export const samples = (p: Pick<Patch, 'params' | 'sampling' | 'sampleKey'>) => p.params['sampler.sample'] === USER_SAMPLE && !!(p.sampling || p.sampleKey)
+/**
+ * Recordings chosen as the sound of an instrument. One that plays recordings already keeps its settings. Any other gets a plain sound, or a piano
+ * would go on under them and its envelope would cut them short; they are mixed with a sound that is there from the Sampler in Shape. Says
+ * whether the sound was replaced. One step of Undo.
+ */
+export function takeOver(sampling: Sampling, name: string, at = state().focus): boolean {
+  const p = state().project.parts[at], keep = samples(p)
   endGesture()
-  setSampling(how === 'kit' ? kitOf(all) : { pick: 'turn', zones: [wholeZone(all[0])] }, '', at)
+  if (keep) setSampling(sampling, '', at)
+  else editPart('', (x) => ({ ...x, name: name.slice(0, 40), params: alone(), cables: [], quick: undefined, macros: undefined, sampleKey: null, sampleName: null, sampling }), at)
+  return !keep
+}
+/** Puts recordings into an instrument: one over the whole keyboard, or each on a key of its own. Silent. */
+export function playWith(all: readonly Source[], how: 'keyboard' | 'kit', at = state().focus) {
+  if (!all.length) return false
+  return takeOver(how === 'kit' ? kitOf(all) : { pick: 'turn', zones: [wholeZone(all[0])] }, how === 'kit' && all.length > 1 ? `Kit with ${all[0].name}` : all[0].name, at)
 }
 /**
  * The zones of an instrument, to be edited. One with an audio file from before 2.3 gets a zone that plays all of it, and the file goes into
@@ -45,6 +64,15 @@ export async function zonesToEdit(at = state().focus): Promise<Sampling | null> 
   if (!old) return null
   const { recording } = await addRecording([old.data], old.rate, p.sampleName ?? 'Imported audio')
   return { pick: 'turn', zones: [wholeZone(recording)] }
+}
+/** What this device can hold. Phones and tablets end a page that takes too much, computers hardly ever do. */
+export const roomHere = (): Room => (isIos() || /Android/.test(navigator.userAgent) ? PHONE : COMPUTER)
+/** The longest recording, in frames, that still fits beside those the project plays: what an import may offer. `without` is about to be replaced. */
+export async function roomLeft(p: { parts: readonly { sampling?: Sampling }[] } = state().project, without: readonly string[] = []): Promise<number> {
+  const keys = new Set(p.parts.flatMap((x) => keysOf(x.sampling)))
+  for (const k of without) keys.delete(k)
+  const held = (await recordings.list.bulkGet([...keys])).reduce((n, r) => n + (r?.frames ?? 0), 0)
+  return roomFor(held, roomHere())
 }
 /** The recordings of a project that are on this device, for `whySilent`, which cannot wait for the database itself. */
 export async function storedKeys(p: { parts: readonly { sampling?: Sampling }[] }): Promise<(key: string) => boolean> {

@@ -155,6 +155,40 @@ test('pressing the scrollbar of a dialog keeps it open, pressing beside it close
   await press(true)
   await expect(box).toBeHidden()
 })
+test('a note is drawn, moved by its body and lengthened by its end, and nothing beside it is touched', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Sequence')
+  const roll = page.locator('.roll'), note = page.locator('.roll .nt'), grid = page.locator('.roll-grid svg')
+  await page.getByRole('group', { name: 'Pattern' }).getByRole('button', { name: 'Clear' }).click()
+  await expect(note).toHaveCount(0)
+  await roll.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await expect(async () => { const was = (await roll.boundingBox())!.y; await page.waitForTimeout(150); expect((await roll.boundingBox())!.y).toBe(was) }).toPass()
+  const seen = (await roll.boundingBox())!, wide = (await grid.boundingBox())!, step = wide.width / Number((await grid.getAttribute('viewBox'))!.split(' ')[2])
+  // On the grid, left of the middle, so that there is room on both sides.
+  await page.mouse.click(wide.x + step * 4.5, seen.y + seen.height / 2)
+  await expect(note).toHaveCount(1)
+  const first = (await note.boundingBox())!, end = (await page.locator('.roll .grip').boundingBox())!
+  // The frame of a note adds a pixel or two.
+  const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(3)
+  near(first.x, wide.x + step * 4)
+  // The handle is the last part of the note and no more, or a press beside a note would take hold of it.
+  expect(end.x).toBeGreaterThan(first.x + first.width / 2)
+  expect(end.x + end.width).toBeLessThan(first.x + first.width * 1.3)
+  const drag = async (x: number, y: number, dx: number, dy: number) => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 3 }); await page.mouse.move(x + dx, y + dy, { steps: 3 }); await page.mouse.up() }
+  await drag(first.x + first.width * 0.25, first.y + first.height / 2, step * 3, -first.height * 2)
+  const moved = (await note.boundingBox())!
+  near(moved.x - first.x, step * 3)
+  near(moved.width, first.width)
+  expect(moved.y).toBeLessThan(first.y - first.height)
+  const hold = (await page.locator('.roll .grip').boundingBox())!
+  await drag(hold.x + hold.width / 2, hold.y + hold.height / 2, step * 2, 0)
+  const long = (await note.boundingBox())!
+  near(long.width - moved.width, step * 2)
+  near(long.x, moved.x)
+  // Two steps to the right of it is empty, and a press there writes a second note.
+  await page.mouse.click(long.x + long.width + step * 1.5, long.y + long.height / 2)
+  await expect(note).toHaveCount(2)
+})
 test('every press on empty piano roll adds a note, and the roll stays put', async ({ page }) => {
   await openFlat(page)
   await page.getByRole('button', { name: /^Project:/ }).click()
