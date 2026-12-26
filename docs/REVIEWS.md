@@ -2,6 +2,25 @@
 
 The reviewers were AI agents that had not worked on the code. No person has judged the sound by ear.
 
+## Before v2.3.1
+Two agents that had not worked on the interface. The first used the published 2.3.0 in Chromium, at six window sizes, and found twelve defects. The second compared 33 pairs of pictures, before and after, without being told which was which. It preferred the new version in all five steps of the journey (choosing a sound, Shape, Patch, Sequence, Studio), two of them narrowly.
+
+| Finding in 2.3.0 | Fix | Test |
+|---|---|---|
+| Major. In Shape nothing but the chips of a phone showed which module was chosen | Its header is black, in Patch too | `work` |
+| Major. In windows up to 720 points high, Shape and Patch showed a black strip with two wheels and no keys | It is gone | `work` |
+| Major. On a phone four bars left half of the page to a module, and the knobs of oscillator A began under the keys | Lower bars, one row for its three choices; every module shows whole at 390 by 664 | `touch-hands` |
+| Major. In Sequence on a phone the notes began at 449 of 664 points, and at 353 of 390 with the phone on its side | At 315 and 213. Length, Swing and Clear come after the notes | `touch-hands` |
+| Major. In Perform at 1280 by 720 the library was wider than its panel, and the quick knobs were cut | Both fit | `work` |
+| Major. A swipe that starts on a knob turns it | Kept on purpose: a knob answers to both directions everywhere. Modules that fit need no swipe, and names, values and gaps scroll | `touch` |
+| Patch on a phone had two rows above the diagram | One | `touch-hands` |
+| Names of instruments were cut in the header | More room for the chosen one, and for all on a tablet. A long name beside it can still be cut on a phone | |
+| On a phone the first sound of the library was at 574 of 844 points | At 470 | `touch-hands` |
+| Steps and filter types were 32 to 40 points high under a finger | 44. Steps are still 37 wide on a phone | |
+| Controls of the flat drawing, shown when there is no 3D, are small on a phone | Not changed: a tap opens the large controls | |
+
+Found in the new version by the comparison, and fixed before the release: the names of the stages touched the edges of their tabs in a low window, names were cut in the library on a phone, and three black tabs ran into each other. Left: the second row of Shape does not repeat the name of its stage, which its colour gives; on a very small phone held sideways the keys are below the edge.
+
 ## Before v2.3.0
 ### Panels
 One review of the code of the panels, by an agent that ran the layout model on its own but opened no browser. All fourteen findings were confirmed and fixed.

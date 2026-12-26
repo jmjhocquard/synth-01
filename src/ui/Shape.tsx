@@ -3,10 +3,11 @@ import { ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCount
 import { useEffect, useId, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { host } from '../audio/host.ts'
+import { LETTERS } from '../dsp/score.ts'
 import { MODULES, moduleById, mustParam } from '../spec/instrument.ts'
 import type { ModuleDef, ParamDef } from '../spec/types.ts'
 import { fromNorm, toNorm } from '../spec/values.ts'
-import { editPart, endGesture, say, setParam, setState, state, useStore } from '../state/store.ts'
+import { called, editPart, endGesture, say, setParam, setState, state, useStore } from '../state/store.ts'
 import { Glyph, PICTURES, plain } from './Glyph.tsx'
 import { ModulePorts } from './Patch.tsx'
 import * as draw from './graphs.ts'
@@ -76,10 +77,15 @@ function Graph({ m }: { m: ModuleDef }) {
     {m.id === 'delay' ? <path className="g-line" d={draw.echoes(p, tempo).map((e) => `M${e.x.toFixed(1)} 38V${(38 - e.h).toFixed(1)}`).join('')} /> : <path className="g-line" d={d} />}
   </svg><Flow m={m} /></div>
 }
-/** Says what the control under the pointer, or the one with the focus, is for. */
+/** Says what the control under the pointer, or the one with the focus, is for. It keeps its place at the foot, so nothing moves when it speaks. */
 function Explain() {
   const p = useStore((s) => (s.hover?.kind === 'param' ? mustParam(s.hover.id) : null))
-  return <p className="explain" aria-hidden="true">{p ? <><b>{p.name}</b> {p.help}</> : `${matchMedia('(pointer: coarse)').matches ? 'Touch' : 'Point at'} a control to see what it does.`}</p>
+  return <p className={p ? 'explain on' : 'explain'} aria-hidden="true">{p && <><b>{p.name}</b> {p.help}</>}</p>
+}
+/** The instrument all of this belongs to, where the hands are. The row in the header chooses it. */
+function Who() {
+  const i = useStore((s) => s.focus), name = useStore((s) => called(s.project.parts[s.focus]))
+  return <p className="who" title={`Instrument ${LETTERS[i]}, ${name}`}><span className="sr">Instrument </span><b>{LETTERS[i]}</b><span className="sr">, </span><span className="who-name">{name}</span></p>
 }
 function Choice({ p }: { p: ParamDef }) {
   const v = useParam(p.id), id = useId(), pictures = PICTURES[p.id]
@@ -125,12 +131,13 @@ export function Shape() {
   // Opens at the module chosen elsewhere, for instance on the 3D panel.
   useEffect(() => { if (!narrow && first.current !== GROUPS[0].id) document.getElementById(`g-${first.current}`)?.scrollIntoView({ block: 'start' }) }, [narrow])
   useEffect(() => {
-    const el = box.current!, point = (e: Event) => {
-      const id = (e.target as Element).closest<HTMLElement>('[data-param]')?.dataset.param
-      if (id && state().hover?.id !== id) setState({ hover: { kind: 'param', id } })
+    const el = box.current!, on = ['pointerover', 'pointerleave', 'pointerdown', 'focusin'], own = (x: Element | null) => x?.closest<HTMLElement>('[data-param]')?.dataset.param, point = (e: Event) => {
+      // Away from every control, the one that is worked from the keyboard still counts.
+      const id = own(e.target as Element) ?? own(el.querySelector(':focus-visible'))
+      if (state().hover?.id !== id) setState({ hover: id ? { kind: 'param', id } : null })
     }
-    for (const t of ['pointerover', 'pointerdown', 'focusin']) el.addEventListener(t, point)
-    return () => { for (const t of ['pointerover', 'pointerdown', 'focusin']) el.removeEventListener(t, point); setState({ hover: null }) }
+    for (const t of on) el.addEventListener(t, point)
+    return () => { for (const t of on) el.removeEventListener(t, point); setState({ hover: null }) }
   }, [])
   const go = (g: (typeof GROUPS)[number]) => {
     // Each section opens again at the module that was used last.
@@ -138,18 +145,19 @@ export function Shape() {
     document.getElementById(`g-${g.id}`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
   const scrolled = () => {
-    const el = box.current!, y = el.scrollTop + 80, end = el.scrollTop + el.clientHeight >= el.scrollHeight - 2
+    const el = box.current!, y = el.scrollTop + Number.parseFloat(getComputedStyle(el).scrollPaddingTop) + 28, end = el.scrollTop + el.clientHeight >= el.scrollHeight - 2
     setTop(end ? GROUPS[GROUPS.length - 1].id : (GROUPS.findLast((g) => (document.getElementById(`g-${g.id}`)?.offsetTop ?? 0) <= y) ?? GROUPS[0]).id)
   }
   const known = (here.of as readonly string[]).includes(module) ? module : here.of[0]
   last.current[here.id] = known
-  return <div className={phone ? 'shape one' : 'shape'} ref={box} onScroll={narrow ? undefined : scrolled}>
-    <div className="groups"><div className="seg" role="group" aria-label="Section">{GROUPS.map((g) => <button key={g.id} type="button" aria-pressed={g.id === shown} onClick={() => go(g)}>{g.name}</button>)}</div><Vary />{!narrow && <Explain />}</div>
+  return <div className={phone ? 'shape one' : 'shape'} data-at={here.id} ref={box} onScroll={narrow ? undefined : scrolled}>
+    <div className="groups">{!narrow && <Who />}<div className="seg" role="group" aria-label="Section">{GROUPS.map((g) => <button key={g.id} type="button" className={`to-${g.id}`} aria-pressed={g.id === shown} onClick={() => go(g)}>{g.name}</button>)}</div><Vary /></div>
     {phone && <Chips of={here.of} />}
     {GROUPS.filter((g) => !narrow || g === here).map((g) => <section key={g.id} id={`g-${g.id}`} className={`group group-${g.id}`} aria-labelledby={`h-${g.id}`}>
       <h2 id={`h-${g.id}`}>{g.name}</h2>
       <div className="mods">{g.of.filter((id) => !phone || id === known).map((id) => <Module key={id} m={moduleById.get(id)!} />)}</div>
     </section>)}
+    {!narrow && <Explain />}
   </div>
 }
 if (import.meta.env.DEV && GROUPS.reduce((n, g) => n + g.of.length, 0) !== MODULES.length) throw new Error('A module is missing from the Shape view.')

@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.3.1, 2026-12-26
+
+### Shape
+- The instrument, the stage and the module you work on are black, so you see at a glance where your hands are. The chosen module stands out in Patch too.
+- On a wide screen the four stages are coloured tabs at the left edge. The bar above the modules is gone.
+- Larger knobs, with more room between them on phones and tablets. On most phones every module now shows whole, without scrolling.
+- On a phone held sideways, the stages and Vary stay in sight while a module scrolls.
+
+### Phones and tablets
+- Sequence begins with the notes. The length of the pattern, Swing and Clear are below them.
+- Patch has one row above the diagram instead of two, and the diagram no longer moves when you pick up or choose a cable.
+- The list of sounds begins higher. The name of the chosen instrument has more room.
+- Steps, wave forms and filter types are 44 points high under a finger.
+
+### Low windows
+- Shape and Patch no longer show an empty black strip where the keys would be.
+- In Perform the quick knobs, their buttons and the library are no longer cut off.
+
 ## 2.3.0 (MK II), 2026-12-26
 
 ### Starting and recording

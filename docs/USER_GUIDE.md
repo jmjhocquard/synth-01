@@ -14,14 +14,14 @@ SYNTH-01 is a synthesizer in a web page. Open it, press **Turn on sound**, and p
 | View | For |
 |---|---|
 | **Perform** | Playing: choose a sound, turn its four quick controls, play keys or pads. The 3D instrument is here. |
-| **Shape** | Every control of the sound, from source to effects. Pictures show what the controls do. |
+| **Shape** | Every control of the sound, from source to effects. Pictures show what the controls do. The stages are the coloured tabs; what is black is chosen: the instrument, the stage and the module. |
 | **Patch** | Cables between modules, as a diagram or as a list. |
 | **Sequence** | Steps, piano roll, automation, scenes and the mixer. |
 | **Studio** | On a wide screen, all of it together: sounds, controls, notes and mixer side by side. |
 
 A project holds one to eight **instruments**, lettered A to H, each with its own sound, patterns, level and pan. They stand in a row at the top; the one you choose there is the one you play and record. **Add instrument**, the plus sign at the end of the row, asks which kind of sound it should have. More about them under [Instruments](#instruments-and-the-mixer).
 On a phone, Play and the four views are at the bottom,
-and **3D** opens the instrument. Shape shows one module at a time there: choose a section, then a module; a small lamp shows which effects are on. Sequence has five sections there: Steps, eight at a time, Roll, Mix, Automation and Song.
+and **3D** opens the instrument. Shape shows one module at a time there: choose a section, then a module; a small lamp shows which effects are on. Sequence has five sections there: Steps, eight at a time, Roll, Mix, Automation and Song. The length of the pattern, Swing and Clear are below the steps.
 
 ### Panels
 On a wide screen every view is made of panels. Drag the line between two panels to give one more room, or move to the line with Tab and use the arrow keys. Press the line twice to put it back.
@@ -55,7 +55,7 @@ The library has nine places, each a press away from the others. **Sounds, Sample
 ## Controls
 - **Transport:** Play, Pause, Stop and Record are at the top. **Stop** ends the song and held notes and lets echoes ring out. The hand, or Shift and the full stop key, ends all sound at once.
 - **Metronome:** press it to switch it on; the arrow beside it sets time signature, sound, subdivision, volume and count-in. **Tap** takes the tempo from your taps.
-- **Knobs:** drag up or down, or sideways. A knob turns from where it stands, so touching it changes nothing, and the page stays still while you turn. To scroll, start beside the knob.
+- **Knobs:** drag up or down, or sideways. A knob turns from where it stands, so touching it changes nothing, and the page stays still while you turn. To scroll, start beside the knob: on a name, a value or the ground.
 - **With a finger:** the value stands above your finger while you turn. **Tap a knob** for its large controls: minus and plus, which repeat while held, a slider, a field to type in, and the way back to the default. The keys stay in reach meanwhile.
 - A second finger on the same knob makes the movement finer.
 - **With a mouse:** Shift makes it finer, and pressing twice brings the default back. After a turn, the arrow keys move the same knob.

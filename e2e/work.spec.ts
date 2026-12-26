@@ -303,3 +303,38 @@ test('a project that cannot be drawn can be saved as a file and left behind', as
   expect(problems.filter((x) => x !== 'Error' && !x.includes('broken on purpose'))).toEqual([])
   problems.length = 0
 })
+
+test('Shape says which instrument and which module the hands are on, with nothing but the header above the plates', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Shape')
+  const who = page.locator('.who'), head = (name: string) => page.getByRole('region', { name, exact: true }).locator('header'), dark = (name: string) => head(name).evaluate((e) => { const [r, g, b] = getComputedStyle(e).backgroundColor.match(/[\d.]+/g)!.map(Number), a = getComputedStyle(e).backgroundColor.startsWith('rgba') ? 0 : 1; return a === 1 && r + g + b < 120 })
+  await expect(who).toContainText('Late stage piano')
+  // The first plate begins at the top of the page's middle, with no bar over it.
+  expect(await page.evaluate(() => document.querySelector('.shape .mod.chosen')!.getBoundingClientRect().top - document.querySelector('.work')!.getBoundingClientRect().top)).toBeLessThan(2)
+  await expect.poll(() => dark('Filter')).toBe(true)
+  await page.getByRole('region', { name: 'Envelope 2', exact: true }).getByRole('slider', { name: 'Decay', exact: true }).focus()
+  await expect.poll(() => dark('Envelope 2')).toBe(true)
+  await expect.poll(() => dark('Filter')).toBe(false)
+  await page.locator('.parts').getByRole('button', { name: /Cellar door/ }).click()
+  await expect(who).toContainText('Cellar door')
+  // Every stage is one press away, and none of them hides what it leads to.
+  for (const name of ['Source', 'Motion', 'Effects', 'Tone']) {
+    const to = page.getByRole('group', { name: 'Section' }).getByRole('button', { name, exact: true })
+    await to.click()
+    await expect(to).toHaveAttribute('aria-pressed', 'true')
+  }
+})
+test('a low window leaves no empty strip where the keys would be', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openFlat(page)
+  for (const name of ['Shape', 'Patch']) {
+    await view(page, name)
+    expect(await page.evaluate(() => innerHeight - document.querySelector('.deck-bar')!.getBoundingClientRect().bottom)).toBeLessThan(4)
+  }
+})
+test('Perform shows its knobs and the library whole in a low window', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await openFlat(page)
+  await view(page, 'Perform')
+  expect(await page.evaluate(() => ['.strip', '.quick', '.browser', '.browser-top'].filter((q) => { const e = document.querySelector(q)!; return e.scrollWidth - e.clientWidth > 1 || (q !== '.browser' && e.scrollHeight - e.clientHeight > 1) }))).toEqual([])
+})
