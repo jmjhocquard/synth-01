@@ -36,7 +36,11 @@ const stamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1))
 export async function saveProject(id: string | null, data: Project): Promise<{ id: string; name: string; forked: boolean }> {
   return db.transaction('rw', db.projects, db.settings, async () => {
     const row = id ? await db.projects.get(id) : undefined
-    if (row && stored.get(row.id) === data) return { id: row.id, name: data.name, forked: false }
+    if (row && stored.get(row.id) === data) {
+      // It is still the one to open at the next start.
+      await db.settings.put({ key: 'last', value: row.id })
+      return { id: row.id, name: data.name, forked: false }
+    }
     const forked = !!row && row.updated !== (seen.get(row.id) ?? row.updated)
     const use = !id || forked ? crypto.randomUUID() : id
     const updated = stamp()

@@ -43,7 +43,7 @@ The 3D instrument turns, opens and comes close, and every control on it works.
 
 Without WebGL, a flat panel takes the place of the 3D view:
 
-![The flat panel with a held chord](docs/images/flat-panel.webp)
+![The flat panel: the same controls and jacks as a drawing, with the keyboard below](docs/images/flat-panel.webp)
 
 ## Quick start
 

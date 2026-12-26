@@ -102,7 +102,7 @@ One review by an agent that had not written them: reading, 97 random walks of up
 | Long notes of a MIDI file were cut without a word | The notice says so |
 
 ### Interface, phones and accessibility
-One review by an agent that had not written them, in Chromium at seven sizes, in all five skins, with axe-core, keys and touch. Nothing critical or high, and no error in any page. Five medium and ten low findings and one suspicion, all fixed.
+One review by an agent that had not written them, in Chromium at seven sizes, in all five skins, with axe-core, keys and touch. Nothing critical or high, and no error in any page. Five medium and ten low findings and one of its suspicions, all fixed.
 
 | Finding | Fix |
 |---|---|
@@ -122,6 +122,8 @@ One review by an agent that had not written them, in Chromium at seven sizes, in
 | A project without a name left an empty button | It says "Untitled" |
 | Two facts of a sample were read as one word, and Shape on phones skipped a heading | Both are separate, and the heading is there |
 | "Too loud" at the microphone was not announced | It is, at most every six seconds |
+
+Left as they are: Escape in the name field of a sample drops the typed name and closes the library, and on phones a notice covers the tabs of Sequence for 4.5 seconds.
 
 Not looked at: a real screen reader, a real phone, enlarging only the text.
 

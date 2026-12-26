@@ -170,3 +170,15 @@ it('a note that cannot be read is dropped, and a refusing browser does no harm',
   await restoreUnsaved()
   vi.unstubAllGlobals()
 })
+
+it('a stored project that was opened and saved without a change is the one that opens at the next start', async () => {
+  rename('Old')
+  await saveNow()
+  const id = state().projectId!
+  openProject(newProject('New'), null)
+  await saveNow()
+  openProject((await openStored(id))!, id)
+  await saveNow()
+  expect((await lastProject())?.project.name).toBe('Old')
+  expect(await names()).toEqual(['New', 'Old'])
+})

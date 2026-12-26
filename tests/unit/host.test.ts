@@ -73,4 +73,7 @@ it('a song that was just started is at its beginning, or in its count-in, and no
   expect(host.position(120)).toBe(3)
   host.send({ t: 'play', from: 0, countIn: 16 })
   expect(host.position(120)).toBe(-16)
+  // Stopped before it ran.
+  host.send({ t: 'stop' })
+  expect(host.position(120)).toBe(3)
 })

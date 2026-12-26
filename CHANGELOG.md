@@ -74,6 +74,7 @@
 - The pitch comes back when a MIDI keyboard is unplugged while its wheel is bent.
 - Save and Save a copy no longer make an extra copy when only another tab has changed the project.
 - Opening a MIDI file says when notes longer than four bars were cut.
+- With the keyboard, the focus stays near a button that disappears when you press it, and Tab stays inside an open menu.
 
 ### The 3D instrument
 - Its surfaces are no longer the same at every point. Moulded parts have a fine grain, keys and paint have the uneven polish that hands leave, and the nuts of the jacks show the rings of the lathe.

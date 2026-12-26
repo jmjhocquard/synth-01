@@ -88,6 +88,12 @@ describe('phrases and rhythms', () => {
     undo()
     expect(state().project).toEqual(was)
   })
+  it.each([['acid', 'add'], ['acid', 'replace'], ['four-floor', 'add'], ['four-floor', 'replace']] as const)('%s leaves the pattern its name (%s)', (id, how) => {
+    const f = FIGURES.find((x) => x.id === id) ?? RHYTHMS[0]
+    editPart('', (p) => ({ ...p, patterns: [{ ...pattern(16, note(0, 60)), name: 'Verse' }] }))
+    expect(place(f, how, false)).toBe(true)
+    expect(part().patterns[0]).toMatchObject({ name: 'Verse', length: how === 'add' ? together(16, f.pattern.length) : f.pattern.length })
+  })
   it('take the place of a pattern only when asked to', () => {
     editPart('', (p) => ({ ...p, patterns: [pattern(16, note(0, 60)), pattern(16, note(0, 61))], active: 1 }))
     const first = part().patterns[0]

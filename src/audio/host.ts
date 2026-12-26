@@ -243,6 +243,7 @@ class AudioHost {
   }
   send(m: ToKernel, transfer: Transferable[] = []) {
     if (m.t === 'play' && m.from !== null && !this.tele[TELE.playing]) this.begins = m.from - m.countIn
+    if (m.t === 'stop') this.begins = null
     this.node?.port.postMessage(m, transfer)
   }
   private receive(m: FromKernel) {
