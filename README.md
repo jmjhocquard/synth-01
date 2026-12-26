@@ -95,7 +95,7 @@ Version 2.3.0, 26 December 2026, from a server on the same machine: a desktop PC
 
 | | |
 |---|---|
-| Download | 1.8 MB in 14 files, of which the 3D model is 1.0 MB. The readers and writers for audio files come only when they are used |
+| Download | 1.8 MB in 12 files, of which the 3D model is 1.0 MB. The readers and writers for audio files come only when they are used |
 | Interface usable / 3D instrument ready | 0.3 to 0.5 s / 2.1 to 2.4 s |
 | Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 99% within 19 ms; the longest frame took 19 and 20 ms in two runs and 132 ms in one |
 | Pointer move to drawn frame | median 17 ms |
