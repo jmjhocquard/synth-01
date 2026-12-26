@@ -174,14 +174,14 @@ describe('opening by what the bytes say', () => {
     const work = (notes: string) => { edit('', (q) => ({ ...q, notes })); setState({ saved: 'pending' }) }
     work('an hour of work')
     const put = vi.spyOn(db.projects, 'put').mockRejectedValue(new Error('full')), ask = vi.fn(() => false), other = new File([written(newProject('Other'))], 'other.json')
-    vi.stubGlobal('confirm', ask)
+    const { useAsk } = await import('../../src/state/ask.ts'), off = useAsk.subscribe(({ open }) => open?.answer(ask()))
     try {
       await openFile(other)
       expect([state().project.name, state().project.notes, ask.mock.calls.length]).toEqual(['Mine', 'an hour of work', 1])
       ask.mockReturnValue(true)
       await openFile(other)
       expect([state().project.name, ask.mock.calls.length]).toEqual(['Other', 2])
-    } finally { put.mockRestore(); vi.unstubAllGlobals(); restub() }
+    } finally { put.mockRestore(); off() }
     // Saved without a question where it can be, with what was changed while the file was read.
     openProject(newProject('Mine too'), null)
     const going = openFile(other)

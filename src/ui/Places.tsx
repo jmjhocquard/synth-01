@@ -6,7 +6,8 @@ import { GraduationCap } from '@phosphor-icons/react/dist/csr/GraduationCap'
 import { MusicNotes } from '@phosphor-icons/react/dist/csr/MusicNotes'
 import { PianoKeys } from '@phosphor-icons/react/dist/csr/PianoKeys'
 import { Waveform } from '@phosphor-icons/react/dist/csr/Waveform'
-import { type ReactNode, useEffect } from 'react'
+import { ArrowSquareOut } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
+import { type ReactNode, useEffect, useRef } from 'react'
 import { stopPreview } from '../state/engine.ts'
 import { type State, called, setFocus, setState, state, useStore } from '../state/store.ts'
 import type { PanelId } from '../workspace/layout.ts'
@@ -24,10 +25,18 @@ export type Place = keyof typeof PLACES
 export const goPlace = (at: Place) => setUi(at === 'sounds' ? { dialog: 'presets' } : at === 'projects' ? { dialog: 'projects' } : { dialog: 'explore', explore: at })
 export const placeOf = (dialog: string | null, explore: Exclude<Place, 'sounds' | 'projects'>): Place => (dialog === 'presets' ? 'sounds' : dialog === 'projects' ? 'projects' : explore)
 
-/** Every place, one press away from every other. `at` is the open one. */
+/** From the list of sounds in its panel to the rest of the library, which opens in a window. So these are buttons, set apart, and not tabs of the panel. */
+export const MorePlaces = () => <nav className="more-places" aria-label="Library, other places">
+  <p><ArrowSquareOut size={16} /> More of the library</p>
+  {Object.entries(PLACES).filter(([k]) => k !== 'sounds').map(([k, p]) => <button key={k} type="button" className="small" aria-haspopup="dialog" onClick={() => goPlace(k as Place)}>{p.name}</button>)}
+</nav>
+/** Every place, one press away from every other. `at` is the open one. On a small screen they are one row that slides, and the open one is always in it. */
 export function Places({ at, label }: { at: Place; label: string }) {
+  const row = useRef<HTMLElement>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another place is another button to bring into the row
+  useEffect(() => { const r = row.current!, b = r.querySelector<HTMLElement>('[aria-current]'); if (b && r.scrollWidth > r.clientWidth) r.scrollLeft = b.offsetLeft - (r.clientWidth - b.offsetWidth) / 2 }, [at])
   const focus = useStore((s) => s.focus), go = (here: boolean) => Object.entries(PLACES).filter(([, p]) => p.here === here).map(([k, p]) => <button key={k} type="button" aria-current={k === at ? 'page' : undefined} onClick={() => { if (k !== at) goPlace(k as Place) }}>{p.icon}<span>{called(p)}</span></button>)
-  return <nav className="places" aria-label={label}>
+  return <nav ref={row} className="places" aria-label={label}>
     <p className="places-of"><Books size={16} /> For instrument {letter(focus)}</p>{go(true)}
     <p className="places-of">Opens a project</p>{go(false)}
   </nav>

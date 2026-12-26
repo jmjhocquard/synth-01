@@ -14,14 +14,14 @@ import { DRUMS, isKit } from '../music/kit.ts'
 import { inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
 import { moduleById, mustParam } from '../spec/instrument.ts'
 import { formatValue, fromNorm, toNorm } from '../spec/values.ts'
-import { AUTOMATABLE as PARAMS, addNote, called, changeNotes, edit, editPattern, endGesture, openPlace, removeNotes, say, setLane, setPatternLength, setState, state, useStore } from '../state/store.ts'
+import { AUTOMATABLE as PARAMS, addNote, called, changeNotes, edit, editPattern, endGesture, gone, openPlace, patternName, removeNotes, say, setLane, setPatternLength, setState, state, useStore } from '../state/store.ts'
 import { toTop } from './Header.tsx'
 import { Mixer } from './Instruments.tsx'
 import { Now, PatternChoice } from './Patterns.tsx'
 import { Field, Slide } from './parts.tsx'
 import { KeyAndScale } from './Perform.tsx'
 import { Ideas, NoteEdit, PhraseTools, PianoRoll, hear, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
-import { refocus, setUi, useNarrow, usePhone, useSlim, useUi } from './ui.ts'
+import { refocus, setUi, useNarrow, usePhone, useFewSteps, useUi } from './ui.ts'
 
 function PatternBar({ slim }: { /** On a phone the rest of it comes after the notes, which are what the view is for. */ slim?: boolean }) {
   return <div className="bar pattern-bar" role="group" aria-label="Pattern">
@@ -37,7 +37,7 @@ function PatternRest() {
     <Field label="Steps">{(id) => <select id={id} value={cur.length} onChange={(e) => { endGesture(); setPatternLength(Number(e.target.value)) }}>
       {[...new Set([4, 6, 8, 12, 16, 24, 32, 48, 64, cur.length])].sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}
     </select>}</Field>
-    <button type="button" disabled={!cur.notes.length && !cur.lanes.length} onClick={(e) => { for (const n of cur.notes) keepOf(p).add(n.pitch); endGesture(); editPattern('', (x) => ({ ...x, notes: [], lanes: [] })); refocus(e.currentTarget.closest('.plate'), '.pats [aria-pressed="true"]', 0) }}>Clear</button>
+    <button type="button" disabled={!cur.notes.length && !cur.lanes.length} title={cur.lanes.length ? 'Takes away the notes and the automation of this pattern' : 'Takes away the notes of this pattern'} onClick={(e) => { for (const n of cur.notes) keepOf(p).add(n.pitch); endGesture(); editPattern('', (x) => ({ ...x, notes: [], lanes: [] })); gone(`${patternName(p, p.active)} cleared${!cur.lanes.length ? '.' : cur.notes.length ? ', notes and automation.' : ', automation.'}`); refocus(e.currentTarget.closest('.plate'), '.pats [aria-pressed="true"]', 0) }}>Clear</button>
     <Slide label="Swing" value={swing} min={0.5} max={0.75} step={0.01} def={0.5} text={`${Math.round(swing * 100)}%`} onChange={(v) => edit('swing', (x) => ({ ...x, swing: v }))} />
   </>
 }
@@ -52,7 +52,7 @@ function keepOf(p: ReturnType<typeof usePart>) {
 }
 /** Sixteen steps a page. A press adds a note, a second accents it, a third clears it. */
 function Steps() {
-  const p = usePart(), pat = p.patterns[p.active], sel = useSel((x) => x.ids), page = useStore((s) => s.page), kit = isKit(p), phone = useSlim(), wide = phone ? 8 : 16, [half, setHalf] = useState(0)
+  const p = usePart(), pat = p.patterns[p.active], sel = useSel((x) => x.ids), page = useStore((s) => s.page), kit = isKit(p), phone = useFewSteps(), wide = phone ? 8 : 16, [half, setHalf] = useState(0)
   const key = useStore((s) => s.project.key), scale = useStore((s) => s.project.scale)
   const [added, setAdded] = useState(0), [choice, setChoice] = useState(''), [cell, setCell] = useState('0:0'), keep = keepOf(p)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `added` stands for changes inside the set
@@ -64,13 +64,19 @@ function Steps() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `which` is what changes
   useLayoutEffect(() => setHalf(0), [which])
   const turnTo = (n: number) => { setState({ page: Math.floor(n / 16) }); setHalf((n % 16) / 8) }
-  useEffect(() => host.onTele(() => {
+  useEffect(() => { let was = -1; return host.onTele(() => {
     const el = head.current
     if (!el) return
     const at = Math.floor(patternHead()) - first
+    // The notes that sound light up as the line reaches them, and fade behind it.
+    if (at !== was) {
+      was = at
+      for (const c of grid.current!.querySelectorAll('[data-now]')) c.removeAttribute('data-now')
+      if (at >= 0 && at < wide) for (const c of grid.current!.querySelectorAll(`[data-cell$=":${at}"]:not([data-on="0"])`)) c.setAttribute('data-now', '')
+    }
     el.style.opacity = at >= 0 && at < wide ? '1' : '0'
     el.style.setProperty('--at', String(Math.max(0, at)))
-  }), [first, wide])
+  }) }, [first, wide])
   // Notes drawn in the piano roll can add a row up here. The page then scrolls along, so the roll stays under the pointer.
   const tall = useRef(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured whenever the number of rows changes
@@ -137,11 +143,15 @@ function Steps() {
 function Automation() {
   const p = usePart(), pat = p.patterns[p.active], param = useUi((u) => u.lane), d = mustParam(param)
   const lane = pat.lanes.find((l) => l.param === param), row = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), drawing = useRef(false), finger = useRef<{ x: number; y: number } | null>(null), [at, setAt] = useState(0)
+  // On a slender screen one bar at a time, so that a finger meets one step and not three. Steps turns the same pages.
+  const paged = useNarrow() && pat.length > 16, page = useStore((s) => s.page), from = paged ? Math.min(page * 16, Math.floor((pat.length - 1) / 16) * 16) : 0, count = paged ? Math.min(16, pat.length - from) : pat.length
   useHead(head, pat.length)
   const base = toNorm(d, p.params[param])
+  /** The keyboard goes on from the last step of a page to the first of the next. */
+  const goTo = (i: number) => { if (i < 0 || i >= pat.length) return; if (paged) setState({ page: Math.floor(i / 16) }); requestAnimationFrame(() => row.current?.querySelector<HTMLElement>(`[data-step="${i}"]`)?.focus()) }
   const draw = (e: React.PointerEvent) => {
-    const r = row.current!.getBoundingClientRect(), i = Math.floor(((e.clientX - r.left) / r.width) * pat.length)
-    if (i >= 0 && i < pat.length) setLane(param, i, Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height)))
+    const r = row.current!.getBoundingClientRect(), i = from + Math.floor(((e.clientX - r.left) / r.width) * count)
+    if (i >= from && i < from + count) { setAt(i); setLane(param, i, Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height))) }
   }
   const text = (i: number) => { const v = lane?.values[i]; return v == null ? 'follows the knob' : formatValue(d, fromNorm(d, v)) }
   return <section aria-labelledby="auto-h">
@@ -149,10 +159,12 @@ function Automation() {
       <Field label="Control">{(id) => <select id={id} value={param} onChange={(e) => setUi({ lane: e.target.value })}>
         {[...new Set(PARAMS.map((x) => x.module))].map((m) => <optgroup key={m} label={moduleById.get(m)!.name}>{PARAMS.filter((x) => x.module === m).map((x) => <option key={x.id} value={x.id}>{x.name}{pat.lanes.some((l) => l.param === x.id) ? ' (in use)' : ''}</option>)}</optgroup>)}
       </select>}</Field>
-      <button type="button" aria-pressed={lane?.smooth ?? true} disabled={!lane} onClick={() => editPattern('', (x) => ({ ...x, lanes: x.lanes.map((l) => (l.param === param ? { ...l, smooth: !l.smooth } : l)) }))}>Glide between steps</button>
-      <button type="button" disabled={!lane} onClick={(e) => { endGesture(); editPattern('', (x) => ({ ...x, lanes: x.lanes.filter((l) => l.param !== param) })); refocus(e.currentTarget.parentElement, 'select', 0) }}>Clear</button>
+      <button type="button" aria-pressed={!!lane?.smooth} disabled={!lane} onClick={() => editPattern('', (x) => ({ ...x, lanes: x.lanes.map((l) => (l.param === param ? { ...l, smooth: !l.smooth } : l)) }))}>Glide between steps</button>
+      <button type="button" disabled={!lane} onClick={(e) => { endGesture(); editPattern('', (x) => ({ ...x, lanes: x.lanes.filter((l) => l.param !== param) })); gone(`Automation of ${d.name} cleared.`); refocus(e.currentTarget.parentElement, 'select', 0) }}>Clear</button>
+      <p className="lane-now" aria-hidden="true">Step {Math.min(at, pat.length - 1) + 1}: <b>{text(at)}</b></p>
     </div>
-    <div className="lane-wrap"><div className="lane" ref={row} style={{ '--n': pat.length } as React.CSSProperties}
+    {paged && <div className="seg lane-pages" role="group" aria-label="Steps shown">{Array.from({ length: Math.ceil(pat.length / 16) }, (_, i) => <button key={i} type="button" aria-pressed={i * 16 === from} onClick={() => setState({ page: i })}>{i * 16 + 1}–{Math.min(pat.length, i * 16 + 16)}</button>)}</div>}
+    <div className="lane-wrap"><div className="lane" ref={row} style={{ '--n': count } as React.CSSProperties}
       onPointerDown={(e) => {
         endGesture()
         // A finger may only want to scroll, so it draws once it moves sideways or is lifted.
@@ -168,23 +180,24 @@ function Automation() {
       }}
       onPointerUp={(e) => { if (finger.current) draw(e); finger.current = null; drawing.current = false; endGesture() }}
       onPointerCancel={() => { finger.current = null; drawing.current = false; endGesture() }}>
-      {Array.from({ length: pat.length }, (_, i) => {
-        const v = lane?.values[i]
-        return <div key={i} role="slider" tabIndex={i === Math.min(at, pat.length - 1) ? 0 : -1} aria-label={`${d.name}, step ${i + 1}`} aria-orientation="vertical" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((v ?? base) * 100)} aria-valuetext={text(i)}
+      {Array.from({ length: count }, (_, k) => {
+        const i = from + k, v = lane?.values[i]
+        return <div key={i} data-step={i} role="slider" tabIndex={i === (at >= from && at < from + count ? at : from) ? 0 : -1} aria-label={`${d.name}, step ${i + 1}`} aria-orientation="vertical" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((v ?? base) * 100)} aria-valuetext={text(i)}
           className={v == null ? 'none' : ''} style={{ '--v': v ?? base } as React.CSSProperties} onFocus={() => setAt(i)}
           onKeyDown={(e) => {
             const now = v ?? base
             const next = { ArrowUp: now + 0.05, ArrowDown: now - 0.05, Home: 0, End: 1 }[e.key]
             if (next !== undefined) { e.preventDefault(); setLane(param, i, Math.max(0, Math.min(1, next))) }
             else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setLane(param, i, null) }
-            else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); (row.current!.children[i + (e.key === 'ArrowLeft' ? -1 : 1)] as HTMLElement | undefined)?.focus?.() }
+            else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); goTo(i + (e.key === 'ArrowLeft' ? -1 : 1)) }
           }} />
       })}
-      <div className="head" ref={head} aria-hidden="true" />
+      <span className="lane-end" aria-hidden="true">{formatValue(d, fromNorm(d, 1))}</span><span className="lane-end low" aria-hidden="true">{formatValue(d, fromNorm(d, 0))}</span>
+      <div className="lane-run" style={{ left: `${(-100 * from) / count}%`, width: `${(100 * pat.length) / count}%` }} aria-hidden="true"><div className="head" ref={head} /></div>
     </div>
-      <div className="ruler" style={{ '--n': pat.length } as React.CSSProperties} aria-hidden="true">{Array.from({ length: Math.ceil(pat.length / 4) }, (_, i) => <span key={i}>{i * 4 + 1}</span>)}</div>
+      <div className="ruler" style={{ '--n': count } as React.CSSProperties} aria-hidden="true">{Array.from({ length: Math.ceil(count / 4) }, (_, i) => <span key={i}>{from + i * 4 + 1}</span>)}</div>
     </div>
-    <p className="help">Draw across the steps, or press Record and turn any knob while the pattern plays. Steps left alone follow the knob.<span className="touch-only"> Swipe the step numbers to reach the rest.</span></p>
+    <p className="help">Draw across the steps, or press Record and turn any knob while the pattern plays. Steps left alone follow the knob.</p>
   </section>
 }
 
@@ -205,7 +218,7 @@ function Song() {
   const remove = (i: number) => {
     endGesture()
     edit('', (p) => ({ ...p, scenes: p.scenes.filter((_, k) => k !== i), mode: p.scenes.length === 1 ? 'pattern' : p.mode }))
-    say(`Scene ${i + 1} deleted`)
+    gone(`Scene ${i + 1} deleted.`)
     refocus(now.current, '[data-del]', i)
   }
   const add = () => set((s) => [...s, { steps: Math.max(...parts.map((p) => p.patterns[p.active].length)), patterns: parts.map((p) => (p.patterns[p.active].notes.length ? p.active : -1)) }])

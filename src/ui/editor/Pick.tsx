@@ -15,7 +15,7 @@ export function Pick({ swap, onUse, onMic, onBack }: { swap?: Zone; onUse(r: Rec
   useEffect(() => { let on = true; allRecordings().then((r) => { if (on) setAll(r) }, () => { if (on) { setAll([]); setFailed(true) } }); return () => { on = false } }, [])
   return <div className="ed-pick">
     <div className="ed-pick-top">
-      {onBack ? <button type="button" onClick={onBack}>Back</button> : <p>This instrument plays no recording of your own yet. {all?.length ? 'Choose one, or record a new one.' : 'Record one to begin.'}</p>}
+      {onBack ? <button type="button" onClick={onBack}>Back</button> : <p>This instrument plays no recording of your own yet. {all?.length ? 'Choose one, or record a new one.' : 'Import or record one to begin.'}</p>}
       <Again />
     </div>
     <div className="row">

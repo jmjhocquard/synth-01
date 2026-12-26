@@ -38,7 +38,7 @@ function Tempo() {
 }
 /** Bar and beat, level and limiting, drawn straight from the audio thread's report. */
 function Meter() {
-  const skin = useUi((u) => u.skin), cv = useRef<HTMLCanvasElement>(null), pos = useRef<HTMLSpanElement>(null), lamp = useRef<HTMLElement>(null)
+  const skin = useUi((u) => u.skin), recording = useStore((s) => s.recording), cv = useRef<HTMLCanvasElement>(null), pos = useRef<HTMLSpanElement>(null), lamp = useRef<HTMLElement>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: another skin has other colours
   useEffect(() => {
     const hold = [0, 0]
@@ -73,7 +73,7 @@ function Meter() {
     draw()
     return host.onTele(draw)
   }, [skin])
-  return <div className="meter"><i ref={lamp} className="lamp" /><span ref={pos} className="pos" /><canvas ref={cv} width={168} height={24} role="img" aria-label="Output level" /></div>
+  return <div className={recording ? 'meter taking' : 'meter'}><i ref={lamp} className="lamp" />{recording && <span className="taking-word" aria-hidden="true">Rec<span>ording</span></span>}<span ref={pos} className="pos" /><canvas ref={cv} width={168} height={24} role="img" aria-label="Output level" /></div>
 }
 /** Silences the speakers and nothing else: the song goes on and recordings keep their sound. */
 function Volume() {
@@ -87,9 +87,9 @@ function Volume() {
 function Takes() {
   const hear = useUi((u) => u.takeHear), into = useUi((u) => u.takeInto), on = useStore((s) => s.recording)
   return <>
-    <Field label="Hear">{(id) => <select id={id} value={hear} disabled={on} onChange={(e) => setUi({ takeHear: e.target.value as Hear })}><option value="all">All instruments</option><option value="part">Only this instrument</option><option value="mine">Only what I play</option></select>}</Field>
+    <Field label="Hear">{(id) => <select id={id} value={hear} onChange={(e) => setUi({ takeHear: e.target.value as Hear })}><option value="all">All instruments</option><option value="part">Only this instrument</option><option value="mine">Only what I play</option></select>}</Field>
     <Field label="Notes already there">{(id) => <select id={id} value={into} disabled={on} onChange={(e) => setUi({ takeInto: e.target.value as Into })}><option value="add">Keep, add mine</option><option value="replace">Replace with mine</option><option value="new">Use a new pattern</option></select>}</Field>
-    <p className="help">{on ? 'Stop the recording to change this.' : 'Replacing begins with the first note you play. Undo brings the old notes back.'}</p>
+    <p className="help">{on ? 'What you hear can change while you record. Where the notes go is fixed until you stop.' : 'Replacing begins with the first note you play. Undo brings the old notes back.'}</p>
   </>
 }
 function Click() {
@@ -113,11 +113,11 @@ function Click() {
 }
 export const Panic = () => <button type="button" className="icon panic" aria-label="Stop all sound" title="Stop all sound at once (Shift .)" onClick={panic}><HandPalm size={20} /></button>
 
-export function Transport() {
+export function Transport({ covered = false }: { /** Something lies over it, so nothing in it can be pressed or reached. */ covered?: boolean }) {
   const recording = useStore((s) => s.recording), narrow = useNarrow()
-  return <div className="transport" role="group" aria-label="Transport">
+  return <div className="transport" inert={covered} role="group" aria-label="Transport">
     {!narrow && <Go />}
-    <button type="button" className={recording ? 'icon rec on' : 'icon rec'} aria-pressed={recording} aria-label="Record notes" title="Record notes (Shift R)" onClick={() => void record()}><Record size={20} weight="fill" /></button>
+    <button type="button" className={recording ? 'icon rec on' : 'icon rec'} aria-pressed={recording} aria-label="Record notes" title={recording ? 'Stop recording (Shift R)' : 'Record notes (Shift R)'} onClick={() => void record()}><Record size={20} weight="fill" /></button>
     {!narrow && <Pop label="Recording"><Takes /></Pop>}
     <Click />
     <Tempo />
@@ -126,4 +126,7 @@ export function Transport() {
   </div>
 }
 /** On a phone the button that turns on the sound lies over the transport until it is pressed. It goes with the first key that is played, and nothing may move under that finger. */
-export const Slot = () => <div className="slot">{!useShort() && <Transport />}<SoundGate /></div>
+export function Slot() {
+  const short = useShort(), [covered, setCovered] = useState(false)
+  return <div className="slot">{!short && <Transport covered={covered} />}<SoundGate over={setCovered} /></div>
+}

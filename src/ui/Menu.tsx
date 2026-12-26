@@ -23,8 +23,9 @@ import { useId, useRef, useSyncExternalStore } from 'react'
 import { version } from '../../package.json'
 import { starter } from '../content/demos.ts'
 import { mayLeave, saveNow } from '../state/engine.ts'
-import { edit, openProject, redo, say, state, useStore } from '../state/store.ts'
+import { edit, redo, say, state, useStore } from '../state/store.ts'
 import { Slide } from './parts.tsx'
+import { openNew } from './Projects.tsx'
 import { Panic } from './Transport.tsx'
 import { round } from './focus.ts'
 import { openDialog, setSkin, setUi, SKINS, useNarrow, useUi } from './ui.ts'
@@ -54,41 +55,43 @@ export function Menu() {
     const all = [...box.current!.querySelectorAll<HTMLElement>('button:not(:disabled), a, input:checked')], i = all.indexOf(e.target as HTMLElement)
     all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus()
   }
+  // On a phone help comes before the library, which has buttons of its own on every page; on a wide screen all four are seen at once.
+  const library = <section><h2>Library</h2>
+      {item(Waveform, 'Sound library', () => openDialog('presets'))}
+      {item(FileAudio, 'Samples', () => setUi({ dialog: 'explore', explore: 'samples' }))}
+      {item(PianoKeys, 'Phrases and rhythms', () => setUi({ dialog: 'explore', explore: 'phrases' }))}
+      {item(WaveSine, 'Motion', () => setUi({ dialog: 'explore', explore: 'motion' }))}
+      {item(MusicNotes, 'Songs', () => setUi({ dialog: 'explore', explore: 'songs' }))}
+      {item(GraduationCap, 'Lessons', () => setUi({ dialog: 'explore', explore: 'lessons' }))}
+      {item(FloppyDisk, 'Save this sound', () => openDialog('save'))}
+    </section>
+  const display = <section><h2>Display</h2>
+      <Skins />
+      {document.fullscreenEnabled && item(CornersOut, full ? 'Leave full screen' : 'Full screen', () => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}))}
+      {narrow && !flat && item(Cube, 'Look at the instrument in 3D', () => setUi({ look: true }))}
+      {item(flat ? Cube : Blueprint, flat ? 'Show the 3D instrument' : 'Show the flat drawing', () => setUi({ flat: !flat }))}
+    </section>
+  const help = <section><h2>Settings and help</h2>
+      {item(Gear, 'Settings and MIDI', () => openDialog('settings'))}
+      {item(Question, 'How to play', () => openDialog('help'))}
+      {item(Ear, 'I hear nothing', () => openDialog('sound'))}
+      {link('User guide', `${REPO}/blob/main/docs/USER_GUIDE.md`)}
+      {link('Report a problem', `${REPO}/issues`)}
+      {link('Licences', './third-party-notices.txt')}
+    </section>
   return <>
     <button type="button" className="icon burger" aria-label="Menu" title="Menu" popoverTarget={id}><List size={22} /></button>
     <div id={id} ref={box} popover="auto" className="menu" role="group" aria-label="Menu" onKeyDown={step} onToggle={(e) => { if (e.newState === 'open') box.current!.querySelector('button')!.focus() }}>
       <div className="menu-top"><button type="button" className="icon" aria-label="Close menu" onClick={go(() => {})}><X size={20} /></button><b>SYNTH-01</b>{narrow && <Panic />}</div>
       {narrow && <div className="menu-vol"><Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} /></div>}
       <section><h2>Song</h2>
-        {item(FilePlus, 'New project', () => void away(() => openProject(starter(), null)))}
+        {item(FilePlus, 'New project', () => void openNew(starter))}
         {item(FolderOpen, 'Projects', () => openDialog('projects'))}
         {item(FloppyDisk, 'Save now', () => void saveNow().then(() => { if (state().saved === 'clean') say('Saved') }), 'Ctrl S')}
         {item(Export, 'Export and record', () => openDialog('export'))}
         {narrow && item(ArrowClockwise, 'Redo', redo, undefined, !future)}
       </section>
-      <section><h2>Library</h2>
-        {item(Waveform, 'Sound library', () => openDialog('presets'))}
-        {item(FileAudio, 'Samples', () => setUi({ dialog: 'explore', explore: 'samples' }))}
-        {item(PianoKeys, 'Phrases and rhythms', () => setUi({ dialog: 'explore', explore: 'phrases' }))}
-        {item(WaveSine, 'Motion', () => setUi({ dialog: 'explore', explore: 'motion' }))}
-        {item(MusicNotes, 'Songs', () => setUi({ dialog: 'explore', explore: 'songs' }))}
-        {item(GraduationCap, 'Lessons', () => setUi({ dialog: 'explore', explore: 'lessons' }))}
-        {item(FloppyDisk, 'Save this sound', () => openDialog('save'))}
-      </section>
-      <section><h2>Display</h2>
-        <Skins />
-        {document.fullscreenEnabled && item(CornersOut, full ? 'Leave full screen' : 'Full screen', () => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}))}
-        {narrow && !flat && item(Cube, 'Look at the instrument in 3D', () => setUi({ look: true }))}
-        {item(flat ? Cube : Blueprint, flat ? 'Show the 3D instrument' : 'Show the flat drawing', () => setUi({ flat: !flat }))}
-      </section>
-      <section><h2>Settings and help</h2>
-        {item(Gear, 'Settings and MIDI', () => openDialog('settings'))}
-        {item(Question, 'How to play', () => openDialog('help'))}
-        {item(Ear, 'I hear nothing', () => openDialog('sound'))}
-        {link('User guide', `${REPO}/blob/main/docs/USER_GUIDE.md`)}
-        {link('Report a problem', `${REPO}/issues`)}
-        {link('Licences', './third-party-notices.txt')}
-      </section>
+      {narrow ? <>{help}{library}{display}</> : <>{library}{display}{help}</>}
       <p>Version {version}</p>
     </div>
   </>

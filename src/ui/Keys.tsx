@@ -16,11 +16,20 @@ let press = 0
  * Everything keys and pads have in common: several fingers, sliding, holding, and how hard. The surface keeps each finger until it is lifted, wherever it
  * goes, so the end of a touch can never be missed. Outside the keys a finger is silent; when it comes back, it plays again.
  */
-function Surface({ label, className, width, box, children }: { label: string; className: string; width?: string; box: React.RefObject<HTMLDivElement | null>; children: (on: ReadonlySet<number>, touch: (n: number) => React.ButtonHTMLAttributes<HTMLButtonElement>) => ReactNode }) {
+function Surface({ label, className, width, box, notes, up, first, children }: { label: string; className: string; width?: string; /** In the order of the page. */ notes: readonly number[]; /** How many places further the one above is. */ up: number; /** Where Tab comes in the first time. */ first?: number; box: React.RefObject<HTMLDivElement | null>; children: (on: ReadonlySet<number>, touch: (n: number) => React.ButtonHTMLAttributes<HTMLButtonElement>) => ReactNode }) {
   const [on, setOn] = useState<ReadonlySet<number>>(new Set())
   /** Every finger that started here, with the note it plays now, if any. */
   const held = useRef(new Map<number, { note: number; src: string; finger: boolean }>())
   useSolid(box)
+  // Tab comes in at one key and leaves after it; the arrows go from key to key, as on a real one.
+  const [at, setAt] = useState(-1), stop = notes.includes(at) ? at : first !== undefined && notes.includes(first) ? first : notes[0]
+  const walk = (e: React.KeyboardEvent, n: number) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: up, ArrowDown: -up, Home: -notes.length, End: notes.length }[e.key]
+    if (!by || e.ctrlKey || e.metaKey || e.altKey) return
+    e.preventDefault()
+    const i = notes.indexOf(n) + by, to = Math.abs(by) === notes.length || Math.abs(by) === 1 ? Math.max(0, Math.min(notes.length - 1, i)) : i
+    box.current?.querySelector<HTMLElement>(`[data-note="${notes[to]}"]`)?.focus()
+  }
   useEffect(() => onKeys(setOn), [])
   useEffect(() => () => { held.current.clear(); releaseSources('flat:') }, [])
   const under = (e: React.PointerEvent) => {
@@ -54,8 +63,8 @@ function Surface({ label, className, width, box, children }: { label: string; cl
       }}
       onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
       {children(on, (n) => ({
-        type: 'button', 'data-note': n, 'aria-label': noteSpoken(n),
-        onKeyDown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); noteOn(`flat:k${n}`, n, state().touchVelocity) } },
+        type: 'button', 'data-note': n, 'aria-label': noteSpoken(n), tabIndex: n === stop ? 0 : -1, onFocus: () => setAt(n),
+        onKeyDown: (e) => { walk(e, n); if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); noteOn(`flat:k${n}`, n, state().touchVelocity) } },
         onKeyUp: (e) => { if (e.key === 'Enter' || e.key === ' ') noteOff(`flat:k${n}`) },
         onBlur: () => noteOff(`flat:k${n}`),
         // A screen reader may send a bare click, without a pointer.
@@ -110,7 +119,7 @@ export function Keys({ row = 0, full }: { row?: number; full?: boolean }) {
   if (!count) return <div ref={box} />
   // At the top of the range a row has fewer keys, not wider ones.
   const part = row && first.count > count ? `${(whites.length / Array.from({ length: first.count }, (_, i) => first.from + i).filter((n) => !BLACK.has(n % 12)).length) * 100}%` : undefined
-  return <Surface label={row ? 'Keyboard, higher keys' : 'Keyboard'} className="keys" width={part} box={box}>{(on, touch) => notes.map((n) => {
+  return <Surface label={row ? 'Keyboard, higher keys' : 'Keyboard'} className="keys" width={part} box={box} notes={notes} up={12} first={notes.find((n) => n >= 60 && n % 12 === 0)}>{(on, touch) => notes.map((n) => {
     const black = BLACK.has(n % 12), w = whites.filter((x) => x < n).length, fits = scale !== 'chromatic' && inScale(n, key, scale)
     return (
       <button key={n} {...touch(n)} className={`${black ? 'bk' : 'wk'}${on.has(n) ? ' on' : ''}${fits ? ' fits' : ''}${(n - key + 120) % 12 === 0 ? ' root' : ''}`}
@@ -127,7 +136,7 @@ export function Pads({ from }: { from: number }) {
   const root = from + ((key - from) % 12 + 12) % 12
   const notes = kit ? Array.from({ length: 12 }, (_, i) => 60 + i) : Array.from({ length: 16 }, (_, i) => degree(root, i, key, scale))
   const rows = Array.from({ length: Math.ceil(notes.length / wide) }, (_, r) => notes.slice(r * wide, r * wide + wide)).reverse()
-  return <Surface label={kit ? 'Drum pads' : 'Pads'} className={`pads by${wide}`} box={box}>{(on, touch) => rows.flat().map((n) => (
+  return <Surface label={kit ? 'Drum pads' : 'Pads'} className={`pads by${wide}`} box={box} notes={rows.flat()} up={-wide} first={notes[0]}>{(on, touch) => rows.flat().map((n) => (
     <button key={n} {...touch(n)} aria-label={kit ? DRUMS[n % 12] : noteSpoken(n)} className={`${on.has(n) ? 'on' : ''}${!kit && (n - key + 120) % 12 === 0 ? ' root' : ''}`}>{kit ? DRUMS[n % 12] : noteName(n)}</button>
   ))}</Surface>
 }

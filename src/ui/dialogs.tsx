@@ -10,8 +10,9 @@ import { Exports } from './Exports.tsx'
 import { SamplingDialog } from './editor/Editor.tsx'
 import { MacroDialog, SnapDialog } from './Live.tsx'
 import { Library } from './Explore.tsx'
+import { playDemo } from './notices.tsx'
 import { SoundDialog } from './Sound.tsx'
-import { landOn, openDialog, setUi, useCoarse, useUi } from './ui.ts'
+import { landOn, openDialog, setUi, useCoarse, useNarrow, useUi } from './ui.ts'
 
 function Settings() {
   const u = useUi(), cc = useStore((s) => s.ccMap), vel = useStore((s) => s.touchVelocity), volume = useStore((s) => s.project.volume)
@@ -58,7 +59,7 @@ function Help() {
   const steps = [['Arrows', 'Move between steps'], ['Space or Enter', 'Note, then accent, then empty']]
   const lane = [['Left and Right', 'Choose a step'], ['Up and Down', 'Change its value'], ['Home and End', 'Lowest and highest'], ['Delete', 'Follow the knob again']]
   const table = (rows: string[][]) => <table><thead className="sr"><tr><th>Key</th><th>Action</th></tr></thead><tbody>{rows.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody></table>
-  const coarse = useCoarse(), typed = <>
+  const coarse = useCoarse(), narrow = useNarrow(), name = useStore((x) => x.project.name), empty = useStore((x) => x.project.parts.every((p) => p.patterns.every((q) => !q.notes.length))), typed = <>
     <h3>Keyboard</h3>
     {table(keys)}
     <p>Letter, number and Shift shortcuts can be switched off in Settings.</p>
@@ -71,7 +72,7 @@ function Help() {
     {table(lane)}
   </>
   return <Dialog title="How to play">
-    <ol className="how"><li>Press Play to hear the demo song, or play the keys on the instrument.</li><li>Drag a knob up or down, or sideways. {coarse ? 'Tap it for a panel with large buttons, where you can also type a value or go back to the default. A second finger on the screen makes the turn finer.' : 'Hold Shift for fine moves, also with the arrow keys, press twice to reset it, and press its value to type one.'}</li><li>In Patch, press an output and then an input to connect them.</li><li>{coarse ? 'Drag beside the 3D instrument to turn it, and pinch to zoom. Back to the instrument, at the top of the picture, shows all of it again.' : 'Drag beside the 3D instrument to turn it. Scroll to zoom, or press a module twice. Escape shows all of it again.'}</li><li>Beside the display, choose macros, a pad or snapshots instead of the four knobs.</li><li>The library in the menu holds sounds, phrases, rhythms, movements and songs. Its lessons are made to learn from.</li></ol>
+    <ol className="how"><li>{empty ? <>Play the keys on the instrument. This project has no notes yet: <button type="button" className="small" onClick={() => { openDialog(null); void playDemo() }}>Hear a demo song</button> or press the squares in Sequence.</> : <>Press Play to hear “{name}”, or play the keys on the instrument.</>}</li><li>Drag a knob up or down, or sideways. {coarse ? 'Tap it for a panel with large buttons, where you can also type a value or go back to the default. A second finger on the screen makes the turn finer.' : 'Hold Shift for fine moves, also with the arrow keys, press twice to reset it, and press its value to type one.'}</li><li>In Patch, press an output and then an input to connect them.</li><li>{coarse ? 'Drag beside the 3D instrument to turn it, and pinch to zoom. Back to the instrument, at the top of the picture, shows all of it again.' : 'Drag beside the 3D instrument to turn it. Scroll to zoom, or press a module twice. Escape shows all of it again.'}</li><li>{narrow ? 'Under' : 'Beside'} the display, choose macros, a pad or snapshots instead of the four knobs.</li><li>The library holds sounds, samples, phrases, rhythms, movements and songs, and lessons to learn from. {narrow ? 'It opens from the menu, or by pressing the name of the sound in Perform.' : 'It is beside the instrument in Perform and Studio, and in the menu everywhere.'}</li></ol>
     <details><summary>What the words mean</summary><dl className="words">{WORDS.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></details>
     {coarse ? <details><summary>With a computer keyboard</summary>{typed}</details> : typed}
     <p className="help">SYNTH-01 is an original instrument. It sends nothing anywhere: no accounts, no tracking, no uploads. The code is free software under the MIT licence; its sounds, songs, pictures and 3D model are under CC BY 4.0. Music you make with it is yours. <a href="./third-party-notices.txt" target="_blank" rel="noreferrer">Licences and third-party notices</a></p>

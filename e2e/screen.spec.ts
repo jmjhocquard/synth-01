@@ -1,4 +1,4 @@
-import { expect, menu, openFlat, tab, test, view } from './app.ts'
+import { expect, menu, openFlat, question, tab, test, view } from './app.ts'
 
 /** Pixels of one colour family on the flat panel's display. */
 const lit = (page: import('@playwright/test').Page) => page.evaluate(() => {
@@ -63,13 +63,14 @@ test('a saved sound asks before it is deleted', async ({ page }) => {
   await page.getByRole('button', { name: 'Yours', exact: true }).click()
   const mine = page.getByRole('button', { name: /^Delete / })
   await expect(mine).toHaveCount(1)
-  let asked = ''
-  page.once('dialog', (d) => { asked = d.message(); void d.dismiss() })
+  // Escape is a no, and the keyboard goes on from the same button.
   await mine.click()
-  expect(asked).not.toBe('')
-  await expect(mine).toHaveCount(1)
-  page.once('dialog', (d) => void d.accept())
+  await expect(question(page).getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(question(page)).toHaveCount(0)
+  await expect(mine).toBeFocused()
   await mine.click()
+  await question(page).getByRole('button', { name: 'Delete' }).click()
   await expect(mine).toHaveCount(0)
 })
 test('forced colours keep sliders, switches and steps readable', async ({ page, browserName }) => {

@@ -8,6 +8,7 @@ import { PARAMS } from '../spec/instrument.ts'
 import { stop } from '../state/engine.ts'
 import { openProject, state, useStore } from '../state/store.ts'
 import { Browser } from './Browser.tsx'
+import { NotePicture } from './Drawing.tsx'
 import { Phrases, Rhythms } from './Figures.tsx'
 import { letter } from './library.ts'
 import { away } from './Menu.tsx'
@@ -16,7 +17,7 @@ import { Dialog } from './parts.tsx'
 import { PLACES, type Place, Places, Target, placeOf } from './Places.tsx'
 import { New, Projects, Songs } from './Projects.tsx'
 import { Samples } from './samples/Samples.tsx'
-import { landOn, setUi, useUi } from './ui.ts'
+import { isNarrow, landOn, setUi, useUi } from './ui.ts'
 import { goTo } from './work.ts'
 
 function begin(l: Lesson) {
@@ -24,12 +25,12 @@ function begin(l: Lesson) {
   Object.assign(p, { tempo: l.tempo, notes: 'A lesson for SYNTH-01. CC BY 4.0.' })
   p.parts[0] = { ...x, name: l.name, params: cleanParams(l.params), patterns: [l.pattern] }
   openProject(p, null)
-  goTo(l.steps[0].view)
+  goTo(l.steps[0].view, l.steps[0].module ? { module: l.steps[0].module } : {})
   setUi({ lesson: { id: l.id, step: 0, loads: state().loads }, dialog: null })
 }
 const Lessons = () => <>
   <p>Build a sound yourself in a few minutes. A phrase plays along once you press Play, and each step says what to turn and notices when you have done it.</p>
-  <ul className="list">{LESSONS.map((l) => <li key={l.id}><button type="button" className="card" onClick={() => void away(() => begin(l))}><b>{l.name}</b><small>{l.steps.length} steps</small><span>{l.about}</span></button></li>)}</ul>
+  <ul className="list lessons">{LESSONS.map((l) => <li key={l.id}><button type="button" className="card" onClick={() => void away(() => begin(l))}><NotePicture pattern={l.pattern} /><b>{l.name}</b><small>{l.steps.length} steps</small><span>{l.about}</span></button></li>)}</ul>
 </>
 /** What choosing something here does to the music, in one line. */
 const LINES: Record<Place, (part: string) => string> = {
@@ -61,21 +62,29 @@ export function Library() {
 /** The lesson being followed: one step at a time, above whatever view it needs. */
 export function LessonBar() {
   const at = useUi((u) => u.lesson), loads = useStore((s) => s.loads), lesson = at && at.loads === loads ? LESSONS.find((l) => l.id === at.id) : undefined, step = lesson?.steps[at!.step]
-  const part = useStore((s) => s.project.parts[0]), mode = useStore((s) => s.mode), held = useStore((s) => s.pending), done = !!step?.done?.(part)
+  const part = useStore((s) => s.project.parts[0]), mode = useStore((s) => s.mode), held = useStore((s) => s.pending), playing = useStore((s) => s.playing), done = !!step?.done?.(part) || (!!step?.play && playing)
   // The control the step is about is marked where it stands, whichever view shows it.
   useEffect(() => {
     if (!step?.at) return
     // Of a cable, first the end to take it from, then the one to put it in.
     const at = step.from && held !== step.from && !done ? `out:${step.from}` : `in:${step.at}`, find = `[data-param="${step.at}"], [data-port="${at}"]`, mark = () => { for (const el of document.querySelectorAll(`#main :is(${find})`)) el.classList.add('pointed') }
-    const t = setTimeout(() => { mark(); document.querySelector('#main .pointed')?.scrollIntoView({ block: 'center', inline: 'center' }) }, 60), w = new MutationObserver(mark)
+    const t = setTimeout(() => { mark(); document.querySelector('#main .pointed')?.scrollIntoView({ block: isNarrow() ? 'nearest' : 'center', inline: 'center' }) }, 60), w = new MutationObserver(mark)
     w.observe(document.getElementById('main')!, { childList: true, subtree: true })
     return () => { clearTimeout(t); w.disconnect(); for (const el of document.querySelectorAll('.pointed')) el.classList.remove('pointed') }
   }, [step, held, done])
+  const toPlay = !!step?.play && !playing
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another view can have another Play button
+  useEffect(() => {
+    if (!toPlay) return
+    const all = document.querySelectorAll('.go')
+    for (const b of all) b.classList.add('pointed')
+    return () => { for (const b of all) b.classList.remove('pointed') }
+  }, [toPlay, mode])
   if (!lesson || !step) return null
   const go = (i: number) => {
     const next = lesson.steps[i], p = PARAMS.find((x) => x.id === next.at)
     setUi({ lesson: { ...at!, step: i } })
-    goTo(next.view, p ? { module: p.module } : {})
+    goTo(next.view, p || next.module ? { module: p?.module ?? next.module } : {})
   }
   const last = at!.step === lesson.steps.length - 1, close = () => { stop(); setUi({ lesson: null }) }
   return <section className="lesson" aria-label={`Lesson: ${lesson.name}`}>
@@ -83,7 +92,7 @@ export function LessonBar() {
     <div className="row">
       {mode !== step.view && <button type="button" onClick={() => goTo(step.view)}>Show me</button>}
       <button type="button" disabled={at!.step === 0} onClick={() => go(at!.step - 1)}>Back</button>
-      <button type="button" className={done || !step.done ? 'primary' : ''} onClick={(e) => { if (!last) return go(at!.step + 1); close(); landOn(e, '#main') }}>{last ? 'Finish' : 'Next'}</button>
+      <button type="button" className={done || !(step.done || step.play) ? 'primary' : ''} onClick={(e) => { if (!last) return go(at!.step + 1); close(); landOn(e, '#main') }}>{last ? 'Finish' : 'Next'}</button>
       <button type="button" className="icon" aria-label="Leave the lesson" title="Leave the lesson. The sound stays." onClick={(e) => { close(); landOn(e, '#main') }}><X size={18} /></button>
     </div>
   </section>

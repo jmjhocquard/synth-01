@@ -4,6 +4,7 @@ import { FileProblem, type Look, type Watch, forgetFile, lookInto, packSound, re
 import { longest } from '../../files/limits.ts'
 import { sniff } from '../../files/sniff.ts'
 import { type Packed, type Wanted, listed, oldKey, replaced, room } from '../../state/bundle.ts'
+import { ask } from '../../state/ask.ts'
 import { db, getSetting, loadSample, putSetting, storeSample } from '../../state/db.ts'
 import { download, openFile, power, recordingsCame, hearRecording, stopPreview } from '../../state/engine.ts'
 import { type Recording, putRecording, soundOf } from '../../state/recordings.ts'
@@ -220,7 +221,7 @@ export async function putInPlace(w: Wanted, file: File) {
     })
     if (!got) return
     if (got === 'same') { changed(); recordingsCame(); return notify('info', `${w.name} is back.`) }
-    if (!confirm(`${file.name} is not the same sound as the missing ${w.name}. Use it in its place, everywhere in this project? Undo takes it back.`)) return
+    if (!(await ask({ title: `Use ${file.name} instead?`, text: `It is not the same sound as the missing ${w.name}. It would take its place everywhere in this project. Undo takes it back.`, yes: 'Use it' }))) return
     const { recording } = await putRecording(got, bare(file.name))
     changed()
     if (state().loads !== loads) return notify('info', `${file.name} is in your samples. It was not used, because another project was opened.`)

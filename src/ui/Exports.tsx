@@ -1,3 +1,4 @@
+import { Check } from '@phosphor-icons/react/dist/csr/Check'
 import { useId, useState } from 'react'
 import { CHORDS, HELD, KBPS, LOOPS, type Out, PEAKS, type Plan, type Stretch, audible, barsOf, bytesFor, lengthText, meets, noteOf, planOf, ringsOn, settled, sizeText } from '../audio/plan.ts'
 import type { End } from '../audio/finish.ts'
@@ -39,7 +40,7 @@ function Switch({ label, on, onChange }: { label: string; on: boolean; onChange:
 }
 
 export function Exports() {
-  const p = useStore((s) => s.project), focus = useStore((s) => s.focus), taping = useUi((u) => u.taping), busy = useUi((u) => u.exporting), phase = useUi((u) => u.phase), done = useUi((u) => u.exported), silent = useUi((u) => u.silent), stranded = useUi((u) => u.stranded), keeping = useUi((u) => u.keeping)
+  const p = useStore((s) => s.project), focus = useStore((s) => s.focus), taping = useUi((u) => u.taping), busy = useUi((u) => u.exporting), phase = useUi((u) => u.phase), done = useUi((u) => u.exported), made = useUi((u) => u.made), silent = useUi((u) => u.silent), stranded = useUi((u) => u.stranded), keeping = useUi((u) => u.keeping)
   const out = settled(useUi((u) => u.out)), set = (x: Partial<Out>) => setUi((u) => ({ out: { ...u.out, ...x } })), { what, format } = out, note = what === 'note', library = out.to === 'library'
   // By seat, so that a choice stays with its instrument when the list changes under the open dialog.
   const [off, setOff] = useState(() => { const on = audible(p); return new Set(p.parts.flatMap((_, i) => (on.includes(i) ? [] : [slotOf(p, i)]))) }), which = p.parts.flatMap((_, i) => (off.has(slotOf(p, i)) ? [] : [i]))
@@ -100,7 +101,7 @@ export function Exports() {
     </details>
     <p className="size">{plan.seconds > 0 && files > 0 ? <>About {lengthText(plan.seconds)}{out.end === 'tail' ? ' and what rings on after it' : ''}, {sizeText(size)}{files > 1 ? ` each, ${files} ${library ? 'recordings' : 'files'}` : ''}.{size * files > 1.5e9 ? ' This may be more than the browser can hold. Choose a lower sample rate or a shorter stretch.' : ''}</> : files ? 'There is no music in that stretch.' : 'Choose at least one instrument.'}</p>
     {/* One button for both, so keyboard focus stays where it is when the export starts and ends. */}
-    <div className="row">
+    <div className="row out-go">
       <button type="button" className={busy === null ? 'primary' : ''} onClick={() => (busy === null ? void exportSound(order) : cancelExport())}>{busy !== null ? 'Cancel export' : library ? 'Make a recording' : `Export ${FORMATS[format]}`}</button>
       {busy !== null && <><progress value={busy} aria-label="Export progress" /><span className="phase">{phase}, {Math.round(busy * 100)}%</span></>}
     </div>
@@ -109,7 +110,7 @@ export function Exports() {
       <ul>{silent.why.map((w) => <li key={w}>{w}</li>)}</ul>
       <button type="button" onClick={() => void exportSound(silent.order, true)}>Export silence anyway</button>
     </div>}
-    <p role="status">{done}</p>
+    <p role="status" className={made && busy === null ? 'made' : undefined}>{made && busy === null ? <><Check size={20} weight="bold" /><b>{made}</b> <span>{done}</span></> : done}</p>
     <h3>Record a performance</h3>
     <p className="help">Records the song and what you play, including knob moves. The metronome and previews are left out. {taping ? '' : library ? 'It goes into your samples, as chosen above.' : `It is saved as ${FORMATS[format]}, as chosen above, at the sample rate of this device.`}</p>
     {stranded !== null && <div className="warning" role="alert">

@@ -68,7 +68,7 @@ test('Tab goes round in the menu and in a small panel, and never to what they co
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Close menu' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(page.locator('.menu a').last()).toBeFocused()
+  await expect(page.locator('.menu').locator('button:not(:disabled), a').last()).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Close menu' })).toBeFocused()
   for (let i = 0; i < 34; i++) { await page.keyboard.press('Tab'); expect(await inside('.menu')).toBe(true) }

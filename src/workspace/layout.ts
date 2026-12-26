@@ -36,7 +36,7 @@ export const DEFAULTS: Record<ViewId, Layout> = {
   shape: { columns: [col(1, cell(1, 'shape'))], floats: [], max: null },
   patch: { columns: [col(0.76, cell(1, 'diagram')), col(0.24, cell(1, 'cables'))], floats: [], max: null },
   sequence: { columns: [col(1, cell(0.52, 'steps'), cell(0.48, 'roll', 'mixer', 'lanes', 'song'))], floats: [], max: null },
-  studio: { columns: [col(0.24, cell(1, 'sounds', 'cables')), col(0.76, cell(0.5, 'shape', 'stage', 'diagram'), cell(0.5, 'roll', 'steps', 'mixer', 'lanes', 'song'))], floats: [], max: null },
+  studio: { columns: [col(0.24, cell(1, 'sounds', 'cables')), col(0.76, cell(0.54, 'shape', 'stage', 'diagram'), cell(0.46, 'roll', 'steps', 'mixer', 'lanes', 'song'))], floats: [], max: null },
 }
 export const VIEW_IDS = Object.keys(DEFAULTS) as ViewId[]
 

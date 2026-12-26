@@ -37,7 +37,13 @@ interface Ui {
   /** Share of the running export that is done, or null, and what it is doing. */
   exporting: number | null
   phase: string
+  /** The whole patch diagram fitted to the width of a slender screen, to be looked at and to jump from. */
+  fit: boolean
+  /** The patch diagram is wider than its frame. */
+  wide: boolean
   exported: string
+  /** What the last export brought, as a headline over `exported`, or empty when it brought nothing. */
+  made: string
   /** What was last chosen for exports. */
   out: Out
   /** An export that was held back because nobody would hear anything, and why. */
@@ -76,6 +82,8 @@ interface Ui {
   previewAs: PreviewAs
   /** The metronome, and the bars counted before a recording. Both are off until somebody wants them: nothing sounds unasked. */
   click: ClickSettings
+  /** "Nothing to play yet" was dismissed for as long as the music runs. */
+  hushed: boolean
   countIn: number
   clickWhen: 'playing' | 'recording'
   /** What is heard while recording, and where the notes go. */
@@ -108,7 +116,8 @@ interface Ui {
   lesson: { id: string; step: number; loads: number } | null
 }
 export const useUi = create<Ui>()(subscribeWithSelector((): Ui => ({
-  turn: 'straight', near: '', lane: 'filter.cutoff', stageOn: true, dialog: null, typing: true, skin: 'signal', flat: false, stage: 'loading', stageError: '', progress: 0, midi: 'off', midiInputs: [], quantize: 1, zoom: 1, taping: false, keeping: false, stranded: null, exporting: null, phase: '', exported: '', out: OUT, silent: null, midiChannel: 0, midiDevice: '', midiHeard: '', explain: false,
+  turn: 'straight', near: '', lane: 'filter.cutoff', stageOn: true, dialog: null, typing: true, skin: 'signal', flat: false, stage: 'loading', stageError: '', progress: 0, midi: 'off', midiInputs: [], quantize: 1, zoom: 1, taping: false, keeping: false, stranded: null, exporting: null, phase: '', fit: false, exported: '', made: '', out: OUT, silent: null, midiChannel: 0, midiDevice: '', midiHeard: '', explain: false,
+  hushed: false, wide: false,
   inside: false, swapping: false, look: false, diagram: true, surface: 'keys', section: 'steps', live: 'knobs', glideTo: 0, launch: 'bar', launchAll: false, dynamic: true, autoPreview: false, previewLevel: 0.7, previewAs: 'phrase', click: CLICK, countIn: 0, takeHear: 'all', takeInto: 'add', layout: 'auto', keySize: 'normal', allKeys: false, clickWhen: 'playing', muted: false, favourites: [], recent: [], sort: 'kind', editing: null, adjust: null, explore: 'songs', lesson: null,
 })))
 export const setUi = useUi.setState
@@ -145,6 +154,8 @@ export const openDialog = (dialog: DialogId | null) => setUi({ dialog })
 /** The live 3D stage, when there is one. */
 export const view: { stage: Stage | null } = { stage: null }
 
+/** Names of modules that fit under a pictogram. */
+export const SHORT: Readonly<Record<string, string>> = { oscA: 'Osc A', oscB: 'Osc B', env1: 'Env 1', env2: 'Env 2', arp: 'Arp', master: 'Output' }
 /** Room for the phone layout only. The style sheet uses the same query. */
 const NARROW = '(max-width: 900px), (max-height: 480px)'
 /** Follows a media query. */
@@ -160,6 +171,10 @@ export const usePhone = watch('(max-width: 599px), (max-height: 480px)')
 export const useTight = watch('(max-width: 1120px)')
 /** Too slender for sixteen steps side by side. */
 export const useSlim = watch('(max-width: 599px)')
+/** Not wide enough for sixteen steps that a finger can hit. The style sheet uses the same width. */
+export const useFewSteps = watch('(max-width: 799px)')
+/** A tablet held upright: the sounds have room beside the display. The style sheet uses the same query. */
+export const useUpright = watch('(min-width: 600px) and (max-width: 900px) and (min-height: 860px)')
 /** A phone on its side. */
 export const useLow = watch('(max-height: 480px) and (min-width: 560px)')
 /** A phone so short that the transport gives its room to the keys. It is then under More. */

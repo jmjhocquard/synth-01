@@ -1,4 +1,4 @@
-import { expect, heard, menu, openFlat, silent, test, turnOn, view } from './app.ts'
+import { expect, heard, menu, openFlat, question, silent, test, turnOn, view } from './app.ts'
 
 test('every shortcut listed in Help does what it says', async ({ page }) => {
   await openFlat(page)
@@ -113,7 +113,6 @@ test('deleting a project keeps the focus in its list', async ({ page }) => {
   const open = () => page.getByRole('button', { name: /^Project:/ }).click()
   await page.keyboard.press('Control+KeyS')
   await open()
-  page.on('dialog', (d) => void d.accept())
   await page.getByRole('dialog').getByRole('button', { name: 'New project' }).click()
   if (await page.getByRole('dialog').isVisible()) await page.keyboard.press('Escape')
   await page.getByRole('slider', { name: 'Cutoff', exact: true }).press('ArrowLeft')
@@ -366,8 +365,8 @@ test('a sound of one’s own is saved, compared, replaced, renamed, copied and d
   await expect(page.locator('.screen-name b')).toHaveText('Rusty beam')
   await page.getByRole('button', { name: 'Duplicate Rusty beam' }).click()
   await expect(page.locator('.sounds li')).toHaveCount(2)
-  page.once('dialog', (d) => void d.accept())
   await page.getByRole('button', { name: 'Delete Rusty beam 2' }).click()
+  await question(page).getByRole('button', { name: 'Delete' }).click()
   await expect(page.locator('.sounds li')).toHaveCount(1)
   await page.locator('.browser-foot summary', { hasText: 'Files' }).click()
   const file = page.waitForEvent('download')

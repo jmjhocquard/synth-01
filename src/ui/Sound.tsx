@@ -1,14 +1,14 @@
 import { SpeakerSlash } from '@phosphor-icons/react/dist/csr/SpeakerSlash'
 import { SpeakerX } from '@phosphor-icons/react/dist/csr/SpeakerX'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { host } from '../audio/host.ts'
 import { type AudioState, isIos } from '../audio/life.ts'
 import { TELE } from '../audio/protocol.ts'
-import { DEMOS } from '../content/demos.ts'
 import { LETTERS } from '../dsp/score.ts'
 import { legends, useLearned } from '../input/layout.ts'
 import { panic, play, power, soundingNotes } from '../state/engine.ts'
-import { edit, openProject, say, useStore } from '../state/store.ts'
+import { edit, say, useStore } from '../state/store.ts'
+import { playDemo, useFreePlace } from './notices.tsx'
 import { Dialog, Pop, Slide } from './parts.tsx'
 import { landOn, openDialog, setUi, useCoarse, useNarrow, useUi } from './ui.ts'
 import { version } from '../../package.json'
@@ -59,8 +59,8 @@ export function SoundTrouble() {
   </Pop>
   return null
 }
-/** First thing a new visitor meets: one button that turns the sound on. It plays nothing. */
-export function SoundGate() {
+/** First thing a new visitor meets: one button that turns the sound on. It plays nothing. `over` tells whoever lies under it that it is covered. */
+export function SoundGate({ over }: { over?: (covers: boolean) => void }) {
   const layout = useUi((u) => u.layout), learned = useLearned((x) => x.names), letters = legends(layout, learned, navigator.language), touch = useCoarse()
   const s = useAudio(), narrow = useNarrow(), byKey = useRef(false), [asked, setAsked] = useState(false), [done, setDone] = useState(false), name = useStore((x) => x.project.name), empty = useStore((x) => x.project.parts.every((p) => p.patterns.every((q) => !q.notes.length)))
   useEffect(() => {
@@ -71,15 +71,17 @@ export function SoundGate() {
     const t = setInterval(() => { if (!document.querySelector('.gate')?.contains(document.activeElement)) setDone(true) }, 6000)
     return () => clearInterval(t)
   }, [asked, s])
-  if (done || (!asked && s !== 'off')) return null
-  if (s === 'running') return <section className="gate on" aria-label="Sound"><p role="status">{narrow ? 'Sound is on' : 'Sound is on. Play a key, or press Play.'}</p>
+  // Once the sound is on, what is left to say floats: nothing on the page moves when it goes.
+  const gone = done || (!asked && s !== 'off') || !/^(off|starting|running)$/.test(s), box = useFreePlace(!gone && s === 'running' && !over ? 1 : 0)
+  useLayoutEffect(() => over?.(!gone), [gone, over])
+  if (gone) return null
+  if (s === 'running') return <section ref={box} className={over ? 'gate on' : 'gate on float'} aria-label="Sound"><p role="status">{narrow ? 'Sound is on' : empty ? 'Sound is on. Play a key.' : 'Sound is on. Play a key, or press Play.'}</p>
     <button type="button" onClick={() => openDialog('sound')}>I hear nothing</button><button type="button" onClick={(e) => { setDone(true); landOn(e, '.go') }}>Done</button></section>
-  if (s !== 'off' && s !== 'starting') return null
   return <section className="gate" aria-label="Sound">
     <p>{s === 'starting' ? 'Starting the sound engine' : narrow ? 'Turn on the sound, then play the keys.' : `Turn on the sound, then play${touch ? '.' : `: the letters ${letters.KeyA} to ${letters.KeyK} are keys too.`}`}</p>
     <button type="button" className="primary" disabled={s === 'starting'} onClick={(e) => { byKey.current = !e.detail; setAsked(true); void power() }}>Turn on sound</button>
     {/* An empty project has nothing to play, so a song is offered, and only this button opens it. */}
-    <button type="button" disabled={s === 'starting'} onClick={(e) => { if (empty) openProject(DEMOS[0].build(), null); void play(); landOn(e, '.go') }}>{empty ? 'Hear a demo song' : `Play “${name}”`}</button>
+    <button type="button" disabled={s === 'starting'} onClick={(e) => { void (empty ? playDemo() : play()); landOn(e, '.go') }}>{empty ? <span>Hear a demo<span className="long"> song</span></span> : `Play “${name}”`}</button>
   </section>
 }
 

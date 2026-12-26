@@ -10,6 +10,7 @@ import type * as React from 'react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { BANKS } from '../content/catalog.ts'
 import { CATEGORIES } from '../content/presets.ts'
+import { ask } from '../state/ask.ts'
 import { db } from '../state/db.ts'
 import { soundsFile } from '../state/bundle.ts'
 import { previewLevel, stopPreview } from '../state/engine.ts'
@@ -17,11 +18,11 @@ import { editPart, notify, part, say, state, useStore } from '../state/store.ts'
 import { Glyph } from './Glyph.tsx'
 import { ANY, type Entry, FACTORY_NAMES, NARROW, SHELVES, type Shelf, audition, browse, choices, choose, duplicate, everything, favour, keepSound, letter, refreshOwn, refuse, setDetails, useFind, useOrigin, useOwn } from './library.ts'
 import { Dialog, Field, Import, Slide } from './parts.tsx'
-import { Places } from './Places.tsx'
+import { MorePlaces } from './Places.tsx'
 import { ImportAudio } from './samples/Samples.tsx'
 import { giveFile, openWith } from './samples/import.ts'
 import { SoundInfo } from './SoundInfo.tsx'
-import { type PreviewAs, type Sort, openDialog, refocus, setUi, useUi } from './ui.ts'
+import { type PreviewAs, type Sort, openDialog, refocus, setUi, useNarrow, useUi } from './ui.ts'
 
 const LABEL = { bank: 'Bank', genre: 'Genre', character: 'Character', made: 'Made with', voices: 'Plays' } as const
 const sentence = (words: readonly string[]) => { const s = words.join(', ').toLowerCase().replace(/\b(fm|ebm|idm|uk)\b/g, (w) => w.toUpperCase()); return s && s[0].toUpperCase() + s.slice(1) }
@@ -30,19 +31,21 @@ const sentence = (words: readonly string[]) => { const s = words.join(', ').toLo
 function Sound({ e, on, changed, i, tab, removed }: { e: Entry; on: boolean; changed: boolean; i: number; tab: 0 | -1; removed: (i: number) => void }) {
   const playing = useStore((s) => s.previewing === e.id), fav = useUi((u) => u.favourites.includes(e.id)), [more, setMore] = useState(false), id = useId()
   const remove = async () => {
-    if (!confirm(`Delete the sound "${e.name}" from this device? This cannot be undone.`)) return
+    if (!(await ask({ title: `Delete the sound “${e.name}”?`, text: 'It is taken off this device. This cannot be undone.', yes: 'Delete' }))) return
     try { await db.patches.delete(e.own!.id) } catch { return refuse() }
     await refreshOwn()
     say(`${e.name} deleted`)
     removed(i)
   }
+  // The picture shows the family, and most descriptions begin with it.
+  const plainKind = !(on && changed) && !e.own && e.tags.join(' ').toLowerCase().includes(e.category.toLowerCase())
   const copy = () => duplicate(e).then((name) => say(`Copied as ${name}`), refuse)
   /** Right shows what a sound is made of, Left puts it away. */
   const unfold = (k: React.KeyboardEvent) => { if ((k.key !== 'ArrowRight' && k.key !== 'ArrowLeft') || k.ctrlKey || k.metaKey || k.altKey) return; k.preventDefault(); setMore(k.key === 'ArrowRight') }
   return <li className={on ? 'on' : ''}>
     <button type="button" tabIndex={tab} className={playing ? 'icon hear on' : 'icon hear'} aria-pressed={playing} aria-label={playing ? `Stop the preview of ${e.name}` : `Preview ${e.name}`} title={playing ? 'Stop preview' : 'Preview'} onClick={() => audition(e)}>{playing ? <Stop size={16} weight="fill" /> : <Play size={16} weight="fill" />}</button>
     <button type="button" tabIndex={tab} className="sound" aria-pressed={on} onKeyDown={unfold} onClick={() => choose(e)}>
-      <Glyph name={e.category} size={22} /><b>{e.name}</b><small>{on && changed ? 'Changed' : e.own && e.category !== 'Yours' ? `Yours, ${e.category.toLowerCase()}` : e.category}</small><span>{e.tags.length > 0 ? sentence(e.tags) : e.about}</span>
+      <Glyph name={e.category} size={22} /><b>{e.name}</b><small className={plainKind ? 'sr' : undefined}>{on && changed ? 'Changed' : e.own && e.category !== 'Yours' ? `Yours, ${e.category.toLowerCase()}` : e.category}</small><span>{e.tags.length > 0 ? sentence(e.tags) : e.about}</span>
     </button>
     <button type="button" tabIndex={tab} className="icon" aria-expanded={more} aria-controls={id} aria-label={`About ${e.name}`} title="About this sound" onClick={() => setMore(!more)}><Info size={18} /></button>
     <button type="button" tabIndex={tab} className="icon star" aria-pressed={fav} aria-label={`${e.name}, favourite`} onClick={() => favour(e.id)}><Star size={18} weight={fav ? 'fill' : 'regular'} /></button>
@@ -57,7 +60,7 @@ function Sound({ e, on, changed, i, tab, removed }: { e: Entry; on: boolean; cha
 /** Every sound, found by word, family and what it is for. Pressing one loads it; its play button lets it be heard without loading it. */
 export function Browser({ inside = false }: { inside?: boolean }) {
   const f = useFind(), set = useFind.setState, rows = useOwn((s) => s.rows), favourites = useUi((u) => u.favourites), recent = useUi((u) => u.recent), sort = useUi((u) => u.sort)
-  const { entry, changed } = useOrigin(), current = entry?.id, focus = useStore((s) => s.focus), list = useRef<HTMLUListElement>(null), field = useRef<HTMLInputElement>(null), [at, setAt] = useState(-1), narrowId = useId()
+  const { entry, changed } = useOrigin(), current = entry?.id, focus = useStore((s) => s.focus), list = useRef<HTMLUListElement>(null), field = useRef<HTMLInputElement>(null), [at, setAt] = useState(-1), narrowId = useId(), narrow = useNarrow()
   useEffect(() => { void refreshOwn(); return stopPreview }, [])
   const all = useMemo(() => [...rows, ...everything().filter((e) => !e.own)], [rows]), offer = useMemo(() => choices(all), [all])
   const found = useMemo(() => browse(all, f, favourites, recent, sort), [all, f, favourites, recent, sort])
@@ -65,7 +68,7 @@ export function Browser({ inside = false }: { inside?: boolean }) {
   const empty: Partial<Record<Shelf, string>> = { Favourites: 'No favourites yet. Press the star beside a sound to keep it here.', Recent: 'Sounds you try appear here.', Yours: 'No saved sounds yet. Shape one, then press Save sound.' }
   // Tab enters the list at one sound and leaves it after that; the arrow keys go through the others.
   const stop = at >= 0 && at < found.length ? at : Math.max(0, found.findIndex((e) => e.id === current))
-  const nothing = f.q || f.family || used ? 'No sound fits all of this.' : empty[f.shelf]
+  const nothing = f.q && !f.family && !used && f.shelf === 'All' ? `No sound is called or described as “${f.q}”.` : f.q || f.family || used ? 'No sound fits all of this.' : empty[f.shelf]
   /** Up and down walk from sound to sound, Home and End to the ends. */
   const walk = (e: React.KeyboardEvent) => {
     const at = (e.target as HTMLElement).closest('li'), names = [...list.current!.querySelectorAll<HTMLElement>('.sound')], i = at ? names.indexOf(at.querySelector<HTMLElement>('.sound')!) : -1
@@ -76,22 +79,23 @@ export function Browser({ inside = false }: { inside?: boolean }) {
   }
   return <div className="browser">
     <div className="browser-top">
-      {!inside && <><h2 className="sr">Sounds</h2><Places at="sounds" label="Library, other places" /></>}
+      {!inside && <><h2 className="sr">Sounds</h2><MorePlaces /></>}
       <div className="find">
         <input ref={field} id={inside ? undefined : 'find'} type="search" aria-label="Search sounds" placeholder="Name, genre, word" value={f.q} onChange={(e) => set({ q: e.target.value })} onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); list.current?.querySelector<HTMLElement>('.sound')?.focus() } }} />
         <button type="button" aria-expanded={f.open} aria-controls={f.open ? narrowId : undefined} onClick={() => set({ open: !f.open })}><FunnelSimple size={18} /> Filter{used > 0 && <b>{used}<span className="sr"> in use</span></b>}</button>
       </div>
+      {/* Right under the search, where the eyes are: how many there are, or why there are none and the way back. */}
+      <div className={!found.length ? 'count none' : narrowed ? 'count' : 'count all'}><span role="status">{found.length === 1 ? '1 sound' : found.length ? `${found.length} sounds` : nothing}</span>{!inside && found.length > 0 && <span className="for-part">for instrument {letter(focus)}</span>}{narrowed && <button type="button" className="small" onClick={() => { set(ANY); field.current?.focus() }}>{found.length || !f.q ? 'Show all' : 'Clear search'}</button>}</div>
       <div className="shelves" role="group" aria-label="Collection">{SHELVES.map((c) => <button key={c} type="button" className="small" aria-pressed={c === f.shelf} onClick={() => set({ shelf: c })}>{c}</button>)}</div>
       <div className="families" role="group" aria-label="Family">{CATEGORIES.map((c) => <button key={c} type="button" className="small" aria-pressed={c === f.family} onClick={() => set({ family: c === f.family ? '' : c })}><Glyph name={c} size={18} />{c}</button>)}</div>
       {f.open && <div id={narrowId} className="narrow">
         {NARROW.map((k) => <Field key={k} label={LABEL[k]}>{(id) => <select id={id} value={f[k]} onChange={(e) => set({ [k]: e.target.value })}><option value="">Any</option>{offer[k].map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select>}</Field>)}
         <Field label="Order">{(id) => <select id={id} value={sort} onChange={(e) => setUi({ sort: e.target.value as Sort })}><option value="kind">By family</option><option value="name">By name</option><option value="newest">Your newest first</option></select>}</Field>
       </div>}
+      {f.open && narrow && <button type="button" className="primary show-found" disabled={!found.length} onClick={() => { set({ open: false }); requestAnimationFrame(() => { list.current?.focus({ preventScroll: true }); list.current?.scrollIntoView({ block: 'start' }) }) }}>{found.length === 1 ? 'Show 1 sound' : `Show ${found.length} sounds`}</button>}
       {f.bank && <p className="bank">{BANKS.find((b) => b.id === f.bank)!.about}</p>}
-      <div className="count"><span role="status">{found.length === 1 ? '1 sound' : `${found.length} sounds`}</span>{!inside && <span className="for-part">for instrument {letter(focus)}</span>}{narrowed && <button type="button" className="small" onClick={() => { set(ANY); field.current?.focus() }}>Show all</button>}</div>
     </div>
     <ul className="sounds" ref={list} tabIndex={-1} aria-label="Sounds" onKeyDown={walk} onFocus={(e) => { const li = (e.target as HTMLElement).closest('li'); if (li) setAt([...list.current!.children].indexOf(li)) }}>{found.map((e, i) => <Sound key={e.id} e={e} i={i} tab={i === stop ? 0 : -1} on={e.id === current} changed={changed} removed={(n) => refocus(list.current, '.sound', n)} />)}</ul>
-    {!found.length && <p className="help">{nothing}</p>}
     <Foot own={rows} />
   </div>
 }

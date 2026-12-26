@@ -21,7 +21,7 @@ SYNTH-01 is a synthesizer in a web page. Open it, press **Turn on sound**, and p
 
 A project holds one to eight **instruments**, lettered A to H, each with its own sound, patterns, level and pan. They stand in a row at the top; the one you choose there is the one you play and record. **Add instrument**, the plus sign at the end of the row, asks which kind of sound it should have. More about them under [Instruments](#instruments-and-the-mixer).
 On a phone, Play and the four views are at the bottom,
-and **3D** opens the instrument. Shape shows one module at a time there: choose a section, then a module; a small lamp shows which effects are on. Sequence has five sections there: Steps, eight at a time, Roll, Mix, Automation and Song. The length of the pattern, Swing and Clear are below the steps.
+and **3D** opens the instrument. Shape shows one module at a time there: choose a section, then a module; a small lamp shows which effects are on. Sequence has five sections there: Steps, eight at a time, Roll, Mix, Automation, sixteen steps at a time, and Song. In Patch, **Fit all** shows the whole patch; press a module to go to it. The length of the pattern, Swing and Clear are below the steps.
 
 ### Panels
 On a wide screen every view is made of panels. Drag the line between two panels to give one more room, or move to the line with Tab and use the arrow keys. Press the line twice to put it back.
@@ -42,7 +42,7 @@ Pressing a sound loads it and plays nothing, unless **Preview a sound when I cho
 - **Save sound** keeps your own version under **Yours**, with a family and tags. There you can rename, duplicate, replace and delete it, and under **Files** export all your sounds as one file.
 
 ## Learning by doing
-The library has nine places, each a press away from the others. **Sounds, Samples, Phrases, Rhythms** and **Motion** are for the open instrument; **Songs, Projects, New** and **Lessons** open something else. Opening another project saves the one you have first.
+The library has nine places, each a press away from the others; on a phone they are one row to push sideways. **Sounds, Samples, Phrases, Rhythms** and **Motion** are for the open instrument; **Songs, Projects, New** and **Lessons** open something else. Opening another project saves the one you have first.
 
 - **A new project** is empty, with an electric piano ready as instrument A. It is also what a first visit opens. **Hear a demo song** beside **Turn on sound** opens one of the songs.
 - **Songs:** twelve songs in twelve styles, each with a hint of what to try. A song opens as a project of its own.
@@ -136,7 +136,7 @@ An instrument that is silent costs almost nothing. If many together are too much
 ## Your own recordings
 **Samples** in the library keeps your recordings on this device. Nothing is uploaded.
 
-- **Import audio** reads WAV, AIFF, CAF, FLAC, MP3 and Ogg, and M4A where the browser can. A recording holds up to five minutes, on a tablet three and on a phone two, and less at sample rates above 48 kHz. If a file is longer, you choose the part you want. Stereo is kept, and played in mono.
+- **Import audio** reads WAV, AIFF, CAF, FLAC, MP3 and Ogg, and M4A in most browsers. **Record** beside it takes a sound from the microphone. A recording holds up to five minutes, on a tablet three and on a phone two, and less at sample rates above 48 kHz. If a file is longer, you choose the part you want. Stereo is kept, and played in mono.
 - Hear a recording first, give it a name, words to find it by or a star. **Play it in instrument A** makes it the sound of that instrument and leaves the notes as they are. Choose several to make a kit. **Edit** opens the editor below.
 - To mix a recording with the sound you have, open the Sampler in **Shape** instead and press **Use your own recording**.
 - Before one is deleted, SYNTH-01 says which projects play it.
@@ -206,6 +206,7 @@ MIDI clock and MPE are not followed. Safari has no Web MIDI.
 | 1 to 8 | Choose instrument A to H |
 | Shift 1 to 5 | Perform, Shape, Patch, Sequence, Studio (wide screens) |
 | Shift R | Record notes |
+| Tab, then arrows | Go to the keys or pads on the screen, then from one to the next. Up and Down go by an octave or a row; Enter plays. In Patch the arrows go from jack to jack |
 | Shift . | Stop all sound |
 | Ctrl or Cmd Z | Undo. Add Shift, or press Ctrl Y, to redo |
 | Ctrl or Cmd S | Save now |

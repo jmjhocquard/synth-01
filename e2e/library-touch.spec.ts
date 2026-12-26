@@ -20,7 +20,8 @@ test('every place of the library fits a phone, with targets a finger can hit', a
       for (const e of d.querySelectorAll<HTMLElement>('button, select, input:not([type=file], [type=checkbox])')) {
         const r = e.getBoundingClientRect()
         if (!r.width || e.closest('.families, .sr, details:not([open])')) continue
-        if (r.right > W + 1) out.push(`${e.textContent?.slice(0, 30)} ends at ${Math.round(r.right)}`)
+        // The places are one row to push, so that the last ones begin beyond the edge.
+        if (r.right > W + 1 && !e.closest('.lib > .places')) out.push(`${e.textContent?.slice(0, 30)} ends at ${Math.round(r.right)}`)
         if (r.height < 43.5 || r.width < 37.5) out.push(`${e.getAttribute('aria-label') ?? e.textContent?.slice(0, 30)} is ${Math.round(r.width)} by ${Math.round(r.height)}`)
       }
       for (const e of d.querySelectorAll<HTMLElement>('*')) if (e.childElementCount === 0 && e.textContent?.trim() && !e.closest('svg') && Number.parseFloat(getComputedStyle(e).fontSize) < 13) out.push(`small text: ${e.textContent.slice(0, 30)}`)

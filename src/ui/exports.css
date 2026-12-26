@@ -6,4 +6,5 @@
 .size { margin: 10px 0; font-variant-numeric: tabular-nums; } .phase { min-width: 15ch; font-variant-numeric: tabular-nums; }
 @media (pointer: coarse) { .fine > summary, .fine .toggle { min-height: 44px; } }
 @media (max-width: 599px) { .grid2.out { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; } .phase { min-width: 0; } }
+@media (max-height: 480px) and (min-width: 560px) { .grid2.out { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 14px; } .out-go { position: sticky; bottom: 0; z-index: 2; padding: 6px 0; background: var(--surface); } }
 @media (max-width: 359px) { .grid2.out { grid-template-columns: minmax(0, 1fr); } }

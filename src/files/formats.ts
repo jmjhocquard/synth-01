@@ -15,3 +15,5 @@ export const KINDS: Readonly<Record<Format, { ending: string; mime: string; cont
 
 /** WAV and AIFF hold any rate, so a live recording on a device with an odd one can always be saved. */
 export const holds = (format: Format, rate: number) => RATES[format].includes(rate) || ((format === 'wav' || format === 'aiff') && Number.isInteger(rate) && rate >= 3000 && rate <= 768000)
+/** What sound files are read, in words, for every place that tells it. */
+export const READS = 'WAV, AIFF, CAF, FLAC, MP3 and Ogg, and M4A in most browsers'

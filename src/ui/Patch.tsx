@@ -1,4 +1,5 @@
 import type * as React from 'react'
+import { CornersOut } from '@phosphor-icons/react/dist/csr/CornersOut'
 import { Question } from '@phosphor-icons/react/dist/csr/Question'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -10,7 +11,7 @@ import type { ModuleDef, PortDef } from '../spec/types.ts'
 import { aloud, editPart, plug, say, setCable, setState, state, touchJack, unplug, useStore } from '../state/store.ts'
 import { Glyph } from './Glyph.tsx'
 import { Field, Pop, Slide, portName } from './parts.tsx'
-import { GROUPS, landOn, refocus, setUi, useNarrow, useUi } from './ui.ts'
+import { GROUPS, SHORT, landOn, refocus, setUi, useNarrow, useSlim, useUi } from './ui.ts'
 
 const useCables = () => useStore((s) => s.project.parts[s.focus].cables)
 /** As short as on the panel, for the diagram. */
@@ -72,18 +73,64 @@ export function Diagram() {
   const cables = useCables(), pending = useStore((s) => s.pending), chosen = useStore((s) => s.cable), module = useStore((s) => s.module), focus = useStore((s) => s.focus)
   const box = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), ghost = useRef<SVGPathElement>(null), quit = useRef(() => {}), [spots, setSpots] = useState<ReadonlyMap<string, Spot>>(new Map()), [over, setOver] = useState('')
   const off = useStore((s) => MODULES.filter((m) => s.project.parts[s.focus].params[`${m.id}.on`] === 0).map((m) => m.id).join()).split(','), near = over || module
+  const narrow = useNarrow(), fit = useUi((u) => u.fit)
   useLayoutEffect(() => {
-    const el = box.current!, read = () => {
+    const el = box.current!, wrap = el.parentElement!, read = () => {
+      // Fitted, the whole is drawn at its own size and shrunk, so that every jack keeps its place among the others.
+      el.style.width = ''
+      const main = document.getElementById('main')!, r = wrap.getBoundingClientRect()
+      // On a small screen the page scrolls and the frame is as high as what is in it, so the room is what the page leaves below its top.
+      const room = narrow ? Math.max(180, main.clientHeight - (r.top - main.getBoundingClientRect().top + main.scrollTop)) : wrap.clientHeight
+      const by = fit ? Math.min(1, wrap.clientWidth / el.offsetWidth, room / el.offsetHeight) : 1
+      // Where the height decides, the modules spread over the whole width.
+      if (fit) el.style.width = `${Math.floor(wrap.clientWidth / by)}px`
+      el.style.transform = fit ? `scale(${by})` : ''
+      wrap.style.height = fit && narrow ? `${Math.ceil(el.offsetHeight * by)}px` : ''
+      if (!fit) setUi({ wide: wrap.scrollWidth > wrap.clientWidth + 2 })
       const o = el.getBoundingClientRect(), m = new Map<string, Spot>()
-      for (const b of el.querySelectorAll<HTMLElement>('[data-port]')) { const r = b.querySelector('i')!.getBoundingClientRect(); m.set(b.dataset.port!, { x: r.left - o.left + r.width / 2, y: r.top - o.top + r.height / 2 }) }
+      for (const b of el.querySelectorAll<HTMLElement>('[data-port]')) { const r = b.querySelector('i')!.getBoundingClientRect(); m.set(b.dataset.port!, { x: (r.left - o.left + r.width / 2) / by, y: (r.top - o.top + r.height / 2) / by }) }
       setSpots(m)
     }
     read()
     const w = new ResizeObserver(read)
     w.observe(el)
+    w.observe(wrap)
     void document.fonts.ready.then(read)
     return () => w.disconnect()
-  }, [])
+  }, [fit, narrow])
+  /** From the overview to the module that was pressed, at a size a finger can use. */
+  const goTo = (id: string) => {
+    setState({ module: id })
+    if (!fit) return
+    setUi({ fit: false })
+    requestAnimationFrame(() => box.current?.querySelector(`[data-node="${id}"]`)?.scrollIntoView({ block: 'center', inline: 'center' }))
+  }
+  // Tab comes in at one place and leaves after it; the arrows go to the nearest name or jack in their direction.
+  const [stop, setStop] = useState('')
+  useLayoutEffect(() => {
+    const all = [...box.current!.querySelectorAll<HTMLElement>('.node button')], at = all.find((b) => (b.dataset.port ?? b.dataset.name) === stop) ?? all.find((b) => b.dataset.name === module) ?? all[0]
+    for (const b of all) b.tabIndex = b === at ? 0 : -1
+  })
+  const walk = (e: React.KeyboardEvent) => {
+    const to = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], from = (e.target as Element).closest('.node button')
+    if (!to || !from || e.ctrlKey || e.metaKey || e.altKey) return
+    e.preventDefault()
+    const mid = (el: Element) => { const r = (el.querySelector('i') ?? el).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }, a = mid(from)
+    let best: HTMLElement | null = null, least = Number.POSITIVE_INFINITY
+    for (const b of box.current!.querySelectorAll<HTMLElement>('.node button')) {
+      const q = mid(b), x = q.x - a.x, y = q.y - a.y, on = x * to[0] + y * to[1], off = Math.abs(x * to[1]) + Math.abs(y * to[0])
+      if (b === from || on < 4 || b.closest('[inert]')) continue
+      if (on + off * 2.5 < least) { least = on + off * 2.5; best = b }
+    }
+    best?.focus()
+  }
+  const enter = (e: React.FocusEvent) => {
+    const b = (e.target as Element).closest<HTMLElement>('.node button')
+    if (!b) return
+    setStop(b.dataset.port ?? b.dataset.name ?? '')
+    // The line of a chosen cable hangs over the top of the diagram, where the keyboard could not see what it is on.
+    if (narrow && b.matches(':focus-visible') && state().cable) setState({ cable: null })
+  }
   // The view can change in the middle of a drag.
   useEffect(() => () => quit.current(), [])
   const built = useMemo(() => INPUTS.filter((i) => i.normal && !cables.some((c) => c.to === i.id)), [cables])
@@ -123,8 +170,8 @@ export function Diagram() {
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', end)
   }
-  return <div className="diagram-wrap">
-    <div className={pending ? 'diagram choosing' : 'diagram'} ref={box} role="group" aria-label="Patch diagram">
+  return <div className={fit ? 'diagram-wrap fitted' : 'diagram-wrap'}>
+    <div className={`diagram${pending ? ' choosing' : ''}${fit ? ' fit' : ''}`} ref={box} role="group" aria-label="Patch diagram, arrow keys go from jack to jack" onKeyDown={walk} onFocus={enter}>
       <svg ref={svg} className="wires" aria-hidden="true">
         {built.map((i) => { const a = spots.get(`out:${i.normal}`), b = spots.get(`in:${i.id}`); return a && b && <path key={i.id} className={[i.id, i.normal!].some((x) => x.startsWith(`${near}.`)) ? 'built near' : 'built'} d={bow(a, b)} /> })}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse; the list beside it does the same from the keyboard */}
@@ -132,9 +179,9 @@ export function Diagram() {
           <path className="hit" d={d} /><path className="seen" d={d} data-out={OUTPUTS.findIndex((o) => o.id === c.from)} style={{ stroke: wireColor(c.color), strokeWidth: 2 + Math.abs(c.amount) * 3 }} /></g> })}
         <path ref={ghost} className="ghost" />
       </svg>
-      {[...COLUMNS, ...CHAIN.map((id) => [id])].map((ids, i) => <div key={i} className="col">{ids.map((id) => { const m = moduleById.get(id)!, idle = off.includes(id); return <div key={id} className={`node group-${sectionOf.get(id)}${module === id ? ' chosen' : ''}${idle ? ' idle' : ''}`} onPointerEnter={() => setOver(id)} onPointerLeave={() => setOver('')}>
-        <button type="button" className="node-name" aria-pressed={module === id} onClick={() => setState({ module: id })}><Glyph name={id} size={16} />{m.name}{idle && <small>off</small>}</button>
-        <div className="node-ports"><div>{m.inputs.map((p) => <Port key={p.id} p={p} dir="in" />)}</div><div>{m.outputs.map((p) => <Port key={p.id} p={p} dir="out" onDrag={drag} />)}</div></div>
+      {[...COLUMNS, ...CHAIN.map((id) => [id])].map((ids, i) => <div key={i} className="col">{ids.map((id) => { const m = moduleById.get(id)!, idle = off.includes(id); return <div key={id} data-node={id} className={`node group-${sectionOf.get(id)}${module === id ? ' chosen' : ''}${idle ? ' idle' : ''}`} onPointerEnter={() => setOver(id)} onPointerLeave={() => setOver('')}>
+        <button type="button" className="node-name" data-name={id} aria-pressed={module === id} aria-label={fit ? `Go to ${m.name}` : undefined} onClick={() => goTo(id)}><Glyph name={id} size={fit ? 30 : 16} />{fit ? SHORT[id] ?? m.name : m.name}{idle && !fit && <small>off</small>}</button>
+        <div className="node-ports" inert={fit}><div>{m.inputs.map((p) => <Port key={p.id} p={p} dir="in" />)}</div><div>{m.outputs.map((p) => <Port key={p.id} p={p} dir="out" onDrag={drag} />)}</div></div>
       </div> })}</div>)}
     </div>
   </div>
@@ -152,14 +199,15 @@ function PatchLine() {
 }
 /** What this view is for and how it works. Beside the diagram on a large screen, above it on a phone. */
 export function PatchHead() {
-  const pending = useStore((s) => s.pending), diagram = useUi((u) => u.diagram), narrow = useNarrow()
+  const pending = useStore((s) => s.pending), diagram = useUi((u) => u.diagram), fit = useUi((u) => u.fit), wide = useUi((u) => u.wide), narrow = useNarrow(), slim = useSlim()
   // One row on a phone. What is in hand takes its place, and a chosen cable hangs below it, so the diagram never moves under a finger.
   return <div className="patch-head">
       {narrow && <PatchLine />}
-      {!(narrow && pending) && <div className="bar"><h2>Cables</h2>{narrow && <p>Press an output, then an input.</p>}
+      {!(narrow && pending) && <div className="bar"><h2>Cables</h2>{narrow && <p>{fit && diagram ? 'Press a module to go to it.' : slim ? 'Tap output, then input.' : 'Press an output, then an input.'}</p>}
+        {(narrow || wide || fit) && diagram && <button type="button" className="icon" aria-pressed={fit} aria-label="Fit all" title="The whole patch at once" onClick={() => setUi({ fit: !fit })}><CornersOut size={20} /></button>}
         <div className="seg" role="group" aria-label="Show the patch as"><button type="button" aria-pressed={diagram} onClick={() => setUi({ diagram: true })}>Diagram</button><button type="button" aria-pressed={!diagram} onClick={() => setUi({ diagram: false })}>Panel</button></div>
-        {narrow && <Pop label="How cables work" icon={<Question size={20} />}><p className="help">{HOW} Press a cable to change or remove it. Slide the diagram sideways to see the rest of it.</p></Pop>}</div>}
-      {narrow ? null : pending ? <p className="help">{HOLDING(pending)} Press the output again, or Escape, to put it down.</p> : <p className="help">{HOW} The bin in the list takes it out.</p>}
+        {narrow && <Pop label="How cables work" icon={<Question size={20} />}><p className="help">{HOW} Press a cable to change or remove it. Slide the diagram sideways to see the rest of it, or press Fit all to see the whole.</p></Pop>}</div>}
+      {narrow ? null : pending ? <p className="help">{HOLDING(pending)} Press the output again, or Escape, to put it down.</p> : <p className="help">{fit && diagram ? 'The whole patch at once. Press a module to go to it and work on its jacks.' : `${HOW} The bin in the list takes it out.`}</p>}
   </div>
 }
 /** The cable being made, and every cable with its amount. */
