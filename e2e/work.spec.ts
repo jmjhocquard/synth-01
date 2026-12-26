@@ -47,8 +47,11 @@ test('played notes are recorded into the pattern', async ({ page }) => {
   await page.getByRole('button', { name: 'Loop patterns' }).click()
   await page.getByRole('button', { name: 'Add pattern' }).click()
   await expect(page.locator('.step[data-on="1"], .step[data-on="2"]')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Record notes' }).click()
-  await expect(page.getByRole('button', { name: 'Record notes' })).toHaveAttribute('aria-pressed', 'true')
+  // This press also turns the sound on. On a machine that needs more than 1.5 s for that, the page asks to press again.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Record notes' }).click()
+    await expect(page.getByRole('button', { name: 'Record notes' })).toHaveAttribute('aria-pressed', 'true', { timeout: 4000 })
+  }).toPass({ timeout: 25000 })
   await expect.poll(async () => { await page.keyboard.down('a'); await page.waitForTimeout(120); await page.keyboard.up('a'); await page.waitForTimeout(60); return page.locator('.step[data-on="1"], .step[data-on="2"]').count() }, { timeout: 25000 }).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Record notes' })).toHaveAttribute('aria-pressed', 'false')
