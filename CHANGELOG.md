@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.2, 2026-12-26
+## 2.3.2, 2026-12-27
 
 49 defects of the interface, found by a critique of 2.3.1. The sound, projects and files are unchanged.
 
@@ -8,6 +8,7 @@
 - **Play** in a project without notes explains why nothing is heard, and offers a rhythm or a demo song. Your project is never replaced unasked.
 - Accents and the first step of each beat are as strong as they should be. A style meant for another drawing had made them pale.
 - While the music plays, the steps that sound light up.
+- A first short tap on a key, when the browser needs more than 1.5 s to start the sound, is no longer lost without a word: a notice asks for the note again. A key that is still held is heard as before.
 - A cleared pattern, a deleted scene, lane or pattern says what went, with **Undo** in the notice. A deleted project can be brought back until the page is closed.
 - When a recording stops, it says how many notes went into which pattern, with **Undo**.
 - A typed value that a knob cannot have is explained, with the range it goes through.

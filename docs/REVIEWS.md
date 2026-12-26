@@ -30,6 +30,8 @@ The reading of the code found eight faults:
 | Medium. Notices reused the place and width of the last one | The place is looked for whenever one comes or goes, or the window changes | `answers` |
 | Low. Cancel closed the library, "kept" was said after a failed save, a dismissed notice came back, a moment in which a change could be lost, a divider that covered scrollbars | Mended | in part |
 
+The last run before the merge failed in two tests, one in Firefox and one in WebKit. In Firefox the first key stayed silent on a slow machine: a tap that ends before the sound is there, more than 1.5 s later, is dropped on purpose, but nothing said so. The same end state was reproduced by delaying the start; the app now says it, with two tests, one for a tap and one for a held key. In WebKit the test measured nine buttons one after the other while their window still slid in; it now looks at all of them at one moment.
+
 ## Before v2.3.1
 Two agents that had not worked on the interface. The first used the published 2.3.0 in Chromium, at six window sizes, and found twelve defects. The second compared 33 pairs of pictures, before and after, without being told which was which. It preferred the new version in all five steps of the journey (choosing a sound, Shape, Patch, Sequence, Studio), two of them narrowly.
 
