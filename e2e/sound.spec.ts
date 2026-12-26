@@ -75,6 +75,18 @@ test('a tap that the sound came too late for says so, and the next one is heard'
   await heard(page)
   await page.mouse.up()
 })
+test('a sound the browser holds back is explained as that, not as a note to play again', async ({ page }) => {
+  await page.addInitScript(() => {
+    AudioContext.prototype.resume = () => new Promise(() => {})
+    Object.defineProperty(AudioContext.prototype, 'state', { get: () => 'suspended' })
+  })
+  await openFlat(page)
+  await key(page).click()
+  await expect(trouble(page)).toHaveText('Bring the sound back')
+  await expect(page.locator('.notices')).toContainText('The browser paused the sound.')
+  // Looked at again and again, because a notice goes by itself, and for longer than the app waits for the sound to come after all.
+  for (const end = Date.now() + 5500; Date.now() < end; await page.waitForTimeout(200)) expect(await page.getByText(LATE).count()).toBe(0)
+})
 test('a key still held when the sound comes late is heard, without a word', async ({ page }) => {
   await page.addInitScript(() => {
     const load = AudioWorklet.prototype.addModule

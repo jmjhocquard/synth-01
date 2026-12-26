@@ -427,10 +427,12 @@ export function noteOn(source: string, note: number, velocity: number) {
       // Only Hold or the pedal has it, and it never sounded: it must not stay lit.
       if (!ok) held.mute = true
       if (held.over || asked !== epoch) { if (!ok && still && held.up) drop(source); return }
-      // The finger has gone and nothing was heard: said, unless it slid on to another key. A sound that failed has its own message.
       if (still ? !ok && held.up : !ok || performance.now() - pressed > 1500) {
-        if (byHand(source) && (still || !heldBy.has(source)) && host.state !== 'error' && host.state !== 'unsupported') notify('info', 'The sound took too long to start. Play the note again.')
+        // The finger has gone and nothing was heard: said once the sound is there, unless it slid on or plays again by then.
+        // A sound that does not come at all has messages of its own, and another try would not help.
+        const slid = !still && heldBy.has(source)
         if (still) drop(source)
+        if (byHand(source) && !slid) void host.heard(5000).then((came) => { if (came && asked === epoch && !heldBy.size) notify('info', 'The sound took too long to start. Play the note again.') })
         return
       }
       if (!ok || (!still && heldBy.has(source))) return
