@@ -1,5 +1,6 @@
 import { hash01 } from '../dsp/math.ts'
 import { type Cable, cleanCables } from '../patch/rules.ts'
+import type { Sampling } from '../sampling/zone.ts'
 import { PARAMS, paramById } from '../spec/instrument.ts'
 import { fromNorm, isStepped, sanitize, toNorm } from '../spec/values.ts'
 
@@ -7,7 +8,7 @@ type Params = Record<string, number>
 /** One knob that moves several controls, each between two places of its travel. `from` above `to` moves it the other way. */
 export interface Macro { name: string; value: number; to: { param: string; from: number; to: number }[] }
 /** A state of the sound that was put aside. `sound` is the sound it was made from. */
-export interface Snap { name: string; sound: string; params: Params; cables: Cable[]; sampleKey: string | null; sampleName: string | null }
+export interface Snap { name: string; sound: string; params: Params; cables: Cable[]; sampleKey: string | null; sampleName: string | null; sampling?: Sampling }
 export const MACROS = 4
 export const REACH = 8
 export const SNAPS = 8

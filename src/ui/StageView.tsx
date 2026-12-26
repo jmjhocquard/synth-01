@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { ArrowsClockwise } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
 import { ArrowUDownLeft } from '@phosphor-icons/react/dist/csr/ArrowUDownLeft'
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft'
@@ -13,15 +14,15 @@ import { notify, useStore } from '../state/store.ts'
 import { FlatPanel } from './FlatPanel.tsx'
 import { Keys } from './Keys.tsx'
 import { portName, useSynced } from './parts.tsx'
-import { setUi, useNarrow, useUi, view } from './ui.ts'
+import { landOn, setUi, useNarrow, useUi, view } from './ui.ts'
 
 /** Loads Three.js and the model after the page is usable, and falls back to the drawing if either fails. */
 function Three() {
   const box = useRef<HTMLDivElement>(null), [attempt, setAttempt] = useState(0)
   const stage = useUi((u) => u.stage), error = useUi((u) => u.stageError), progress = useUi((u) => u.progress)
-  const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), inside = useUi((u) => u.inside), look = useUi((u) => u.look), narrow = useNarrow()
+  const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), inside = useUi((u) => u.inside), look = useUi((u) => u.look), on = useUi((u) => u.stageOn), narrow = useNarrow()
   const patching = mode === 'patch' && !diagram
-  const pose: Pose = narrow && !look && !patching ? 'studio' : narrow && patching ? 'patch' : inside ? 'inside' : patching ? 'patch' : mode === 'perform' ? 'instrument' : 'studio'
+  const pose: Pose = narrow && !look && !patching ? 'studio' : narrow && patching ? 'patch' : !narrow && !on ? 'studio' : inside ? 'inside' : patching ? 'patch' : narrow && mode !== 'perform' ? 'studio' : 'instrument'
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is what "Try 3D again" changes
   useEffect(() => {
     let gone = false
@@ -71,6 +72,12 @@ function Three() {
     </div>}
   </>
 }
+/** Shows the whole instrument again, from wherever the camera went. It stays as long as there is a way back to go. */
+function WayBack() {
+  const near = useUi((u) => (u.stage === 'ready' && !u.flat && !u.inside ? u.near : '')), patching = useStore((s) => s.mode === 'patch'), narrow = useNarrow()
+  if (!near) return null
+  return <div className="way-back"><button type="button" title="Escape" onClick={(e) => { view.stage?.resetView(); landOn(e, '.cam select') }}><ArrowLeft size={18} /> {patching && narrow ? 'Whole panel' : 'Whole instrument'}</button><span>{near}</span></div>
+}
 /** Names whatever is under the pointer, so nothing on the panel has to be guessed. */
 function Readout() {
   const h = useStore((s) => s.hover), pending = useStore((s) => s.pending)
@@ -86,6 +93,7 @@ export function StageView() {
   return (
     <section className="stage" aria-label="Instrument">
       {flat ? <div className="flat-wrap">{narrow && <p className="flat-note">Slide the drawing sideways to see the rest of it.</p>}<FlatPanel /><Keys /></div> : <Three />}
+      <WayBack />
       <Readout />
     </section>
   )

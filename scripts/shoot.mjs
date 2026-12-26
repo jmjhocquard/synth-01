@@ -23,7 +23,7 @@ const open = async (width, height, scale, more = {}, before = () => {}) => {
     let at = 0, shown = 0
     window.requestAnimationFrame = (f) => real((t) => { if (t !== at) { at = t; shown += 16 } f(shown) })
   })
-  await page.goto(SITE)
+  await page.goto(`${SITE}#demo`)
   await page.getByRole('button', { name: 'Turn on sound' }).click()
   // It also goes by itself after six seconds, which a slow machine may need for this press.
   await page.getByRole('button', { name: 'Done', exact: true }).click({ timeout: 8000 }).catch(() => {})

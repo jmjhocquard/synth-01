@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, openFlat, test, turnOn, view } from './app.ts'
+import { expect, menu, openFlat, test, turnOn, view } from './app.ts'
 
 /** Quieter than -80 dBFS counts as silence. */
 const SILENT = 1e-4
@@ -60,7 +60,7 @@ test('loading, turning the sound on, moving about and choosing sounds are silent
   await quiet(page, 2500, 'after turning the sound on')
   const from = await now(page)
   for (const v of ['Shape', 'Patch', 'Sequence', 'Perform']) await view(page, v)
-  for (const name of ['Plain saw', 'Cellar door', 'Wet cardboard', 'Girder']) await sound(page, name).first().click()
+  for (const name of ['Plain saw', 'Cellar door', 'Wet cardboard acid', 'Girder']) await sound(page, name).first().click()
   const all = page.locator('.browser .sound')
   for (const i of [3, 30, 50, 60, 70, 80]) await all.nth(i).click()
   await page.waitForTimeout(3000)
@@ -152,4 +152,120 @@ test('another skin leaves the sound alone', async ({ page }) => {
   expect(await sent()).toEqual(before)
   await expect(go(page)).toHaveText('Pause')
   await sounds(page, 'the song in another skin')
+})
+
+/** Silent once the last echo has died away, and still silent long after. */
+async function dies(page: Page, what: string) {
+  await expect.poll(async () => { const from = await now(page); await page.waitForTimeout(900); return (await since(page, from)).top }, { message: what, timeout: 30000 }).toBeLessThan(SILENT)
+  await quiet(page, 2000, what)
+}
+const held = (page: Page) => page.locator('.flat-wrap .keys .on')
+type Plug = { send: (...data: number[]) => void; unplug: (how: 'marked' | 'gone') => void }
+for (const how of ['marked', 'gone'] as const) {
+  test(`a MIDI keyboard pulled out with keys and pedal down goes silent, ${how === 'marked' ? 'marked as disconnected' : 'dropped from the list'}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const input = { id: 'k', name: 'Test keys', state: 'connected', onmidimessage: null as null | ((e: { data: number[] }) => void) }
+      const access = { inputs: new Map([['k', input]]), onstatechange: null as null | (() => void) }
+      Object.assign(window, { plug: {
+        send: (...data: number[]) => input.onmidimessage?.({ data }),
+        unplug: (h: string) => { if (h === 'gone') access.inputs.delete('k'); else input.state = 'disconnected'; access.onstatechange?.() },
+      } })
+      Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async () => access })
+    })
+    await openFlat(page)
+    await turnOn(page)
+    await menu(page, 'Settings and MIDI')
+    await page.getByRole('button', { name: 'Connect MIDI' }).click()
+    await expect(page.getByRole('dialog')).toContainText('Test keys')
+    await page.keyboard.press('Escape')
+    const send = (...m: number[]) => page.evaluate((x) => (window as unknown as { plug: Plug }).plug.send(...x), m)
+    await sound(page, 'Plain saw').first().click()
+    await send(0xb0, 64, 127)
+    await send(0x90, 60, 100)
+    await send(0x80, 60, 0)
+    await send(0x90, 64, 100)
+    await sounds(page, 'the MIDI keys')
+    await page.evaluate((h) => (window as unknown as { plug: Plug }).plug.unplug(h), how)
+    await expect(held(page)).toHaveCount(0)
+    await dies(page, 'after pulling out the keyboard')
+  })
+}
+for (const [what, act] of [
+  ['another sound', async (page: Page) => { await sound(page, 'Plain saw').first().click() }],
+  ['a new project', async (page: Page) => { await menu(page, 'New project') }],
+  ['another part', async (page: Page) => { await page.keyboard.press('Digit2') }],
+] as const) {
+  test(`an arpeggio kept by Hold ends with ${what}`, async ({ page }) => {
+    await turnOn(page)
+    await sound(page, 'Stairwell').first().click()
+    await page.getByRole('button', { name: 'Hold', exact: true }).click()
+    await page.keyboard.press('KeyA', { delay: 120 })
+    await page.waitForTimeout(700)
+    await sounds(page, 'the arpeggio')
+    await act(page)
+    await expect(held(page)).toHaveCount(0)
+    await dies(page, `after ${what}`)
+  })
+}
+test('a page that goes out of sight ends keys and previews, and coming back plays nothing', async ({ page }) => {
+  await turnOn(page)
+  const show = (state: 'hidden' | 'visible') => page.evaluate((s) => { Object.defineProperty(document, 'visibilityState', { configurable: true, value: s }); Object.defineProperty(document, 'hidden', { configurable: true, value: s === 'hidden' }); document.dispatchEvent(new Event('visibilitychange')) }, state)
+  await sound(page, 'Stairwell').first().click()
+  await page.keyboard.down('KeyA')
+  await sounds(page, 'the arpeggio')
+  await show('hidden')
+  await dies(page, 'out of sight')
+  await show('visible')
+  await quiet(page, 2000, 'back in sight')
+  await page.keyboard.up('KeyA')
+  await hear(page, 'Plain saw').click()
+  await sounds(page, 'the preview')
+  await show('hidden')
+  await dies(page, 'a preview out of sight')
+  await show('visible')
+  await quiet(page, 2000, 'back in sight again')
+})
+test('an interruption while recording ends the take, and nothing comes back by itself', async ({ page }) => {
+  await turnOn(page)
+  await menu(page, 'New project')
+  await page.getByRole('button', { name: 'Record notes' }).click()
+  await quiet(page, 2000, 'recording on an empty project')
+  await page.keyboard.down('KeyA')
+  await sounds(page, 'the recorded key')
+  const ctx = (f: 'suspend' | 'resume') => page.evaluate((k) => (window as unknown as { ears: Ears }).ears.contexts[0][k](), f)
+  await ctx('suspend')
+  await expect(page.getByRole('button', { name: 'Record notes' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(held(page)).toHaveCount(0)
+  await ctx('resume')
+  await expect(page.locator('.mute').first()).toHaveAttribute('data-sound', 'running')
+  await page.waitForTimeout(200)
+  await quiet(page, 2500, 'after the interruption')
+  await page.keyboard.up('KeyA')
+})
+test('opening the library, going through its places, choosing and writing are silent until Hear is pressed', async ({ page }) => {
+  test.setTimeout(90000)
+  await turnOn(page)
+  await menu(page, 'Phrases and rhythms')
+  const box = page.getByRole('dialog'), to = (name: string) => box.getByRole('navigation', { name: 'Library' }).getByRole('button', { name, exact: true }).click(), from = await now(page)
+  for (const name of ['Rhythms', 'Motion', 'Songs', 'Projects', 'New', 'Lessons', 'Sounds', 'Phrases']) { await to(name); await page.waitForTimeout(150) }
+  await box.getByRole('button', { name: /^Bite and slide/ }).click()
+  await box.getByRole('button', { name: /^Add to pattern/ }).click()
+  await menu(page, 'Motion')
+  await box.getByRole('button', { name: /^Slow stereo drift/ }).click()
+  await box.getByRole('button', { name: /to instrument A$/ }).click()
+  await menu(page, 'Songs')
+  await box.getByRole('button', { name: /^Tin Parade/ }).click()
+  await menu(page, 'Songs')
+  await to('New')
+  await box.getByRole('button', { name: /^Slow and wide/ }).click()
+  await page.waitForTimeout(2500)
+  const s = await since(page, from - 400)
+  expect(s.slices).toBeGreaterThan(20)
+  expect(s.top).toBeLessThan(SILENT)
+  await menu(page, 'Phrases and rhythms')
+  await box.getByRole('button', { name: 'Hear Neon stairs' }).click()
+  await sounds(page, 'the phrase')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(400)
+  await quiet(page, 2000, 'after closing the library')
 })

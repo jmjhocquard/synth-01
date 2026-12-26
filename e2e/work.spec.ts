@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { expect, heard, level, menu, openFlat, test, view } from './app.ts'
+import { expect, heard, level, menu, openFlat, tab, test, view } from './app.ts'
 
 test('the bend control springs back and the mod wheel stays', async ({ page }) => {
   await openFlat(page)
@@ -43,12 +43,12 @@ test('a wave is chosen by its picture, and a module goes back to its defaults in
 test('played notes are recorded into the pattern', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
+  await tab(page, 'Song')
   await page.getByRole('button', { name: 'Loop patterns' }).click()
-  await page.getByRole('button', { name: /^Pattern 5/ }).click()
+  await page.getByRole('button', { name: 'Add pattern' }).click()
   await expect(page.locator('.step[data-on="1"], .step[data-on="2"]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Record notes' }).click()
   await expect(page.getByRole('button', { name: 'Record notes' })).toHaveAttribute('aria-pressed', 'true')
-  // Past the count-in, which lasts one bar.
   await expect.poll(async () => { await page.keyboard.down('a'); await page.waitForTimeout(120); await page.keyboard.up('a'); await page.waitForTimeout(60); return page.locator('.step[data-on="1"], .step[data-on="2"]').count() }, { timeout: 25000 }).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Record notes' })).toHaveAttribute('aria-pressed', 'false')
@@ -57,6 +57,7 @@ test('played notes are recorded into the pattern', async ({ page }) => {
 test('automation is drawn, plays and clears', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
+  await tab(page, 'Automation')
   await page.getByLabel('Control', { exact: true }).selectOption('filter.res')
   const bars = page.getByRole('slider', { name: /^Resonance, step/ })
   await bars.first().focus()
@@ -68,6 +69,7 @@ test('automation is drawn, plays and clears', async ({ page }) => {
 test('deleting a scene is one undo step', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
+  await tab(page, 'Song')
   const rows = page.getByRole('list', { name: 'Scenes' }).locator('> li'), n = await rows.count()
   await page.getByRole('button', { name: 'Delete scene 2' }).click()
   await expect(rows).toHaveCount(n - 1)
@@ -103,13 +105,13 @@ test('what is heard can be recorded to a file', async ({ page }) => {
 test('an export nobody would hear is held back, explained, and made only on request', async ({ page }) => {
   await openFlat(page)
   await menu(page, 'Projects')
-  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'New project' }).click()
   await menu(page, 'Export and record')
   const box = page.getByRole('dialog')
   let files = 0
   page.on('download', () => { files++ })
   await box.getByRole('button', { name: 'Export WAV' }).click()
-  await expect(box.getByRole('alert')).toContainText('Part A: it has no notes')
+  await expect(box.getByRole('alert')).toContainText('Instrument A: it has no notes')
   expect(files).toBe(0)
   const [d] = await Promise.all([page.waitForEvent('download'), box.getByRole('button', { name: 'Export silence anyway' }).click()])
   expect((await readFile(await d.path())).toString('latin1', 0, 4)).toBe('RIFF')
@@ -130,7 +132,7 @@ test('a song exported as MIDI opens again as a project', async ({ page }) => {
 test('a step can be tapped, given repeats, tied and copied to another pattern', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
-  await page.getByRole('button', { name: /^Pattern 5/ }).click()
+  await page.getByRole('button', { name: 'Add pattern' }).click()
   const step = page.locator('.step[data-cell="0:0"]')
   await step.click()
   const edit = page.getByRole('group', { name: 'Selected notes', exact: true })
@@ -142,7 +144,7 @@ test('a step can be tapped, given repeats, tied and copied to another pattern', 
   await tools.getByRole('button', { name: 'Tie' }).click()
   await expect(page.locator('.step[data-cell="0:9"]')).toHaveAttribute('data-held', 'true')
   await tools.getByRole('button', { name: 'Copy', exact: true }).click()
-  await page.getByRole('button', { name: /^Pattern 6/ }).click()
+  await page.getByRole('button', { name: 'Add pattern' }).click()
   await expect(page.locator('.step[data-on="1"]')).toHaveCount(0)
   await page.getByRole('button', { name: /^Paste/ }).click()
   await expect(page.locator('.step[data-on="1"]')).toHaveCount(1)
@@ -159,34 +161,33 @@ test('panic silences held notes', async ({ page }) => {
 })
 test('a song opens from its card, a phrase is heard and written beside what is there, and Undo takes it back', async ({ page }) => {
   await openFlat(page)
-  await menu(page, 'Songs, phrases and lessons')
+  await menu(page, 'Songs')
   const box = page.getByRole('dialog')
   await box.getByRole('button', { name: /^Third Shift/ }).click()
   await expect(box).toHaveCount(0)
   await expect(page.locator('.proj')).toContainText('Third Shift')
-  await menu(page, 'Songs, phrases and lessons')
-  await box.getByRole('button', { name: 'Phrases' }).click()
+  await menu(page, 'Phrases and rhythms')
   await box.getByRole('button', { name: 'Hear Neon stairs' }).click()
   await heard(page)
   await box.getByRole('button', { name: 'Stop Neon stairs' }).click()
-  await box.getByRole('button', { name: 'Techno' }).click()
-  await expect(box.locator('.phrases li')).toHaveCount(2)
+  await box.getByLabel('Genre').selectOption('Techno')
+  await expect(box.locator('.offers > li')).toHaveCount(3)
+  await box.getByRole('button', { name: /^Bass behind the kick/ }).click()
   // There is music in this part, so its sound stays unless asked.
   await expect(box.getByRole('switch', { name: 'Bring its sound too' })).not.toBeChecked()
   await box.getByRole('switch', { name: 'Bring its sound too' }).check()
-  await box.getByRole('button', { name: 'Use Behind the kick' }).click()
-  await expect(box).toHaveCount(0)
   // Three patterns were there; the fourth is the new one.
+  await box.getByRole('button', { name: 'Put into pattern 4, empty' }).click()
+  await expect(box).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Pattern 4', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.part[aria-pressed=true]')).toContainText('Girder')
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Pattern 4, empty' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Pattern 4/ })).toHaveCount(0)
   await expect(page.locator('.part[aria-pressed=true]')).toContainText('Wooden steps')
 })
 test('a lesson points at each control, sees when a step is done, and ends without taking the sound away', async ({ page }) => {
   await openFlat(page)
-  await menu(page, 'Songs, phrases and lessons')
-  await page.getByRole('dialog').getByRole('button', { name: 'Lessons' }).click()
+  await menu(page, 'Lessons')
   await page.getByRole('dialog').getByRole('button', { name: /^A bass from one wave/ }).click()
   const bar = page.getByRole('region', { name: 'Lesson: A bass from one wave' }), next = bar.getByRole('button', { name: 'Next' }), cut = page.getByRole('slider', { name: 'Cutoff', exact: true })
   await next.click()
@@ -207,7 +208,7 @@ test('a lesson points at each control, sees when a step is done, and ends withou
 test('keys write a phrase step by step, a variation is made and taken back, and a rhythm fills one row', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
-  await page.getByRole('button', { name: /^Pattern 6/ }).click()
+  await page.getByRole('button', { name: 'Add pattern' }).click()
   const notes = page.locator('.roll [data-id]'), ideas = page.locator('.ideas')
   await page.getByRole('button', { name: 'Step input' }).click()
   await page.keyboard.press('a')
@@ -269,7 +270,7 @@ test('a held chord can be remembered and turned over, and every key then plays i
 test('step input on a fine grid goes round the pattern instead of piling up at its end', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
-  await page.getByRole('button', { name: /^Pattern 6/ }).click()
+  await page.getByRole('button', { name: 'Add pattern' }).click()
   await page.getByLabel('Steps', { exact: true }).first().selectOption('4')
   await page.getByLabel('Grid', { exact: true }).selectOption({ label: '1/32' })
   await page.getByRole('button', { name: 'Step input' }).click()

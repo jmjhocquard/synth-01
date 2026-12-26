@@ -1,4 +1,4 @@
-import { expect, menu, openFlat, test, view } from './app.ts'
+import { expect, menu, openFlat, tab, test, view } from './app.ts'
 
 /** Pixels of one colour family on the flat panel's display. */
 const lit = (page: import('@playwright/test').Page) => page.evaluate(() => {
@@ -52,6 +52,7 @@ test('the rows of the step grid stay while a beat is written', async ({ page }) 
 test('moving a scene keeps the focus on its button', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
+  await tab(page, 'Song')
   await page.getByRole('button', { name: 'Move scene 1 later' }).click()
   await expect(page.locator(':focus')).toHaveAccessibleName(/^Move scene 2 (later|earlier)$/)
 })
@@ -145,9 +146,9 @@ test('the keyboard keeps its place when a button has done its last work', async 
 test('another song opens Sequence at its top', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
-  await page.locator('.sequence').evaluate((e) => e.scrollTo(0, 600))
-  await menu(page, 'Songs, phrases and lessons')
+  await page.locator('.p-steps .sequence').evaluate((e) => e.scrollTo(0, 600))
+  await menu(page, 'Songs')
   await page.getByRole('dialog').getByRole('button', { name: /^Third Shift/ }).click()
   await expect(page.locator('.proj')).toContainText('Third Shift')
-  await expect.poll(() => page.locator('.sequence').evaluate((e) => e.scrollTop)).toBe(0)
+  await expect.poll(() => page.locator('.p-steps .sequence').evaluate((e) => e.scrollTop)).toBe(0)
 })

@@ -319,16 +319,17 @@ test('turning the phone keeps the part, its sound, the module and the song that 
 test('every octave can be reached, and the bar names the keys that show', async ({ page }) => {
   await openFlat(page)
   const up = page.getByRole('button', { name: 'Octave up' }), down = page.getByRole('button', { name: 'Octave down' }), first = () => page.locator('.deck .keys [data-note]').evaluateAll((all) => Math.min(...all.map((e) => Number((e as HTMLElement).dataset.note))))
-  for (let i = 0; i < 6; i++) if (await down.isEnabled()) await down.tap()
-  expect(await first()).toBe(12)
-  await expect(page.locator('.oct')).toContainText('C0')
-  for (let i = 0; i < 8; i++) if (await up.isEnabled()) await up.tap()
-  expect(await first()).toBe(84)
+  for (let i = 0; i < 12; i++) if (await down.isEnabled()) await down.tap()
+  expect(await first()).toBe(0)
+  await expect(page.locator('.oct')).toContainText('C-1')
+  for (let i = 0; i < 12; i++) if (await up.isEnabled()) await up.tap()
+  expect(await first()).toBe(120)
+  await expect(page.locator('.deck .keys [data-note="127"]')).toHaveCount(1)
 })
 test('a finger turns a knob of the 3D instrument, and a tap opens its large controls', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'only Chromium lets a test move a finger')
   test.slow()
-  await page.goto('./')
+  await page.goto('./#demo')
   await page.getByRole('button', { name: '3D', exact: true }).tap()
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   await page.getByRole('combobox', { name: 'Look at' }).selectOption({ label: 'Filter' })
@@ -381,6 +382,28 @@ test('no field is so small in print that iOS would zoom into it, and nothing on 
 
 /** Whether something can be pressed where it stands: on the screen, and with nothing over it. */
 const reachable = (l: Locator) => l.evaluate((e) => { const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && (e === at || e.contains(at)) })
+test('on a tablet, a finger moves a panel by its bar and widens another by the line between them', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium lets a test send touches the browser scrolls with')
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await openFlat(page)
+  await page.getByRole('button', { name: 'Panels', exact: true }).tap()
+  await page.getByLabel('Show a bar on every panel').check()
+  await page.keyboard.press('Escape')
+  const box = async (id: string) => (await page.locator(`.panel.p-${id}`).boundingBox())!, f = await Fingers.on(page), was = await box('sounds')
+  const line = (await page.getByRole('separator', { name: 'Width of Instrument' }).boundingBox())!
+  await f.down(1, line.x + 9, line.y + 200)
+  await f.move(1, -60, 4)
+  await f.up(1)
+  expect((await box('sounds')).width).toBeGreaterThan(was.width + 40)
+  const bar = (await page.locator('[data-bar="sounds"]').boundingBox())!, stage = await box('stage')
+  expect(bar.height).toBe(44)
+  await f.down(1, bar.x + 60, bar.y + 20)
+  await f.move(1, stage.x + 24 - bar.x - 60, 140, 14)
+  await expect(page.locator('.drop')).toBeVisible()
+  await f.up(1)
+  // It glides to its place.
+  await expect.poll(async () => (await box('sounds')).x - (await box('stage')).x).toBeLessThan(0)
+})
 test('the keys have their right width from the first frame of a view', async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 700 })
   await openFlat(page)

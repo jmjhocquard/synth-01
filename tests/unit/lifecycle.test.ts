@@ -16,12 +16,12 @@ for (const t of ['window', 'document']) vi.stubGlobal(t, { addEventListener() {}
 vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} })
 const engine = await import('../../src/state/engine.ts')
 const { host } = await import('../../src/audio/host.ts')
-const { newProject } = await import('../../src/project/schema.ts')
+const { four } = await import('../four.ts')
 const { edit, editPart, loadPatch, openProject, part, redo, setFocus, setParam, setState, state, undo } = await import('../../src/state/store.ts')
 const { audition, choose, compare, everything } = await import('../../src/ui/library.ts')
 const { setUi } = await import('../../src/ui/ui.ts')
 const { USER_SAMPLE } = await import('../../src/dsp/samples.ts')
-await engine.boot(() => newProject('T'))
+await engine.boot(() => four('T'))
 
 const kinds = () => wire.sent.map((m) => m.t)
 const settle = () => new Promise((r) => setTimeout(r))
@@ -34,7 +34,7 @@ beforeEach(async () => {
   to('running')
   setState({ hold: false, chord: 'off', lock: false, notices: [] })
   setUi({ autoPreview: false })
-  openProject(newProject('T'), null)
+  openProject(four('T'), null)
   engine.panic()
   await settle()
   wire.sent.length = 0
@@ -66,7 +66,7 @@ describe('choosing a sound', () => {
     // Another project in the middle of a comparison is sent once, whole.
     compare()
     wire.sent.length = 0
-    openProject(newProject('Next'), null)
+    openProject(four('Next'), null)
     expect(kinds().filter((t) => t === 'swap' || t === 'score')).toEqual(['score'])
   })
   it('also by Undo and Redo, while a new name or a turned knob replaces nothing', () => {
@@ -150,7 +150,7 @@ describe('a preview', () => {
     host.onPreviewed((wire.sent.findLast((m) => m.t === 'preview') as unknown as { job: { id: number } }).job.id)
     expect(state().previewing).toBeNull()
   })
-  it.each([['Stop', () => engine.stop()], ['Panic', () => engine.panic()], ['Play', () => engine.play()], ['another project', () => openProject(newProject('U'), null)]] as const)('ends with %s', async (_, end) => {
+  it.each([['Stop', () => engine.stop()], ['Panic', () => engine.panic()], ['Play', () => engine.play()], ['another project', () => openProject(four('U'), null)]] as const)('ends with %s', async (_, end) => {
     audition(sound('kite'))
     await settle()
     wire.sent.length = 0
@@ -160,7 +160,7 @@ describe('a preview', () => {
   })
 })
 describe('what waits for the sound to start', () => {
-  it.each([['Stop', () => engine.stop()], ['Panic', () => engine.panic()], ['another project', () => openProject(newProject('U'), null)]] as const)('comes to nothing after %s', async (_, end) => {
+  it.each([['Stop', () => engine.stop()], ['Panic', () => engine.panic()], ['another project', () => openProject(four('U'), null)]] as const)('comes to nothing after %s', async (_, end) => {
     const go = holdBack()
     void engine.play()
     engine.noteOn('kb:KeyA', 60, 0.8)
@@ -227,7 +227,7 @@ describe('an interruption', () => {
     await engine.play()
     expect([state().playing, state().paused]).toEqual([true, false])
   })
-  it.each([['an interruption', () => to('interrupted')], ['another project', () => openProject(newProject('U'), null)]] as const)('%s puts the bend wheel back, as the engine does', (_, act) => {
+  it.each([['an interruption', () => to('interrupted')], ['another project', () => openProject(four('U'), null)]] as const)('%s puts the bend wheel back, as the engine does', (_, act) => {
     engine.bend(1)
     act()
     expect(engine.wheels.bend).toBe(0)

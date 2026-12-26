@@ -1,11 +1,10 @@
 /// <reference types="@types/audioworklet" />
 import { BLOCK } from '../dsp/math.ts'
 import { Rack } from '../dsp/rack.ts'
-import type { Score } from '../dsp/score.ts'
-import { PARTS } from '../dsp/score.ts'
+import { MAX_PARTS, type Score, slotOf } from '../dsp/score.ts'
 import { warmTables } from '../dsp/tables.ts'
 import { OUTPUTS, PARAMS } from '../spec/instrument.ts'
-import { type FromKernel, TELE, type ToKernel } from './protocol.ts'
+import { type FromKernel, TELE, type ToKernel, fill } from './protocol.ts'
 
 const TELE_SIZE = TELE.params + PARAMS.length
 const CAPTURE = 8192
@@ -28,7 +27,7 @@ class Synth01 extends AudioWorkletProcessor {
   constructor(o?: AudioWorkletNodeOptions) {
     super()
     warmTables()
-    this.rack = new Rack(sampleRate, (o!.processorOptions as { score: Score }).score)
+    this.rack = new Rack(sampleRate, (o!.processorOptions as { score: Score }).score, MAX_PARTS)
     for (let i = 0; i < 4; i++) this.pool.push(new Float32Array(TELE_SIZE))
     const perf = (globalThis as { performance?: { now(): number } }).performance
     // Safari and Firefox have no clock finer than Date here; averaged over a second it is still fair.
@@ -45,7 +44,7 @@ class Synth01 extends AudioWorkletProcessor {
     const r = this.rack
     switch (m.t) {
       case 'score': r.setScore(m.score, m.instant); break
-      case 'arrange': r.setArrangement(m.score); break
+      case 'arrange': r.setArrangement(fill(m.score, r.score)); break
       case 'cue': r.setCue(m.cue); break
       case 'cables': r.parts[m.part].setCables(m); break
       case 'param': r.parts[m.part].setParam(m.index, m.value); break
@@ -136,7 +135,8 @@ class Synth01 extends AudioWorkletProcessor {
     b[TELE.preview] = r.preview.id
     r.peak.fill(0)
     r.limiter.reduction = 1
-    for (let i = 0; i < PARTS; i++) { b[TELE.parts + i] = r.partPeak[i]; r.partPeak[i] = 0 }
+    for (let k = 0; k < MAX_PARTS; k++) b[TELE.parts + k] = k < r.score.parts.length ? r.partPeak[slotOf(r.score, k)] : 0
+    r.partPeak.fill(0)
     for (let i = 0; i < OUTPUTS.length; i++) { b[TELE.jacks + i] = f.peaks[i]; f.peaks[i] = 0 }
     for (let i = 0; i < PARAMS.length; i++) b[TELE.params + i] = f.value(i)
     this.send({ t: 'tele', buf: b }, [b.buffer])

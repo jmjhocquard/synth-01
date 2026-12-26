@@ -1,0 +1,72 @@
+/* Instruments and patterns. Colours come from the tokens of skins.css only. */
+
+/* ---- the row in the header. `fit-` says how many names there is room for. */
+.top .parts { flex: 1 1 0; min-width: 92px; display: flex; justify-content: flex-end; }
+.parts-list { position: relative; display: flex; flex: 0 1 auto; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.parts-list::-webkit-scrollbar { display: none; }
+.top .part { flex: 0 1 auto; min-width: 44px; max-width: 190px; justify-content: center; }
+.top .part b { position: static; }
+.top .part-name { position: static; width: auto; height: auto; clip-path: none; white-space: nowrap; font-size: 14px; }
+.top .fit-all .part { min-width: 0; }
+.top .fit-one .part:not([aria-pressed='true']), .top .fit-none .part { flex: 0 1 44px; min-width: 38px; padding: 0; }
+.top .fit-one .part[aria-pressed='true'] { flex: 0 1 190px; min-width: 0; }
+.top .fit-one .part:not([aria-pressed='true']) .part-name, .top .fit-none .part-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.part.muted b { text-decoration: line-through; text-decoration-thickness: 2px; }
+.top .parts > .icon { flex: none; width: 44px; min-height: 44px; border-radius: 0; border-left: 1px solid var(--frame-3); }
+.families { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pop .families button, .top .pop .families button { flex-direction: column; justify-content: center; align-items: center; gap: 4px; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); }
+.top .pop > button { min-height: 44px; border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); justify-content: center; margin-bottom: 8px; }
+
+/* ---- the mixer, which is also the list */
+.mixer { grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); }
+.inst { min-width: 0; align-content: start; }
+.inst-top { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.inst-top .part-pick { flex: 1; min-width: 0; padding: 0 10px; gap: 10px; text-align: left; }
+.part-pick b { font: 700 17px/1 var(--title); } .part-pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inst-top > .icon { flex: none; }
+/* Its line is always there, so that nothing moves when it has something to say. */
+.inst-state { min-height: 20px; margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inst.on .inst-state { color: var(--ink); font-weight: 600; }
+.inst-foot { display: grid; grid-template-columns: auto auto; gap: 6px; } .inst-foot button { justify-content: center; } .inst-foot .level { grid-column: 1 / -1; }
+.mixer-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-radius: 7px; background: var(--surface); } .mixer-foot .help { margin: 0; }
+
+/* ---- patterns */
+.pats { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.pat { position: relative; min-width: 44px; max-width: 150px; min-height: 40px; padding: 0 12px; justify-content: center; font-weight: 700; }
+.pat small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13px/1.2 var(--ui, inherit); }
+/* Empty: hollow, with a broken edge. */
+.pat.empty:not([aria-pressed='true']) { background: transparent; border-style: dashed; font-weight: 400; }
+.pat.empty[aria-pressed='true'] { font-weight: 400; outline: 1px dashed currentcolor; outline-offset: -5px; }
+/* Playing: a triangle. Waiting: three dots. */
+.pat i { display: none; flex: none; background: currentcolor; }
+.pat[aria-current='true'] i { display: block; width: 9px; height: 11px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.pat.waits i { display: block; width: 17px; height: 5px; clip-path: none; background: radial-gradient(circle, currentcolor 2px, transparent 2.5px) 0 0 / 6px 5px; }
+.pat.waits { box-shadow: inset 0 0 0 2px var(--signal); }
+.pat-now { flex: 1 1 220px; min-height: 20px; margin: 0; }
+.pat-more { display: contents; }
+.launcher .pats { max-height: 152px; overflow-y: auto; } .launcher .pat { flex: 1 0 52px; min-height: 48px; font-size: 17px; }
+.launcher .help button { display: inline; min-height: 0; padding: 0 2px; text-decoration: underline; background: none; border: 0; }
+
+/* ---- scenes, for any number of instruments */
+.scenes li { grid-template-columns: 26px 84px minmax(0, 1fr) auto; }
+.scene-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px 10px; min-width: 0; }
+
+/* ---- export, and the warning that the device is late */
+.stems { border: 0; padding: 0; margin: 10px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 16px; } .stems legend { padding: 0; font-weight: 600; } .stems .help { grid-column: 1 / -1; margin: 4px 0; }
+.stems label { display: flex; align-items: center; gap: 10px; min-height: 36px; min-width: 0; } .stems label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .stems input { width: 20px; height: 20px; flex: none; }
+.advice { margin: 0; padding-left: 20px; display: grid; gap: 6px; list-style: disc; }
+
+@media (max-width: 900px), (max-height: 480px) {
+  .top .parts { min-width: 0; justify-content: stretch; } .parts-list { flex: 1; }
+  .top .fit-all .part { flex: 1 1 0; max-width: none; }
+  .top .fit-one .part:not([aria-pressed='true']), .top .fit-none .part { flex: 1 0 44px; width: auto; min-width: 44px; }
+  .top .fit-one .part[aria-pressed='true'] { flex: 3 1 90px; max-width: none; }
+  .top .part-name { font-size: 13px; max-width: 100%; }
+  .top .parts > .icon { width: 44px; }
+  .mixer { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+  .mixer .inst { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 14px; } .inst-top, .inst-state, .inst-foot { grid-column: 1 / -1; }
+  .inst-foot { grid-template-columns: 76px 76px minmax(0, 1fr); } .inst-foot .level { grid-column: auto; margin: 0; }
+  .scenes li { grid-template-columns: 26px minmax(0, 1fr); } .scenes b { grid-row: span 3; } .scenes .row { grid-column: 2; }
+}
+@media (pointer: coarse) { .top .fit-one .part, .top .fit-none .part { min-width: 44px !important; } .pat, .stems label, .families button { min-height: 44px; } .inst-foot button { min-height: 44px; } }
+@media (forced-colors: active) { .pat i, .part i { forced-color-adjust: none; background-color: currentcolor; } .pat.waits { outline: 2px solid Highlight; } }

@@ -2,9 +2,10 @@ import 'fake-indexeddb/auto'
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { checkConnection } from '../../src/patch/rules.ts'
-import { newProject, parseProject } from '../../src/project/schema.ts'
+import { parseProject, toFile } from '../../src/project/schema.ts'
 import { INPUTS, OUTPUTS, PARAMS } from '../../src/spec/instrument.ts'
 import { addNote, changeNotes, choosePattern, endGesture, notify, openProject, part, pattern, plug, redo, removeNotes, setCable, setFocus, setLane, setParam, setPatternLength, state, toggleStep, undo, unplug } from '../../src/state/store.ts'
+import { four } from '../four.ts'
 
 const pick = <T>(list: readonly T[], n: number) => list[n % list.length]
 /** Anything a person can do to a project, with any numbers. */
@@ -32,15 +33,15 @@ const acts = fc.array(fc.tuple(fc.nat(14), fc.nat(500), fc.nat(500), fc.double({
 describe('whatever is edited', () => {
   it('can be saved and opened again unchanged', () => {
     return fc.assert(fc.property(acts, (list) => {
-      openProject(newProject('P'), null)
+      openProject(four('P'), null)
       for (const a of list) act(...a)
       const p = state().project
-      expect(parseProject(JSON.parse(JSON.stringify(p)))).toEqual(p)
+      expect(parseProject(JSON.parse(JSON.stringify(toFile(p))))).toEqual(p)
     }), { numRuns: 150, examples: [[[[0, 0, 0, -0], [0, 1, 0, -0.0004]]], [[[1, 0, 0, 0], [3, 0, 0, -0]]]] })
   })
   it('keeps every cable legal, with one plug to an input', () => {
     return fc.assert(fc.property(acts, (list) => {
-      openProject(newProject('P'), null)
+      openProject(four('P'), null)
       for (const a of list) act(...a)
       for (const { cables } of state().project.parts) {
         expect(new Set(cables.map((c) => c.to)).size).toBe(cables.length)
@@ -50,7 +51,7 @@ describe('whatever is edited', () => {
   })
   it('undoes back to the start and redoes to the end', () => {
     return fc.assert(fc.property(acts, (list) => {
-      openProject(newProject('P'), null)
+      openProject(four('P'), null)
       const first = state().project
       for (const a of list) if (a[0] < 11) { act(...a); endGesture() }
       const last = state().project

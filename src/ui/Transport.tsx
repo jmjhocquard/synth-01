@@ -13,8 +13,8 @@ import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
 import { CLICKS } from '../dsp/monitor.ts'
 import { METERS, type MeterId } from '../dsp/score.ts'
-import { panic, pause, play, record, stop } from '../state/engine.ts'
-import { edit, endGesture, state, useStore } from '../state/store.ts'
+import { type Into, panic, pause, play, record, stop } from '../state/engine.ts'
+import { type Hear, edit, endGesture, state, useStore } from '../state/store.ts'
 import { SoundGate, useAudio } from './Sound.tsx'
 import { Field, Pop, Slide, useFinger } from './parts.tsx'
 import { setTempo, setUi, tapTempo, useNarrow, useShort, useUi } from './ui.ts'
@@ -83,8 +83,17 @@ function Volume() {
     <label htmlFor={id} className="sr">Volume</label><input id={id} type="range" min={0} max={1} step={0.01} value={volume} aria-valuetext={`${Math.round(volume * 100)}%${muted ? ', muted' : ''}`} style={{ '--a': '0%', '--b': `${volume * 100}%` } as React.CSSProperties} {...finger} />
   </div>
 }
+/** What a recording lets sound, and what it does with the notes that are there. */
+function Takes() {
+  const hear = useUi((u) => u.takeHear), into = useUi((u) => u.takeInto), on = useStore((s) => s.recording)
+  return <>
+    <Field label="Hear">{(id) => <select id={id} value={hear} disabled={on} onChange={(e) => setUi({ takeHear: e.target.value as Hear })}><option value="all">All instruments</option><option value="part">Only this instrument</option><option value="mine">Only what I play</option></select>}</Field>
+    <Field label="Notes already there">{(id) => <select id={id} value={into} disabled={on} onChange={(e) => setUi({ takeInto: e.target.value as Into })}><option value="add">Keep, add mine</option><option value="replace">Replace with mine</option><option value="new">Use a new pattern</option></select>}</Field>
+    <p className="help">{on ? 'Stop the recording to change this.' : 'Replacing begins with the first note you play. Undo brings the old notes back.'}</p>
+  </>
+}
 function Click() {
-  const click = useUi((u) => u.click), bars = useUi((u) => u.countBars), when = useUi((u) => u.clickWhen), meter = useStore((s) => s.project.meter ?? '4/4')
+  const narrow = useNarrow(), click = useUi((u) => u.click), bars = useUi((u) => u.countIn), when = useUi((u) => u.clickWhen), meter = useStore((s) => s.project.meter ?? '4/4')
   const set = (to: Partial<typeof click>) => setUi({ click: { ...click, ...to } })
   return <div className="click">
     <button type="button" className="icon" aria-pressed={click.on} aria-label="Metronome" title="Metronome (Shift C)" onClick={() => set({ on: !click.on })}><Metronome size={20} /></button>
@@ -94,10 +103,11 @@ function Click() {
       <Field label="Click sound">{(id) => <select id={id} value={click.sound} onChange={(e) => set({ sound: Number(e.target.value) })}>{CLICKS.map((c, i) => <option key={c} value={i}>{c}</option>)}</select>}</Field>
       <Field label="Clicks in a beat">{(id) => <select id={id} value={click.divide} onChange={(e) => set({ divide: Number(e.target.value) })}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select>}</Field>
       <Field label="When">{(id) => <select id={id} value={when} onChange={(e) => setUi({ clickWhen: e.target.value as 'playing' | 'recording' })}><option value="playing">While playing</option><option value="recording">Only recording</option></select>}</Field>
-      <Field label="Count-in">{(id) => <select id={id} value={bars} onChange={(e) => setUi({ countBars: Number(e.target.value) })}>{[0, 1, 2, 4].map((n) => <option key={n} value={n}>{n === 0 ? 'None' : n === 1 ? '1 bar' : `${n} bars`}</option>)}</select>}</Field>
+      <Field label="Count-in">{(id) => <select id={id} value={bars} onChange={(e) => setUi({ countIn: Number(e.target.value) })}>{[0, 1, 2, 4].map((n) => <option key={n} value={n}>{n === 0 ? 'None' : n === 1 ? '1 bar' : `${n} bars`}</option>)}</select>}</Field>
       <Slide label="Click volume" value={click.level} min={0} max={1} step={0.01} text={`${Math.round(click.level * 100)}%`} def={0.6} onChange={(level) => set({ level })} />
       <Slide label="First beat louder" value={click.accent} min={0} max={1} step={0.01} text={`${Math.round(click.accent * 100)}%`} def={0.7} onChange={(accent) => set({ accent })} />
       <p className="help">Clicks never reach a recording or an export.</p>
+      {narrow && <><h3>Recording</h3><Takes /></>}
     </Pop>
   </div>
 }
@@ -108,6 +118,7 @@ export function Transport() {
   return <div className="transport" role="group" aria-label="Transport">
     {!narrow && <Go />}
     <button type="button" className={recording ? 'icon rec on' : 'icon rec'} aria-pressed={recording} aria-label="Record notes" title="Record notes (Shift R)" onClick={() => void record()}><Record size={20} weight="fill" /></button>
+    {!narrow && <Pop label="Recording"><Takes /></Pop>}
     <Click />
     <Tempo />
     <Meter />

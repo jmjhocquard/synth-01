@@ -41,7 +41,7 @@ export function drums(rows: Record<string, string>, length = 16, pitches = KIT):
 export const hits = (rows: Record<string, string>, length = 16) => drums(rows, length, Object.fromEntries(Object.keys(rows).map((k) => [k, pitch(k)])))
 /** The same bar written on one root after another: `r` stands for the root and `R` for the octave above it. */
 export const roots = (list: string, bar: string) => list.split(' ').map((r) => bar.replace(/r/g, r).replace(/R/g, r.replace(/\d/, (d) => String(Number(d) + 1)))).join(' | ')
-/** Chord tones 1 to 4 of each bar, spelled in eighth notes. */
-export const spelled = (chords: string, order: string) => chords.split(' | ').map((c) => [...order].map((n, i) => `${i * 2}:${c.split(' ')[Number(n) - 1]}/0.9@${i % 4 ? 0.48 : 0.7}`).join(' ')).join(' | ')
+/** Chord tones 1 to 4 of each bar, one every `every` steps, in eighth notes unless told otherwise. The first of every `weight` notes is louder. */
+export const spelled = (chords: string, order: string, every = 2, weight = 4) => chords.split(' | ').map((c) => [...order].map((n, i) => `${i * every}:${c.split(' ')[Number(n) - 1]}/0.9@${i % weight ? 0.48 : 0.7}`).join(' ')).join(' | ')
 /** Every note is held into the next, which makes a legato sound slide or slur. */
 export const slurred = (p: Pattern): Pattern => ({ ...p, notes: tied(p.notes, new Set(p.notes.map((n) => n.id)), p.length) })

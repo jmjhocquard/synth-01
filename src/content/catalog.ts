@@ -134,6 +134,7 @@ const CARDS: Record<string, string> = {
   tray: 'concrete|crash|Techno, Industrial|Metallic, Noisy, Wide',
   bulkhead: 'concrete|metal hit|Industrial, EBM|Metallic, Aggressive, Dark',
   concrete: 'concrete|drum kit|Techno, Breakbeat, Trip-hop|Dark, Aggressive, Dirty',
+  sleeve: 'rooms|soft drum kit|Jazz, Lo-fi, Soul, Funk|Soft, Warm, Vintage',
   ride: 'concrete|ride|Techno, Jazz|Metallic, Bright, Noisy',
   change: 'oddjobs|clicks|IDM, Experimental|Dry, Percussive, Metallic',
   warehouse: 'concrete|kick|Techno, Industrial|Dark, Aggressive, Deep',
@@ -144,6 +145,34 @@ export function cardOf(id: string): Card {
   return { bank, kind, genres: list(genres) as Genre[], character: list(character) as Character[] }
 }
 export const CARD_IDS = Object.keys(CARDS)
+/** Names that sounds had before 2.3, when they said too little about what is heard. Projects made then still find their sound by them. */
+export const FORMER: Readonly<Record<string, string>> = {
+  'Ship hull': 'hull',
+  'Slow collision': 'reese',
+  'Wet cardboard': 'squelch',
+  'Late stage': 'stage',
+  'Traffic light': 'traffic',
+  'Under the floor': 'floor',
+  'Low talk': 'lowtalk',
+  'Corner shop organ': 'corner',
+  'Eleventh floor': 'eleventh',
+  'Four of us': 'unison',
+  'Hands in the air': 'hands',
+  'Small talk': 'smalltalk',
+  Gutter: 'gutter',
+  'Relay room': 'relay',
+  Shortwave: 'static',
+  'Closed loop': 'drone',
+  'Under the ice': 'ice',
+  'Lift off': 'liftoff',
+  'Last floor': 'lastfloor',
+  'Level crossing': 'crossing',
+  'Answering machine': 'answering',
+  'Cellar hatch': 'hatch',
+  'Breath in': 'inhale',
+  'Loose change': 'change',
+  'Empty station': 'station',
+}
 
 export const TECHNIQUES = ['Subtractive', 'FM', 'Wavetable', 'Sampled', 'Granular', 'Noise', 'Hard sync', 'Amplitude modulation', 'Cables'] as const
 export type Technique = (typeof TECHNIQUES)[number]

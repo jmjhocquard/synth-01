@@ -7,7 +7,7 @@ import { formatValue, fromNorm, isStepped, toNorm } from '../spec/values.ts'
 import { aloud, endGesture, setParam, setState, state, touchJack, useStore } from '../state/store.ts'
 import { CABLE_COLORS } from '../patch/colors.ts'
 import { DISPLAY_H, DISPLAY_W, drawDisplay } from './display.ts'
-import { Turn, kind } from './gesture.ts'
+import { Turn, kind, hub } from './gesture.ts'
 import { useParam, useSynced } from './parts.tsx'
 import { setUi } from './ui.ts'
 
@@ -28,7 +28,7 @@ function Control({ p, ink }: { p: ParamDef; ink: string }) {
       e.currentTarget.setPointerCapture(e.pointerId)
       setState({ module: p.module })
       endGesture()
-      drag.current = new Turn(e.pointerId, e.clientX, e.clientY, n, kind(e), isStepped(p) ? p.max - p.min + 1 : 0)
+      drag.current = new Turn(e.pointerId, e.clientX, e.clientY, n, kind(e), isStepped(p) ? p.max - p.min + 1 : 0, p.kind === 'fader' ? undefined : hub(e.currentTarget.querySelector('circle') ?? e.currentTarget))
     },
     onPointerMove: (e: React.PointerEvent) => {
       const d = drag.current

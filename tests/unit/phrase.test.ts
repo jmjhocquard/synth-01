@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { type Note, type Pattern, space, strikeGap } from '../../src/dsp/score.ts'
 import { inScale, voicing } from '../../src/music/theory.ts'
 import { clip, doubled, euclid, inverted, lastPlace, loosened, placed, reversed, rhythm, shifted, tied, transposed, varied } from '../../src/music/phrase.ts'
-import { parseProject, newProject } from '../../src/project/schema.ts'
+import { parseProject } from '../../src/project/schema.ts'
+import { four } from '../four.ts'
 
 const n = (id: number, start: number, length = 0.9, pitch = 60, more: Partial<Note> = {}): Note => ({ id, start, length, pitch, velocity: 0.8, accent: false, probability: 1, ...more })
 const all = (x: readonly Note[]) => new Set(x.map((y) => y.id))
@@ -57,7 +58,7 @@ describe('phrases', () => {
     expect(strikeGap({ length: (4 / 3) * 0.95, repeat: 2 })).toBeCloseTo(2 / 3, 6)
   })
   it('never writes a note that a project file may not hold', () => {
-    const p = newProject(), lens = [1, 2, 3, 4, 6, 8, 12, 16, 48, 64]
+    const p = four(), lens = [1, 2, 3, 4, 6, 8, 12, 16, 48, 64]
     for (const len of lens) for (const at of [len - 0.05, len - 0.01, Math.max(0, len - 1)]) {
       const x = [n(1, 0), n(2, at)]
       for (const notes of [tied(x, all(x), len), reversed(x, all(x), len), shifted(x, all(x), -0.25, len), shifted(x, new Set([2]), 1, len)]) {
@@ -67,7 +68,7 @@ describe('phrases', () => {
     }
   })
   it('opens projects in which rounding had left a note a hair too short', () => {
-    const p = newProject()
+    const p = four()
     p.parts[2].patterns[0].notes = [n(1, 7.95, 8 - 7.95), n(2, 1)]
     expect(p.parts[2].patterns[0].notes[0].length).toBeLessThan(0.05)
     expect(parseProject(JSON.parse(JSON.stringify(p))).parts[2].patterns[0].notes.map((x) => x.length)).toEqual([0.05, 0.9])
@@ -98,7 +99,7 @@ describe('phrases', () => {
     expect(clip([])).toBeNull()
   })
   it('projects keep repeats, open without them, and refuse impossible ones', () => {
-    const p = newProject()
+    const p = four()
     p.parts[0].patterns[0].notes = [n(1, 0, 1, 60, { repeat: 4 }), n(2, 4)]
     const back = parseProject(JSON.parse(JSON.stringify(p)))
     expect(back.parts[0].patterns[0].notes).toEqual(p.parts[0].patterns[0].notes)

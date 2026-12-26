@@ -1,4 +1,5 @@
-import type { PartScore, Pattern, Score } from '../dsp/score.ts'
+import { LETTERS, type PartScore, type Pattern, type Score } from '../dsp/score.ts'
+import type { Which } from './render.ts'
 import { USER_SAMPLE } from '../dsp/samples.ts'
 import { moduleById, outputById } from '../spec/instrument.ts'
 
@@ -41,22 +42,22 @@ function blocked(p: PartScore, used: readonly Pattern[], hasSample: boolean): st
 /**
  * Why an export would be silent, in words for the player, or an empty list when something should be heard. It reads the project
  * only; the finished file is measured as well, since a patch can also be silent for reasons nobody can read off its settings.
- * `solo` is the part exported alone, or -1 for the mix.
+ * `solo` names the instruments exported, by place, or is -1 for the mix.
  */
-export function whySilent(s: Score, solo: number, stored: (part: number) => boolean = () => true): string[] {
+export function whySilent(s: Score, solo: Which, stored: (part: number) => boolean = () => true): string[] {
   if (s.volume <= 0) return ['The song volume is at zero.']
-  const some = s.parts.some((p) => p.solo), song = s.mode === 'song', out: string[] = []
+  const some = s.parts.some((p) => p.solo), mix = solo === -1, song = s.mode === 'song', out: string[] = []
   if (song && !s.scenes.length) return ['The song has no scenes.']
   for (const [i, p] of s.parts.entries()) {
-    if (solo >= 0 && i !== solo) continue
+    if (!mix && i !== solo && !(solo as readonly number[]).includes?.(i)) continue
     const used = song ? [...new Set(s.scenes.map((x) => x.patterns[i]))] : [p.active]
     const played = used.flatMap((k) => p.patterns[k] ?? []), notes = played.flatMap((q) => q.notes.filter((n) => n.start < q.length))
     const why = !notes.length ? 'it has no notes in what is played'
       : notes.every((n) => n.probability <= 0) ? 'the chance of all its notes is zero'
-        : solo < 0 && p.mute ? 'it is muted' : solo < 0 && some && !p.solo ? 'another part is on solo'
+        : mix && p.mute ? 'it is muted' : mix && some && !p.solo ? 'another instrument is on solo'
           : p.level <= 0 ? 'its level in the mixer is at zero' : blocked(p, played, p.params['sampler.sample'] !== USER_SAMPLE || stored(i))
     if (!why) return []
-    out.push(`Part ${'ABCD'[i]}: ${why}.`)
+    out.push(`Instrument ${LETTERS[i]}: ${why}.`)
   }
   return out
 }

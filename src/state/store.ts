@@ -2,15 +2,16 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import type { Cue } from '../dsp/rack.ts'
 import { NEW_COLORS } from '../patch/colors.ts'
-import type { Note, Pattern } from '../dsp/score.ts'
+import { LETTERS, MAX_PARTS, type Note, type Pattern, slotOf } from '../dsp/score.ts'
 import type { ChordId, VoicingId, ScaleId } from '../music/theory.ts'
 import { type Macro, macrosFor, reached } from '../music/live.ts'
 import { type Cable, cableId, checkConnection, cleanCables, connect } from '../patch/rules.ts'
-import { type Patch, type Project, type ProjectPart, MAX_NOTES, MAX_PATTERNS, emptyPattern, newProject } from '../project/schema.ts'
+import { type Patch, type Project, type ProjectPart, MAX_NOTES, MAX_PATTERNS, emptyPattern, newPart, newProject, seated } from '../project/schema.ts'
 import { PARAMS, moduleById, mustParam, paramById } from '../spec/instrument.ts'
 import { fromNorm, sanitize, toNorm } from '../spec/values.ts'
 
-export type Mode = 'perform' | 'shape' | 'patch' | 'sequence'
+/** The view that is open. `studio` is for wide screens alone: every panel in a place of the player's choosing. */
+export type Mode = 'perform' | 'shape' | 'patch' | 'sequence' | 'studio'
 export interface Notice { id: number; kind: 'info' | 'error'; text: string }
 export interface Hover { kind: 'param' | 'port' | 'other'; id: string }
 
@@ -20,6 +21,8 @@ interface State {
   projectId: string | null
   /** Counts project loads, so the engine can tell a new project from an edit. */
   loads: number
+  /** Counts the changes after which the same number may mean another pattern. */
+  turns: number
   saved: 'clean' | 'pending' | 'saving' | 'failed'
   past: Project[]
   future: Project[]
@@ -38,11 +41,13 @@ interface State {
   paused: boolean
   /** Id of the library sound being previewed, or null. */
   previewing: string | null
-  /** Patterns that take over at a coming place in the song, one entry for each part. */
+  /** Patterns that take over at a coming place in the song, one entry for each seat in the engine (`seat`). */
   cue: Cue
   /** While a changed sound is compared: the original that is heard in its place, and the changes it stands in for. The project keeps the changes. */
   compare: { part: number; patch: Patch; params: Patch['params']; cables: Patch['cables'] } | null
   recording: boolean
+  /** What sounds during a recording into the instrument in seat `slot`, with the notes every pattern had before it, by seat. */
+  take: { slot: number; hear: Hear; old: ReadonlyMap<number, readonly (ReadonlySet<number> | undefined)[]> } | null
   chord: ChordId
   voicing: VoicingId
   /** The remembered chord, as distances from its lowest note. */
@@ -59,10 +64,11 @@ interface State {
   learn: string | null
   ccMap: Record<number, string>
 }
+export type { State }
 export const useStore = create<State>()(
   subscribeWithSelector((): State => ({
-    project: newProject(), projectId: null, loads: 0, saved: 'clean', past: [], future: [], focus: 0, mode: 'perform', module: 'filter',
-    hover: null, pending: null, cable: null, probe: null, page: 0, playing: false, paused: false, previewing: null, cue: [], compare: null, recording: false, chord: 'off', voicing: 'root', own: null, stepIn: false, lock: false,
+    project: newProject(), projectId: null, loads: 0, turns: 0, saved: 'clean', past: [], future: [], focus: 0, mode: 'perform', module: 'filter',
+    hover: null, pending: null, cable: null, probe: null, page: 0, playing: false, paused: false, previewing: null, cue: [], compare: null, recording: false, take: null, chord: 'off', voicing: 'root', own: null, stepIn: false, lock: false,
     octave: 0, hold: false, touchVelocity: 0.8, notices: [], announce: '', learn: null, ccMap: {},
   })),
 )
@@ -72,18 +78,45 @@ const set = useStore.setState
 // Whatever changes the sound ends the comparison: a turned knob, another sound, Undo.
 useStore.subscribe((s) => s.project, (p) => {
   const c = get().compare
-  if (c && (p.parts[c.part].params !== c.params || p.parts[c.part].cables !== c.cables)) set({ compare: null })
+  if (!c || (p.parts[c.part]?.params === c.params && p.parts[c.part].cables === c.cables)) return
+  // It may only have another place in the list.
+  const at = p.parts.findIndex((x) => x.params === c.params && x.cables === c.cables)
+  set({ compare: at < 0 ? null : { ...c, part: at } })
 })
 let heardFor: [Project, State['compare'], Project] | null = null
 /** The project as it sounds: the same, but for a sound that is being compared with its original. */
-export function heard(): Project {
+function compared(): Project {
   const { project, compare: c } = get()
   if (!c) return project
   if (heardFor?.[0] !== project || heardFor[1] !== c) {
-    const { name, params, cables, sampleKey, sampleName } = c.patch
-    heardFor = [project, c, { ...project, parts: project.parts.map((x, i) => (i === c.part ? { ...x, name: `${name}, as it was`, params, cables, ...(sampleKey ? { sampleKey, sampleName: sampleName ?? null } : {}) } : x)) }]
+    const { name, params, cables, sampleKey, sampleName, sampling } = c.patch
+    heardFor = [project, c, { ...project, parts: project.parts.map((x, i) => (i === c.part ? { ...x, name: `${name}, as it was`, params, cables, ...(sampleKey || sampling ? { sampleKey: sampleKey ?? null, sampleName: sampleName ?? null, sampling } : {}) } : x)) }]
   }
   return heardFor[2]
+}
+/** While recording: everything, only the part that records, or only what is being played now. */
+export type Hear = 'all' | 'part' | 'mine'
+let quietFor: { take: State['take']; from: Project; to: Project; kept: WeakMap<Pattern, Pattern> } | null = null
+/** The project as it sounds: with a comparison in place, and without the notes a recording leaves out. The notes themselves stay in the project. */
+export function heard(): Project {
+  const from = compared(), { recording, take } = get()
+  if (!recording || !take || take.hear === 'all') return from
+  if (quietFor?.take !== take) quietFor = { take, from, to: from, kept: new WeakMap() }
+  else if (quietFor.from === from) return quietFor.to
+  const { kept } = quietFor
+  const parts = from.parts.map((x, i) => {
+    const slot = slotOf(from, i), old = take.old.get(slot)
+    if ((slot === take.slot && take.hear === 'part') || !old) return x
+    // The same pattern gives the same quiet one, so that only what changes is sent to the audio thread.
+    return { ...x, patterns: x.patterns.map((q, n) => {
+      if (!old[n]?.size) return q
+      let quiet = kept.get(q)
+      if (!quiet) kept.set(q, quiet = { ...q, notes: q.notes.filter((m) => !old[n]!.has(m.id)) })
+      return quiet
+    }) }
+  })
+  quietFor.from = from
+  return (quietFor.to = { ...from, parts })
 }
 const HISTORY = 100
 /** The gestures under way, and when each last changed something. */
@@ -99,10 +132,23 @@ export function edit(key: string, fn: (p: Project) => Project) {
   if (key) recent.set(key, now)
   else recent.clear()
   set({
-    project: next, future: [],
+    project: next, future: [], ...stay(s.project, next, s),
     past: fold ? s.past : [...s.past.slice(-(HISTORY - 1)), s.project],
   })
 }
+/** Where each pattern is after the list was changed, -1 for one that is gone. Null when no pattern has changed places. */
+export function went(a: readonly Pattern[], b: readonly Pattern[]): ((n: number) => number) | null {
+  if (a === b || (a.length <= b.length && !a.some((q, k) => q !== b[k] && b.includes(q)))) return null
+  return (n) => (n < a.length ? b.indexOf(a[n]) : n)
+}
+/** The chosen instrument stays chosen when the list around it changes. When it is gone, the one in its place is. */
+function stay(from: Project, to: Project, s: State): Partial<State> {
+  const was = slotOf(from, s.focus), at = to.parts.findIndex((_, i) => slotOf(to, i) === was)
+  if (at < 0) return { focus: Math.min(s.focus, to.parts.length - 1), turns: s.turns + 1, page: 0, pending: null, cable: null }
+  return { ...(at === s.focus ? {} : { focus: at }), ...(went(from.parts[s.focus].patterns, to.parts[at].patterns) ? { turns: s.turns + 1 } : {}) }
+}
+/** Says which pattern is open, in words that change with it: numbers alone do not, when one before it is deleted. */
+export const openPlace = (s: State) => `${s.loads}:${s.turns}:${slotOf(s.project, s.focus)}:${s.project.parts[s.focus].active}`
 /** Closes the current undo step, called when a gesture ends. */
 export const endGesture = () => recent.clear()
 /** Goes on with a change that has its step of Undo already, whatever else is edited meanwhile. */
@@ -112,14 +158,14 @@ export function undo() {
   const p = past.at(-1)
   if (!p) return
   endGesture()
-  set({ project: p, past: past.slice(0, -1), future: [project, ...future], announce: aloud('Undone'), cable: null })
+  set({ project: p, ...stay(project, p, get()), past: past.slice(0, -1), future: [project, ...future], announce: aloud('Undone'), cable: null })
 }
 export function redo() {
   const { past, future, project } = get()
   const p = future[0]
   if (!p) return
   endGesture()
-  set({ project: p, past: [...past, project], future: future.slice(1), announce: aloud('Redone'), cable: null })
+  set({ project: p, ...stay(project, p, get()), past: [...past, project], future: future.slice(1), announce: aloud('Redone'), cable: null })
 }
 
 let notice = 0
@@ -133,9 +179,69 @@ export const dismiss = (id: number) => set((s) => ({ notices: s.notices.filter((
 export const aloud = (text: string) => (get().announce === text ? `${text}\u00a0` : text)
 export const say = (text: string) => set({ announce: aloud(text) })
 
-// ---- parts --------------------------------------------------------------------
+// ---- instruments ----------------------------------------------------------------
 
 export const part = () => get().project.parts[get().focus]
+/** The seat an instrument has in the engine. It keeps it when the order changes, so whatever lasts longer than a moment is remembered by seat. */
+export const seat = (i = get().focus) => slotOf(get().project, i)
+/** The place in the list of the instrument in a seat, or -1 when it is gone. */
+export const placeOf = (slot: number, p = get().project) => p.parts.findIndex((_, i) => slotOf(p, i) === slot)
+/** What the player calls an instrument: its own name, or else that of its sound. */
+export const called = (p: Pick<ProjectPart, 'name' | 'label'>) => p.label || p.name
+export const letterOf = (i = get().focus) => LETTERS[i]
+/** One step of Undo that changes the list of instruments. `from` says for every new place where it came from, -1 for a new one; `scenes` whose patterns it has in the scenes, -1 to rest. */
+function relist(from: readonly number[], make: (p: Project) => ProjectPart, scenes = from) {
+  endGesture()
+  edit('', (q) => {
+    const p = seated(q)
+    return { ...p, parts: from.map((k) => (k < 0 ? make(p) : p.parts[k])), scenes: p.scenes.map((s) => ({ ...s, patterns: scenes.map((k) => s.patterns[k] ?? -1) })) }
+  })
+}
+const freeSeat = (p: Project) => { const taken = new Set(p.parts.map((_, i) => slotOf(p, i))); return Array.from({ length: MAX_PARTS }, (_, i) => i).find((i) => !taken.has(i))! }
+const roomFor = () => {
+  if (get().project.parts.length < MAX_PARTS) return true
+  notify('info', `A project holds ${MAX_PARTS} instruments. Delete one to make room.`)
+  return false
+}
+/** Puts another instrument at the end of the list and chooses it. It is silent until somebody plays it. */
+export function addInstrument(sound?: Patch): boolean {
+  if (!roomFor()) return false
+  const list = get().project.parts, at = list.length
+  relist([...list.keys(), -1], (p) => {
+    const x = newPart(freeSeat(p))
+    return sound ? { ...x, name: sound.name.slice(0, 40), params: { ...sound.params }, cables: sound.cables.map((c) => ({ ...c, id: cableId() })), ...(sound.quick ? { quick: [...sound.quick] } : {}), ...(sound.macros ? { macros: structuredClone(sound.macros) } : {}), sampleKey: sound.sampleKey ?? null, sampleName: sound.sampleName ?? null, ...(sound.sampling ? { sampling: sound.sampling } : {}) } : x
+  })
+  setFocus(at)
+  set({ announce: aloud(`Instrument ${LETTERS[at]} added, ${called(part())}`) })
+  return true
+}
+/** A second one like it, with its patterns, right after it. It plays in the same scenes. */
+export function duplicateInstrument(i: number): boolean {
+  if (!roomFor()) return false
+  const list = [...get().project.parts.keys()]
+  relist([...list.slice(0, i + 1), -1, ...list.slice(i + 1)], (p) => ({ ...structuredClone(p.parts[i]), slot: freeSeat(p), ...(p.parts[i].label ? { label: `${p.parts[i].label.replace(/ copy$/, '').slice(0, 35)} copy` } : {}) }), [...list.slice(0, i + 1), ...list.slice(i)])
+  setFocus(i + 1)
+  set({ announce: aloud(`Instrument ${LETTERS[i]} duplicated as ${LETTERS[i + 1]}`) })
+  return true
+}
+export function moveInstrument(i: number, by: -1 | 1) {
+  const list = [...get().project.parts.keys()], to = i + by
+  if (to < 0 || to >= list.length) return
+  list.splice(to, 0, ...list.splice(i, 1))
+  relist(list, (p) => p.parts[i])
+  set({ announce: aloud(`${called(get().project.parts[to])} is instrument ${LETTERS[to]} now`) })
+}
+/** The last one stays: a project without an instrument has nothing to play. */
+export function deleteInstrument(i: number) {
+  const list = [...get().project.parts.keys()], name = called(get().project.parts[i])
+  if (list.length < 2) return
+  relist(list.filter((k) => k !== i), (p) => p.parts[i])
+  notify('info', `${name} deleted. Undo brings it back.`)
+}
+export const renameInstrument = (i: number, text: string) => {
+  const label = text.trim().slice(0, 40)
+  editPart('', (x) => { const { label: _was, ...rest } = x; return label && label !== x.name ? (label === x.label ? x : { ...rest, label }) : x.label ? rest : x }, i)
+}
 export function editPart(key: string, fn: (p: ProjectPart) => ProjectPart, i = get().focus) {
   edit(key && `${i}:${key}`, (p) => {
     const n = fn(p.parts[i])
@@ -185,18 +291,19 @@ export const canMove = (id: string) => macroOf(id) >= 0 || paramById.has(id)
 export const spotOf = (p: ProjectPart, id: string) => { const m = macroOf(id); return m >= 0 ? partMacros(p)[m].value : toNorm(mustParam(id), p.params[id]) }
 export const spotName = (p: ProjectPart, id: string) => { const m = macroOf(id); return m >= 0 ? partMacros(p)[m].name : `${moduleById.get(mustParam(id).module)!.name}, ${mustParam(id).name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` }
 export function setFocus(focus: number) {
+  if (!get().project.parts[focus]) return
   endGesture()
   set({ focus, page: 0, pending: null, cable: null })
 }
 export function loadPatch(x: Patch) {
   endGesture()
-  editPart('', (p) => ({ ...p, name: x.name.slice(0, 40), params: { ...x.params }, quick: x.quick && [...x.quick], macros: x.macros && structuredClone(x.macros), cables: x.cables.map((c) => ({ ...c, id: cableId() })), ...(x.sampleKey ? { sampleKey: x.sampleKey, sampleName: x.sampleName ?? null } : {}) }))
-  set({ pending: null, cable: null, announce: `Loaded ${x.name} into part ${'ABCD'[get().focus]}` })
+  editPart('', (p) => ({ ...p, name: x.name.slice(0, 40), params: { ...x.params }, quick: x.quick && [...x.quick], macros: x.macros && structuredClone(x.macros), cables: x.cables.map((c) => ({ ...c, id: cableId() })), ...(x.sampleKey || x.sampling ? { sampleKey: x.sampleKey ?? null, sampleName: x.sampleName ?? null, sampling: x.sampling } : {}) }))
+  set({ pending: null, cable: null, announce: `Loaded ${x.name} into instrument ${letterOf()}` })
 }
 export function openProject(project: Project, projectId: string | null) {
   endGesture()
   set((s) => ({
-    loads: s.loads + 1, project, projectId, past: [], future: [], focus: 0, page: 0, pending: null, cable: null, probe: null, playing: false, paused: false, previewing: null, cue: [], compare: null, recording: false, saved: 'clean',
+    loads: s.loads + 1, project: seated(project), projectId, past: [], future: [], focus: 0, page: 0, pending: null, cable: null, probe: null, playing: false, paused: false, previewing: null, cue: [], compare: null, recording: false, take: null, saved: 'clean',
   }))
 }
 
@@ -302,6 +409,61 @@ export function choosePattern(i: number, wanted: ReadonlyMap<number, number> = n
     })
     return parts.every((p, k) => p === q.parts[k]) ? q : { ...q, parts }
   })
+}
+/** One step of Undo that changes the list of patterns of an instrument. Scenes go on naming the same pattern; one that names a deleted pattern rests. */
+function repattern(i: number, change: (p: ProjectPart) => { patterns: Pattern[]; from: readonly number[]; active: number }) {
+  endGesture()
+  edit('', (q) => {
+    const { patterns, from, active } = change(q.parts[i])
+    return { ...q, parts: q.parts.map((x, k) => (k === i ? { ...x, patterns, active } : x)), scenes: q.scenes.map((s) => (s.patterns[i] < 0 ? s : { ...s, patterns: s.patterns.map((n, k) => (k === i ? from.indexOf(n) : n)) })) }
+  })
+  if (i === get().focus) set({ page: 0 })
+}
+const roomForPattern = (i: number) => {
+  if (get().project.parts[i].patterns.length < MAX_PATTERNS) return true
+  notify('info', `An instrument holds ${MAX_PATTERNS} patterns. Delete one to make room.`)
+  return false
+}
+export const patternName = (p: Pick<ProjectPart, 'patterns'>, n: number) => p.patterns[n]?.name || `Pattern ${n + 1}`
+/** An empty pattern at the end, as long as the open one, and opens it. */
+export function addPattern(i = get().focus): boolean {
+  if (!roomForPattern(i)) return false
+  repattern(i, (p) => ({ patterns: [...p.patterns, emptyPattern(p.patterns[p.active].length)], from: [...p.patterns.keys()], active: p.patterns.length }))
+  say(`Pattern ${get().project.parts[i].patterns.length} added, empty`)
+  return true
+}
+/** A copy right after it, which opens. */
+export function duplicatePattern(at = part().active, i = get().focus): boolean {
+  if (!roomForPattern(i)) return false
+  repattern(i, (p) => {
+    const q = structuredClone(p.patterns[at]), keys = [...p.patterns.keys()]
+    if (q.name) q.name = `${q.name.replace(/ copy$/, '').slice(0, 35)} copy`
+    return { patterns: p.patterns.toSpliced(at + 1, 0, q), from: keys.toSpliced(at + 1, 0, -2), active: at + 1 }
+  })
+  say(`Copied to pattern ${at + 2}`)
+  return true
+}
+export function deletePattern(at = part().active, i = get().focus) {
+  const p = get().project.parts[i]
+  if (p.patterns.length < 2) return
+  const name = patternName(p, at)
+  repattern(i, (x) => ({ patterns: x.patterns.toSpliced(at, 1), from: [...x.patterns.keys()].toSpliced(at, 1), active: x.active > at || x.active === x.patterns.length - 1 ? x.active - 1 : x.active }))
+  say(`${name} deleted. Undo brings it back.`)
+}
+export function movePattern(at: number, by: -1 | 1, i = get().focus) {
+  const to = at + by
+  if (to < 0 || to >= get().project.parts[i].patterns.length) return
+  repattern(i, (p) => {
+    const from = [...p.patterns.keys()]
+    from.splice(to, 0, ...from.splice(at, 1))
+    return { patterns: from.map((k) => p.patterns[k]), from, active: from.indexOf(p.active) }
+  })
+  say(`Moved to place ${to + 1}`)
+}
+export const renamePattern = (text: string, at = part().active, i = get().focus) => {
+  const name = text.trim().slice(0, 40)
+  endGesture()
+  editPatternAt(i, at, '', (q) => { const { name: was, ...rest } = q; return name === (was ?? '') ? q : name ? { ...rest, name } : rest })
 }
 /** Automating the choice of sample would need another file loaded mid-pattern, so it is not offered. */
 export const AUTOMATABLE = PARAMS.filter((p) => p.id !== 'sampler.sample')

@@ -9,104 +9,37 @@ import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
-import type { Scene } from '../dsp/score.ts'
+import { LETTERS, type Scene } from '../dsp/score.ts'
 import { DRUMS, isKit } from '../music/kit.ts'
 import { inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
-import { MAX_PATTERNS } from '../project/schema.ts'
 import { moduleById, mustParam } from '../spec/instrument.ts'
 import { formatValue, fromNorm, toNorm } from '../spec/values.ts'
-import { AUTOMATABLE as PARAMS, addNote, changeNotes, choosePattern, edit, editPart, editPattern, endGesture, removeNotes, say, setFocus, setLane, setPatternLength, setState, state, useStore } from '../state/store.ts'
+import { AUTOMATABLE as PARAMS, addNote, called, changeNotes, edit, editPattern, endGesture, openPlace, removeNotes, say, setLane, setPatternLength, setState, state, useStore } from '../state/store.ts'
 import { toTop } from './Header.tsx'
+import { Mixer } from './Instruments.tsx'
+import { Now, PatternChoice } from './Patterns.tsx'
 import { Field, Slide } from './parts.tsx'
 import { KeyAndScale } from './Perform.tsx'
-import { Ideas, NoteEdit, PhraseTools, PianoRoll, hear, nowPlaying, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
+import { Ideas, NoteEdit, PhraseTools, PianoRoll, hear, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
 import { refocus, setUi, useNarrow, usePhone, useSlim, useUi } from './ui.ts'
 
-/** The peak that leaves a part or the instrument, from -54 dB to full scale. It falls slowly; the number is the highest of the last two seconds. */
-function Level({ read, name }: { read: (tele: ArrayLike<number>) => number; name: string }) {
-  const bar = useRef<HTMLElement>(null), text = useRef<HTMLElement>(null)
-  useEffect(() => {
-    let shown = 0, top = 0, since = 0
-    return host.onTele(() => {
-      const v = read(host.tele), now = performance.now()
-      shown = Math.max(v, shown * 0.9)
-      if (v >= top || now - since > 2000) { top = v; since = now }
-      const db = 20 * Math.log10(top + 1e-9), at = (x: number) => Math.max(0, Math.min(1, (20 * Math.log10(x + 1e-9) + 54) / 54))
-      bar.current?.style.setProperty('transform', `scaleX(${at(shown).toFixed(3)})`)
-      bar.current?.classList.toggle('hot', at(shown) > 0.95)
-      const t = db < -54 ? 'silent' : `${db.toFixed(0)} dB`
-      if (text.current && text.current.textContent !== t) text.current.textContent = t
-    })
-  }, [read])
-  return <p className="level"><span className="sr">{name}: </span><span className="level-bar"><i ref={bar} /></span><b ref={text}>silent</b></p>
-}
-const outPeak = (t: ArrayLike<number>) => Math.max(t[TELE.peakL], t[TELE.peakR])
-/** What leaves the instrument, and how hard its limiter works. */
-function Output() {
-  const volume = useStore((s) => s.project.volume), hold = useRef<HTMLParagraphElement>(null)
-  useEffect(() => {
-    let low = 1
-    return host.onTele(() => {
-      low = Math.min(host.tele[TELE.reduction] || 1, low + (1 - low) * 0.04)
-      const db = -20 * Math.log10(low), t = db > 0.4 ? `The limiter takes off ${db.toFixed(0) === '0' ? 'less than 1' : db.toFixed(0)} dB` : 'The limiter is at rest'
-      if (hold.current && hold.current.textContent !== t) hold.current.textContent = t
-    })
-  }, [])
-  return <fieldset className="output"><legend>Whole mix</legend><b>Whole mix</b>
-    <Slide label="Output volume" value={volume} min={0} max={1} step={0.01} def={0.8} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} />
-    <Level read={outPeak} name="Level of the output" /><p className="help" ref={hold}>The limiter is at rest</p></fieldset>
-}
-function Mixer() {
-  const parts = useStore((s) => s.project.parts), focus = useStore((s) => s.focus)
-  return <div className="mixer" role="group" aria-label="Part mixer">{parts.map((p, i) => (
-    <fieldset key={i} className={i === focus ? 'on' : ''}>
-      <legend>{`Part ${'ABCD'[i]}`}</legend>
-      <button type="button" className="part-pick" aria-pressed={i === focus} onClick={() => setFocus(i)}>{p.name}<span className="sr">: edit this part</span></button>
-      <Slide label="Level" value={p.level} min={0} max={1} step={0.01} def={0.8} text={`${Math.round(p.level * 100)}%`} onChange={(level) => editPart('level', (x) => ({ ...x, level }), i)} />
-      <Slide label="Pan" value={p.pan} min={-1} max={1} step={0.02} def={0} text={Math.abs(p.pan) < 0.01 ? 'Centre' : `${Math.round(Math.abs(p.pan) * 100)}% ${p.pan < 0 ? 'left' : 'right'}`} onChange={(pan) => editPart('pan', (x) => ({ ...x, pan }), i)} />
-      <div className="row">
-        <button type="button" aria-pressed={p.mute} onClick={() => editPart('', (x) => ({ ...x, mute: !x.mute }), i)}>Mute</button>
-        <button type="button" aria-pressed={p.solo} onClick={() => editPart('', (x) => ({ ...x, solo: !x.solo }), i)}>Solo</button>
-      </div>
-      <Level read={(t) => t[TELE.parts + i]} name={`Level of part ${'ABCD'[i]}`} />
-    </fieldset>
-  ))}<Output /></div>
-}
-
 function PatternBar() {
-  const p = usePart(), cur = p.patterns[p.active], swing = useStore((s) => s.project.swing), choice = useRef<HTMLDivElement>(null)
-  // A song often plays another pattern than the one on the screen. Without this mark nothing here would seem to happen.
-  useEffect(() => {
-    const mark = () => {
-      const now = nowPlaying()?.pattern ?? -1
-      for (const [i, b] of [...choice.current!.children].entries()) if ((b.getAttribute('aria-current') === 'true') !== (i === now)) b.setAttribute('aria-current', String(i === now))
-    }
-    const off = host.onTele(mark), stop = useStore.subscribe((s) => s.playing, mark)
-    return () => { off(); stop() }
-  }, [])
-  const copy = () => {
-    const to = p.patterns.findIndex((x, i) => i !== p.active && !x.notes.length && !x.lanes.length), at = to >= 0 ? to : p.patterns.length
-    if (at >= MAX_PATTERNS) return say('All eight patterns are in use')
-    editPart('', (x) => { const patterns = [...x.patterns]; patterns[at] = structuredClone(x.patterns[x.active]); return { ...x, patterns, active: at } })
-    say(`Copied to pattern ${at + 1}`)
-  }
-  return <div className="bar" role="group" aria-label="Pattern">
-    <div className="seg" ref={choice}>{Array.from({ length: MAX_PATTERNS }, (_, i) => (
-      <button key={i} type="button" aria-pressed={i === p.active} className={p.patterns[i]?.notes.length ? 'has' : ''} aria-label={`Pattern ${i + 1}${p.patterns[i]?.notes.length ? '' : ', empty'}`} onClick={() => choosePattern(i)}>{i + 1}</button>
-    ))}</div>
+  const p = usePart(), cur = p.patterns[p.active], swing = useStore((s) => s.project.swing)
+  return <div className="bar pattern-bar" role="group" aria-label="Pattern">
+    <PatternChoice />
     <Field label="Steps">{(id) => <select id={id} value={cur.length} onChange={(e) => { endGesture(); setPatternLength(Number(e.target.value)) }}>
       {[...new Set([4, 6, 8, 12, 16, 24, 32, 48, 64, cur.length])].sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}
     </select>}</Field>
-    <button type="button" onClick={copy}><Copy size={16} /> Duplicate</button>
-    <button type="button" disabled={!cur.notes.length && !cur.lanes.length} onClick={(e) => { for (const n of cur.notes) keepOf(p).add(n.pitch); endGesture(); editPattern('', (x) => ({ ...x, notes: [], lanes: [] })); refocus(e.currentTarget.parentElement, '[aria-pressed="true"]', 0) }}>Clear</button>
+    <button type="button" disabled={!cur.notes.length && !cur.lanes.length} onClick={(e) => { for (const n of cur.notes) keepOf(p).add(n.pitch); endGesture(); editPattern('', (x) => ({ ...x, notes: [], lanes: [] })); refocus(e.currentTarget.parentElement, '.pats [aria-pressed="true"]', 0) }}>Clear</button>
     <Slide label="Swing" value={swing} min={0.5} max={0.75} step={0.01} def={0.5} text={`${Math.round(swing * 100)}%`} onChange={(v) => edit('swing', (x) => ({ ...x, swing: v }))} />
+    <Now />
   </div>
 }
 
 /** Rows kept on screen for each pattern, so writing or clearing a step never takes a row away. */
 const kept = new Map<string, Set<number>>()
 function keepOf(p: ReturnType<typeof usePart>) {
-  const kit = isKit(p), place = `${state().loads}:${state().focus}:${p.active}:${kit}`
+  const kit = isKit(p), place = `${openPlace(state())}:${kit}`
   let keep = kept.get(place)
   if (!keep) kept.set(place, keep = new Set(kit ? [70, 66, 63, 62, 60] : p.patterns[p.active].notes.length ? [] : [60, 63, 67]))
   return keep
@@ -121,7 +54,7 @@ function Steps() {
   const pages = Math.ceil(pat.length / wide), first = page * 16 + (phone && page * 16 + 8 < pat.length ? half * 8 : 0), last = Math.min(pat.length, first + wide)
   const head = useRef<HTMLDivElement>(null), grid = useRef<HTMLDivElement>(null)
   // Another part or pattern opens at its first step.
-  const which = useStore((s) => `${s.focus}:${s.project.parts[s.focus].active}`)
+  const which = useStore(openPlace)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `which` is what changes
   useLayoutEffect(() => setHalf(0), [which])
   const turnTo = (n: number) => { setState({ page: Math.floor(n / 16) }); setHalf((n % 16) / 8) }
@@ -138,7 +71,8 @@ function Steps() {
   useLayoutEffect(() => {
     const h = grid.current!.offsetHeight, by = tall.current ? h - tall.current : 0, box = grid.current!.closest('.sequence')!
     tall.current = h
-    if (!by || document.activeElement?.getAttribute('role') !== 'application') return
+    // On a wide screen the roll is in a panel of its own, and stays where it is anyway.
+    if (!by || document.activeElement?.getAttribute('role') !== 'application' || !box.contains(document.activeElement)) return
     (getComputedStyle(box).overflowY === 'visible' ? document.getElementById('main')! : box).scrollTop += by
   }, [rows.length])
   const here = Number(cell.split(':')[0]) < rows.length && Number(cell.split(':')[1]) < wide && first + Number(cell.split(':')[1]) < pat.length
@@ -195,7 +129,7 @@ function Steps() {
 }
 
 function Automation() {
-  const p = usePart(), pat = p.patterns[p.active], [param, setParamId] = useState('filter.cutoff'), d = mustParam(param)
+  const p = usePart(), pat = p.patterns[p.active], param = useUi((u) => u.lane), d = mustParam(param)
   const lane = pat.lanes.find((l) => l.param === param), row = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), drawing = useRef(false), finger = useRef<{ x: number; y: number } | null>(null), [at, setAt] = useState(0)
   useHead(head, pat.length)
   const base = toNorm(d, p.params[param])
@@ -206,7 +140,7 @@ function Automation() {
   const text = (i: number) => { const v = lane?.values[i]; return v == null ? 'follows the knob' : formatValue(d, fromNorm(d, v)) }
   return <section aria-labelledby="auto-h">
     <div className="bar"><h2 id="auto-h">Automation</h2>
-      <Field label="Control">{(id) => <select id={id} value={param} onChange={(e) => setParamId(e.target.value)}>
+      <Field label="Control">{(id) => <select id={id} value={param} onChange={(e) => setUi({ lane: e.target.value })}>
         {[...new Set(PARAMS.map((x) => x.module))].map((m) => <optgroup key={m} label={moduleById.get(m)!.name}>{PARAMS.filter((x) => x.module === m).map((x) => <option key={x.id} value={x.id}>{x.name}{pat.lanes.some((l) => l.param === x.id) ? ' (in use)' : ''}</option>)}</optgroup>)}
       </select>}</Field>
       <button type="button" aria-pressed={lane?.smooth ?? true} disabled={!lane} onClick={() => editPattern('', (x) => ({ ...x, lanes: x.lanes.map((l) => (l.param === param ? { ...l, smooth: !l.smooth } : l)) }))}>Glide between steps</button>
@@ -280,7 +214,7 @@ function Song() {
     <ol className="scenes" ref={now} tabIndex={-1} aria-label="Scenes">{scenes.map((sc, i) => <li key={i}>
       <b>{i + 1}</b>
       <label><span>Steps</span><select value={sc.steps} onChange={(e) => set((s) => s.map((x, k) => (k === i ? { ...x, steps: Number(e.target.value) } : x)))}>{[...new Set([8, 16, 32, 48, 64, 96, 128, sc.steps])].sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}</select></label>
-      {parts.map((p, k) => <label key={k}><span>{p.name}</span><select value={sc.patterns[k]} onChange={(e) => set((s) => s.map((x, n) => (n === i ? { ...x, patterns: x.patterns.map((q, m) => (m === k ? Number(e.target.value) : q)) } : x)))}><option value={-1}>Rest</option>{p.patterns.map((_, n) => <option key={n} value={n}>Pattern {n + 1}</option>)}</select></label>)}
+      <span className="scene-picks">{parts.map((p, k) => <label key={k}><span title={called(p)}>{LETTERS[k]} {called(p)}</span><select value={sc.patterns[k]} onChange={(e) => set((s) => s.map((x, n) => (n === i ? { ...x, patterns: x.patterns.map((q, m) => (m === k ? Number(e.target.value) : q)) } : x)))}><option value={-1}>Rest</option>{p.patterns.map((q, n) => <option key={n} value={n}>{q.name ? `${n + 1} ${q.name}` : `Pattern ${n + 1}`}</option>)}</select></label>)}</span>
       <span className="row">
         <button type="button" className="icon" aria-label={`Move scene ${i + 1} earlier`} data-by={-1} disabled={i === 0} onClick={() => swap(i, -1)}><ArrowUp size={16} /></button>
         <button type="button" className="icon" aria-label={`Move scene ${i + 1} later`} data-by={1} disabled={i === scenes.length - 1} onClick={() => swap(i, 1)}><ArrowDown size={16} /></button>
@@ -293,15 +227,29 @@ function Song() {
 }
 
 const SECTIONS = [['steps', 'Steps'], ['roll', 'Roll'], ['mix', 'Mix'], ['lanes', 'Automation'], ['song', 'Song']] as const
-export function Sequence() {
+/** What every view that shows a part of Sequence needs once. */
+export function useSequence() {
   // Another song starts at the top.
   const loads = useStore((s) => s.loads)
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each song
   useEffect(() => toTop(), [loads])
   // What was selected belongs to the pattern it was in.
-  const which = useStore((s) => `${s.loads}:${s.focus}:${s.project.parts[s.focus].active}`), phone = usePhone(), at = useUi((u) => u.section)
+  const which = useStore(openPlace)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `which` is what changes
   useEffect(() => select([]), [which])
+}
+/** The parts of Sequence as panels of a wide screen. `alone`: the steps, with the tools for notes, are not on the screen. */
+export const SequencePanels = {
+  steps: () => <div className="sequence"><div className="plate"><PatternBar /><Steps /><NoteEdit /><PhraseTools /><Ideas /></div></div>,
+  roll: ({ alone }: { alone: boolean }) => <div className="sequence"><div className="plate">{alone && <PatternBar />}<PianoRoll />{alone && <><NoteEdit /><PhraseTools /></>}<div className="bar"><KeyAndScale /></div></div></div>,
+  mixer: () => <div className="sequence"><Mixer /></div>,
+  lanes: () => <div className="sequence"><div className="plate"><Automation /></div></div>,
+  song: () => <div className="sequence"><div className="plate"><Song /></div></div>,
+}
+/** Sequence on a small screen. */
+export function Sequence() {
+  useSequence()
+  const phone = usePhone(), at = useUi((u) => u.section)
   // On a phone, one section at a time: all of them together are eleven screens long.
   if (phone) return <div className="sequence">
     <nav className="sections" aria-label="Sections of Sequence">{SECTIONS.map(([id, name]) => <button key={id} type="button" aria-current={id === at ? 'true' : undefined} onClick={() => { setUi({ section: id }); toTop() }}>{name}</button>)}</nav>

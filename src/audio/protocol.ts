@@ -1,13 +1,33 @@
 import type { ClickSettings, PreviewJob } from '../dsp/monitor.ts'
 import type { Cue } from '../dsp/rack.ts'
-import type { Score } from '../dsp/score.ts'
+import { MAX_PARTS, type Pattern, type Score } from '../dsp/score.ts'
 import type { Cable } from '../patch/rules.ts'
-import { PARTS } from '../dsp/score.ts'
 import { OUTPUTS } from '../spec/instrument.ts'
 
+/** A pattern, or the place it had in the last score sent. Eight parts with 32 patterns each would take the audio thread too long to unpack at every edit. */
+export type Lean = Omit<Score, 'parts'> & { parts: (Omit<Score['parts'][number], 'patterns'> & { patterns: (Pattern | number)[] })[] }
+/** What the audio thread has, by seat. */
+export type Told = Map<number, readonly Pattern[]>
+/** Leaves out every pattern the audio thread has already, and notes down what it will have. */
+export function trim(score: Score, told: Told): Lean {
+  const parts = score.parts.map((p, i) => {
+    const slot = p.slot ?? i, had = told.get(slot) ?? []
+    return { ...p, slot, patterns: p.patterns.map((q, k) => { const at = had[k] === q ? k : had.indexOf(q); return at < 0 ? q : at }) }
+  })
+  told.clear()
+  for (const [i, p] of score.parts.entries()) told.set(p.slot ?? i, p.patterns)
+  return { ...score, parts }
+}
+/** Puts them back, on the other side. */
+export function fill(lean: Lean, last: Score): Score {
+  const had = new Map(last.parts.map((p, i) => [p.slot ?? i, p.patterns]))
+  return { ...lean, parts: lean.parts.map((p, i) => ({ ...p, patterns: p.patterns.map((q) => (typeof q === 'number' ? had.get(p.slot ?? i)![q] : q)) })) }
+}
+
+/** `part` in every message is a seat, not a place in the list. */
 export type ToKernel =
   | { t: 'score'; score: Score; instant: boolean }
-  | { t: 'arrange'; score: Score }
+  | { t: 'arrange'; score: Lean }
   | { t: 'cue'; cue: Cue }
   | { t: 'cables'; part: number; cables: Cable[] }
   /** Another sound for one part. Keys held by hand end with the old one; notes of the song go on in the new. */
@@ -46,7 +66,8 @@ export const TELE = {
   pos: 0, playing: 1, clock: 2, peakL: 3, peakR: 4, reduction: 5, voices: 6, load: 7, scene: 8, countIn: 9,
   /** Voices of all parts and the preview, keys the engine takes for held, and the preview in progress. */
   allVoices: 10, held: 11, preview: 12,
+  /** One place for each instrument, in the order of the list. */
   parts: 13,
-  jacks: 13 + PARTS,
-  params: 13 + PARTS + OUTPUTS.length,
+  jacks: 13 + MAX_PARTS,
+  params: 13 + MAX_PARTS + OUTPUTS.length,
 } as const

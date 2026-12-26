@@ -1,6 +1,6 @@
 import { INPUTS, MODULES, OUTPUTS, PARAMS, mustParam, outputById } from '../spec/instrument.ts'
 import { isStepped, sanitize } from '../spec/values.ts'
-import { Chorus, Delay, Drive, Phaser, Reverb, syncedSteps } from './fx.ts'
+import { Chorus, Delay, Drive, Phaser, Reverb, type Resting, hushed, syncedSteps } from './fx.ts'
 import { GATED_BY, type Graph, MODULE_INDEX, MODULE_OF_OUTPUT, compile, isVoice } from './graph.ts'
 import { BLOCK, MAX_VOICES, Rng, exp2, hash01, onePole, sin1, softClip } from './math.ts'
 import { type PartScore, swung, unswung } from './score.ts'
@@ -39,11 +39,13 @@ const OI = {
   pitch: OUT('control.pitch'), gate: OUT('control.gate'), vel: OUT('control.velocity'), mod: OUT('control.mod'),
   rand: OUT('control.random'), clock: OUT('control.clock'),
 }
-const FX = ['drive', 'phaser', 'chorus', 'delay', 'reverb'].map((id) => ({ id, in: IN(`${id}.in`), out: OUT(`${id}.out`) }))
+const FX = (['drive', 'phaser', 'chorus', 'delay', 'reverb'] as const).map((id) => ({ id, module: M(id), in: IN(`${id}.in`), out: OUT(`${id}.out`) }))
+const LFOS = [M('lfo1'), M('lfo2')]
 const MASTER_IN = IN('master.in')
 
 const ZERO: Buf = new Float32Array(BLOCK)
-const blocks = (n: number) => Array.from({ length: n }, () => new Float32Array(BLOCK))
+/** One piece of memory, so that what is read together lies together. */
+const blocks = (n: number) => { const all = new ArrayBuffer(n * BLOCK * 4); return Array.from({ length: n }, (_, i) => new Float32Array(all, i * BLOCK * 4, BLOCK)) }
 
 /** One step of an 8 ms glide that ends exactly on its target. */
 const settle = (now: number, to: number, c: number) => (Math.abs(to - now) < 1e-4 ? to : now + (to - now) * c)
@@ -85,6 +87,7 @@ export class Part {
   private duck = 1
   private need = new Uint8Array(MODULES.length)
   private needKey = -1
+  private probed = -1
   private vIn = Array.from({ length: MAX_VOICES }, () => blocks(INPUTS.length))
   private gL = blocks(INPUTS.length)
   private gR = blocks(INPUTS.length)
@@ -180,6 +183,14 @@ export class Part {
   /** Swing of the song, which the arpeggiator shares. */
   swing = 0.5
   private idleBlocks = 0
+  /** Some control is on its way to where it was turned. */
+  private moving = true
+  private turned = true
+  /** The last block left nothing behind that could be heard, and since then the part has been asleep. */
+  private hush = false
+  asleep = false
+  /** For tests: a part that never sleeps early sounds the same. */
+  sleeps = true
 
   readonly rate: number
   private seed: number
@@ -225,6 +236,7 @@ export class Part {
       this.target[p.index] = v
       if (instant) this.params.a[p.index] = this.params.b[p.index] = v
     }
+    this.moving = true
     this.setCables(s, instant)
   }
   setCables(s: Pick<PartScore, 'cables'>, instant = false) {
@@ -253,13 +265,16 @@ export class Part {
   }
   setParam(index: number, value: number) {
     if (this.nextParams) { this.nextParams[index] = value; return }
+    this.moving = true
     this.base[index] = value
     this.target[index] = value
   }
   automate(index: number, value: number) {
+    this.moving = true
     this.target[index] = value
   }
   release(index: number) {
+    this.moving = true
     this.target[index] = this.base[index]
   }
   setSample(s: SampleData | null, instant = false) {
@@ -684,12 +699,12 @@ export class Part {
       case 'env2': this.env2.process(v, p, this.forVoice(II.e2, v), o[OI.e2]); break
       case 'vca': {
         const x = this.forVoice(II.vIn, v), cv = this.forVoice(II.vCv, v), am = this.forVoice(II.vAm, v), out = o[OI.vca]
-        const sens = p.b[PI.vVel], velo = o[OI.vel], R = this.dcC, vc = this.velC
+        const sens0 = p.a[PI.vVel], dSens = (p.b[PI.vVel] - sens0) / BLOCK, velo = o[OI.vel], R = this.dcC, vc = this.velC
         const g0 = p.a[PI.vLevel] ** 2 * 1.5, d = (p.b[PI.vLevel] ** 2 * 1.5 - g0) / BLOCK
         let vn = this.velNow[v], x1 = this.dcX[v], y1 = this.dcY[v]
         for (let k = 0; k < BLOCK; k++) {
           const c = cv[k] < 0 ? 0 : cv[k] > 1 ? 1 : cv[k]
-          const t = 1 + am[k]
+          const t = 1 + am[k], sens = sens0 + dSens * k
           vn += (velo[k] - vn) * vc
           // Frequency modulation can park a wave away from zero; only what moves is let through.
           y1 = x[k] - x1 + R * y1
@@ -780,12 +795,18 @@ export class Part {
    */
   render(from: number, inc: number, bpm: number, playing: boolean, probe: number, meter: boolean) {
     const { a, b } = this.params
-    for (let i = 0; i < b.length; i++) {
-      a[i] = b[i]
-      const t = this.target[i]
-      if (b[i] !== t) {
-        const n = b[i] + (t - b[i]) * this.smooth
-        b[i] = this.stepped[i] || Math.abs(n - t) < 1e-5 * (1 + Math.abs(t)) ? t : n
+    if (this.moving) {
+      // Also when the part sleeps on through it.
+      this.turned = true
+      this.moving = false
+      for (let i = 0; i < b.length; i++) {
+        const t = this.target[i], was = b[i]
+        a[i] = was
+        if (was !== t) {
+          this.moving = true
+          const n = was + (t - was) * this.smooth
+          b[i] = this.stepped[i] || Math.abs(n - t) < 1e-5 * (1 + Math.abs(t)) ? t : n
+        }
       }
     }
     this.wheelA = this.wheelB
@@ -817,10 +838,16 @@ export class Part {
       this.L.fill(0)
       this.R.fill(0)
       this.audible = false
-      if (probe < 0) return
+      if (probe < 0) { this.asleep = true; return }
     }
 
-    this.updateNeed(probe)
+    if (this.turned || probe !== this.probed || this.needKey < 0) this.updateNeed(probe)
+    this.turned = false
+    this.probed = probe
+    if (this.asleep = this.sleeps && !voices && this.hush && !this.changing && probe < 0 && this.playA === 0 && this.playB === 0 && !this.graph.loop && this.calm(bpm)) {
+      this.doze(from, inc, bpm, playing, meter)
+      return
+    }
     this.voicePeak.fill(0)
     for (const m of this.graph.order) {
       if (!this.need[m]) continue
@@ -873,6 +900,7 @@ export class Part {
       if (wiped) this.wipe()
       if (this.nextParams) {
         for (const x of [this.base, this.target, a, b]) x.set(this.nextParams)
+        this.moving = true
         this.nextParams = null
         this.lastMode = b[PI.mode]
         this.arpWas = this.arping ? 1 : 0
@@ -905,15 +933,53 @@ export class Part {
     }
     this.idleBlocks = voices || peak > 1e-5 ? 0 : this.idleBlocks + 1
     this.audible = this.idleBlocks === 0 || peak > 1e-5
-    if (meter) {
-      for (const m of this.graph.order) {
-        const live = this.need[m] === 1
-        for (const o of MODULES[m].outputs) {
-          const s = isVoice[m] ? (this.active[this.lead] ? this.vOut[this.lead][o.index] : ZERO) : this.outL[o.index]
-          let pk = live ? this.peaks[o.index] : 0
-          if (live) for (let i = 0; i < BLOCK; i += 4) { const y = Math.abs(s[i]); if (y > pk) pk = y }
-          this.peaks[o.index] = pk
-        }
+    this.hush = false
+    if (!voices && this.idleBlocks) {
+      this.hush = this.duck === 1
+      for (const f of FX) if (this.need[f.module]) {
+        this.fx(f.id).listen()
+        if (this.hush && !(hushed(this.outL[f.out]) && hushed(this.outR[f.out]))) this.hush = false
+      }
+    }
+    if (meter) this.measure()
+  }
+  private fx(id: (typeof FX)[number]['id']): Resting {
+    return this[id]
+  }
+  /** Nothing is left in any effect that is in use. */
+  private calm(bpm: number) {
+    for (const f of FX) if (this.need[f.module] && !this.fx(f.id).calm(this.params, bpm)) return false
+    return true
+  }
+  /**
+   * A block without a sound, for next to nothing. Only what would be heard in the next note goes on: the LFOs, and the slow turning
+   * inside the effects. A note wakes the part in the block it falls in, and finds everything as if it had never slept.
+   */
+  private doze(from: number, inc: number, bpm: number, playing: boolean, meter: boolean) {
+    this.L.fill(0)
+    this.R.fill(0)
+    for (const m of this.graph.order) if (this.need[m]) {
+      if (m === LFOS[0]) this.lfo(0, from, inc, playing)
+      else if (m === LFOS[1]) this.lfo(1, from, inc, playing)
+      else for (const f of FX) if (f.module === m) {
+        this.fx(f.id).rest(this.params, bpm)
+        this.outL[f.out].fill(0)
+        this.outR[f.out].fill(0)
+      }
+    }
+    this.idleBlocks++
+    this.audible = false
+    if (meter) this.measure()
+  }
+  /** Peaks for the lamps beside the jacks. */
+  private measure() {
+    for (const m of this.graph.order) {
+      const live = this.need[m] === 1
+      for (const o of MODULES[m].outputs) {
+        const s = isVoice[m] ? (this.active[this.lead] ? this.vOut[this.lead][o.index] : ZERO) : this.outL[o.index]
+        let pk = live ? this.peaks[o.index] : 0
+        if (live) for (let i = 0; i < BLOCK; i += 4) { const y = Math.abs(s[i]); if (y > pk) pk = y }
+        this.peaks[o.index] = pk
       }
     }
   }

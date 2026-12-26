@@ -1,14 +1,14 @@
 import Dexie, { type Table } from 'dexie'
 import type { SampleData } from '../dsp/voice.ts'
-import { type Patch, type Project, ProjectError, parseProject } from '../project/schema.ts'
+import { type Patch, type Project, ProjectError, type Stored, parseProject, toFile } from '../project/schema.ts'
 
-export interface ProjectRow { id: string; name: string; updated: number; data: Project }
+export interface ProjectRow { id: string; name: string; updated: number; data: Stored }
 export interface PatchRow { id: string; name: string; updated: number; data: Patch }
 export interface SampleRow { key: string; name: string; rate: number; root: number; data: ArrayBuffer }
 interface Setting { key: string; value: unknown }
 
 /** A preview stands beside the release on the same site. It keeps its own things, so that trying it changes nothing in the release. */
-const HOME = /\/mk2\//.test(globalThis.location?.pathname ?? '') ? 'synth-01-preview' : 'synth-01'
+export const HOME = /\/mk2\//.test(globalThis.location?.pathname ?? '') ? 'synth-01-preview' : 'synth-01'
 
 class Db extends Dexie {
   projects!: Table<ProjectRow, string>
@@ -35,7 +35,7 @@ export async function saveProject(id: string | null, data: Project): Promise<{ i
     const use = !id || forked ? crypto.randomUUID() : id
     const updated = stamp()
     const next = forked ? { ...data, name: `${data.name} (this tab)`.slice(0, 80) } : data
-    await db.projects.put({ id: use, name: next.name, updated, data: next })
+    await db.projects.put({ id: use, name: next.name, updated, data: toFile(next) })
     await db.settings.put({ key: 'last', value: use })
     seen.set(use, updated)
     return { id: use, name: next.name, forked }
@@ -81,7 +81,7 @@ export async function addSounds(sounds: readonly Patch[], taken: readonly string
 /** Deletes a project and any imported audio that no other project and no saved sound uses. `open` is the one on screen, which may not be saved yet. */
 export async function deleteProject(id: string, open: Project) {
   await db.transaction('rw', db.projects, db.samples, db.patches, async () => {
-    const keys = (p?: Project) => (p?.parts ?? []).flatMap((x) => [x.sampleKey, ...(x.snaps ?? []).map((s) => s.sampleKey)].flatMap((k) => k ?? []))
+    const keys = (p?: Pick<Project, 'parts'>) => (p?.parts ?? []).flatMap((x) => [x.sampleKey, ...(x.snaps ?? []).map((s) => s.sampleKey)].flatMap((k) => k ?? []))
     const mine = new Set(keys((await db.projects.get(id))?.data))
     await db.projects.delete(id)
     if (!mine.size) return
@@ -120,7 +120,7 @@ let note = ''
 export function keepUnsaved(id: string | null, data: Project): boolean {
   const key = note || `${NOTE}${crypto.randomUUID()}`
   try {
-    localStorage.setItem(key, JSON.stringify({ id, base: id ? seen.get(id) : undefined, data }))
+    localStorage.setItem(key, JSON.stringify({ id, base: id ? seen.get(id) : undefined, data: toFile(data) }))
     note = key
     return true
   } catch { return false }
@@ -145,7 +145,7 @@ export async function restoreUnsaved(): Promise<void> {
         if (row && JSON.stringify(row.data) === JSON.stringify(data)) return
         const other = !!row && row.updated !== base, use = row && !other ? row.id : crypto.randomUUID()
         const next = other ? { ...project, name: `${project.name} (unsaved)`.slice(0, 80) } : project
-        await db.projects.put({ id: use, name: next.name, updated: stamp(), data: next })
+        await db.projects.put({ id: use, name: next.name, updated: stamp(), data: toFile(next) })
         await db.settings.put({ key: 'last', value: use })
       })
     } catch (e) {
@@ -167,6 +167,8 @@ export async function lastProject(): Promise<{ id: string; project: Project } | 
   const project = await openStored(id)
   return project ? { id, project } : null
 }
+/** The project on the screen is new and not kept yet, so the one before it must not come back in its place. */
+export const forgetLast = () => db.settings.delete('last')
 export async function getSetting<T>(key: string): Promise<T | undefined> {
   return (await db.settings.get(key))?.value as T | undefined
 }

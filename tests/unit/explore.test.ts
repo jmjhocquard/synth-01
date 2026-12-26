@@ -1,20 +1,15 @@
 import 'fake-indexeddb/auto'
 import type { Cable } from '../../src/patch/rules.ts'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const wire = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[] }))
 vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'running', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, heard: async () => true, send: (m: Record<string, unknown>) => void wire.sent.push(m) } }))
 const { DEMOS, songFacts } = await import('../../src/content/demos.ts')
-const { FIGURES } = await import('../../src/content/phrasebook.ts')
 const { LESSONS } = await import('../../src/content/lessons.ts')
-const { presetById } = await import('../../src/content/presets.ts')
-const { hearFigure, takeFigure } = await import('../../src/ui/library.ts')
-const { cleanParams, newProject, parseProject } = await import('../../src/project/schema.ts')
+const { cleanParams } = await import('../../src/project/schema.ts')
 const { inScale } = await import('../../src/music/theory.ts')
 const { mustParam } = await import('../../src/spec/instrument.ts')
 const { checkConnection, connect } = await import('../../src/patch/rules.ts')
-const { addNote, edit, editPart, openProject, part, setFocus, state, undo } = await import('../../src/state/store.ts')
-const { whySilent } = await import('../../src/audio/audible.ts')
 
 describe('songs', () => {
   it('cover the styles, and each card states what the song really is', () => {
@@ -29,54 +24,8 @@ describe('songs', () => {
       // The stated key is the one that is heard: most notes that are not drums belong to it.
       const tones = p.parts.filter((x) => !/kit|kick|snare|hat|Bulkhead|Loose|Machine/i.test(x.name)).flatMap((x) => x.patterns.flatMap((q) => q.notes)), own = tones.filter((n) => inScale(n.pitch, p.key, p.scale as 'minor')).length
       expect(own / tones.length, d.id).toBeGreaterThan(0.85)
+      expect(d.listen.length, d.id).toBeGreaterThan(30)
     }
-  })
-})
-describe('phrases', () => {
-  beforeEach(() => { openProject(newProject('T'), null); wire.sent.length = 0 })
-  it('are whole, in their key, and heard with the sound they name', () => {
-    expect(new Set(FIGURES.map((f) => f.id)).size).toBe(FIGURES.length)
-    for (const f of FIGURES) {
-      expect(presetById.has(f.sound), f.id).toBe(true)
-      openProject(newProject('T'), null)
-      expect(takeFigure(f, true)).toBe(true)
-      expect(parseProject(JSON.parse(JSON.stringify(state().project)))).toEqual(state().project)
-      expect(whySilent(state().project, -1), f.id).toEqual([])
-      const off = f.pattern.notes.filter((n) => !inScale(n.pitch, f.key, f.scale)).length
-      expect(off / f.pattern.notes.length, f.id).toBeLessThan(0.12)
-    }
-  })
-  it('bring tempo and key into an empty song, and follow the song once it has notes', () => {
-    const f = FIGURES.find((x) => x.id === 'acid')!
-    takeFigure(f, true)
-    expect([state().project.tempo, state().project.key, part().name]).toEqual([f.tempo, f.key, 'Wet cardboard'])
-    undo()
-    expect([state().project.tempo, part().patterns[0].notes.length, part().name]).toEqual([112, 0, 'Part A'])
-    edit('', (p) => ({ ...p, key: 2, tempo: 90 }))
-    addNote({ start: 0, pitch: 60 })
-    const mine = part().patterns[0]
-    takeFigure(f, false)
-    // A to D is a fourth up, the shorter way round.
-    expect([state().project.tempo, part().active, part().patterns[0], part().patterns[1].notes[0].pitch - f.pattern.notes[0].pitch, part().name]).toEqual([90, 1, mine, 5, 'Part A'])
-    setFocus(2)
-    takeFigure(FIGURES.find((x) => x.id === 'broken')!, true)
-    expect(part().patterns[0].notes[0].pitch).toBe(60)
-  })
-  it('never replace notes: with eight full patterns nothing happens', () => {
-    editPart('', (p) => ({ ...p, patterns: Array.from({ length: 8 }, () => ({ length: 16, lanes: [], notes: [{ id: 1, start: 0, length: 1, pitch: 60, velocity: 0.8, accent: false, probability: 1 }] })) }))
-    const was = state().project
-    expect(takeFigure(FIGURES[0], true)).toBe(false)
-    expect(state().project).toBe(was)
-    expect(state().notices.at(-1)?.text).toContain('All eight patterns')
-  })
-  it('can be heard without touching the project, and stopped', async () => {
-    const was = state().project
-    hearFigure(FIGURES[0])
-    await new Promise((r) => setTimeout(r))
-    expect(state().previewing).toBe('figure:acid')
-    expect(wire.sent.some((m) => m.t === 'preview')).toBe(true)
-    hearFigure(FIGURES[0])
-    expect([state().previewing, state().project]).toEqual([null, was])
   })
 })
 describe('lessons', () => {

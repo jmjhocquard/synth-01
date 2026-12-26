@@ -1,6 +1,7 @@
+import { FullKeys } from './FullKeys.tsx'
 import { X } from '@phosphor-icons/react/dist/csr/X'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { useStore } from '../state/store.ts'
+import { type ReactNode, useEffect, useRef } from 'react'
+import { setState, useStore } from '../state/store.ts'
 import { Adjust, Reading } from './Adjust.tsx'
 import { Dialogs } from './dialogs.tsx'
 import { LessonBar } from './Explore.tsx'
@@ -8,7 +9,6 @@ import { Dock, Header } from './Header.tsx'
 import { Inside } from './Inside.tsx'
 import { Notices } from './notices.tsx'
 import { Diagram, PatchHead, PatchList } from './Patch.tsx'
-import { Browser } from './Browser.tsx'
 import { Quick } from './Live.tsx'
 import { Deck, Screen } from './Perform.tsx'
 import { Sequence } from './Sequence.tsx'
@@ -16,6 +16,7 @@ import { Shape } from './Shape.tsx'
 import { SoundGate } from './Sound.tsx'
 import { StageView } from './StageView.tsx'
 import { Slot, Transport } from './Transport.tsx'
+import { Workspace } from './Workspace.tsx'
 import { setUi, useCoarse, useLow, useNarrow, useUi } from './ui.ts'
 
 /** A small screen gives itself over to the 3D instrument. A native modal, so the page behind it is out of reach meanwhile. */
@@ -30,41 +31,41 @@ function Over({ children }: { children: ReactNode }) {
     <button type="button" className="shut" onClick={shut}><X size={20} /> {flat ? 'Close' : 'Close 3D'}</button>{children}<Notices /><Adjust /><Reading />
   </dialog>
 }
-/** The 3D instrument. On a large screen it stays loaded between views; on a small one it opens over the page when asked for. */
+/** The 3D instrument of a small screen: it opens over the page when asked for. */
 function Scene() {
-  const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), look = useUi((u) => u.look), inside = useUi((u) => u.inside), narrow = useNarrow()
-  const seen = mode === 'perform' || (mode === 'patch' && !diagram), [ever, setEver] = useState(seen)
-  useEffect(() => { if (seen) setEver(true) }, [seen])
-  const patching = mode === 'patch' && !diagram
-  if (narrow && patching) return <div className="scene"><StageView /></div>
-  if (narrow) return look ? <Over><StageView />{inside && <Inside />}</Over> : null
-  return ever ? <div className="scene" hidden={!seen}><StageView /></div> : null
+  const patch = useStore((s) => s.mode === 'patch'), diagram = useUi((u) => u.diagram), look = useUi((u) => u.look), inside = useUi((u) => u.inside)
+  if (patch && !diagram) return <div className="scene"><StageView /></div>
+  return look ? <Over><StageView />{inside && <Inside />}</Over> : null
 }
 function Views() {
-  const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), inside = useUi((u) => u.inside), narrow = useNarrow(), low = useLow(), coarse = useCoarse()
+  const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), narrow = useNarrow(), low = useLow(), coarse = useCoarse()
+  // Studio needs room. A window that gets too small for it goes on with the first view.
+  useEffect(() => { if (narrow && mode === 'studio') setState({ mode: 'perform' }) }, [narrow, mode])
+  if (!narrow) return <><Workspace />{mode !== 'sequence' && <Deck keys={coarse || mode !== 'perform'} />}</>
   return <>
-    {narrow && mode === 'patch' && <PatchHead />}
+    {mode === 'patch' && <PatchHead />}
     <Scene />
-    {mode === 'perform' && <><div className="strip"><Screen /><Quick /></div>{!narrow && (inside ? <Inside /> : <aside className="side" aria-label="Sounds"><Browser /></aside>)}{narrow && !low && <Slot />}</>}
+    {mode === 'perform' && <><div className="strip"><Screen /><Quick /></div>{!low && <Slot />}</>}
     {mode === 'shape' && <Shape />}
     {mode === 'patch' && <>{diagram && <Diagram />}<PatchList /></>}
-    {mode === 'sequence' && <>{narrow && <Transport />}<Sequence /></>}
-    {mode !== 'sequence' && <Deck keys={narrow || coarse || mode !== 'perform'} />}
+    {mode === 'sequence' && <><Transport /><Sequence /></>}
+    {mode !== 'sequence' && <Deck keys />}
   </>
 }
 export function App() {
-  const mode = useStore((s) => s.mode), ready = useStore((s) => s.loads > 0), dialog = useUi((u) => u.dialog), narrow = useNarrow(), over = useUi((u) => u.look) && narrow && ready && !(mode === 'patch' && !useUi.getState().diagram)
+  const mode = useStore((s) => s.mode), ready = useStore((s) => s.loads > 0), dialog = useUi((u) => u.dialog), allKeys = useUi((u) => u.allKeys), narrow = useNarrow(), over = useUi((u) => u.look) && narrow && ready && !(mode === 'patch' && !useUi.getState().diagram)
   return <>
     <a className="skip" href="#main">Skip to the instrument</a>
     <Header />
     {!(narrow && ready && mode === 'perform') && <SoundGate />}
     <LessonBar />
-    <main id="main" className={`main m-${mode}`} tabIndex={-1}>
+    <main id="main" className={`main m-${mode}${narrow ? '' : ' wide'}`} tabIndex={-1}>
       {ready ? <Views /> : <p className="wait" role="status">Opening your last project</p>}
     </main>
     <Dock />
     {!dialog && !over && <Notices />}
     <Dialogs />
+    {allKeys && <FullKeys />}
     {!over && <><Adjust /><Reading /></>}
   </>
 }

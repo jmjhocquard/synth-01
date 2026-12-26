@@ -3,7 +3,7 @@ import type { Note } from '../dsp/score.ts'
 export class MidiError extends Error {}
 export interface MidiTrack { name: string; channel: number; notes: Omit<Note, 'id'>[] }
 export interface MidiSong { tempo: number; tracks: MidiTrack[] }
-/** More notes than four parts could hold many times over. Anything larger is not music for this instrument. */
+/** Anything larger is not music for this instrument. */
 const MOST = 40000
 
 /** Reads a Standard MIDI File of type 0 or 1: notes per track and channel, in sixteenth steps, and the first tempo. */

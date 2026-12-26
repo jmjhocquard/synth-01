@@ -2,6 +2,57 @@
 
 The reviewers were AI agents that had not worked on the code. No person has judged the sound by ear.
 
+## Before v2.3.0
+### Panels
+One review of the code of the panels, by an agent that ran the layout model on its own but opened no browser. All fourteen findings were confirmed and fixed.
+
+| Finding | Fix | Test |
+|---|---|---|
+| "Look inside" did nothing with the sounds closed, or in Patch with the panel chosen | The explanations get a place beside the instrument | `workspace` |
+| The keyboard lost its place after a tab, "Back in place", Escape, and in the list of own layouts | It stays, or goes to what comes next | `workspace` |
+| Layouts of floating panels only, or of more than eight columns, were gone after a reload | They are kept | unit |
+| In a small Studio, a tab chosen on one side changed the other back | Each place remembers what was asked for there | unit |
+| Dragging drew every open panel again for each move | Contents are drawn again only when they change; 60 frames a second measured | `scripts/measure-panels.mjs` |
+| The corner of a floating panel could go on resizing after it was let go | The order of the elements is fixed, and a lost pointer ends it | |
+| A note added in the roll scrolled the steps in the panel above | Only where both share a page | |
+| The control chosen in Automation was forgotten behind another tab | It is kept. Step input still goes off when the roll is hidden, on purpose: notes would be written out of sight | |
+| Closing the page at once lost a layout, two tabs undid each other's, and a touch screen plugged in later mixed two sets | A note for a page that closes, only changes are written, and the set is chosen once a visit | `workspace` |
+| The Instrument tab in Patch added a second panel for good | It goes the way of the switch | |
+| A line between panels had a dead zone and drifted from the hand | It stops at real sizes and turns back at once | unit |
+| Two panels could share a place only by dragging | "Together with" in the menu | `workspace` |
+| A finger probably could not drag a tab: the browser took the gesture for scrolling | Only sideways movement scrolls the row; not tried on a real phone | |
+| The menu announced moves that did not happen | It says that nothing moved | `workspace` |
+
+The first repair of "closing the page at once" passed in Chromium and failed in Firefox, whose database does not answer a closing page. The note was added then.
+
+### Library
+One review by an agent that had not written it, with the built app in Chromium and by running the real modules. It found no lost work and nothing that plays unasked. All ten findings were fixed.
+
+| Finding | Fix | Test |
+|---|---|---|
+| A movement replaced what the same LFO did to the same input without saying so | It is listed under "This gives way to it" | unit |
+| A phrase left out its lane when the pattern had one, and the notice said "added" | The card says so beforehand | |
+| A sound saved under a name from before 2.3 took that name over in older projects | Old names are taken, as today's are | unit |
+| A preview went on after its Stop button had gone | It ends with the button | `library` |
+| A sound the player had changed was replaced by default | It stays unless asked, and both card and notice name it | |
+| The swing a phrase was written for was shown, but not that the song's own applies | The card says so | |
+| Figures longer than 9 seconds were cut off when heard | Up to 16 seconds, enough for all | unit |
+| "Into an empty pattern" could fill a rest of the song | Patterns the song plays are passed over | unit |
+| Two descriptions did not fit their notes | Rewritten | |
+| Names of instruments were cut off on phones | Two in a row instead of four | looked at, 390 px |
+
+The reviewer read the melodies without being reminded of a protected one. That proves nothing; they were written for this project.
+
+### Instruments and patterns
+One review by an agent that had not written them. Four findings; three were defects and are fixed.
+
+| Finding | Fix | Test |
+|---|---|---|
+| After an instrument was deleted, notes chosen in the roll stayed chosen in the next one | The choice ends with its instrument | unit |
+| A pattern waiting for the next bar could miss it when the list of patterns changed meanwhile | It is found again by what it is, not by its number | unit, with the real engine |
+| Files of single instruments lost late echoes | They end when the instrument is at rest, after twelve seconds of tail at most | `stems` |
+| The four instrument buttons of the 3D model reach A to D only | Left: the letters are printed on the model. E to H are chosen in the row, with the keys 5 to 8 and in the mixer. The guide says so | `stage` |
+
 ## Before v2.2.0
 Two reviews of the finished touch and layout work: one read the code, the other used the app in Chromium with an emulated finger at phone, tablet and desktop sizes. Neither had a real phone.
 

@@ -9,7 +9,7 @@ import { landOn, setUi, useUi, view } from './ui.ts'
 const LAYERS: { id: LayerId; name: string; text: string }[] = [
   { id: 'panel', name: 'Control panel', text: 'Knobs, faders, switches and jacks. Each one moves a value in the sound engine directly; nothing here is painted on.' },
   { id: 'board', name: 'Main board', text: 'Carries the shafts, slide tracks and sockets behind every control. In the app this is the patch: twenty-one modules, wired by default and rewired by your cables.' },
-  { id: 'deck', name: 'Playing deck', text: 'Transport, sixteen step buttons, part and page buttons, tempo, swing and the two wheels.' },
+  { id: 'deck', name: 'Playing deck', text: 'Transport, sixteen step buttons, buttons for the instruments A to D and for pages, tempo, swing and the two wheels.' },
   { id: 'deckboard', name: 'Sequencer board', text: 'Switches under the deck. The real sequencer counts audio samples, so its timing does not depend on the screen.' },
   { id: 'keys', name: 'Keybed', text: 'Thirty-seven keys on rear hinges. Pressing nearer the front edge plays louder.' },
   { id: 'power', name: 'Power supply', text: 'A transformer and rectifier, as a real instrument would need. The software needs none of it.' },

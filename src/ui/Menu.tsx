@@ -10,14 +10,17 @@ import { FilePlus } from '@phosphor-icons/react/dist/csr/FilePlus'
 import { FloppyDisk } from '@phosphor-icons/react/dist/csr/FloppyDisk'
 import { FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen'
 import { Gear } from '@phosphor-icons/react/dist/csr/Gear'
+import { GraduationCap } from '@phosphor-icons/react/dist/csr/GraduationCap'
 import { List } from '@phosphor-icons/react/dist/csr/List'
 import { MusicNotes } from '@phosphor-icons/react/dist/csr/MusicNotes'
+import { PianoKeys } from '@phosphor-icons/react/dist/csr/PianoKeys'
 import { Question } from '@phosphor-icons/react/dist/csr/Question'
+import { WaveSine } from '@phosphor-icons/react/dist/csr/WaveSine'
 import { Waveform } from '@phosphor-icons/react/dist/csr/Waveform'
 import { X } from '@phosphor-icons/react/dist/csr/X'
 import { useId, useRef, useSyncExternalStore } from 'react'
 import { version } from '../../package.json'
-import { newProject } from '../project/schema.ts'
+import { starter } from '../content/demos.ts'
 import { saveNow } from '../state/engine.ts'
 import { edit, openProject, redo, say, state, useStore } from '../state/store.ts'
 import { Slide } from './parts.tsx'
@@ -55,15 +58,18 @@ export function Menu() {
       <div className="menu-top"><button type="button" className="icon" aria-label="Close menu" onClick={go(() => {})}><X size={20} /></button><b>SYNTH-01</b>{narrow && <Panic />}</div>
       {narrow && <div className="menu-vol"><Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} /></div>}
       <section><h2>Song</h2>
-        {item(FilePlus, 'New song', () => void away(() => openProject(newProject(), null)))}
+        {item(FilePlus, 'New project', () => void away(() => openProject(starter(), null)))}
         {item(FolderOpen, 'Projects', () => openDialog('projects'))}
-        {item(MusicNotes, 'Songs, phrases and lessons', () => openDialog('explore'))}
         {item(FloppyDisk, 'Save now', () => void saveNow().then(() => { if (state().saved === 'clean') say('Saved') }), 'Ctrl S')}
         {item(Export, 'Export and record', () => openDialog('export'))}
         {narrow && item(ArrowClockwise, 'Redo', redo, undefined, !future)}
       </section>
-      <section><h2>Sounds</h2>
+      <section><h2>Library</h2>
         {item(Waveform, 'Sound library', () => openDialog('presets'))}
+        {item(PianoKeys, 'Phrases and rhythms', () => setUi({ dialog: 'explore', explore: 'phrases' }))}
+        {item(WaveSine, 'Motion', () => setUi({ dialog: 'explore', explore: 'motion' }))}
+        {item(MusicNotes, 'Songs', () => setUi({ dialog: 'explore', explore: 'songs' }))}
+        {item(GraduationCap, 'Lessons', () => setUi({ dialog: 'explore', explore: 'lessons' }))}
         {item(FloppyDisk, 'Save this sound', () => openDialog('save'))}
       </section>
       <section><h2>Display</h2>

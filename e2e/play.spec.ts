@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import { expect, heard, level, menu, openFlat, test, view } from './app.ts'
+import type { Page } from '@playwright/test'
+import { expect, heard, level, menu, openFlat, tab, test, turnOn, view } from './app.ts'
 
 test('sound starts only when asked, plays and stops', async ({ page }) => {
   await openFlat(page)
@@ -60,7 +61,7 @@ test('cables can be added, refused choices are not offered, and cables can be re
 test('steps, piano roll and pattern length edit the sequence', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
-  await page.getByRole('button', { name: /^Pattern 5/ }).click()
+  await page.getByRole('button', { name: 'Add pattern' }).click()
   const cell = page.locator('.step').nth(3)
   await cell.click()
   await expect(cell).toHaveAttribute('data-on', '1')
@@ -114,6 +115,7 @@ test('exports real audio, MIDI and a project that opens again', async ({ page })
   await openFlat(page)
   // One pass of the current patterns; the whole song takes Firefox most of a minute.
   await view(page, 'Sequence')
+  await tab(page, 'Song')
   await page.getByRole('button', { name: 'Loop patterns' }).click()
   const save = async (name: string) => {
     const [d] = await Promise.all([page.waitForEvent('download', { timeout: 50000 }), page.getByRole('button', { name, exact: true }).click()])
@@ -132,7 +134,7 @@ test('exports real audio, MIDI and a project that opens again', async ({ page })
   const file = await save('Project file')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: /^Project:/ }).click()
-  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'New project' }).click()
   await page.getByRole('button', { name: /^Project:/ }).click()
   await page.locator('input[type=file][aria-label="Open a project or MIDI file"]').setInputFiles(file.path)
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -183,4 +185,90 @@ test('the flat panel shows its keys without scrolling', async ({ page }) => {
   await openFlat(page)
   const [keys, box] = await page.evaluate(() => ['.flat-wrap .keys', '.flat-wrap'].map((q) => document.querySelector(q)!.getBoundingClientRect().bottom))
   expect(keys).toBeLessThanOrEqual(box + 1)
+})
+
+/** The loudest the output meter shows for a while. */
+const loudest = (page: Page, ms: number) => page.evaluate((ms) => new Promise<number>((done) => {
+  let most = 0
+  const end = performance.now() + ms, look = () => { most = Math.max(most, Number(document.querySelector<HTMLCanvasElement>('.meter canvas')!.dataset.level ?? 0)); performance.now() < end ? setTimeout(look, 20) : done(most) }
+  look()
+}), ms)
+const noCount = async (page: Page) => { await page.getByRole('button', { name: 'Metronome and time signature' }).click(); await page.getByLabel('Count-in').selectOption('0'); await page.keyboard.press('Escape') }
+for (const how of ['the first visit', 'a new project', 'a new project after a reload'] as const) test(`Record is silent on ${how}, until somebody plays`, async ({ page }) => {
+  await openFlat(page, how === 'the first visit' ? './' : './#demo')
+  if (how !== 'the first visit') await menu(page, 'New project')
+  if (how === 'a new project after a reload') { await page.goto('./'); await page.reload() }
+  await expect(page.locator('.proj')).toContainText('Untitled')
+  await turnOn(page)
+  await page.getByRole('button', { name: 'Record notes' }).click()
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+  expect(await loudest(page, 3000)).toBeLessThan(0.001)
+  await page.keyboard.down('a')
+  await heard(page)
+  await page.keyboard.up('a')
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  // What was played is there, and nothing else, in any part.
+  await expect(page.locator('.proj')).toContainText(/Saved|Saving/)
+  await view(page, 'Sequence')
+  await expect(page.locator('.roll [data-id]')).toHaveCount(1)
+})
+
+const takes = async (page: Page, hear: string, notes: string) => {
+  await page.getByRole('button', { name: 'Recording', exact: true }).click()
+  await page.getByLabel('Hear', { exact: true }).selectOption({ label: hear })
+  await page.getByLabel('Notes already there').selectOption({ label: notes })
+  await page.keyboard.press('Escape')
+}
+test('over a song, Record says what plays along, and can leave it out and keep it', async ({ page }) => {
+  await openFlat(page)
+  await turnOn(page)
+  await noCount(page)
+  await page.getByRole('button', { name: 'Record notes' }).click()
+  await expect(page.getByText(/other instruments play along/)).toBeVisible()
+  await heard(page)
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  // To the very end of the echoes, so that nothing below can come from them.
+  await expect.poll(() => level(page), { timeout: 20000 }).toBe(0)
+  await takes(page, 'Only what I play', 'Keep, add mine')
+  await view(page, 'Sequence')
+  const notes = page.locator('.roll [data-id]'), before = await notes.count()
+  expect(before).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Record notes' }).click()
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+  expect(await loudest(page, 2500)).toBeLessThan(0.001)
+  await page.keyboard.press('g', { delay: 150 })
+  await heard(page)
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(notes).toHaveCount(before + 1)
+  // The song is whole again.
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await heard(page)
+})
+test('Record replaces notes only once something is played, and a new pattern leaves them alone', async ({ page }) => {
+  await openFlat(page)
+  await turnOn(page)
+  await noCount(page)
+  await view(page, 'Sequence')
+  const notes = page.locator('.roll [data-id]'), before = await notes.count(), rec = page.getByRole('button', { name: 'Record notes' }), stop = page.getByRole('button', { name: 'Stop', exact: true })
+  await takes(page, 'Only this instrument', 'Replace with mine')
+  await rec.click()
+  await page.waitForTimeout(700)
+  await stop.click()
+  await expect(notes).toHaveCount(before)
+  await rec.click()
+  await page.waitForTimeout(400)
+  await page.keyboard.press('g', { delay: 120 })
+  await stop.click()
+  await expect(notes).toHaveCount(1)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(notes).toHaveCount(before)
+  await takes(page, 'Only this instrument', 'Use a new pattern')
+  await rec.click()
+  await page.waitForTimeout(400)
+  await page.keyboard.press('g', { delay: 120 })
+  await stop.click()
+  await expect(notes).toHaveCount(1)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(notes).toHaveCount(before)
 })

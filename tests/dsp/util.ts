@@ -1,10 +1,11 @@
 import { BLOCK } from '../../src/dsp/math.ts'
 import { Rack } from '../../src/dsp/rack.ts'
-import { type Project, newProject } from '../../src/project/schema.ts'
+import type { Project } from '../../src/project/schema.ts'
+import { four } from '../four.ts'
 
 export const RATE = 48000
 export function rig(edit: (p: Project) => void = () => {}, params: Record<string, number> = {}) {
-  const project = newProject()
+  const project = four()
   Object.assign(project.parts[0].params, params)
   edit(project)
   return new Rack(RATE, project)

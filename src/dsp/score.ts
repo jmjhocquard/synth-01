@@ -29,11 +29,14 @@ export interface Lane {
   smooth: boolean
 }
 export interface Pattern {
+  name?: string
   length: number
   notes: Note[]
   lanes: Lane[]
 }
 export interface PartScore {
+  /** Its seat in the engine, and what chance is drawn from. It stays with the instrument when the order changes. Absent means its place in the list. */
+  slot?: number
   params: Record<string, number>
   cables: Cable[]
   patterns: Pattern[]
@@ -69,7 +72,11 @@ export interface Score {
   parts: PartScore[]
 }
 
-export const PARTS = 4
+/** Most instruments in one project. Eight with chords fit on a modest computer; see docs/ARCHITECTURE.md. */
+export const MAX_PARTS = 8
+/** Instruments are called by their place in the list. */
+export const LETTERS = 'ABCDEFGH'
+export const slotOf = (s: { readonly parts: readonly { readonly slot?: number }[] }, i: number) => s.parts[i]?.slot ?? i
 export const songSteps = (s: Pick<Score, 'scenes'>) => s.scenes.reduce((n, x) => n + x.steps, 0)
 /** Swing 0.5 is straight; 0.66 is triplet feel. Warps a position inside its pattern. */
 export function swung(step: number, swing: number): number {

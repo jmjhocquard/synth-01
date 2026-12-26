@@ -50,15 +50,17 @@ export const test = base.extend<{ problems: string[] }, { browser: Browser }>({
 })
 export { expect }
 
-/** Opens the app without WebGL work: the browser is told it has no WebGL, so the flat panel takes over. */
-export async function openFlat(page: Page) {
+/** Most tests need music, so they open the demo song, which a first visit does not. Opens the app without WebGL work: the browser is told it has no WebGL, so the flat panel takes over. */
+export async function openFlat(page: Page, at = './#demo') {
   await page.addInitScript(() => {
     const real = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
       return kind.startsWith('webgl') ? null : (real as (...a: unknown[]) => unknown).call(this, kind, ...rest)
     } as typeof real
   })
-  await page.goto('./')
+  // The same address with a # in it would not load the page again.
+  if (page.url().endsWith(at.slice(1))) await page.reload()
+  else await page.goto(at)
   // A small screen opens on the display and loads the instrument's picture only when asked.
   const small = await page.evaluate(() => matchMedia('(max-width: 900px), (max-height: 480px)').matches)
   await expect(page.locator(small ? '.screen' : '.flat-note')).toBeVisible({ timeout: 30000 })
@@ -82,6 +84,9 @@ export async function turnOn(page: Page) {
   await page.getByRole('button', { name: 'Turn on sound' }).click()
   await expect(page.locator('.mute').first()).toHaveAttribute('data-sound', 'running')
 }
+
+/** On a wide screen, brings the panel with this name to the front of the place it shares. */
+export const tab = (page: Page, name: string) => page.locator('.panel-tabs').getByRole('button', { name, exact: true }).click()
 
 /** Phones show one section of Sequence at a time. */
 export const section = (page: Page, name: string) => page.getByRole('navigation', { name: 'Sections of Sequence' }).getByRole('button', { name, exact: true }).tap()

@@ -1,10 +1,11 @@
 import {
   Box3, type BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, type Group, InstancedMesh, LinearMipmapLinearFilter, type Material, Matrix4, Mesh,
-  MeshBasicMaterial, type MeshStandardMaterial, type Object3D, Quaternion, SRGBColorSpace, Vector3,
+  MeshBasicMaterial, type MeshStandardMaterial, type Object3D, Quaternion, SRGBColorSpace, type Texture, Vector3,
 } from 'three'
 import { MODULES, PARAMS, mustParam } from '../spec/instrument.ts'
 import { toNorm } from '../spec/values.ts'
 import { DISPLAY_H, DISPLAY_W } from '../ui/display.ts'
+import { MAKES, wearSurface } from './surface.ts'
 
 /** Half the travel of a knob, radians. */
 export const SWEEP = (135 * Math.PI) / 180
@@ -128,6 +129,11 @@ export class InstrumentModel {
   /** Puts the instrument in the colours of a skin. What the skin does not name goes back to how it was modelled. */
   wear(skin: Readonly<Record<string, string>>) {
     for (const [name, f] of this.finish) if (skin[name]) f.material.color.set(skin[name]); else f.material.color.copy(f.modelled)
+  }
+  /** Gives the materials the grain and traces of real ones. */
+  roughen(map: Texture) {
+    this.owned.push(map)
+    for (const [name, f] of this.finish) if (MAKES[name]) wearSurface(f.material, MAKES[name], map)
   }
   private layerOf(o: Object3D): Object3D {
     for (let p: Object3D | null = o; p; p = p.parent) if (nameOf(p).startsWith('layer:')) return p

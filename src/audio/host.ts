@@ -24,6 +24,8 @@ export interface Rendered {
   bytes: Uint8Array<ArrayBuffer>
   seconds: number
   peak: number
+  /** How far the limiter came down, as a gain; 1 when it had nothing to do. */
+  held: number
 }
 
 /** One background thread and the jobs waiting on it. */
@@ -84,6 +86,8 @@ class AudioHost {
   onEnded: () => void = () => {}
   onPreviewed: (id: number) => void = () => {}
   private node: AudioWorkletNode | null = null
+  /** A recording that is listened to as it is, beside the instrument. */
+  private ear: { node: AudioBufferSourceNode; gain: GainNode; from: number; frames: number; loop: boolean; speed: number; at: number } | null = null
   private watchers = new Set<() => void>()
   private frames = new Set<() => void>()
   /** Samples and live recordings. Never cancelled, so stopping an export cannot lose a take. */
@@ -158,6 +162,7 @@ class AudioHost {
     node.connect(this.probe, 1)
   }
   private close() {
+    this.hush()
     this.node = this.scope = this.probe = this.bus = null
     this.teleCount = 0
     this.tele = new Float32Array(TELE.params + PARAMS.length)
@@ -196,6 +201,48 @@ class AudioHost {
     }
     this.life.note(`test sound measured ${top.toFixed(3)} on the output bus`)
     return top
+  }
+  /**
+   * Plays a stretch of a recording as it is, past the instrument and its effects, so it is in no recording and no export. Needs a running
+   * context. A new one takes the place of the last; `ended` is only called for one that came to its end by itself.
+   */
+  listen(data: readonly Float32Array[], rate: number, o: { from: number; to: number; loop?: boolean; level: number }, ended: () => void): boolean {
+    this.hush()
+    const ctx = this.ctx, from = Math.max(0, Math.round(o.from)), to = Math.min(data[0]?.length ?? 0, Math.round(o.to)), n = to - from
+    if (!ctx || !this.bus || n < 1) return false
+    // Browsers must take buffers from 8 to 96 kHz. Others are played as one of those, at the speed that makes up for it.
+    const as = Math.min(96000, Math.max(8000, rate)), buffer = new AudioBuffer({ length: n, numberOfChannels: Math.min(2, data.length), sampleRate: as })
+    for (let c = 0; c < buffer.numberOfChannels; c++) buffer.getChannelData(c).set(data[c].subarray(from, to))
+    const node = new AudioBufferSourceNode(ctx, { buffer, loop: !!o.loop, playbackRate: rate / as }), gain = new GainNode(ctx, { gain: 0 }), t = ctx.currentTime + 0.01
+    // A stretch may begin and end anywhere in a wave: two milliseconds keep that from clicking.
+    gain.gain.setValueAtTime(0, t)
+    gain.gain.linearRampToValueAtTime(o.level, t + 0.002)
+    if (!o.loop && n / rate > 0.004) { gain.gain.setValueAtTime(o.level, t + n / rate - 0.002); gain.gain.linearRampToValueAtTime(0, t + n / rate) }
+    node.connect(gain).connect(this.bus)
+    const ear = { node, gain, from, frames: n, loop: !!o.loop, speed: rate, at: t }
+    node.onended = () => { gain.disconnect(); if (this.ear === ear) { this.ear = null; ended() } }
+    this.ear = ear
+    node.start(t)
+    return true
+  }
+  /** Ends it within some milliseconds. */
+  hush() {
+    const e = this.ear
+    this.ear = null
+    if (!e) return
+    const t = e.gain.context.currentTime
+    try {
+      e.gain.gain.cancelScheduledValues(t)
+      e.gain.gain.setTargetAtTime(0, t, 0.004)
+      e.node.stop(t + 0.03)
+    } catch { e.gain.disconnect() }
+  }
+  /** The frame of the recording that is heard at this moment, or -1. */
+  listening(): number {
+    const e = this.ear
+    if (!e || !this.ctx) return -1
+    const n = Math.max(0, (this.ctx.currentTime - this.latency - e.at) * e.speed)
+    return e.from + (e.loop ? n % e.frames : Math.min(n, e.frames))
   }
   send(m: ToKernel) {
     this.node?.port.postMessage(m)

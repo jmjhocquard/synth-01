@@ -253,6 +253,7 @@ def io_sockets():
 
 
 IO_W, IO_H, IO_Z = 278.0, 40.0, 42.0
+SEAM_Z = 98.0                           # joint of the two sheets of the rear wall
 IEC_D, ROCKER_D = 22.0, 18.0            # depth of the mains inlet and switch behind the plate
 
 
@@ -298,14 +299,19 @@ def chassis():
     zb, top = BASE_Z + 4.0, wall_top()
     vz, sx, sz = top - 58, W / 2 - 8, (22, top - 18)              # vent centre, screw places
     a, e = -W / 2 + .4, W / 2 - .4
+    # two sheets, one above the other, with a shadow gap between them and a strip behind it that both are screwed to
+    screws = [(x, z) for x in (-sx, sx) for z in sz] + [(x, SEAM_Z + d) for x in (-104, 104) for d in (-7, 7)]
     holes = [(rrect(IO_W + .6, IO_H + .6, 3.2, 0, IO_Z, 4), .5, None)]
+    vents = []
     for side in (-1, 1):
-        holes += [(rrect(2.6, 42, 1.29, side * (150 + i * 6.4), vz, 3), .5, None) for i in range(20)]
-    holes += [(circle(2.55, 18, x, z), .35, None) for x in (-sx, sx) for z in sz]
-    b.plate(([(a, zb), (e, zb), (e, top), (a, top)], [.8, 0, 0, 0]), holes, 'Cream', t=2.0, xf=stand, uv=lambda p, q: atlas.rear(p, q))
-    for x in (-sx, sx):
-        for z in sz:
-            hex_screw(b, x, z, -.12, SCREW_R, xf=stand, dark='Charcoal')
+        vents += [(rrect(2.6, 42, 1.29, side * (150 + i * 6.4), vz, 3), .5, None) for i in range(20)]
+    for x, z in screws:
+        (holes if z < SEAM_Z else vents).append((circle(2.55, 18, x, z), .35, None))
+        hex_screw(b, x, z, -.12, SCREW_R, xf=stand, dark='Charcoal')
+    for lo, hi, rims, cut in ((zb, SEAM_Z - .7, [.8, 0, .25, 0], holes), (SEAM_Z + .7, top, [.25, 0, 0, 0], vents)):
+        b.plate(([(a, lo), (e, lo), (e, hi), (a, hi)], rims), cut, 'Cream', t=2.0, xf=stand, uv=lambda p, q: atlas.rear(p, q))
+    b.box(LUG + 8 - W / 2, SEAM_Z - 12, -3.6, W / 2 - LUG - 8, SEAM_Z + 12, -2.05, 'Charcoal', xf=stand)
+    rating_plate(b, stand)
     for side in (-1, 1):                                  # filter pads held against the wall behind the vents
         b.box(side * 211 - 67, vz - 25, -4.5, side * 211 + 67, vz + 25, -2.05, 'Charcoal', xf=stand)
         for x in (-63.5, 63.5):
@@ -318,6 +324,16 @@ def chassis():
             b.lathe([(9.0, 0), (10.6, .8), (11.0, 2.0), (11.0, BASE_Z)], 'Charcoal', 28, cap0=True, xf=T(x, y))
     cheeks(b)
     return b
+
+
+def rating_plate(b, xf):
+    """What every mains instrument carries on its back, riveted on."""
+    x, z, w, h = layout.RATING
+    M = xf @ T(0, 0, .7)
+    b.plate(rrect(w, h, 2.0, x, z, 4), [], 'Charcoal', t=.7, rim=.25, xf=M)
+    for side in (-1, 1):
+        b.lathe([(1.5, 0), (1.35, .45), (.8, .75), (.1, .8)], 'Steel', 14, xf=M @ T(x + side * (w / 2 - 4), z))
+    draw(b, layout.rating_print(), xf=M)
 
 
 def io_plate(b, xf):

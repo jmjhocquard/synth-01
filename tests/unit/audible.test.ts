@@ -4,11 +4,12 @@ import { renderJob } from '../../src/audio/render.ts'
 import { DEMOS } from '../../src/content/demos.ts'
 import { PRESETS } from '../../src/content/presets.ts'
 import { USER_SAMPLE } from '../../src/dsp/samples.ts'
-import { type Project, newProject } from '../../src/project/schema.ts'
+import type { Project } from '../../src/project/schema.ts'
 import { wire } from '../dsp/rigs.ts'
+import { four } from '../four.ts'
 
 const one = (edit: (p: Project) => void = () => {}) => {
-  const p = newProject()
+  const p = four()
   p.parts[0].patterns[0].notes = [{ id: 1, start: 0, length: 2, pitch: 60, velocity: 0.8, accent: false, probability: 1 }]
   edit(p)
   return p
@@ -22,7 +23,7 @@ const CASES: [string, (p: Project) => void, RegExp][] = [
   ['notes that never get their chance', (p) => { p.parts[0].patterns[0].notes[0].probability = 0 }, /chance/],
   ['the song volume at zero', (p) => { p.volume = 0 }, /song volume/],
   ['a muted part', (p) => { p.parts[0].mute = true }, /muted/],
-  ['another part on solo', (p) => { p.parts[1].solo = true }, /solo/],
+  ['another part on solo', (p) => { p.parts[1].solo = true }, /another instrument is on solo/],
   ['the mixer level at zero', (p) => { p.parts[0].level = 0 }, /level in the mixer/],
   ['the output knob at zero', (p) => { p.parts[0].params['master.volume'] = 0 }, /output volume/],
   ['the amplifier at zero', (p) => { p.parts[0].params['vca.level'] = 0 }, /amplifier/],
@@ -46,7 +47,7 @@ describe('silent exports', () => {
     const p = one((x) => { x.parts[0].mute = true; x.parts[1].solo = true })
     expect(whySilent(p, 0)).toEqual([])
     expect(level(p, 0)).toBeGreaterThan(0.01)
-    expect(whySilent(p, 1).join()).toMatch(/Part B: it has no notes/)
+    expect(whySilent(p, 1).join()).toMatch(/Instrument B: it has no notes/)
   })
   it('finds the way through unusual patches', () => {
     expect(whySilent(one((p) => { p.parts[0].params['mixer.a'] = 0; p.parts[0].cables = wire('oscB.out>vca.in') }), -1)).toEqual([])

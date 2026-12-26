@@ -1,4 +1,4 @@
-import { expect, heard, level, openFlat, test, turnOn, view } from './app.ts'
+import { expect, heard, level, openFlat, tab, test, turnOn, view } from './app.ts'
 
 const hands = (page: import('@playwright/test').Page, name: string) => page.locator('.quick-bar').getByRole('button', { name, exact: true }).click()
 test('a macro turns what it reaches, takes in another control, and says what it does', async ({ page }) => {
@@ -52,7 +52,7 @@ test('snapshots are kept, come back, glide, and can be renamed and deleted', asy
   await expect(snap(1)).toHaveAttribute('aria-pressed', 'false')
   await keep.click()
   await snap(1).click()
-  await expect(page.locator('.screen-name')).toContainText('Late stage')
+  await expect(page.locator('.screen-name')).toContainText('Late stage piano')
   await page.getByLabel('Arrive').selectOption('1')
   await snap(2).click()
   await expect(snap(2)).toHaveAttribute('aria-pressed', 'true')
@@ -97,6 +97,7 @@ test('the arpeggiator is shown wherever it is on, and Stop ends an arpeggio held
 test('the mixer shows the level that is really there', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
+  await tab(page, 'Mixer')
   const levels = page.locator('.mixer .level b')
   await expect(levels).toHaveText(['silent', 'silent', 'silent', 'silent', 'silent'])
   await turnOn(page)
@@ -114,7 +115,7 @@ test('a pattern chosen while playing waits for the next bar, and Stop forgets it
   // Silent: chosen at once.
   await box.getByRole('button', { name: /^Pattern 3/ }).click()
   await expect(box.getByRole('button', { name: /^Pattern 3/ })).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('switch', { name: 'All parts' }).check()
+  await page.getByRole('switch', { name: 'All instruments' }).check()
   // Slow, so that a busy machine can press within one bar.
   await page.getByLabel('Tempo', { exact: true }).fill('40')
   await page.getByLabel('Tempo', { exact: true }).press('Enter')

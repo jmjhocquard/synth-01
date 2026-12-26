@@ -1,5 +1,64 @@
 # Changelog
 
+## Unreleased
+
+### Starting and recording
+- The first visit opens an empty project with an electric piano, not a song. Nothing plays until you do. **Hear a demo song** opens one.
+- A new project is still there after a reload, even before its first note. It used to give way to the song from before.
+- Recording over music tells how many other instruments play along. Beside the record button you choose what you hear: all instruments, only this instrument, or only what you play. The notes already there can stay, be replaced from your first note on, or be left alone in favour of a new pattern.
+
+### Instruments
+- A project holds one to eight instruments, A to H, instead of always four. A new one starts with the electric piano alone; the plus sign beside the letters adds more. Songs from before keep their four, and sound the same.
+- In the mixer, every instrument can be named, duplicated with its patterns, moved, and deleted, also while the song plays. Undo takes each of these back.
+- When the order changes, held notes, recording, automation and scenes stay with their instrument.
+- Keys 1 to 8 choose an instrument. The chosen one says that it plays and records.
+- An instrument that is silent costs almost nothing. A warning appears when the device cannot keep up, and says what helps.
+- WAV export of chosen instruments, or of one file for each. In 32-bit these add up to the mix before the limiter.
+- MIDI files with up to eight tracks and 128 bars open, and the names of instruments are kept both ways.
+- Projects with more than four instruments or eight patterns cannot be opened in version 2.2, which says so. All others can.
+
+### Patterns
+- Up to 32 patterns for each instrument, made as they are needed, instead of eight slots.
+- Patterns have names, and can be added, duplicated, moved and deleted. Scenes follow, and Undo takes each of these back.
+- Which pattern is open, which plays, which waits for the bar and which is empty can be told apart without colours.
+
+### Keyboard
+- All 128 notes can be played, with the letters and on every screen. The piano roll shows them all.
+- The range above the keys, C3 to D4 for instance, opens the keyboard on the whole screen: up to two rows, three sizes of keys, and a map of all notes to move along.
+- The keys show the letters that play them. AZERTY, QWERTY and QWERTZ are found out from the browser, the language or the keys you press, and can be chosen. C and V change the velocity, and a button turns playing with letters off.
+
+### Panels
+- On a wide screen, every view is made of panels that can be resized, moved, folded, closed, put together as tabs, floated over the page or made to fill it, with the mouse, a finger or the keyboard alone. The button **Panels** opens any panel in any view, and brings the first layout back.
+- **Studio**, a fifth view for wide screens, has sounds, controls, notes and mixer side by side. Layouts of your own can be saved under a name.
+- In Sequence, the piano roll now stands under the steps without scrolling. Mixer, Automation and Song are beside it as tabs.
+- Moving a layout is never lost: it is kept also when the page is closed at once, and two open tabs do not undo each other's layouts.
+- A tick beside the project's name says that it is saved, where there is no room for the word.
+
+### Sound
+- Turning Drive in the filter, Amount in the distortion, Depth in the chorus and the phaser, Feedback in the phaser, Size in the reverb or Velocity amount in the VCA no longer crackles. These moved in small steps, one for every 32 samples; now they glide.
+- Record no longer starts with four clicks. The count-in is off until you choose one, beside the metronome.
+
+### Knobs, wheels and the 3D view
+- Bend and Mod wheel stand beside the keys as two ribbed wheels wherever there is room. They move from where they are, one finger each, while other fingers play.
+- With Shift, the mouse moves a slider slowly from where it stands. A double click on a slider brings its default back.
+- Knobs have a grooved rim that turns with the value, instead of a cap that shrank like a pushed button. The value stands next to the hand with a mouse too.
+- In Settings, knobs can follow a hand going round them. Shift makes the arrow keys finer, as it does for the mouse, and Page Up and Page Down make bigger steps.
+- Whenever the 3D camera is near something, **Whole instrument** says where it is and brings the full view back. Escape does the same.
+- A module seen from near stands clear of the buttons over the picture, so the names of its jacks can be read.
+
+### Library
+- One library with eight places, each a press away from the others: sounds, phrases, rhythms, motion, songs, projects, new and lessons.
+- 24 phrases and 17 rhythms, drawn from their notes, to add to a pattern, to replace it or to put in an empty one. Each says beforehand what it would change, and Undo takes it back.
+- Twelve ready movements for filter, loudness, space and stereo. They say what they replace.
+- Four sets of instruments ready to play, without notes, and a soft drum kit.
+- 25 sounds have clearer names. Projects and searches with the old names still find them.
+- The songs are closer to each other in loudness.
+
+### Look
+- The modules use the room they have: envelopes grow beside the filter, the dark editors fill their panels, and the names of the four stages stand on end at the side.
+- Keys under a module are taller on upright phones and tablets.
+- With the high-contrast colours of the system, the wheels, the lines between panels and the keys of the piano roll can be seen.
+
 ## 2.2.1 (MK II), 2026-12-26
 
 The first version of 2.2 on the public site, with everything listed under 2.2.0. The tag `v2.2.0` stands on the commit of its own preview, for which GitHub Pages keeps serving the preview's files, so that version was never online. The instrument is the same; the publishing workflow now refuses such a tag, and one test leaves a busy machine more time.

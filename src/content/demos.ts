@@ -1,10 +1,10 @@
 import type { Pattern, Scene } from '../dsp/score.ts'
 import { NOTE_NAMES, SCALES, type ScaleId } from '../music/theory.ts'
-import { type Project, type ProjectPart, newProject } from '../project/schema.ts'
+import { type Project, type ProjectPart, emptyPattern, newProject } from '../project/schema.ts'
 import { drums, hits, lane, line, roots, slurred, spelled } from './notation.ts'
 import { presetById } from './presets.ts'
 
-const voice = (preset: string, name: string, level: number, pan: number, patterns: Pattern[], over: Record<string, number> = {}): ProjectPart => {
+export const voice = (preset: string, name: string, level: number, pan: number, patterns: Pattern[], over: Record<string, number> = {}): ProjectPart => {
   const p = presetById.get(preset)!
   return { name, params: { ...p.params, ...over }, cables: p.cables.map((c) => ({ ...c })), patterns, active: 0, level, pan, mute: false, solo: false, sampleKey: null, sampleName: null }
 }
@@ -13,11 +13,18 @@ const song = (name: string, notes: string, o: Partial<Project>, parts: ProjectPa
   ...newProject(name), notes, mode: 'song', loopSong: true, ...o, parts, scenes: scenes.map(([steps, patterns]): Scene => ({ steps, patterns })),
 })
 
+/** An empty project with an electric piano to play at once. No notes: Play and Record are silent until somebody writes or plays some. */
+export function starter(): Project {
+  const p = newProject()
+  return { ...p, parts: [voice('stage', 'Late stage piano', 0.8, 0, [emptyPattern()]), ...p.parts.slice(1)] }
+}
+
 export interface Demo {
   id: string
   style: string
   about: string
-  /** What is worth looking at or changing in it. */
+  /** What to listen for, and what is worth looking at or changing. */
+  listen: string
   look: string
   /** Of a piece that is not new. Every arrangement was made for SYNTH-01. */
   after?: string
@@ -40,9 +47,10 @@ const prelude = (bar: (n: string[], i: number) => string) => Array.from({ length
 export const DEMOS: readonly Demo[] = [
   {
     id: 'lanterns', style: 'Lo-fi', about: 'Electric piano, glass and a lazy kit.',
+    listen: 'The glass answers in the holes that the electric piano leaves, and the drummer drags a little.',
     look: 'The swing is at 58%. Pull it down in Sequence and hear the drummer sit up.',
     build: () => song('Paper Lanterns', NOTES, { tempo: 92, swing: 0.58, key: 2, scale: 'dorian', seed: 7 }, [
-      voice('stage', 'Late stage', 0.78, -0.12, [
+      voice('stage', 'Late stage piano', 0.78, -0.12, [
         line('0:f4+a4+c5+e5/5@.62 7:f4+a4+c5/1@.4 10:a4+c5+e5/4@.55 | 0:f4+a4+b4+d5/5@.6 7:f4+b4/1@.38 10:f4+a4+d5/5@.52 | 0:f4+a4+c5+d5/6@.62 10:d4+f4+a4+c5/4@.5 | 0:e4+g4+a4+d5/7@.6 8:e4+g4+a4+c#5/7@.55'),
         line('0:f4+a4+c5+e5/3@.6 3:f4+c5/1@.38 6:a4+c5+g5/3@.58 11:f4+a4+e5/4@.52 | 0:f4+a4+b4+d5/3@.6 6:g4+b4+d5+f5/4@.6 12:f4+a4+d5/3@.46 | 0:d4+f4+a4+c5/6@.6 8:f4+a4+d5+f5/5@.6 14:f4+a4/1@.4 | 0:e4+g4+a4+d5/5@.6 6:e4+g4+c#5+e5/8@.62'),
         line('0:f4+a4+c5+e5/15@.5 | 0:f4+a4+b4+d5/15@.48 | 0:f4+a4+c5+d5/15@.48 | 0:e4+g4+a4+d5/15@.46'),
@@ -69,12 +77,13 @@ export const DEMOS: readonly Demo[] = [
   },
   {
     id: 'nightbus', style: 'House', about: 'Plucks, a pumping pad and four on the floor.',
+    listen: 'The pad ducks under every kick, so the whole room seems to breathe in time.',
     look: 'The plucks get brighter from scene to scene: that is the Cutoff lane under Automation.',
     build: () => {
       const pluck = line('0:a3+e4/1@.8 2:c4/1@.5 3:e4/1@.62 5:a4/1@.7 6:e4/1@.48 8:c5/1@.78 10:a4/1@.52 11:e4/1@.6 13:c4/1@.64 14:b4/1@.55 | 0:a3+f4/1@.8 2:c4/1@.5 3:f4/1@.62 5:a4/1@.7 6:f4/1@.48 8:c5/1@.78 10:a4/1@.52 11:f4/1@.6 13:c4/1@.64 14:e5/1@.58 | 0:g3+e4/1@.8 2:c4/1@.5 3:e4/1@.62 5:g4/1@.7 6:e4/1@.48 8:c5/1@.78 10:g4/1@.52 11:e4/1@.6 13:d4/1@.64 14:g4/1@.55 | 0:g3+d4/1@.8 2:b3/1@.5 3:d4/1@.62 5:g4/1@.7 6:d4/1@.48 8:b4/1@.78 10:g4/1@.52 11:d4/1@.6 13:b3/1@.64 14:d5/1@.6')
-      return song('Night Bus', NOTES, { tempo: 118, swing: 0.52, key: 9, scale: 'minor', seed: 21 }, [
+      return song('Night Bus', NOTES, { tempo: 118, volume: 0.71, swing: 0.52, key: 9, scale: 'minor', seed: 21 }, [
         voice('nightbus', 'Bus window', 0.78, 0.08, [lane(pluck, 'filter.cutoff', 0.32, 0.55), lane(pluck, 'filter.cutoff', 0.5, 0.62), lane(pluck, 'filter.cutoff', 0.56, 0.36)]),
-        voice('reese', 'Slow collision', 0.92, 0, [
+        voice('reese', 'Slow collision bass', 0.92, 0, [
           line('2:a1/1.6@.8 6:a1/1.6@.7 10:a1/1.6@.8 14:a2/1.2@.62 | 2:f1/1.6@.8 6:f1/1.6@.7 10:f1/1.6@.8 14:f2/1.2@.62 | 2:c2/1.6@.8 6:c2/1.6@.7 10:c2/1.6@.8 14:g1/1.2@.62 | 2:g1/1.6@.8 6:g1/1.6@.7 10:g1/1.6@.8 13:b1/1@.6 14:g2/1.4@.66'),
           line('0:a1/15@.7 | 0:f1/15@.7 | 0:c2/15@.7 | 0:g1/15@.7'),
         ], { 'filter.cutoff': 520 }),
@@ -93,8 +102,9 @@ export const DEMOS: readonly Demo[] = [
   },
   {
     id: 'glass', style: 'Ambient', about: 'Choir grains, felt piano and a low sine.',
+    listen: 'Nothing marks the beat. The piano notes come late, and the choir moves under them only every two bars.',
     look: 'Solo Slow glass and move Position and Spray in Shape.',
-    build: () => song('Slow Glass', NOTES, { tempo: 66, volume: 0.92, swing: 0.5, key: 4, scale: 'lydian', seed: 3 }, [
+    build: () => song('Slow Glass', NOTES, { tempo: 66, volume: 1, swing: 0.5, key: 4, scale: 'lydian', seed: 3 }, [
       voice('cloud', 'Slow glass', 0.64, 0, [
         line('0:e3+b3+g#4/30@.6 | | 0:c#3+g#3+e4/30@.6'),
         line('0:a2+e3+c#4/30@.6 | | 0:b2+f#3+d#4/30@.6'),
@@ -110,12 +120,13 @@ export const DEMOS: readonly Demo[] = [
   },
   {
     id: 'basement', style: 'Acid', about: 'A sliding acid bass whose filter opens over the song, dub chords and a dirty kit.',
+    listen: 'Two figures of two bars are all the bass ever plays. What changes is how far the filter lets them out.',
     look: 'Notes that overlap slide, accented ones bite. Change either in the piano roll.',
     build: () => {
       const run = line('0:a1/1@.9! 2:a1/1@.6 3:a2/1.3@.7 4:a1/1@.6 6:bb1/1@.7 7:a1/2.2@.6 9:a2/1@.8! 10:g1/1@.6 12:a1/1@.7 13:c2/1.3@.7 14:bb1/1.3@.7 15:a1/1@.6 | 0:a1/1@.9! 2:a1/1@.6 3:e2/1.3@.7 4:a1/1@.6 6:g2/1.3@.72 7:a2/1@.7 9:bb1/2.2@.8! 11:a1/1@.6 12:a1/2@.6*3 14:d2/1.3@.7 15:c2/1@.66', 32)
       const talk = line('0:a1/1@.9! 1:a2/1@.5 3:a1/1.3@.7 4:c2/1@.7 6:a1/1@.6 7:bb2/1.3@.76 8:a2/1.3@.8! 9:e2/1@.6 11:a1/1@.6 12:g1/1.3@.7 13:a1/1@.6 14:a2/2@.6*4 | 0:a1/1@.9! 2:bb1/1.3@.7 3:c2/1.3@.7 4:d2/1@.72 6:a1/1@.6 8:a1/1@.8! 9:a2/1.3@.7 10:g2/1.3@.7 11:e2/1.3@.7 12:bb1/1.3@.76 13:a1/1@.6 15:a1/1@.5', 32)
       return song('Wet Basement', NOTES, { tempo: 128, swing: 0.53, key: 9, scale: 'phrygian', seed: 303 }, [
-        voice('squelch', 'Wet cardboard', 0.8, 0, [lane(run, 'filter.cutoff', 0.26, 0.38), lane(talk, 'filter.cutoff', 0.4, 0.5), lane(run, 'filter.cutoff', 0.52, 0.42), lane(talk, 'filter.cutoff', 0.46, 0.62)]),
+        voice('squelch', 'Wet cardboard acid', 0.8, 0, [lane(run, 'filter.cutoff', 0.26, 0.38), lane(talk, 'filter.cutoff', 0.4, 0.5), lane(run, 'filter.cutoff', 0.52, 0.42), lane(talk, 'filter.cutoff', 0.46, 0.62)]),
         voice('concrete', 'Concrete kit', 0.62, 0, [
           drums({ kick: 'X--- X--- X--- X---', hat: '--x- --x- --x- --xo' }),
           drums({ kick: 'X--- X--- X--- X--r', clap: '---- X--- ---- X---', open: '--x- --x- --x- --x-', hat: 'o--o o--o o--o o--2' }),
@@ -126,7 +137,7 @@ export const DEMOS: readonly Demo[] = [
           line('6:a3+c4+e4+g4/1@.7 | | 6:bb3+d4+f4+a4/1@.62 | 14:a3+c4+e4+g4/1@.5'),
           line('3:a3+c4+e4+g4/1@.7 10:a3+c4+e4+g4/1@.45 | 6:g3+bb3+d4+f4/1@.62 | 3:bb3+d4+f4+a4/1@.7 10:bb3+d4+f4+a4/1@.45 | 6:g3+bb3+d4+f4/1@.6 14:a3+c4+e4/1@.5'),
         ]),
-        voice('change', 'Loose change', 0.42, -0.28, [
+        voice('change', 'Loose change clicks', 0.42, -0.28, [
           line('3:e5/0.6@.5 6:a5/0.6@.4?70 11:e5/0.6@.5 14:c6/1@.42?60*2', 16),
           line('1:a5/0.6@.4 3:e5/0.6@.5 5:c6/0.6@.36?60 7:a5/0.6@.46 10:e5/0.6@.5 13:g5/0.6@.4 14:a5/2@.42?70*5', 16),
         ]),
@@ -135,8 +146,9 @@ export const DEMOS: readonly Demo[] = [
   },
   {
     id: 'parade', style: 'Electro', about: 'Every drum is patched from oscillators and noise, beside a bass that says vowels.',
+    listen: 'The bass opens and closes its mouth in eighth notes while the drums, all home-made, keep the parade going.',
     look: 'Choose the kick and open Patch: one sine, one envelope.',
-    build: () => song('Tin Parade', NOTES, { tempo: 102, swing: 0.56, key: 7, scale: 'minor', seed: 12 }, [
+    build: () => song('Tin Parade', NOTES, { tempo: 102, volume: 0.72, swing: 0.56, key: 7, scale: 'minor', seed: 12 }, [
       voice('boom', 'Patched kick', 0.8, 0, [
         hits({ c3: 'X--- --x- ---x ----' }),
         hits({ c3: 'X--x --x- --x- ---- X--x ---- x-x- ----', g2: '---- ---- ---- --x- ---- --x- ---- x---' }, 32),
@@ -151,7 +163,7 @@ export const DEMOS: readonly Demo[] = [
         hits({ c4: 'x-o- x-o- x-o- x-o-' }),
         hits({ c4: 'xoo- x-o3 x-oo x-o- xoo- x-oo x-2- x-o-', c5: '---- ---- ---- --x- ---- ---- ---- --x-' }, 32),
       ]),
-      voice('lowtalk', 'Low talk', 0.8, 0, [
+      voice('lowtalk', 'Low talk bass', 0.8, 0, [
         line('0:g1/2.6@.85! 3:g1/0.8@.6 6:bb1/1.6@.72 8:c2/2.4@.76 11:bb1/1@.6 14:f1/1.6@.7 | 0:g1/2.6@.85! 3:g2/0.8@.6 6:f2/1.8@.72 8:d2/2.4@.76 11:c2/1.3@.62 12:bb1/3@.7', 32),
         line('0:eb2/2.6@.85! 3:eb2/0.8@.6 6:d2/1.6@.72 8:c2/2.4@.76 11:d2/1@.6 14:bb1/1.6@.7 | 0:c2/2.6@.85! 3:c2/0.8@.6 6:d2/1.8@.72 8:f2/3@.78 12:f#2/3@.74', 32),
         line('0:g1/14@.7 | 0:f1/6@.66 8:eb2/7@.66', 32),
@@ -160,6 +172,7 @@ export const DEMOS: readonly Demo[] = [
   },
   {
     id: 'ferry', style: 'Jazz', about: 'Reed piano chords, a sliding fretless bass and a bottle for a flute.',
+    listen: 'The bass slides into its notes, and the flute comes in once the piano has spoken.',
     look: 'Mute the flute and play your own line with Stay in key on.',
     build: () => song('Ferry Timetable', NOTES, { tempo: 84, swing: 0.62, key: 5, scale: 'major', seed: 5 }, [
       voice('reedbox', 'Reed box', 0.74, -0.14, [
@@ -185,23 +198,25 @@ export const DEMOS: readonly Demo[] = [
   },
   {
     id: 'relay', style: 'Experimental', about: 'Chance picks the notes, noise moves the filters and a kit is ground to dust.',
+    listen: 'No phrase comes back quite the same: soft clicks, a steel drone, and sparks from what was a drum kit.',
     look: 'Every note has a Chance. The dice fall the same way on every pass, so what you like stays.',
     build: () => {
       const cells = line('0:c3+eb3+g3+bb3/15.5@.6 | 0:c3+eb3+g3+bb3/15.5@.5 | 0:ab2+c3+eb3+g3/15.5@.6 | 0:ab2+c3+eb3+g3/11@.5')
       return song('Machine Room, Empty', NOTES, { tempo: 96, volume: 1, swing: 0.5, key: 0, scale: 'minor', seed: 96 }, [
-        voice('relay', 'Relay room', 0.6, 0.18, [lane(cells, 'filter.cutoff', 0.3, 0.6), lane(cells, 'filter.cutoff', 0.62, 0.4), line('0:c3+g3/6@.5 | 8:c3+bb3/5@.45 | | 4:ab2+eb3/8@.45')]),
-        voice('hull', 'Ship hull', 0.62, -0.06, [line('0:c2/30@.7 | | 0:ab1/30@.7'), line('0:f2/30@.7 | | 0:g1/30@.7')]),
-        voice('machineshop', 'Machine shop', 0.6, -0.2, [line('0:c4/14@.6 | 8:c4/6@.5 | 0:g3/14@.6 | 4:c4/3@.5 10:c5/5@.42?70'), line('0:c4/30@.55 | | 0:eb4/30@.55')]),
-        voice('grinder', 'Angle grinder', 0.4, 0.1, [line('8:c3/6@.6 | | 8:eb3/3@.55 12:c3/4@.6 |'), line('0:g3/3@.6 4:f3/3@.56 8:eb3/7@.62 | | 0:c3/2@.6*3 4:g2/11@.62 |')]),
+        voice('relay', 'Relay clicks', 0.69, 0.18, [lane(cells, 'filter.cutoff', 0.3, 0.6), lane(cells, 'filter.cutoff', 0.62, 0.4), line('0:c3+g3/6@.5 | 8:c3+bb3/5@.45 | | 4:ab2+eb3/8@.45')]),
+        voice('hull', 'Steel hull drone', 0.7, -0.06, [line('0:c2/30@.7 | | 0:ab1/30@.7'), line('0:f2/30@.7 | | 0:g1/30@.7')]),
+        voice('machineshop', 'Machine shop', 0.69, -0.2, [line('0:c4/14@.6 | 8:c4/6@.5 | 0:g3/14@.6 | 4:c4/3@.5 10:c5/5@.42?70'), line('0:c4/30@.55 | | 0:eb4/30@.55')]),
+        voice('grinder', 'Angle grinder', 0.46, 0.1, [line('8:c3/6@.6 | | 8:eb3/3@.55 12:c3/4@.6 |'), line('0:g3/3@.6 4:f3/3@.56 8:eb3/7@.62 | | 0:c3/2@.6*3 4:g2/11@.62 |')]),
       ], [[64, [2, -1, -1, -1]], [64, [2, 0, -1, -1]], [64, [0, 0, 0, -1]], [64, [1, 1, 0, 0]], [64, [0, 0, 1, 1]], [64, [2, 1, 1, -1]], [64, [1, 0, 0, 1]], [64, [0, 1, 0, 0]], [64, [2, 0, -1, -1]]])
     },
   },
   {
     id: 'coast', style: 'Synthwave', about: 'Octave bass, a string machine that never rests and a melody with the windows down.',
+    listen: 'The bass never stops running. The chords change over it, and the melody takes its time.',
     look: 'The bass is one bar written on eight roots. Move a bar up or down with the arrows in Sequence.',
     build: () => {
       const run = '0:r/1.5@.86 2:r/1.4@.58 4:R/1.4@.76 6:r/1.4@.58 8:r/1.5@.82 10:r/1.4@.58 12:R/1.4@.76 14:r/1.4@.62'
-      return song('Overnight Coast', NOTES, { tempo: 98, swing: 0.5, key: 2, scale: 'minor', seed: 84 }, [
+      return song('Overnight Coast', NOTES, { tempo: 98, volume: 0.73, swing: 0.5, key: 2, scale: 'minor', seed: 84 }, [
         voice('vinylseat', 'Vinyl seat', 0.76, 0, [line(roots('d2 bb1 f2 c2', run)), line(roots('g1 bb1 c2 a1', run)), line('0:d2/26@.7', 32)]),
         voice('windows', 'Street of windows', 0.88, -0.08, [
           line('0:f3+a3+c4+e4/15.5@.6 | 0:f3+a3+bb3+d4/15.5@.6 | 0:f3+a3+c4+g4/15.5@.6 | 0:e3+g3+c4+d4/15.5@.6'),
@@ -225,8 +240,9 @@ export const DEMOS: readonly Demo[] = [
   },
   {
     id: 'shift', style: 'Minimal', about: 'Three short figures of 12, 10 and 16 steps that never meet the same way twice in a row.',
-    look: 'Change Steps for one part in Sequence: the whole piece turns against itself in a new way.',
-    build: () => song('Third Shift', NOTES, { tempo: 124, swing: 0.53, key: 0, scale: 'minor', seed: 12 }, [
+    listen: 'The marimba goes round every 12 steps and the glass every 10. Listen for the bar where they meet the kick again.',
+    look: 'Change Steps for one instrument in Sequence: the whole piece turns against itself in a new way.',
+    build: () => song('Third Shift', NOTES, { tempo: 124, volume: 0.77, swing: 0.53, key: 0, scale: 'minor', seed: 12 }, [
       voice('steps', 'Wooden steps', 1, -0.2, [
         line('0:c4/1@.7 3:g4/1@.5 5:eb4/1@.58 8:c5/1@.66 10:bb4/1@.46', 12),
         line('0:c4/1@.7 2:eb4/1@.46 3:g4/1@.56 6:f4/1@.6 8:c5/1@.66 9:g4/1@.44', 12),
@@ -250,8 +266,9 @@ export const DEMOS: readonly Demo[] = [
   },
   {
     id: 'thaw', style: 'Cinematic', about: 'Low brass, one bowed string and a plucked section that will not let go. Something large is moving.',
+    listen: 'The strings pick every chord apart while the brass holds it whole. The steel hits come from far below.',
     look: 'Play Rosin yourself: overlapping keys slur, the mod wheel is yours. Mute its part first.',
-    build: () => song('The Ice Gives Way', NOTES, { tempo: 78, volume: 0.76, swing: 0.5, key: 0, scale: 'minor', seed: 41 }, [
+    build: () => song('The Ice Gives Way', NOTES, { tempo: 78, volume: 0.8, swing: 0.5, key: 0, scale: 'minor', seed: 41 }, [
       voice('railing', 'Brass railing', 0.84, 0, [
         line('0:c3+g3+c4+eb4/15@.56 | 0:ab2+eb3+c4+eb4/15@.58 | 0:ab2+f3+c4+f4/15@.6 | 0:g2+d3+g3+b3/14@.6'),
         line('0:eb3+g3+bb3+eb4/15@.68 | 0:bb2+f3+bb3+d4/15@.68 | 0:ab2+eb3+ab3+c4/15@.7 | 0:g2+d3+g3+c4/7.6@.7 8:g2+d3+g3+b3/7@.74'),
@@ -275,6 +292,7 @@ export const DEMOS: readonly Demo[] = [
   },
   {
     id: 'kerb', style: 'Drum & bass', about: 'A broken beat at 172, a growl that never holds still and small metal tongues on top.',
+    listen: 'Between the snares the bass never holds still. When it stops, only chords and metal tongues are left.',
     look: 'Hold one note of the bass longer in the piano roll and hear its colour turn.',
     build: () => song('Kerb Drill', NOTES, { tempo: 172, swing: 0.52, key: 11, scale: 'minor', seed: 172 }, [
       voice('wasp', 'Wasp in a jar', 0.68, 0, [
@@ -299,6 +317,7 @@ export const DEMOS: readonly Demo[] = [
   },
   {
     id: 'prelude', style: 'Classical', about: 'The first prelude of the Well-Tempered Clavier on felt, glass and a pad that breathes underneath.',
+    listen: 'One chord in every bar, always spelled in the same order. The tension comes from the chords alone.',
     look: 'Give any part another sound: the piece holds with a harpsichord, bells or a square wave.',
     after: 'Johann Sebastian Bach, Prelude in C major, BWV 846 (1722), public domain',
     build: () => song('Prelude in C, after Bach', 'J. S. Bach, Prelude in C major, BWV 846 (1722), public domain. Arranged for SYNTH-01. CC BY 4.0.', { tempo: 69, volume: 0.9, swing: 0.5, key: 0, scale: 'major', seed: 846, loopSong: false }, [

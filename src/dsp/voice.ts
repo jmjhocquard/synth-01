@@ -556,8 +556,10 @@ export class Filter {
     const c0 = Math.log2(a[F.cut] / 440), dc = (Math.log2(b[F.cut] / 440) - c0) / BLOCK
     const ea = b[F.env] * 6, tr = b[F.track]
     const res = b[F.res]
-    const drive = b[F.drive]
-    const pre = 1 + drive * drive * 9, post = 1 / (1 + drive * drive * 3.2)
+    // Turned by hand, the drive glides inside the block as well, or every block would begin with a small step: a crackle.
+    const d0 = a[F.drive], d1 = b[F.drive]
+    let pre = 1 + d0 * d0 * 9, post = 1 / (1 + d0 * d0 * 3.2)
+    const dPre = (1 + d1 * d1 * 9 - pre) / BLOCK, dPost = (1 / (1 + d1 * d1 * 3.2) - post) / BLOCK
     // Resonance reaches slightly negative damping: the saturating state then settles into a sine.
     const four = mode === 0
     const q = 1 - (1 - res) * (1 - res)
@@ -574,14 +576,15 @@ export class Filter {
       a2 = input[0] * pre
     }
     // The clipper fades in over the first twentieth of the dial, so leaving zero makes no step.
-    const amount = drive > 0.05 ? 1 : drive * 20
+    let amount = d0 > 0.05 ? 1 : d0 * 20
+    const dAmount = ((d1 > 0.05 ? 1 : d1 * 20) - amount) / BLOCK
     let x1 = this.x1[v], F1 = clipArea(x1)
     for (let i = 0; i < BLOCK; i++) {
       let w = (440 / this.rate) * exp2(c0 + dc * i + env[i] * ea + cv[i] * 5 + (pitch[i] - 0.75) * tr)
       w = w > wMax ? wMax : w < 0.0002 ? 0.0002 : w
       const g = tanApprox(w * Math.PI)
       let x = input[i] * pre + 1e-9
-      if (amount > 0) {
+      if (amount > 0 || dAmount > 0) {
         // First-order antiderivative anti-aliasing, as in the DRIVE effect.
         const u = x * 0.7, F2 = clipArea(u), du = u - x1
         x += ((du < 1e-5 && du > -1e-5 ? softClip((u + x1) * 0.5) : (F2 - F1) / du) * 1.43 - x) * amount
@@ -611,6 +614,9 @@ export class Filter {
         default: y = v2
       }
       out[i] = y * post
+      pre += dPre
+      post += dPost
+      amount += dAmount
     }
     if (!Number.isFinite(b1 + b2 + a1 + a2)) {
       a1 = a2 = b1 = b2 = 0

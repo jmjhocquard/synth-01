@@ -100,9 +100,9 @@ export interface PreviewJob {
   sample: boolean
 }
 /** Longest phrase, longest time to ring on after it, and the fade that ends it, in seconds. */
-export const PREVIEW = { phrase: 9, ring: 2.5, fade: 0.8, patience: 5 } as const
+export const PREVIEW = { phrase: 16, ring: 2.5, fade: 0.8, patience: 5 } as const
 
-/** A fifth part that plays one short phrase at a time, never touches the project and always ends. */
+/** A part beside the project's that plays one short phrase at a time, never touches the project and always ends. */
 export class Preview {
   readonly part: Part
   private job: PreviewJob | null = null

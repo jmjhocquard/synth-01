@@ -14,7 +14,7 @@ Nothing to install, no account, no tracking. Your music stays on your device.
 - **Shape it.** 21 modules, 98 controls, 68 jacks: two oscillators, wavetables, FM, sub, noise, sampler, granular cloud, multimode filter, envelopes, LFOs, arpeggiator and five effects. Pictures show what the main ones do. On a touch screen, knobs turn under your finger and a tap opens large controls for exact values.
 - **Play it live.** Four quick knobs, four macros that move several controls each, a pad for two at once, and snapshots of a sound that arrive over some beats.
 - **Patch it.** Any sensible pair of jacks can be connected, on a diagram, in a list or with cables in 3D. Modules are already wired inside, and a cable replaces that wiring.
-- **Write with it.** Four parts, patterns of 4 to 64 steps, piano roll, step input, even rhythms, variations, ties, swing, chance, automation, scenes and songs. **Twelve songs** to take apart, seventeen phrases and five lessons.
+- **Write with it.** One to eight instruments, each with up to 32 patterns of 4 to 64 steps, piano roll, step input, even rhythms, variations, ties, swing, chance, automation, scenes and songs. **Twelve songs** to take apart, seventeen phrases and five lessons.
 - **Take it with you.** WAV and MIDI out, MIDI files in, MIDI keyboards with controls you can assign.
 - **Five skins** colour the page and the instrument together.
 - **Works without 3D.** A flat panel plays, patches and edits everything the 3D view does, for keyboards, screen readers and older devices.
@@ -54,7 +54,7 @@ Without WebGL, a flat panel takes the place of the 3D view:
 | A to ; and W E T Y U O P | Play notes |
 | Z, X | Octave down, up |
 | Space / Shift Space | Play or stop / pause |
-| 1 to 4 / Shift 1 to 4 | Choose a part / choose a view |
+| 1 to 8 / Shift 1 to 5 | Choose an instrument / choose a view |
 | Shift T / Shift C | Tap the tempo / metronome |
 | Shift R / Shift . | Record notes / stop all sound |
 | Ctrl or Cmd Z / S | Undo / save |

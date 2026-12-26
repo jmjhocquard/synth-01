@@ -1,5 +1,5 @@
 import { hash01 } from '../dsp/math.ts'
-import { type Note, type PartScore, type Pattern, type Score, type Scene, strikeGap, swung } from '../dsp/score.ts'
+import { type Note, type PartScore, type Pattern, type Score, type Scene, slotOf, strikeGap, swung } from '../dsp/score.ts'
 
 const PPQ = 480
 const STEP = PPQ / 4
@@ -21,8 +21,8 @@ const track = (name: string, evs: Ev[], end: number) => {
   return chunk('MTrk', body)
 }
 
-/** Type 1 Standard MIDI File: a tempo track and one track per part, swing written into the timing. */
-export function toMidi(s: Omit<Score, 'parts'> & { name: string; parts: (PartScore & { name: string })[] }): Uint8Array<ArrayBuffer> {
+/** Type 1 Standard MIDI File: a tempo track and one track per instrument, swing written into the timing. */
+export function toMidi(s: Omit<Score, 'parts'> & { name: string; parts: (PartScore & { name: string; label?: string })[] }): Uint8Array<ArrayBuffer> {
   const longest = Math.max(1, ...s.parts.map((p) => p.patterns[p.active]?.length ?? 0))
   const song = s.mode === 'song' && s.scenes.length > 0
   const scenes: Scene[] = song ? s.scenes : [{ steps: longest, patterns: s.parts.map((p) => p.active) }]
@@ -44,7 +44,7 @@ export function toMidi(s: Omit<Score, 'parts'> & { name: string; parts: (PartSco
       const idx = sc.patterns[ch], pat: Pattern | undefined = p.patterns[idx], hits: { at: number; until: number; n: Note }[] = []
       if (pat) for (let loop = 0; loop * pat.length < sc.steps; loop++) for (const n of pat.notes) {
         if (n.start >= pat.length) continue
-        if (n.probability < 1 && hash01(s.seed, ch * 64 + idx, n.id, loop + (song ? k : -1) * 1024) >= n.probability) continue
+        if (n.probability < 1 && hash01(s.seed, slotOf(s, ch) * 64 + idx, n.id, loop + (song ? k : -1) * 1024) >= n.probability) continue
         const times = n.repeat ?? 1, gap = strikeGap(n)
         for (let hit = 0; hit < times; hit++) {
           const start = n.start + hit * gap, at = loop * pat.length + swung(start, s.swing)
@@ -65,7 +65,7 @@ export function toMidi(s: Omit<Score, 'parts'> & { name: string; parts: (PartSco
       origin += sc.steps
     })
     const evs: Ev[] = played.filter((x) => x.off > x.on).flatMap((x) => [{ at: x.on, order: 1, data: [0x90 | ch, x.pitch, x.vel] }, { at: x.off, order: 0, data: [0x80 | ch, x.pitch, 0] }])
-    if (evs.length) chunks.push(track(p.name, evs, end))
+    if (evs.length) chunks.push(track(p.label || p.name, evs, end))
   })
   return new Uint8Array([...chunk('MThd', [0, 1, 0, chunks.length, PPQ >> 8, PPQ & 255]), ...chunks.flat()])
 }

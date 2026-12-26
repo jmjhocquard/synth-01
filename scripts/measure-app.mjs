@@ -18,7 +18,7 @@ try {
     window.AudioContext = class extends Real { constructor(...a) { super(...a); window.ctx = this } }
   })
   const start = Date.now()
-  await page.goto(SITE)
+  await page.goto(`${SITE}#demo`)
   await page.getByRole('button', { name: 'Play', exact: true }).waitFor()
   const ui = Date.now() - start
   await page.locator('.cam').waitFor({ timeout: 60000 })
