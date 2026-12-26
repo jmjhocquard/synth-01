@@ -13,12 +13,11 @@
 .top .fit-one .part:not([aria-pressed='true']) .part-name, .top .fit-none .part-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .part.muted b { text-decoration: line-through; text-decoration-thickness: 2px; }
 .top .parts > .icon { flex: none; width: 44px; min-height: 44px; border-radius: 0; border-left: 1px solid var(--frame-3); }
-.families { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pop .families { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .pop .families button, .top .pop .families button { flex-direction: column; justify-content: center; align-items: center; gap: 4px; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); }
 .top .pop > button { min-height: 44px; border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); justify-content: center; margin-bottom: 8px; }
 
 /* ---- the mixer, which is also the list */
-.mixer { grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); }
 .inst { min-width: 0; align-content: start; }
 .inst-top { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .inst-top .part-pick { flex: 1; min-width: 0; padding: 0 10px; gap: 10px; text-align: left; }
@@ -63,7 +62,6 @@
   .top .fit-one .part[aria-pressed='true'] { flex: 3 1 90px; max-width: none; }
   .top .part-name { font-size: 13px; max-width: 100%; }
   .top .parts > .icon { width: 44px; }
-  .mixer { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
   .mixer .inst { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 14px; } .inst-top, .inst-state, .inst-foot { grid-column: 1 / -1; }
   .inst-foot { grid-template-columns: 76px 76px minmax(0, 1fr); } .inst-foot .level { grid-column: auto; margin: 0; }
   .scenes li { grid-template-columns: 26px minmax(0, 1fr); } .scenes b { grid-row: span 3; } .scenes .row { grid-column: 2; }

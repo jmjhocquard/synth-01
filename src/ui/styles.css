@@ -413,7 +413,7 @@ section > .bar { margin-bottom: 12px; }
 .seg button:last-child { border-radius: 0 var(--r) var(--r) 0; }
 .seg .has { font-weight: 700; text-decoration: underline 2px; text-underline-offset: 5px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.mixer { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.mixer { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 12px; }
 .mixer fieldset { position: relative; background: var(--surface); padding: 12px 14px; border-radius: 7px; display: grid; gap: 6px; border-top: 4px solid transparent; }
 .mixer fieldset.on { border-top-color: var(--accent); }
 .mixer legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -590,7 +590,7 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .gate { padding: 6px 10px; gap: 6px 10px; } .gate:not(.on) p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .slot { flex: none; position: relative; border-top: 1px solid var(--line); } .slot .gate { position: absolute; inset: 0; z-index: 4; flex-wrap: nowrap; padding: 0 8px; border: 0; } .slot .gate button { min-width: 0; overflow: hidden; text-overflow: ellipsis; justify-content: flex-start; } .slot .gate .primary { flex: none; }
   .browser-foot { position: static; }
-  .mixer { grid-template-columns: 1fr 1fr; gap: 8px; } .mixer fieldset { padding: 10px; }
+  .mixer { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 8px; } .mixer fieldset { padding: 10px; }
   .note-edit { grid-template-columns: 1fr 1fr; }
   .scenes li { grid-template-columns: 26px 1fr 1fr; } .scenes b { grid-row: span 3; } .scenes .row { grid-column: 2 / -1; }
   .notices { bottom: calc(66px + env(safe-area-inset-bottom)); }
@@ -865,8 +865,9 @@ dialog.all-keys { position: fixed; inset: 0; width: 100%; height: 100%; max-widt
 .held .wheel-face { cursor: grabbing; } .wheel-face:has(:focus-visible) { outline: 3px solid var(--focus-frame); outline-offset: 2px; }
 /* ---- pointers say what a hand can do here */
 input[type='range']:active { cursor: grabbing; } .panel-bar :is(.panel-tools, .panel-tools button) { cursor: pointer; } button:disabled, [aria-disabled='true'], :disabled { cursor: not-allowed; } select, label:has(input[type='checkbox'], input[type='radio']) { cursor: pointer; }
-/* A low panel keeps the list of sounds in sight: one line of families, and nothing stuck to its foot. */
-@container panel (max-height: 640px) { .browser-top { gap: 7px; padding-block: 10px 8px; } .families { display: flex; overflow-x: auto; scrollbar-width: thin; } .families button { flex: none; } .browser-foot { position: static; } }
+/* A low panel keeps the list of sounds in sight: nothing stuck to its foot, and in a very low one the families in one line. */
+@container panel (max-height: 640px) { .browser-top { gap: 7px; padding-block: 10px 8px; } .browser-foot { position: static; } }
+@container panel (max-height: 540px) { .families { display: flex; overflow-x: auto; scrollbar-width: thin; } .families button { flex: none; } }
 @container panel (max-height: 380px) { .browser .shelves { display: none; } }
 /* An upright phone has room for longer keys under one module. */
 @media (max-width: 559px) and (min-height: 740px) { .m-shape .deck .keys { height: clamp(84px, 18dvh, 156px); } }

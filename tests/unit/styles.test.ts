@@ -1,8 +1,8 @@
 import { globSync, readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 
-/** All style sheets end up on one page. A class that two of them shape on its own changes places its author never looked at. These two go on where styles.css ends. */
-const PARTS = /\/(skins|tracks)\.css$/
+/** All style sheets end up on one page. A class that two of them shape on its own changes places its author never looked at. The skins only give colours. */
+const PARTS = /\/(skins)\.css$/
 it('a class is shaped on its own in one style sheet only', () => {
   const owners = new Map<string, Set<string>>(), files = globSync('src/ui/**/*.css')
   for (const f of files) {

@@ -61,8 +61,8 @@
 .browser-top > .places button { justify-content: center; min-height: 28px; padding: 0 4px; font-size: 14px; }
 @container panel (max-width: 300px) { .browser-top > .places { grid-template-columns: repeat(3, 1fr); } }
 .browser-top .count { gap: 5px; } .browser-top .count .small { margin-left: auto; }
-/* A low panel has one line of places, as it has one line of families. */
-@container panel (max-height: 640px) { .browser-top > .places { display: flex; overflow-x: auto; scrollbar-width: thin; } .browser-top > .places button { flex: none; padding: 0 9px; } }
+/* A very low panel has one line of places, as it has one line of families. */
+@container panel (max-height: 540px) { .browser-top > .places { display: flex; overflow-x: auto; scrollbar-width: thin; } .browser-top > .places button { flex: none; padding: 0 9px; } }
 .sounds .sound small { font-size: 13px; white-space: nowrap; }
 
 @media (max-width: 900px), (max-height: 480px) {
