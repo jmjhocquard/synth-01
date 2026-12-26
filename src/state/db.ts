@@ -24,13 +24,19 @@ export const db = new Db()
 
 /** Stamp of the last version this tab read or wrote, per project. */
 const seen = new Map<string, number>()
+/** Each project as it was last written or read here. Projects are never changed in place, so the same one again has nothing new in it. */
+const stored = new Map<string, Project>()
 let lastStamp = 0
 const stamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1))
 
-/** Saves, or forks when another tab saved the same project since we opened it. Returns the id used. */
+/**
+ * Saves, or forks when another tab saved the same project since we opened it. Returns the id used. What was not changed
+ * here since the last time is not written again, as long as the project is still there.
+ */
 export async function saveProject(id: string | null, data: Project): Promise<{ id: string; name: string; forked: boolean }> {
   return db.transaction('rw', db.projects, db.settings, async () => {
     const row = id ? await db.projects.get(id) : undefined
+    if (row && stored.get(row.id) === data) return { id: row.id, name: data.name, forked: false }
     const forked = !!row && row.updated !== (seen.get(row.id) ?? row.updated)
     const use = !id || forked ? crypto.randomUUID() : id
     const updated = stamp()
@@ -38,6 +44,7 @@ export async function saveProject(id: string | null, data: Project): Promise<{ i
     await db.projects.put({ id: use, name: next.name, updated, data: toFile(next) })
     await db.settings.put({ key: 'last', value: use })
     seen.set(use, updated)
+    stored.set(use, data)
     return { id: use, name: next.name, forked }
   })
 }
@@ -78,13 +85,22 @@ export async function addSounds(sounds: readonly Patch[], taken: readonly string
     return n
   })
 }
-/** Deletes a project and any imported audio that no other project and no saved sound uses. `open` is the one on screen, which may not be saved yet. */
+/** Whether another tab of this app is open. Where browsers do not say, there may be one. */
+async function company(): Promise<boolean> {
+  const held = (await globalThis.navigator?.locks?.query().catch(() => null))?.held
+  return !held || held.filter((l) => l.name === HOME).length > 1
+}
+/**
+ * Deletes a project and any imported audio that no other project and no saved sound uses. `open` is the one on screen, which may not be saved yet.
+ * Another tab may have the deleted project open and save it again, so the audio then stays until tidySamples finds this tab alone.
+ */
 export async function deleteProject(id: string, open: Project) {
+  const shared = await company()
   await db.transaction('rw', db.projects, db.samples, db.patches, async () => {
     const keys = (p?: Pick<Project, 'parts'>) => (p?.parts ?? []).flatMap((x) => [x.sampleKey, ...(x.snaps ?? []).map((s) => s.sampleKey)].flatMap((k) => k ?? []))
     const mine = new Set(keys((await db.projects.get(id))?.data))
     await db.projects.delete(id)
-    if (!mine.size) return
+    if (!mine.size || shared) return
     await db.projects.each((r) => { for (const k of keys(r.data)) mine.delete(k) })
     await db.patches.each((r) => { if (r.data?.sampleKey) mine.delete(r.data.sampleKey) })
     for (const k of keys(open)) mine.delete(k)
@@ -159,7 +175,9 @@ export async function openStored(id: string): Promise<Project | null> {
   const row = await db.projects.get(id)
   if (!row) return null
   seen.set(id, row.updated)
-  return parseProject(row.data)
+  const project = parseProject(row.data)
+  stored.set(id, project)
+  return project
 }
 export async function lastProject(): Promise<{ id: string; project: Project } | null> {
   const id = (await db.settings.get('last'))?.value

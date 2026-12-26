@@ -35,7 +35,7 @@ export function receive(device: string, bytes: ArrayLike<number>) {
       if (pedal.has(line)) { waiting.set(line, (waiting.get(line) ?? new Set()).add(src)); rest(src) }
       else noteOff(src)
       break
-    case 'bend': bend(m.b); break
+    case 'bend': bent = m.b ? device : ''; bend(m.b); break
     case 'cc':
       if (m.a === 64) {
         if (m.b >= 0.5) pedal.add(line)
@@ -49,7 +49,10 @@ export function receive(device: string, bytes: ArrayLike<number>) {
     case 'stop': stop(); break
   }
 }
+/** The device that holds the pitch bent, if any: it cannot let go of it once nobody listens. */
+let bent = ''
 function release(device: string) {
+  if (bent === device) { bent = ''; bend(0) }
   releaseSources(`midi:${device}:`)
   for (const k of [...pedal]) if (k.startsWith(`midi:${device}:`)) { pedal.delete(k); waiting.delete(k) }
 }
@@ -71,6 +74,7 @@ function attach() {
 /** Listens to one device or channel, or to all. Whatever is held ends first. */
 export function chooseMidi(change: { midiChannel?: number; midiDevice?: string }) {
   releaseSources('midi:')
+  if (bent) { bent = ''; bend(0) }
   pedal.clear()
   waiting.clear()
   setUi(change)

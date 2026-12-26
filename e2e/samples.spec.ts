@@ -267,7 +267,8 @@ test('an import that takes longer shows how far it is and can be cancelled half 
   await samples(page)
   await give(page, Array.from({ length: 150 }, (_, i) => file(`Tone ${i}.wav`, wav(0.6, 100 + i * 7))))
   const work = page.getByRole('dialog', { name: 'Importing 150 files' })
-  await expect(work.locator('.dialog-in').getByRole('status')).toContainText(/\d+ of 150: Tone \d+\.wav/)
+  // Not at the first file: stopped there, nothing would have come in.
+  await expect(work.locator('.dialog-in').getByRole('status')).toContainText(/(?:[3-9]|\d\d+) of 150: Tone \d+\.wav/)
   await work.getByRole('button', { name: 'Cancel' }).last().click()
   await expect(work).toHaveCount(0)
   await expect(box(page).getByText(/^Stopped\. \d+ of 150 (is|are) in your samples\.$/)).toBeVisible()

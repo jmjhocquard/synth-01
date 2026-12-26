@@ -78,7 +78,8 @@ export function place(f: Figure, how: How, bring: boolean): boolean {
     parts: x.parts.map((q, i): ProjectPart => {
       if (i !== focus) return q
       const patterns = [...q.patterns]
-      patterns[to.at] = to.pattern
+      const { name } = patterns[to.at] ?? {}
+      patterns[to.at] = name ? { ...to.pattern, name } : to.pattern
       return { ...q, patterns, active: to.at, ...(bring ? { name: s.name, params: { ...s.params }, quick: s.quick && [...s.quick], macros: undefined, cables: s.cables.map((c) => ({ ...c, id: cableId() })) } : {}) }
     }),
   }))

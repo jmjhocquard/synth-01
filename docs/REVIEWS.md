@@ -81,7 +81,25 @@ One review by an agent that had not written them, with files made byte by byte, 
 | An exported MP3 that was imported again was up to one block too long, so it no longer looped cleanly | What fills its last block is left out, as the file says | unit, `export` |
 | Keeping a long export as a recording held the page up for about a second | The worker does it | unit |
 
-Suspected and also closed: a small ZIP file that unpacks to hundreds of megabytes of silence. Suspected and open: when a project is deleted while another tab has it open, audio imported before 2.3 that only it used may be lost to that tab. That is older than this release, and nobody has seen it happen.
+Two suspicions were closed as well: a small ZIP file that unpacks to hundreds of megabytes of silence is refused, and deleting a project no longer deletes audio imported before 2.3 while another tab is open that may still play it.
+
+### Recording, Undo, MIDI in and older projects
+One review by an agent that had not written them: reading, 97 random walks of up to 250 actions with the store checked after each, and a real page. Undo, seats, scenes, note numbers and files held in all walks, and the twelve songs of 2.2.1 opened and went back unchanged. Twelve findings and one suspicion, all fixed, each with a unit test that failed before.
+
+| Finding | Fix |
+|---|---|
+| With "Replace with mine" and "Only what I play", notes just recorded were silent until Stop | A new note never takes the number of one that is left out |
+| Recording went on when Undo or "Play song" made the scenes play, and after a song had ended | It ends there, and says so |
+| After moving to a shorter pattern the step grid showed a page that pattern does not have; a 3D step button then wrote a note nobody hears | The page belongs to the open pattern |
+| Legato chords with common keys were recorded with wrong lengths | A note belongs to the press that began it, and ends when it is struck again |
+| Undo of a knob on B put A back into the middle of its glide | Steps that caught a glide on its way are brought to its end |
+| A key pressed as Record lit up was written where the last song had stopped | A song that was just started is at its beginning until the engine reports |
+| A pattern lost its name when it was doubled or filled from the library | It keeps it |
+| Choosing a sample while recording wrote automation that no list showed | It is not written |
+| "Only this instrument" stayed with the first one when another was chosen | It goes along |
+| The pitch stayed bent when its MIDI device was given up | It comes back |
+| "Save a copy" and Save made an extra project when only another tab had changed it | What was not changed here is not written |
+| Long notes of a MIDI file were cut without a word | The notice says so |
 
 ## Before v2.2.0
 Two reviews of the finished touch and layout work: one read the code, the other used the app in Chromium with an emulated finger at phone, tablet and desktop sizes. Neither had a real phone.

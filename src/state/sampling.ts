@@ -30,9 +30,12 @@ const opened = (params: Record<string, number>) => ({ ...params, 'sampler.sample
 export function setSampling(to: Sampling, gesture = '', at = state().focus) {
   editPart(gesture && `zones:${gesture}`, (p) => ({ ...p, sampling: to, params: p.params['sampler.sample'] === USER_SAMPLE ? p.params : opened(p.params) }), at)
 }
-/** The settings of a sound that is nothing but its recordings: no oscillator beside them, an open filter, and an envelope that leaves their shape alone. */
+/**
+ * The settings of a sound that is nothing but its recordings: no oscillator beside them, an open filter, and an envelope that leaves their shape alone.
+ * The levels make a recording of usual loudness about as loud as the sounds that come with the instrument (20 LUFS below full scale).
+ */
 export const alone = (): Record<string, number> => ({
-  ...defaultParams(), 'mixer.a': 0, 'mixer.sampler': 0.75, 'sampler.sample': USER_SAMPLE, 'filter.cutoff': 18000, 'filter.res': 0, 'filter.env': 0, 'filter.track': 0, 'filter.drive': 0, 'env2.attack': 0.001, 'env2.sustain': 1, 'env2.release': 0.05, 'vca.spread': 0,
+  ...defaultParams(), 'mixer.a': 0, 'mixer.sampler': 1, 'vca.level': 0.9, 'master.volume': 0.9, 'sampler.sample': USER_SAMPLE, 'filter.cutoff': 18000, 'filter.res': 0, 'filter.env': 0, 'filter.track': 0, 'filter.drive': 0, 'env2.attack': 0.001, 'env2.sustain': 1, 'env2.release': 0.05, 'vca.spread': 0,
 })
 /** Whether the sampler of an instrument is on recordings of the player's own, and not on a built-in sample. */
 export const samples = (p: Pick<Patch, 'params' | 'sampling' | 'sampleKey'>) => p.params['sampler.sample'] === USER_SAMPLE && !!(p.sampling || p.sampleKey)

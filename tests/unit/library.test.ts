@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'off', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, heard: async () => true, send() {} } }))
 const { ANY, browse, choices, choose, compare, duplicate, everything, keepSound, refreshOwn, setDetails, useOwn } = await import('../../src/ui/library.ts')
-const { addSounds, db, deleteProject, freshName, storeSample, tidySamples } = await import('../../src/state/db.ts')
+const { HOME, addSounds, db, deleteProject, freshName, storeSample, tidySamples } = await import('../../src/state/db.ts')
 const { USER_SAMPLE } = await import('../../src/dsp/samples.ts')
 const { four } = await import('../four.ts')
 const { parseSounds, soundsJson } = await import('../../src/project/schema.ts')
@@ -97,6 +97,18 @@ describe('sounds of one’s own', () => {
     // The file of a sound says nothing about audio that stays behind.
     expect(soundsJson(useOwn.getState().rows.map((e) => e.own!.data))).not.toContain(key)
   })
+})
+it('a deleted project takes its imported audio along, but not while another tab is open that may still play it', async () => {
+  const p = four('Goes')
+  p.parts[0].sampleKey = await storeSample('door.wav', { data: new Float32Array([0, 1, 0]), rate: 44100, root: 0 })
+  const left = async (tabs: number) => {
+    vi.stubGlobal('navigator', { locks: { query: async () => ({ held: [...Array.from({ length: tabs }, () => ({ name: HOME, mode: 'shared' })), { name: 'something else', mode: 'shared' }] }) } })
+    await db.projects.put({ id: 'x', name: 'Goes', updated: 1, data: p })
+    try { await deleteProject('x', four('Open')) } finally { vi.unstubAllGlobals() }
+    return [await db.projects.count(), await db.samples.count()]
+  }
+  expect(await left(2)).toEqual([0, 1])
+  expect(await left(1)).toEqual([0, 0])
 })
 describe('comparing with the original', () => {
   const cutoff = () => part().params['filter.cutoff'], sounding = (i = 0) => heard().parts[i].params['filter.cutoff']

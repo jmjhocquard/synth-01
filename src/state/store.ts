@@ -139,13 +139,16 @@ export function edit(key: string, fn: (p: Project) => Project) {
 /** Where each pattern is after the list was changed, -1 for one that is gone. Null when no pattern has changed places. */
 export function went(a: readonly Pattern[], b: readonly Pattern[]): ((n: number) => number) | null {
   if (a === b || (a.length <= b.length && !a.some((q, k) => q !== b[k] && b.includes(q)))) return null
-  return (n) => (n < a.length ? b.indexOf(a[n]) : n)
+  // One that was changed in its place in the same step is found by that place: nothing from before stands there.
+  return (n) => { const at = n < a.length ? b.indexOf(a[n]) : n; return at < 0 && n < b.length && !a.includes(b[n]) ? n : at }
 }
 /** The chosen instrument stays chosen when the list around it changes. When it is gone, the one in its place is. */
 function stay(from: Project, to: Project, s: State): Partial<State> {
   const was = slotOf(from, s.focus), at = to.parts.findIndex((_, i) => slotOf(to, i) === was)
   if (at < 0) return { focus: Math.min(s.focus, to.parts.length - 1), turns: s.turns + 1, page: 0, pending: null, cable: null }
-  return { ...(at === s.focus ? {} : { focus: at }), ...(went(from.parts[s.focus].patterns, to.parts[at].patterns) ? { turns: s.turns + 1 } : {}) }
+  // Another pattern may be open now, or a shorter one: its steps are shown, not a page it does not have.
+  const { patterns, active } = to.parts[at], page = s.page * 16 < patterns[active].length ? {} : { page: 0 }
+  return { ...page, ...(at === s.focus ? {} : { focus: at }), ...(went(from.parts[s.focus].patterns, to.parts[at].patterns) ? { turns: s.turns + 1 } : {}) }
 }
 /** Says which pattern is open, in words that change with it: numbers alone do not, when one before it is deleted. */
 export const openPlace = (s: State) => `${s.loads}:${s.turns}:${slotOf(s.project, s.focus)}:${s.project.parts[s.focus].active}`
@@ -153,6 +156,14 @@ export const openPlace = (s: State) => `${s.loads}:${s.turns}:${slotOf(s.project
 export const endGesture = () => recent.clear()
 /** Goes on with a change that has its step of Undo already, whatever else is edited meanwhile. */
 export const carry = (i: number, fn: (p: ProjectPart) => ProjectPart) => set((s) => ({ project: { ...s.project, parts: s.project.parts.map((x, k) => (k === i ? fn(x) : x)) } }))
+/**
+ * Undo goes back to what was there before a change, and some of that may have been halfway through a glide. Once the glide has arrived, those steps
+ * have arrived too: `mids` are the settings on the way.
+ */
+export const settle = (slot: number, mids: WeakSet<object>, fn: (p: ProjectPart) => ProjectPart) => set((s) => {
+  const fix = (p: Project) => { const at = placeOf(slot, p); return at >= 0 && mids.has(p.parts[at].params) ? { ...p, parts: p.parts.map((x, k) => (k === at ? fn(x) : x)) } : p }
+  return { past: s.past.map(fix), future: s.future.map(fix) }
+})
 export function undo() {
   const { past, future, project } = get()
   const p = past.at(-1)
@@ -361,19 +372,21 @@ export function editPatternAt(i: number, at: number, key: string, fn: (p: Patter
 }
 export const editPattern = (key: string, fn: (p: Pattern) => Pattern) => editPatternAt(get().focus, part().active, key, fn)
 export const nextNoteId = (p: Pattern) => p.notes.reduce((m, n) => Math.max(m, n.id), 0) + 1
+/** The same while recording, when some of the old notes may be gone: a new one that took over the number of one of them would be left out with them. */
+const freshId = (p: Pattern, at: number) => Math.max(nextNoteId(p), ...[...((get().recording && get().take?.old.get(seat())?.[at]) || [])].map((id) => id + 1))
 export function addNote(n: Partial<Note> & Pick<Note, 'start' | 'pitch'>, key = '', at = part().active): number {
   const cur = part().patterns[at]
   if (cur.notes.length >= MAX_NOTES) {
     notify('error', `A pattern holds ${MAX_NOTES} notes.`)
     return -1
   }
-  const id = nextNoteId(cur)
+  const id = freshId(cur, at)
   editPatternAt(get().focus, at, key, (p) => ({ ...p, notes: [...p.notes, { length: 1, velocity: 0.8, accent: false, probability: 1, ...n, id }] }))
   return id
 }
 /** Adds several notes in one undo step and returns their ids, or none when the pattern is full. */
 export function addNotes(list: readonly Omit<Note, 'id'>[]): number[] {
-  const cur = pattern(), first = nextNoteId(cur)
+  const cur = pattern(), first = freshId(cur, part().active)
   if (!list.length) return []
   if (cur.notes.length + list.length > MAX_NOTES) {
     notify('error', `A pattern holds ${MAX_NOTES} notes.`)
@@ -388,6 +401,8 @@ export const changeNotes = (ids: ReadonlySet<number>, fn: (n: Note) => Note, key
 export const removeNotes = (ids: ReadonlySet<number>) => editPattern('', (p) => ({ ...p, notes: p.notes.filter((n) => !ids.has(n.id)) }))
 /** Step buttons: an empty step gets the last used pitch, a filled one is cleared. */
 export function toggleStep(step: number, pitch: number) {
+  // The buttons of the 3D model are there for steps this pattern does not have, too.
+  if (step >= pattern().length) return
   const at = pattern().notes.filter((n) => Math.floor(n.start) === step)
   if (at.length) removeNotes(new Set(at.map((n) => n.id)))
   else addNote({ start: step, pitch, length: 0.8 })

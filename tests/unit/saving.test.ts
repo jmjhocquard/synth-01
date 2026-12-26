@@ -94,9 +94,9 @@ it('saving a copy keeps the original as it was and goes on in the copy', async (
 it('a copy that cannot be stored leaves the project in its own place', async () => {
   rename('Kept')
   await saveNow()
-  const id = state().projectId, real = db.projects.put.bind(db.projects)
-  let n = 0
-  const put = vi.spyOn(db.projects, 'put').mockImplementation(((r: never) => (++n > 1 ? Promise.reject(new Error('full')) : real(r))) as never)
+  const id = state().projectId
+  // The project itself is stored already and not written again, so this is the copy.
+  const put = vi.spyOn(db.projects, 'put').mockImplementation((() => Promise.reject(new Error('full'))) as never)
   expect(await saveCopy()).toBe(false)
   put.mockRestore()
   expect([state().projectId, state().project.name]).toEqual([id, 'Kept'])

@@ -73,6 +73,8 @@ class AudioHost {
   /** Latest telemetry. Read it inside a frame; it is replaced, never mutated. */
   tele: Float32Array = new Float32Array(TELE.params + PARAMS.length)
   teleAt = 0
+  /** Where a song that was just started begins, until the engine reports that it runs. Its last report still names the place where the one before stopped. */
+  private begins: number | null = null
   teleCount = 0
   scope: AnalyserNode | null = null
   probe: AnalyserNode | null = null
@@ -240,6 +242,7 @@ class AudioHost {
     return e.from + (e.loop ? n % e.frames : Math.min(n, e.frames))
   }
   send(m: ToKernel, transfer: Transferable[] = []) {
+    if (m.t === 'play' && m.from !== null && !this.tele[TELE.playing]) this.begins = m.from - m.countIn
     this.node?.port.postMessage(m, transfer)
   }
   private receive(m: FromKernel) {
@@ -247,6 +250,7 @@ class AudioHost {
       const old = this.tele
       this.tele = m.buf
       this.teleAt = performance.now()
+      if (m.buf[TELE.playing]) this.begins = null
       if (this.teleCount++ > 0) this.node?.port.postMessage({ t: 'recycle', buf: old } satisfies ToKernel, [old.buffer])
       for (const f of this.frames) f()
     } else if (m.t === 'ended') this.onEnded()
@@ -267,7 +271,7 @@ class AudioHost {
   /** Song position the listener hears now, in sixteenths. */
   position(tempo: number): number {
     const b = this.tele
-    if (!b[TELE.playing]) return b[TELE.pos]
+    if (!b[TELE.playing]) return this.begins ?? b[TELE.pos]
     const ahead = (performance.now() - this.teleAt) / 1000 - this.latency
     return b[TELE.countIn] > 0 ? b[TELE.pos] - b[TELE.countIn] : Math.max(0, b[TELE.pos] + Math.min(0.1, ahead) * (tempo / 15))
   }

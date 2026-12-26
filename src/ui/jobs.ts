@@ -1,7 +1,7 @@
 import { SILENT, whySilent } from '../audio/audible.ts'
 import { gainTo } from '../audio/finish.ts'
 import { host } from '../audio/host.ts'
-import { type Out, type Plan, type Stretch, dbText, goalOf, lengthText, noteOf, planOf, settled } from '../audio/plan.ts'
+import { type Out, type Plan, type Stretch, audible, dbText, goalOf, lengthText, noteOf, planOf, ringsOn, settled } from '../audio/plan.ts'
 import type { Which } from '../audio/render.ts'
 import type { Sound } from '../audio/worker.ts'
 import { LETTERS, slotOf } from '../dsp/score.ts'
@@ -143,7 +143,11 @@ export async function exportSound(order: Order, sure = false) {
   if (what === 'note' && !p.parts[at]) return
   const plan: Plan = what === 'note' ? noteOf(p, at, order.pitch, out) : planOf(p, stretch, out.loops), stored = (k: number) => !!p.parts[k].sampleKey
   // Said before it is rendered for nothing.
-  if (out.to === 'library' && plan.seconds > longestKept(out.rate)) return notify('error', tooLong(out.rate))
+  if (out.to === 'library') {
+    // A recording that plays to its end counts too. The two seconds of an ordinary echo do not: those are only a guess.
+    const rings = out.end === 'tail' ? ringsOn(plan, what === 'note' ? [at] : what === 'mix' ? audible(p) : picked) : 0
+    if (plan.seconds + (rings > 2 ? rings : 0) > longestKept(out.rate)) return notify('error', tooLong(out.rate))
+  }
   let here = (_: string) => true
   if (p.parts.some((x) => x.sampling)) {
     asking = true

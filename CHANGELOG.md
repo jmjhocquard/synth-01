@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.3.0 (MK II), 2026-12-26
 
 ### Starting and recording
 - The first visit opens an empty project with an electric piano, not a song. Nothing plays until you do. **Hear a demo song** opens one.
@@ -66,6 +66,14 @@
 
 ### Fixed
 - A song now sounds the same as its export also after you played by hand. A note that began on a voice you had used took over its place, loudness and pitch for some milliseconds.
+- Chords that share keys, played legato, are recorded with the lengths you held them.
+- A key pressed just as Record lights up is written at the start, not where the last song stopped.
+- Recording ends with a song that ends, and when the scenes begin to play.
+- Undo of one instrument's knob no longer puts another one back into the middle of a glide to a snapshot.
+- After choosing a shorter pattern, the step grid shows its steps and not an empty page.
+- The pitch comes back when a MIDI keyboard is unplugged while its wheel is bent.
+- Save and Save a copy no longer make an extra copy when only another tab has changed the project.
+- Opening a MIDI file says when notes longer than four bars were cut.
 
 ### The 3D instrument
 - Its surfaces are no longer the same at every point. Moulded parts have a fine grain, keys and paint have the uneven polish that hands leave, and the nuts of the jacks show the rings of the lathe.

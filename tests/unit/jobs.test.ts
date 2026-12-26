@@ -173,6 +173,14 @@ describe('into the recordings', () => {
     expect(renders).toHaveLength(1)
     expect(told()).toContain('Recordings are kept up to 5 min.')
   })
+  it('so is one in which a long recording would ring past the limit', async () => {
+    const z = { ...wholeZone({ key: 'a'.repeat(64), name: 'Tide', frames: 48000 * 299 }), whole: true }, p = state().project
+    openProject({ ...p, parts: [{ ...p.parts[0], params: { ...p.parts[0].params, 'sampler.sample': USER_SAMPLE, 'mixer.sampler': 1 }, sampling: { pick: 'turn', zones: [z] }, patterns: [{ length: 16, lanes: [], notes: [{ id: 1, start: 12, length: 1, pitch: z.root, velocity: 0.8, accent: false, probability: 1 }] }] }] }, null)
+    const n = renders.length
+    await exportSound(order({ to: 'library', end: 'tail', loops: 1 }, { stretch: { of: 'pattern' } }), true)
+    expect(renders).toHaveLength(n)
+    expect(told()).toContain('Recordings are kept up to 5 min.')
+  })
 })
 describe('a take', () => {
   const how = (out: Partial<Out>) => ({ out: { ...OUT, ...out }, keep: { name: '', tag: 'take', into: 'none' as const } })

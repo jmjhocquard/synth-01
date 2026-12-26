@@ -40,6 +40,8 @@ export function fromMidi(song: MidiSong, name: string): { project: Project; left
     return { ...newPart(i, s.name), ...(t.name && t.name !== s.name ? { label: t.name } : {}), params: { ...s.params }, cables: s.cables.map((c) => ({ ...c })), level: 0.7, patterns: played.length ? played : [emptyPattern(length)] }
   })
   if (dropped) left.push(`${dropped} notes`)
+  const cut = tracks.reduce((n, t) => n + t.notes.filter((x) => x.length > PAGE).length, 0)
+  if (cut) left.push(`the end of ${cut === 1 ? 'a note' : `${cut} notes`} longer than four bars`)
   if (pages > 1) {
     p.mode = 'song'
     p.scenes = Array.from({ length: pages }, (_, k) => ({ steps: k === pages - 1 ? Math.min(PAGE, (Math.floor((last - k * PAGE) / 16) + 1) * 16) : PAGE, patterns: at.map((x) => x[k]) }))
