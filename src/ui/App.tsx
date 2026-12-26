@@ -3,6 +3,8 @@ import { X } from '@phosphor-icons/react/dist/csr/X'
 import { type ReactNode, useEffect, useRef } from 'react'
 import { setState, useStore } from '../state/store.ts'
 import { Adjust, Reading } from './Adjust.tsx'
+import { Ask } from './Ask.tsx'
+import { Browser } from './Browser.tsx'
 import { Dialogs } from './dialogs.tsx'
 import { LessonBar } from './Explore.tsx'
 import { Dock, Header } from './Header.tsx'
@@ -18,7 +20,7 @@ import { StageView } from './StageView.tsx'
 import { Slot, Transport } from './Transport.tsx'
 import { Workspace } from './Workspace.tsx'
 import { Bringing } from './samples/Bringing.tsx'
-import { setUi, useCoarse, useLow, useNarrow, useUi } from './ui.ts'
+import { setUi, useCoarse, useLow, useNarrow, useUi, useUpright } from './ui.ts'
 
 /** A small screen gives itself over to the 3D instrument. A native modal, so the page behind it is out of reach meanwhile. */
 function Over({ children }: { children: ReactNode }) {
@@ -39,14 +41,14 @@ function Scene() {
   return look ? <Over><StageView />{inside && <Inside />}</Over> : null
 }
 function Views() {
-  const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), narrow = useNarrow(), low = useLow(), coarse = useCoarse()
+  const mode = useStore((s) => s.mode), diagram = useUi((u) => u.diagram), narrow = useNarrow(), low = useLow(), coarse = useCoarse(), upright = useUpright()
   // Studio needs room. A window that gets too small for it goes on with the first view.
   useEffect(() => { if (narrow && mode === 'studio') setState({ mode: 'perform' }) }, [narrow, mode])
   if (!narrow) return <><Workspace />{mode !== 'sequence' && <Deck keys={coarse || mode !== 'perform'} />}</>
   return <>
     {mode === 'patch' && <PatchHead />}
     <Scene />
-    {mode === 'perform' && <><div className="strip"><Screen /><Quick /></div>{!low && <Slot />}</>}
+    {mode === 'perform' && <><div className="strip"><Screen /><Quick /></div>{upright && <aside className="shelf" aria-label="Sounds"><Browser /></aside>}{!low && <Slot />}</>}
     {mode === 'shape' && <Shape />}
     {mode === 'patch' && <>{diagram && <Diagram />}<PatchList /></>}
     {mode === 'sequence' && <><Transport /><Sequence /></>}
@@ -67,6 +69,7 @@ export function App() {
     {!dialog && !over && <Notices />}
     <Dialogs />
     <Bringing />
+    <Ask />
     {allKeys && <FullKeys />}
     {!over && <><Adjust /><Reading /></>}
   </>

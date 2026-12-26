@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
-import { expect, menu, openFlat, test, turnOn } from './app.ts'
+import { expect, menu, openFlat, question, sayYes, test, turnOn } from './app.ts'
 
 /** A tone in a WAV file of 16 bits. `claims` is the length its header states, in frames. */
 function wav(seconds: number, hz = 440, { rate = 44100, ch = 1, claims, loud = 0.5 }: { rate?: number; ch?: number; claims?: number; loud?: number } = {}): Buffer {
@@ -163,12 +163,12 @@ test('a project goes to another device with its recordings, dropped anywhere on 
   await expect(row(there, 'Bell')).toContainText('1.0 s, mono')
   await expect(row(there, 'Bell').locator('.there')).toHaveCount(0)
   // Deleting names what plays it.
-  let asked = ''
-  there.once('dialog', (x) => { asked = x.message(); void x.accept() })
   await row(there, 'Bell').getByRole('button', { name: /^Name and words/ }).click()
   await row(there, 'Bell').getByRole('button', { name: 'Delete' }).click()
+  await expect(question(there)).toHaveAccessibleName('Delete “Bell” from this device?')
+  await expect(question(there)).toContainText('It is used by the sound Bellflower. It will be missing there. This cannot be undone.')
+  await question(there).getByRole('button', { name: 'Delete' }).click()
   await expect(box(there)).toContainText('No samples yet')
-  expect(asked).toBe('Delete "Bell" from this device? It is used by the sound Bellflower. It will be missing there. This cannot be undone.')
   await other.close()
 })
 test('a recording that is missing is named, and the same file or another one takes its place', async ({ page }) => {
@@ -176,7 +176,7 @@ test('a recording that is missing is named, and the same file or another one tak
   await samples(page)
   await give(page, [file('Bell.wav', wav(1, 700))])
   await box(page).getByRole('button', { name: 'Play it in instrument A' }).click()
-  page.on('dialog', (x) => void x.accept())
+  await sayYes(page)
   await box(page).getByRole('region', { name: 'Chosen samples' }).getByRole('button', { name: 'Delete the chosen samples' }).click()
   const gone = box(page).getByRole('region', { name: 'Missing recordings' }), choose = page.locator('input[aria-label="File for a missing recording"]')
   await expect(gone).toContainText('Bell')
@@ -314,7 +314,7 @@ async function press(page: Page, what: Locator, then: Locator) {
   await expect(then).toBeFocused()
 }
 test('in the list of samples the keyboard goes on from every button that disappears', async ({ page }) => {
-  page.on('dialog', (d) => void d.accept())
+  await sayYes(page)
   await openFlat(page, './')
   await samples(page)
   await give(page, [file('Kick.wav', wav(0.3, 60)), file('Bell.wav', wav(1, 700)), file('Rain.wav', wav(0.7, 333)), file('Bad.wav', Buffer.from('nothing'))])

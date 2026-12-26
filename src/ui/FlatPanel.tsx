@@ -1,7 +1,7 @@
 import type * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
-import { BODY, MODULES } from '../spec/instrument.ts'
+import { BODY, MODULES, mustParam } from '../spec/instrument.ts'
 import type { ParamDef, PortDef } from '../spec/types.ts'
 import { formatValue, fromNorm, isStepped, toNorm } from '../spec/values.ts'
 import { aloud, endGesture, setParam, setState, state, touchJack, useStore } from '../state/store.ts'
@@ -49,7 +49,7 @@ function Control({ p, ink }: { p: ParamDef; ink: string }) {
   }
   const r = p.kind === 'knobL' ? 11 : 6.4, a = -135 + 270 * n, [x1, y1] = arc(r * 0.35, a), [x2, y2] = arc(r * 0.92, a)
   return (
-    <g transform={`translate(${p.x} ${H - p.y})`} className="fp-ctl" {...hand}>
+    <g transform={`translate(${p.x} ${H - p.y})`} className="fp-ctl" data-tip={p.id} {...hand}>
       <title>{`${p.name}: ${formatValue(p, v, synced)}`}</title>
       {p.kind === 'fader' ? <>
         <rect x={-6.5} y={-22} width={13} height={44} fill="transparent" />
@@ -78,7 +78,7 @@ function drop(e: React.PointerEvent, from: string) {
 function Jack({ j, ink }: { j: PortDef; ink: string }) {
   const held = useStore((s) => s.pending === j.id && j.dir === 'out')
   return (
-    <g transform={`translate(${j.x} ${H - j.y})`} className="fp-ctl" data-jack={`${j.dir}:${j.id}`} onPointerUp={(e) => drop(e, `${j.dir}:${j.id}`)} onPointerDown={(e) => {
+    <g transform={`translate(${j.x} ${H - j.y})`} className="fp-ctl" data-tip={`${j.dir}:${j.id}`} data-jack={`${j.dir}:${j.id}`} onPointerUp={(e) => drop(e, `${j.dir}:${j.id}`)} onPointerDown={(e) => {
       e.stopPropagation()
       e.currentTarget.setPointerCapture(e.pointerId)
       setState({ module: j.module, ...(j.dir === 'out' ? { probe: j.id } : {}) })
@@ -91,6 +91,7 @@ function Jack({ j, ink }: { j: PortDef; ink: string }) {
     </g>
   )
 }
+const PORTS: ReadonlyMap<string, PortDef> = new Map(MODULES.flatMap((m) => [...m.inputs, ...m.outputs]).map((j) => [`${j.dir}:${j.id}`, j] as const))
 const D = BODY.display, share = (n: number, of: number) => `${(n / of) * 100}%`
 /** The same live display the 3D instrument carries. */
 function Display() {
@@ -115,8 +116,18 @@ function Display() {
     </div>
   )
 }
+/** The lettering of the drawing is as small as on the hardware, so what is under the pointer says its name at the size of the page. */
+function Tip({ id }: { id: string }) {
+  const jack = id.includes(':'), at = jack ? PORTS.get(id)! : mustParam(id)
+  return <p className="fp-tip" aria-hidden="true" style={{ left: `clamp(70px, ${share(at.x, BODY.panel.w)}, calc(100% - 70px))`, top: share(H - at.y - (jack ? 7 : 'kind' in at && at.kind === 'fader' ? 24 : 'kind' in at && at.kind === 'knobL' ? 13 : 8.5), H) }}>{jack ? `${at.name}, ${id.startsWith('in') ? 'in' : 'out'}` : <TipValue p={at as ParamDef} />}</p>
+}
+function TipValue({ p }: { p: ParamDef }) {
+  const v = useParam(p.id), synced = useSynced(p.id)
+  return <>{p.name} <b>{formatValue(p, v, synced)}</b></>
+}
 /** The whole panel as a drawing, from the same measurements the hardware is built from. */
 export function FlatPanel() {
+  const [over, setOver] = useState<string | null>(null)
   const cables = useStore((s) => s.project.parts[s.focus].cables), chosen = useStore((s) => s.module), lit = useStore((s) => s.cable)
   const pending = useStore((s) => s.pending), [tip, setTip] = useState<{ x: number; y: number } | null>(null)
   const held = pending && tip ? MODULES.flatMap((m) => m.outputs).find((o) => o.id === pending) : undefined
@@ -125,6 +136,7 @@ export function FlatPanel() {
     <div className="flat-scroll">
       <div className="flat">
       <svg viewBox={`0 0 ${BODY.panel.w} ${H}`} role="img" aria-label="Drawing of the instrument panel. Every control is also in the list beside it."
+        onPointerOver={(e) => setOver((e.target as Element).closest<SVGElement>('[data-tip]')?.dataset.tip ?? null)} onPointerLeave={() => setOver(null)}
         onPointerMove={(e) => { if (e.buttons && pending) { const r = e.currentTarget.getBoundingClientRect(); setTip({ x: ((e.clientX - r.left) / r.width) * BODY.panel.w, y: ((e.clientY - r.top) / r.height) * H }) } }}
         onPointerUp={() => setTip(null)} onPointerCancel={() => setTip(null)}
         onPointerDown={() => { if (state().pending) setState({ pending: null }) }}>
@@ -147,6 +159,7 @@ export function FlatPanel() {
         {held && tip && <path d={`M${held.x} ${H - held.y}Q${(held.x + tip.x) / 2} ${Math.max(H - held.y, tip.y) + 20} ${tip.x} ${tip.y}`} fill="none" stroke="#4f9a3f" strokeWidth={2.2} strokeLinecap="round" pointerEvents="none" />}
       </svg>
       <Display />
+      {over && <Tip id={over} />}
       </div>
     </div>
   )

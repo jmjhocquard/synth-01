@@ -2,6 +2,34 @@
 
 The reviewers were AI agents that had not worked on the code. No person has judged the sound by ear.
 
+## Before v2.3.2
+A critique of the published 2.3.1 gave 29 of 40 points and named 49 defects; 48 are mended, and one in part: on a phone a step is still 37 points wide, because eight share the width. Then two agents that had not worked on it looked at the result: one used the interface at six window sizes without seeing the first critique, one read all changes of the code.
+
+The second critique gave 28 of 40 points, by another reviewer with stricter eyes on small things, so the two numbers do not measure progress. It found no defect that stops anybody, three major ones and others below that.
+
+| Finding | Fix | Test |
+|---|---|---|
+| Major. **Fit all** on a phone on its side fitted the width only, and the effects were below the edge | It fits width and height | `room` |
+| Major. After a recording its advice stayed and covered the buttons of a lesson | It goes with the recording | `answers` |
+| Major. At 1280 by 720 the last column of the patch was cut | Narrower gaps; **Fit all** wherever the diagram is wider than its frame | `room` |
+| Stopping a recording said nothing | It says how many notes went where, with **Undo** | `answers` |
+| A value that makes no sense got only a red edge | A message with the range of the knob | `room` |
+| 50 Tab stops in the patch | One; the arrows go from jack to jack | `room` |
+| At 1280 the library ran under the edge of its panel, and six places were behind a fade | It keeps its margin; two rows of four | seen |
+| Automation had no scale and no value | Both ends of the scale, and the value of the step | seen |
+| Play moved with the length of the project's name | It stays | seen |
+| Wires ran through the names in the patch, values of the arpeggiator were cut at 1440, the help strip covered a whole row, three texts and links were unclear | Mended | seen |
+| Labels of the flat drawing are 4 to 8 points high; on a phone it slides sideways | Kept. It shows only where there is no 3D; the name and value under the pointer are 14 points, and a tap opens large controls | |
+
+The reading of the code found eight faults:
+
+| Finding | Fix | Test |
+|---|---|---|
+| High. Two deleted projects shared imported audio: the first one to be brought back came without it, for good | Deleted audio is kept for all of them together until the page closes | `answers` (unit) |
+| Medium. Bringing a project back could overwrite a newer version saved by another tab | The newer one stays, the old one gets a name of its own | `answers` (unit) |
+| Medium. Notices reused the place and width of the last one | The place is looked for whenever one comes or goes, or the window changes | `answers` |
+| Low. Cancel closed the library, "kept" was said after a failed save, a dismissed notice came back, a moment in which a change could be lost, a divider that covered scrollbars | Mended | in part |
+
 ## Before v2.3.1
 Two agents that had not worked on the interface. The first used the published 2.3.0 in Chromium, at six window sizes, and found twelve defects. The second compared 33 pairs of pictures, before and after, without being told which was which. It preferred the new version in all five steps of the journey (choosing a sound, Shape, Patch, Sequence, Studio), two of them narrowly.
 

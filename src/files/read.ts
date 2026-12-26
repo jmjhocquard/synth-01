@@ -1,5 +1,6 @@
 /** Reads audio files a stretch at a time, so that a long one never has to fit into memory whole. Runs in a worker. */
 import { ADTS, AudioSampleSink, BlobSource, FLAC, Input, type InputAudioTrack, MP3, MP4, OGG, QTFF, WAVE, WEBM } from 'mediabunny'
+import { READS } from './formats.ts'
 import { type Plain, readAiff, readCaf, readPlain, readWav } from './pcm.ts'
 import { FileProblem } from './problem.ts'
 import { type Look, Peaks, type Stretch, fold, nameOf } from './shape.ts'
@@ -13,7 +14,7 @@ async function plain(file: Blob, c: Container): Promise<Plain | null> {
 async function kind(file: Blob): Promise<Container> {
   if (!file.size) throw new FileProblem('empty', 'That file is empty.')
   const c = await sniff(file)
-  if (!c) throw new FileProblem('unknown', 'That is not an audio file SYNTH-01 knows. It reads WAV, AIFF, FLAC, MP3 and Ogg.')
+  if (!c) throw new FileProblem('unknown', `That is not an audio file SYNTH-01 knows. It reads ${READS}.`)
   return c
 }
 /** Runs `work` with the sound of a file, and lets go of the file whatever happens. */

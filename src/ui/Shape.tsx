@@ -16,7 +16,7 @@ import { ParamDial } from './Knob.tsx'
 import { ZonePicture } from './editor/ZonePicture.tsx'
 import { Vary } from './Live.tsx'
 import { useParam } from './parts.tsx'
-import { GROUPS, useNarrow, usePhone } from './ui.ts'
+import { GROUPS, SHORT, useNarrow, usePhone } from './ui.ts'
 
 /** The settings of one module. Turning a knob elsewhere leaves its picture alone. */
 const useOwn = (m: ModuleDef) => useStore(useShallow((s) => { const v = s.project.parts[s.focus].params; return Object.fromEntries(m.params.map((p) => [p.id, v[p.id]])) }))
@@ -103,8 +103,6 @@ function Toggle({ p, short }: { p: ParamDef; short?: boolean }) {
 export function Control({ p, size }: { p: ParamDef; size?: 'l' | 'm' | 's' }) {
   return p.options?.length === 2 ? <Toggle p={p} /> : p.options ? <Choice p={p} /> : <ParamDial p={p} size={size} />
 }
-/** Names that fit under a pictogram. */
-const SHORT: Record<string, string> = { oscA: 'Osc A', oscB: 'Osc B', env1: 'Env 1', env2: 'Env 2', arp: 'Arp', master: 'Output' }
 /** On a phone one module fills the view, and these lead to the others of its section. A lamp shows which ones are switched on. */
 function Chips({ of }: { of: readonly string[] }) {
   const module = useStore((s) => s.module), params = useStore((s) => s.project.parts[s.focus].params)

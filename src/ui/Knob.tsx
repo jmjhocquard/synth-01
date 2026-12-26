@@ -5,7 +5,7 @@ import { DIVISIONS } from '../spec/instrument.ts'
 import type { ParamDef } from '../spec/types.ts'
 import { divisionFromNorm, formatValue, fromNorm, isStepped, parseValue, toNorm } from '../spec/values.ts'
 import { endGesture, say, setParam, setState, useStore } from '../state/store.ts'
-import { showReading, useReading } from './Adjust.tsx'
+import { rangeOf, showReading, useReading } from './Adjust.tsx'
 import { SWEEP, Turn, hub, kind, useSolid } from './gesture.ts'
 import { useParam, useSynced } from './parts.tsx'
 import { setUi, useUi } from './ui.ts'
@@ -32,6 +32,8 @@ export interface DialProps {
   zero?: number
   size?: 'l' | 'm' | 's'
   help?: string
+  /** From where to where it goes, to follow "It goes". */
+  range?: string
   onNorm: (n: number) => void
   onReset?: () => void
   /** Reads a typed value. Returns false when it makes no sense. */
@@ -51,7 +53,7 @@ if (typeof window !== 'undefined') window.addEventListener('pointerdown', (e) =>
  * a second finger, makes the move fine. A tap opens large controls for the exact value. Under it lies a native range input for the keyboard and
  * screen readers. Its value can be typed.
  */
-export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm', help, onNorm, onReset, onType, live, id: param, children }: DialProps) {
+export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm', help, range, onNorm, onReset, onType, live, id: param, children }: DialProps) {
   const id = useId(), [typing, setTyping] = useState(false), left = useRef(false), drag = useRef<Turn | null>(null), face = useRef<HTMLDivElement>(null)
   const dot = useRef<SVGCircleElement>(null), tap = useRef(0), liveRef = useRef(live)
   liveRef.current = live
@@ -81,6 +83,8 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
   useEffect(() => { if (above) showReading({ id, name, text }) }, [above, id, name, text])
   const jump = steps > 1 ? 1 / (steps - 1) : 0.01
   const done = () => { drag.current = null; face.current?.classList.remove('turning'); showReading(null); endGesture() }
+  /** Says beside the field what it can be. */
+  const wrong = (el: HTMLInputElement) => { el.setAttribute('aria-invalid', 'true'); say(`${name} cannot be ${el.value}.${range ? ` It goes ${range}.` : ''}`); showReading({ id: '', name: `${name} cannot be “${el.value.slice(0, 16)}”`, text: range ? `It goes ${range}` : 'Try another value', why: true, by: el.getBoundingClientRect() }) }
   const open = () => { if (param) setUi({ adjust: { id: param, name, by: face.current!.getBoundingClientRect() } }) }
   return (
     <div className={`dial dial-${size}`} data-param={param}>
@@ -134,12 +138,12 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
         onFocus={() => { left.current = false }}
         onKeyDown={(e) => {
           // Moving the focus away also ends the typing, so it has to know that this was settled here.
-          const back = () => { left.current = true; setTyping(false); document.getElementById(id)?.focus() }
+          const back = () => { left.current = true; setTyping(false); showReading(null); document.getElementById(id)?.focus() }
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); back() }
           if (e.key !== 'Enter') return
-          if (e.currentTarget.value === e.currentTarget.defaultValue || onType(e.currentTarget.value)) back(); else { e.currentTarget.setAttribute('aria-invalid', 'true'); say(`${name} cannot be ${e.currentTarget.value}`) }
+          if (e.currentTarget.value === e.currentTarget.defaultValue || onType(e.currentTarget.value)) back(); else { wrong(e.currentTarget) }
         }}
-        onBlur={(e) => { if (left.current) return; if (e.currentTarget.value !== e.currentTarget.defaultValue) onType(e.currentTarget.value); setTyping(false) }} />
+        onBlur={(e) => { if (left.current) return; if (e.currentTarget.value !== e.currentTarget.defaultValue) onType(e.currentTarget.value); setTyping(false); showReading(null) }} onChange={(e) => { if (e.currentTarget.hasAttribute('aria-invalid')) { e.currentTarget.removeAttribute('aria-invalid'); showReading(null) } }} />
         : <button type="button" className="dial-value" tabIndex={-1} aria-label={`${name}: ${text}. Type a value`} disabled={!onType} onClick={() => (finger && param ? open() : setTyping(true))}>{text}</button>}
       {children}
       {help && <span id={`${id}h`} className="sr">{help}</span>}
@@ -156,7 +160,7 @@ export function ParamDial({ p, size, label }: { p: ParamDef; size?: 'l' | 'm' | 
   const lane = useStore((s) => { const x = s.project.parts[s.focus]; return x.patterns[x.active].lanes.some((l) => l.param === p.id) })
   // Spoken as it is written: away from its module a knob says whose it is.
   const name = label && !p.name.toLowerCase().includes(label.toLowerCase()) ? label : p.name, shown = learning ? 'Move it' : cc ? `CC ${cc}` : 'Assign'
-  return <Dial name={name} id={p.id} label={label} norm={norm} text={formatValue(p, v, synced)} steps={steps} zero={p.min < 0 ? -p.min / (p.max - p.min) : 0} size={size} help={p.help}
+  return <Dial name={name} id={p.id} label={label} norm={norm} text={formatValue(p, v, synced)} steps={steps} zero={p.min < 0 ? -p.min / (p.max - p.min) : 0} size={size} help={p.help} range={rangeOf(p, synced)}
     onNorm={(n) => setParam(p.id, fromNorm(p, n))}
     onReset={() => { endGesture(); setParam(p.id, p.def); endGesture(); say(`${p.name} back to ${formatValue(p, p.def)}`) }}
     onType={(t) => { const x = parseValue(p, t, v, synced); if (x === null) return false; endGesture(); setParam(p.id, x); endGesture(); return true }}

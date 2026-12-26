@@ -156,7 +156,7 @@ export async function exportSound(order: Order, sure = false) {
   }
   const all: Which[] = what === 'stems' ? picked : [what === 'mix' ? -1 : what === 'note' ? at : picked], mute = new Map(all.map((i) => [i, plan.steps > 0 ? whySilent(plan.asked, i, stored, here) : ['There is no music in that stretch.']]))
   const jobs = sure ? all : all.filter((i) => !mute.get(i)!.length)
-  if (!jobs.length) return setUi({ exported: '', silent: { why: [...new Set([...mute.values()].flat())], order } })
+  if (!jobs.length) return setUi({ exported: '', made: '', silent: { why: [...new Set([...mute.values()].flat())], order } })
   const stop = running = new AbortController(), n = jobs.length, peak = out.peak === null ? null : 10 ** (out.peak / 20), files: { name: string; bytes: Blob; sum: number }[] = [], ends = `${plan.suffix}${out.end === 'loop' ? '-loop' : ''}`
   // Several files keep their balance and one length only when all of them are known before the first is written.
   const gather = n > 1 && ((out.even && out.end === 'tail') || peak !== null)
@@ -181,7 +181,7 @@ export async function exportSound(order: Order, sure = false) {
     if (out.zip && what === 'stems') { tell(k, 1, 'write', 'Packing'); const s = await host.seal(bytes, mime); files.push({ name: file, bytes: s.blob, sum: s.sum }) } else download(bytes, file, mime)
     said.push(`${file}, ${facts}`)
   }
-  setUi({ exporting: 0, phase: 'Getting ready', exported: '', silent: null })
+  setUi({ exporting: 0, phase: 'Getting ready', exported: '', made: '', silent: null })
   try {
     const made: Made[] = []
     for (const [k, i] of jobs.entries()) {
@@ -210,7 +210,8 @@ export async function exportSound(order: Order, sure = false) {
       download(zip(files), name, 'application/zip')
       said.unshift(`${name} holds ${files.length} ${files.length === 1 ? 'file' : 'files'}`)
     }
-    setUi({ exported: said.join('. '), silent: quiet.length ? { why: quiet, order } : null })
+    const written = said.filter((x) => !/^Instrument/.test(x)).length
+    setUi({ exported: said.join('. '), made: !written ? '' : out.to === 'library' ? 'In your samples' : 'Saved to your downloads', silent: quiet.length ? { why: quiet, order } : null })
     if (useUi.getState().dialog !== 'export') notify('info', quiet.length ? `The export is finished. ${quiet[0]}` : out.to === 'library' ? `${said.join('. ')}.` : 'The export is finished.')
   } catch (e) {
     const before = out.zip && what === 'stems' ? '' : said.filter((x) => !/^Instrument/.test(x)).join('. ')

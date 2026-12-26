@@ -98,19 +98,37 @@ async function company(): Promise<boolean> {
  * Deletes a project and any imported audio that no other project and no saved sound uses. `open` is the one on screen, which may not be saved yet.
  * Another tab may have the deleted project open and save it again, so the audio then stays until tidySamples finds this tab alone.
  */
-export async function deleteProject(id: string, open: Project) {
+export async function deleteProject(id: string, open: Project): Promise<ProjectRow | null> {
   const shared = await company()
+  let row: ProjectRow | undefined, samples: SampleRow[] = []
   await db.transaction('rw', db.projects, db.samples, db.patches, async () => {
-    const keys = (p?: Pick<Project, 'parts'>) => (p?.parts ?? []).flatMap((x) => [x.sampleKey, ...(x.snaps ?? []).map((s) => s.sampleKey)].flatMap((k) => k ?? []))
-    const mine = new Set(keys((await db.projects.get(id))?.data))
+    row = await db.projects.get(id)
+    const mine = new Set(keys(row?.data))
     await db.projects.delete(id)
     if (!mine.size || shared) return
     await db.projects.each((r) => { for (const k of keys(r.data)) mine.delete(k) })
     await db.patches.each((r) => { if (r.data?.sampleKey) mine.delete(r.data.sampleKey) })
     for (const k of keys(open)) mine.delete(k)
+    samples = (await db.samples.bulkGet([...mine])).filter((x) => !!x)
     await db.samples.bulkDelete([...mine])
   })
+  for (const x of samples) removed.set(x.key, x)
+  return row ?? null
 }
+/** The imported audio a project uses. What is stored may be damaged. */
+const keys = (p?: Pick<Project, 'parts'>) => (p?.parts ?? []).flatMap((x) => [x.sampleKey, ...(x.snaps ?? []).map((s) => s.sampleKey)].flatMap((k) => k ?? []))
+/** Audio deleted since the page was opened. It is kept for all deleted projects together: two of them may share a sound, and only the second one to go takes it along. */
+const removed = new Map<string, SampleRow>()
+/** Puts a deleted project back, with its audio. When another tab has saved it again meanwhile, the newer one stays and the old one comes back as a project of its own. Returns its name. */
+export const bringBack = (row: ProjectRow): Promise<string> => db.transaction('rw', db.projects, db.samples, async () => {
+  await db.samples.bulkPut(keys(row.data).flatMap((k) => removed.get(k) ?? []))
+  if (!(await db.projects.get(row.id))) { await db.projects.put(row); return row.name }
+  const name = freshName(row.name, (await db.projects.toArray()).map((r) => r.name))
+  await db.projects.put({ ...row, id: crypto.randomUUID(), name, data: { ...row.data, name } })
+  return name
+})
+/** A name no project on this device has yet: "Untitled", then "Untitled 2". */
+export const freeName = async (name: string) => freshName(name, (await db.projects.toArray()).map((r) => r.name))
 /**
  * Deletes imported audio that no stored project or sound uses, for instance after it was replaced. Runs at start-up, and only when
  * no other tab is open, because another tab may still bring a sound back with Undo.

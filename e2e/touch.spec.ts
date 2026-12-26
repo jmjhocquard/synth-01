@@ -124,23 +124,23 @@ test('a finger scrolls the page over the piano roll, and a tap adds a note', asy
   expect(Math.abs(await scrolled(page) - at) + inner).toBeGreaterThan(0)
   await expect(notes).toHaveCount(n + 1)
 })
-test('automation: a finger draws in the lane, and swiping the step numbers reaches the last step', async ({ page, browserName }) => {
+test('automation: a finger draws in the lane, and the pages lead to the last step', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
   await section(page, 'Automation')
-  const lane = page.locator('.lane'), ruler = page.locator('.lane-wrap .ruler')
-  await lane.scrollIntoViewIfNeeded()
-  await lane.evaluate((e) => e.scrollIntoView({ block: 'center' }))
-  const box = (await lane.boundingBox())!, step = lane.getByRole('slider').nth(2), was = await step.getAttribute('aria-valuenow')
-  await page.touchscreen.tap(box.x + (box.width / await lane.getByRole('slider').count()) * 2.5, box.y + 12)
-  await expect(step).not.toHaveAttribute('aria-valuenow', was!)
-  expect((await ruler.boundingBox())!.height).toBeGreaterThanOrEqual(32)
-  test.skip(browserName !== 'chromium', 'only Chromium lets a test send touches the browser scrolls with')
-  const cdp = await page.context().newCDPSession(page), r = (await ruler.boundingBox())!, y = r.y + r.height / 2
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 340, y }] })
-  for (let i = 1; i <= 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 340 - i * 30, y }] })
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await expect.poll(() => page.locator('.lane-wrap').evaluate((e) => e.scrollLeft)).toBeGreaterThan(100)
+  const lane = page.locator('.lane'), steps = lane.getByRole('slider'), pages = page.getByRole('group', { name: 'Steps shown' }).getByRole('button')
+  /** Taps the upper end of a step on the open page, and sees it take the value. */
+  const draw = async (i: number) => {
+    await lane.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    const box = (await lane.boundingBox())!, step = steps.nth(i), was = await step.getAttribute('aria-valuenow')
+    await page.touchscreen.tap(box.x + (box.width / await steps.count()) * (i + 0.5), box.y + 12)
+    await expect(step).not.toHaveAttribute('aria-valuenow', was!)
+  }
+  await draw(2)
+  expect((await pages.first().boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+  await pages.last().tap()
+  await expect(steps.last()).toHaveAttribute('aria-label', /step 64$/)
+  await draw(15)
 })
 test('scrolling over knobs, sliders and the automation lane changes no sound', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'only Chromium lets a test send touches the browser scrolls with')

@@ -24,7 +24,8 @@ import { addSounds, copyName, db, dropUnsaved, forgetLast, keepUnsaved, lastProj
 import { mono, soundFor } from './sampling.ts'
 import { clean, giveZones, newEngine, onFound, release, tellAgain, zonesForJob } from './sounds.ts'
 import { PRESETS } from '../content/presets.ts'
-import { AUTOMATABLE, type Hear, addNote, canMove, carry, choosePattern, edit, editPatternAt, editPart, endGesture, heard, loadPatch, notify, onTurn, openProject, part, placeOf, say, seat, setSpot, setState, settle, spotName, state, upTo, useStore, went } from './store.ts'
+import { ask } from './ask.ts'
+import { AUTOMATABLE, type Hear, addNote, canMove, carry, choosePattern, edit, editPatternAt, editPart, dismiss, endGesture, heard, loadPatch, notify, onTurn, openProject, part, placeOf, say, seat, setSpot, setState, settle, spotName, state, upTo, useStore, went } from './store.ts'
 
 const lean = (p: Project): Score => ({ ...p, parts: p.parts.map(({ patterns, active, level, pan, mute, solo }, i) => ({ slot: slotOf(p, i), params: {}, cables: [], patterns, active, level, pan, mute, solo })) })
 /** The patterns the audio thread has. */
@@ -241,9 +242,17 @@ export function panic() {
   say('All sound stopped')
 }
 let hear: Hear = 'all', into: Into = 'add', replaces = false
+/** The recording that runs: the project it belongs to, what it was told at its start, and whether knobs went in. */
+let taking: { loads: number; told: number; knobs: boolean } | null = null
 /** Where recorded notes go: to those in the pattern, in their place from the first note on, or into a new pattern. */
 export type Into = 'add' | 'replace' | 'new'
-export const setTakes = (h: Hear, i: Into) => { hear = h; into = i }
+export const setTakes = (h: Hear, i: Into) => {
+  hear = h
+  into = i
+  // What is heard may change in the middle of a recording; where its notes go was settled when it began.
+  const { recording, take } = state()
+  if (recording && take && take.hear !== h) setState({ take: { ...take, hear: h } })
+}
 export async function record() {
   if (state().recording) return stop()
   const mine = ++order, asked = epoch
@@ -260,7 +269,8 @@ export async function record() {
   replaces = into === 'replace' && now.parts[i].patterns[now.parts[i].active].notes.length > 0
   // Nothing plays along by surprise: whoever records over music is told, and where to change it.
   const solo = now.parts.some((p) => p.solo), along = hear !== 'all' ? 0 : now.parts.filter((p, k) => k !== i && (solo ? p.solo : !p.mute) && p.patterns[p.active].notes.length).length
-  if (along) notify('info', `${along === 1 ? 'One other instrument plays' : `${along} other instruments play`} along. Recording, beside the record button, can leave ${along === 1 ? 'it' : 'them'} out.`)
+  const told = !along ? 0 : notify('info', `${along === 1 ? 'One other instrument plays' : `${along} other instruments play`} along. Recording, beside the record button, can leave ${along === 1 ? 'it' : 'them'} out.`)
+  taking = { loads: state().loads, told, knobs: false }
   setState({ recording: true, take: { slot: seat(i), hear, old } })
   flushArrange()
   if (!wasPlaying) { songAt = 0; host.send({ t: 'play', from: 0, countIn: countBars * barSteps(state().project) }) }
@@ -505,6 +515,7 @@ onTurn((p, was, all, i) => {
   if (!s.recording || !s.playing || s.focus !== i || !ids.length) return p
   const at = host.position(s.project.tempo), pat = p.patterns[p.active], step = Math.floor(Math.max(0, at) % pat.length)
   if (at < -0.5) return p
+  if (taking) taking.knobs = true
   if (!turned) { turned = true; notify('info', 'What you turn is recorded too, under Automation in Sequence.') }
   const lanes = ids.map((id) => {
     const d = mustParam(id), old = pat.lanes.find((l) => l.param === id), rest = toNorm(d, was.params[id])
@@ -517,6 +528,18 @@ function finishRecording() {
   turned = false
   for (const o of [...open]) endNote(o)
   endGesture()
+  const was = taking, { take, loads, project } = state()
+  taking = null
+  if (!was) return
+  // Advice for a recording is of no use after it, and may lie over what comes next.
+  if (was.told) dismiss(was.told)
+  if (!take || loads !== was.loads) return
+  const found = project.parts.flatMap((p, i) => p.patterns.map((q, k) => ({ q, k, i, n: q.notes.filter((x) => !take.old.get(seat(i))?.[k]?.has(x.id)).length }))).filter((x) => x.n)
+  const n = found.reduce((sum, x) => sum + x.n, 0), [one] = found
+  if (!n) return
+  const text = `${n} ${n === 1 ? 'note' : 'notes'} recorded into ${found.length > 1 ? `${found.length} patterns` : one.q.name || `pattern ${one.k + 1}`}.`
+  // With knobs in it, one Undo would take back only a part.
+  if (was.knobs || found.length > 1) notify('info', text); else notify('info', `${text} Undo takes ${n === 1 ? 'it' : 'them'} out.`, project)
 }
 
 /** The mod wheel stays put, so each instrument remembers its own, by seat. */
@@ -714,7 +737,7 @@ export const saveNow = () => { clearTimeout(timer); return save() }
 /** Whether the open project may be left: it is safe on this device, or the player accepts losing the latest changes. */
 export async function mayLeave(): Promise<boolean> {
   // Someone may play on while it is being saved.
-  for (let i = 0; state().saved !== 'clean' && i < 4; i++) if (!(await saveNow())) return confirm('This project could not be saved, so leaving it loses its latest changes. To keep them, press Cancel and use Export, Project file. Leave anyway?')
+  for (let i = 0; state().saved !== 'clean' && i < 4; i++) if (!(await saveNow())) return ask({ title: 'Leave without saving?', text: 'This project could not be saved, so leaving it loses its latest changes. To keep them, press Cancel and use Export, Project file.', yes: 'Leave anyway' })
   return true
 }
 

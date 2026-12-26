@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.3.2, 2026-12-26
+
+49 defects of the interface, found by a critique of 2.3.1. The sound, projects and files are unchanged.
+
+### What happens says so
+- **Play** in a project without notes explains why nothing is heard, and offers a rhythm or a demo song. Your project is never replaced unasked.
+- Accents and the first step of each beat are as strong as they should be. A style meant for another drawing had made them pale.
+- While the music plays, the steps that sound light up.
+- A cleared pattern, a deleted scene, lane or pattern says what went, with **Undo** in the notice. A deleted project can be brought back until the page is closed.
+- When a recording stops, it says how many notes went into which pattern, with **Undo**.
+- A typed value that a knob cannot have is explained, with the range it goes through.
+- Recording has a colour and a word of its own. What you hear can be changed during a recording.
+- A finished export says where the file went, how long and how loud it is.
+- Questions are asked in a window of SYNTH-01 instead of the browser's.
+
+### Room
+- **Shape** no longer scrolls sideways on wide screens, no button is cut at 1280 by 720, and every menu is wide enough for its value.
+- **Studio** shows the value of every knob of the filter and the envelopes at 1440 by 900.
+- **Perform on an upright tablet** has the sounds beside the display and the knobs.
+- **Patch on small screens**, and wherever the diagram is wider than its frame, has **Fit all**: the whole patch at once. Press a module to go to its jacks.
+- **Automation on small screens** shows sixteen steps at a time, wide enough for a finger. On every screen it has a scale and tells the value of the step.
+- **Steps** come eight at a time on screens up to 800 points wide, and are wider on a tablet.
+- The flat drawing names what is under the pointer, and is whole above its keys in a low window. The mixer keeps its margin.
+- When the sound has been turned on, its message floats, so that nothing moves when it goes.
+
+### Library, menu and help
+- On phones the nine places are one row to push, and the search moves away with the page: five sounds show instead of three. An open filter ends with **Show 12 sounds**.
+- A phone on its side has search, collections and families in one line.
+- In the panel beside the instrument, the other places are set apart as buttons that open a window. They used to look like tabs.
+- A search that finds nothing says so under the field, with **Clear search**.
+- Names of sounds are no longer cut in the panel; the family stands on the second line.
+- Samples, Lessons and Projects use the large window: where to drop audio and what can be done with it, the phrase of each lesson, the plan of the open project.
+- The menu shows everything at once on a wide screen. On a phone, help comes before the library.
+- **How to play** speaks of the project that is open and of the screen it is read on. Lessons mark the Play button.
+
+### Keyboard, touch and reading
+- Tab meets the keys on the screen once instead of up to 44 times; the arrows go from key to key. The patch diagram has one stop too, instead of fifty.
+- What the sound bar covers on a phone can no longer be reached by keyboard.
+- Lines between panels, sliders and switches are easier to hit.
+- In the Graphite skin the open view has an edge in colour. Letters in the piano roll are larger, and names of two words take two lines on a phone.
+
 ## 2.3.1, 2026-12-26
 
 ### Shape

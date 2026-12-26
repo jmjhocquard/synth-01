@@ -7,7 +7,7 @@ import { quickFor } from '../project/schema.ts'
 import { MODULES, mustParam } from '../spec/instrument.ts'
 import { formatValue, fromNorm } from '../spec/values.ts'
 import { keepSnap, recall } from '../state/engine.ts'
-import { editMacro, editPart, endGesture, letterOf, macroOf, part, partMacros, say, setMacro, setSpot, setState, spotName, spotOf, turn, useStore } from '../state/store.ts'
+import { editMacro, editPart, endGesture, gone, letterOf, macroOf, part, partMacros, say, setMacro, setSpot, setState, spotName, spotOf, turn, useStore } from '../state/store.ts'
 import { useSolid } from './gesture.ts'
 import { Dial, ParamDial } from './Knob.tsx'
 import { Launcher } from './Patterns.tsx'
@@ -132,7 +132,7 @@ export function SnapDialog() {
     <ul className="list" ref={list} tabIndex={-1} aria-label="Snapshots">{snaps.map((s, i) => <li key={i}>
       <input aria-label={`Name of snapshot ${i + 1}`} value={s.name} maxLength={40} onChange={(e) => editPart(`snap${i}`, (x) => ({ ...x, snaps: x.snaps!.map((o, k) => (k === i ? { ...o, name: e.target.value } : o)) }))} onBlur={() => { if (!s.name.trim()) editPart('', (x) => ({ ...x, snaps: x.snaps!.map((o, k) => (k === i ? { ...o, name: `Snapshot ${i + 1}` } : o)) })); endGesture() }} />
       <button type="button" aria-label={`Replace ${s.name} with the sound as it is now`} onClick={() => keepSnap(i)}>Replace</button>
-      <button type="button" className="icon" aria-label={`Delete ${s.name}`} onClick={(e) => { endGesture(); editPart('', (x) => ({ ...x, snaps: x.snaps!.filter((_, k) => k !== i) })); say(`${s.name} deleted. Undo brings it back`); if (snaps.length > 1) refocus(list.current, 'button.icon', i); else landOn(e, 'dialog[open] header button') }}><Trash size={18} /></button>
+      <button type="button" className="icon" aria-label={`Delete ${s.name}`} onClick={(e) => { endGesture(); editPart('', (x) => ({ ...x, snaps: x.snaps!.filter((_, k) => k !== i) })); gone(`${s.name} deleted.`); if (snaps.length > 1) refocus(list.current, 'button.icon', i); else landOn(e, 'dialog[open] header button') }}><Trash size={18} /></button>
     </li>)}</ul>
     {!snaps.length && <p>This instrument has none yet.</p>}
     <button type="button" disabled={snaps.length >= SNAPS} onClick={() => keepSnap()}>Keep this sound as it is now</button>

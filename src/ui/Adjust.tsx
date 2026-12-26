@@ -6,6 +6,7 @@ import { X } from '@phosphor-icons/react/dist/csr/X'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { DIVISIONS, moduleById, paramById } from '../spec/instrument.ts'
+import type { ParamDef } from '../spec/types.ts'
 import { divisionFromNorm, formatValue, fromNorm, isStepped, nudge, parseValue, toNorm } from '../spec/values.ts'
 import { endGesture, macroOf, part, partMacros, say, setMacro, setParam, useStore } from '../state/store.ts'
 import { Turn, kind, useSolid } from './gesture.ts'
@@ -13,9 +14,11 @@ import { useSynced } from './parts.tsx'
 import { setUi, useUi } from './ui.ts'
 
 /** The control a finger is turning: its value stands above the finger that hides it. */
-interface Shown { id: string; name: string; text: string; by?: DOMRect }
+interface Shown { id: string; name: string; text: string; by?: DOMRect; /** A sentence and not a value. */ why?: true }
 export const useReading = create<Shown | null>()(() => null)
 export const showReading = (r: Shown | null) => { const was = useReading.getState(); if (r || was) useReading.setState(r && { ...r, by: r.by ?? was?.by }, true) }
+/** From where to where a control goes, in words that can follow "It goes". */
+export const rangeOf = (p: ParamDef, synced: boolean) => (synced ? 'by parts of a bar, such as 1/8' : `from ${formatValue(p, p.min)} to ${formatValue(p, p.max)}`)
 export function Reading() {
   const r = useReading(), box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -25,7 +28,7 @@ export function Reading() {
     el.style.left = `${Math.max(6, Math.min(innerWidth - w - 6, x))}px`
     el.style.top = `${y > 4 ? y : r.by.bottom + 14}px`
   }, [r])
-  return r?.by ? <div ref={box} className="reading" aria-hidden="true"><span>{r.name}</span><b>{r.text}</b></div> : null
+  return r?.by ? <div ref={box} className={r.why ? 'reading why' : 'reading'} aria-hidden="true"><span>{r.name}</span><b>{r.text}</b></div> : null
 }
 
 /** A value being typed counts before anything else changes it. The panel keeps touches to itself, so the field is not left by itself. */
@@ -68,17 +71,17 @@ function Track({ name, norm, zero, steps, text, onNorm }: { name: string; norm: 
   </div>
 }
 
-interface Handle { title: string; norm: number; text: string; zero: number; steps: number; help: string; def: string; set: (n: number) => void; step: (by: 1 | -1) => void; type: (t: string) => boolean; reset: () => void }
+interface Handle { range: string; title: string; norm: number; text: string; zero: number; steps: number; help: string; def: string; set: (n: number) => void; step: (by: 1 | -1) => void; type: (t: string) => boolean; reset: () => void }
 function useHandle(id: string, name: string): Handle {
   const p = useStore((s) => s.project.parts[s.focus]), synced = useSynced(id), n = macroOf(id)
   if (n >= 0) {
     const m = partMacros(p)[n], put = (v: number) => setMacro(n, Math.max(0, Math.min(1, v)))
-    return { title: m.name, norm: m.value, text: `${Math.round(m.value * 100)}%`, zero: 0, steps: 0, help: 'A macro: one knob for several controls.', def: '0%', set: put, step: (by) => put(Math.round(partMacros(part())[n].value * 100 + by) / 100), reset: () => put(0),
+    return { range: 'from 0% to 100%', title: m.name, norm: m.value, text: `${Math.round(m.value * 100)}%`, zero: 0, steps: 0, help: 'A macro: one knob for several controls.', def: '0%', set: put, step: (by) => put(Math.round(partMacros(part())[n].value * 100 + by) / 100), reset: () => put(0),
       type: (t) => { const v = Number.parseFloat(t.replace(',', '.')); if (!Number.isFinite(v)) return false; put(v / 100); return true } }
   }
   const d = paramById.get(id)!, v = p.params[id], owner = moduleById.get(d.module)!.name
   return {
-    title: name.toLowerCase().includes(d.name.toLowerCase()) || d.name.toLowerCase().startsWith(owner.toLowerCase()) ? (owner === d.name ? d.name : `${owner}, ${d.name.toLowerCase()}`) : name, text: formatValue(d, v, synced), help: d.help, def: formatValue(d, d.def, synced), zero: d.min < 0 ? -d.min / (d.max - d.min) : 0,
+    range: rangeOf(d, synced), title: name.toLowerCase().includes(d.name.toLowerCase()) || d.name.toLowerCase().startsWith(owner.toLowerCase()) ? (owner === d.name ? d.name : `${owner}, ${d.name.toLowerCase()}`) : name, text: formatValue(d, v, synced), help: d.help, def: formatValue(d, d.def, synced), zero: d.min < 0 ? -d.min / (d.max - d.min) : 0,
     norm: synced ? divisionFromNorm(toNorm(d, v)) / (DIVISIONS.length - 1) : toNorm(d, v), steps: synced ? DIVISIONS.length : isStepped(d) ? d.max - d.min + 1 : 0,
     set: (x) => setParam(id, fromNorm(d, x)), step: (by) => setParam(id, nudge(d, part().params[id], by, synced)), reset: () => setParam(id, d.def),
     type: (t) => { const x = parseValue(d, t, v, synced); if (x === null) return false; setParam(id, x); return true },
@@ -96,7 +99,7 @@ export function Adjust() {
 }
 const shut = () => setUi({ adjust: null })
 function Panel({ id, name, by }: { id: string; name: string; by: DOMRect }) {
-  const h = useHandle(id, name), box = useRef<HTMLElement>(null), [typed, setTyped] = useState<string | null>(null), draft = useRef<string | null>(null), type = (t: string | null) => { draft.current = t; setTyped(t) }, once = (f: () => void) => { endGesture(); f(); endGesture() }
+  const h = useHandle(id, name), [wrong, setWrong] = useState(''), box = useRef<HTMLElement>(null), [typed, setTyped] = useState<string | null>(null), draft = useRef<string | null>(null), type = (t: string | null) => { draft.current = t; setTyped(t) }, once = (f: () => void) => { endGesture(); f(); endGesture() }
   useLayoutEffect(() => {
     // Over the 3D instrument of a phone, the page with its keys lies hidden behind.
     const place = () => {
@@ -120,7 +123,7 @@ function Panel({ id, name, by }: { id: string; name: string; by: DOMRect }) {
     window.addEventListener('keydown', key)
     return () => { window.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', key) }
   }, [])
-  const settle = (el: HTMLInputElement) => { if (draft.current === null) return; let ok = false; once(() => { ok = h.type(el.value) }); if (ok) type(null); else { el.setAttribute('aria-invalid', 'true'); say(`${h.title} cannot be ${el.value}`) } }
+  const settle = (el: HTMLInputElement) => { if (draft.current === null) return; let ok = false; once(() => { ok = h.type(el.value) }); if (ok) type(null); else { el.setAttribute('aria-invalid', 'true'); const why = `${h.title} cannot be “${el.value.slice(0, 16)}”. It goes ${h.range}.`; setWrong(why); say(why) } }
   // It is told to a screen reader by taking the focus, which goes back to the control when the panel closes. No keyboard opens on a phone for it.
   useEffect(() => {
     const el = box.current!
@@ -134,11 +137,11 @@ function Panel({ id, name, by }: { id: string; name: string; by: DOMRect }) {
     <div className="adjust-row">
       <Hold label={`Less ${name}`} onStep={() => h.step(-1)}><Minus size={20} weight="bold" /></Hold>
       <input className="adjust-value" aria-label={`${h.title}, value`} value={typed ?? h.text} inputMode={h.zero > 0 || h.steps > 0 ? 'text' : 'decimal'} enterKeyHint="done" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-        onFocus={(e) => { const el = e.currentTarget; requestAnimationFrame(() => el.select()) }} onChange={(e) => { e.target.removeAttribute('aria-invalid'); type(e.target.value) }}
-        onKeyDown={(e) => { if (e.key === 'Enter') { settle(e.currentTarget); if (!e.currentTarget.hasAttribute('aria-invalid')) e.currentTarget.blur() } }} onBlur={(e) => { settle(e.currentTarget); type(null); e.currentTarget.removeAttribute('aria-invalid') }} />
+        onFocus={(e) => { const el = e.currentTarget; requestAnimationFrame(() => el.select()) }} onChange={(e) => { e.target.removeAttribute('aria-invalid'); setWrong(''); type(e.target.value) }}
+        onKeyDown={(e) => { if (e.key === 'Enter') { settle(e.currentTarget); if (!e.currentTarget.hasAttribute('aria-invalid')) e.currentTarget.blur() } }} onBlur={(e) => { settle(e.currentTarget); type(null); setWrong(''); e.currentTarget.removeAttribute('aria-invalid') }} />
       <Hold label={`More ${name}`} onStep={() => h.step(1)}><Plus size={20} weight="bold" /></Hold>
     </div>
     <Track name={h.title} norm={h.norm} zero={h.zero} steps={h.steps} text={h.text} onNorm={h.set} />
-    <p className="adjust-help">{h.help}</p>
+    <p className={wrong ? 'adjust-help wrong' : 'adjust-help'}>{wrong || h.help}</p>
   </section>
 }

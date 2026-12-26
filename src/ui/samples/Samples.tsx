@@ -1,6 +1,7 @@
 import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { Check } from '@phosphor-icons/react/dist/csr/Check'
 import { FileAudio } from '@phosphor-icons/react/dist/csr/FileAudio'
+import { Microphone } from '@phosphor-icons/react/dist/csr/Microphone'
 import { PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { Play } from '@phosphor-icons/react/dist/csr/Play'
 import { Star } from '@phosphor-icons/react/dist/csr/Star'
@@ -8,14 +9,17 @@ import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { X } from '@phosphor-icons/react/dist/csr/X'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { READS } from '../../files/formats.ts'
 import { noteName } from '../../music/theory.ts'
 import type { ProjectPart } from '../../project/schema.ts'
 import { FIRST_KEY, MAX_ZONES } from '../../sampling/zone.ts'
+import { ask } from '../../state/ask.ts'
 import { type Wanted, lacking, listed, room } from '../../state/bundle.ts'
 import { type Recording, type Users, allRecordings, change, keysIn, removeRecordings, users } from '../../state/recordings.ts'
 import { playWith, samples } from '../../state/sampling.ts'
 import { stopPreview } from '../../state/engine.ts'
 import { notify, say, state, useStore } from '../../state/store.ts'
+import { MicPage } from '../editor/MicPage.tsx'
 import { letter } from '../library.ts'
 import { Field, Slide } from '../parts.tsx'
 import { Target, useQuietEnd } from '../Places.tsx'
@@ -52,8 +56,8 @@ function usedBy(keys: readonly string[], all: ReadonlyMap<string, Users>, open: 
 async function remove(all: readonly Recording[]): Promise<boolean> {
   const keys = all.map((r) => r.key)
   try {
-    const by = usedBy(keys, await users(state().projectId), playing(state().project.parts)), what = all.length === 1 ? `"${all[0].name}"` : `${all.length} recordings`, it = all.length === 1 ? 'It is' : 'They are'
-    if (!confirm(`Delete ${what} from this device?${by.length ? ` ${it} used by ${by.join('; and by ')}. ${all.length === 1 ? 'It' : 'They'} will be missing there.` : ''} This cannot be undone.`)) return false
+    const by = usedBy(keys, await users(state().projectId), playing(state().project.parts)), what = all.length === 1 ? `“${all[0].name}”` : `${all.length} recordings`, it = all.length === 1 ? 'It is' : 'They are'
+    if (!(await ask({ title: `Delete ${what} from this device?`, text: `${by.length ? `${it} used by ${by.join('; and by ')}. ${all.length === 1 ? 'It' : 'They'} will be missing there. ` : ''}This cannot be undone.`, yes: 'Delete' }))) return false
     stopPreview()
     await removeRecordings(keys)
   } catch (e) { notify('error', reason(e)); return false }
@@ -141,7 +145,7 @@ function useKnown(): { known: Known | null; blocked: string } {
 }
 export function Samples() {
   const { known, blocked } = useKnown(), chosen = useBring((s) => s.chosen), turn = useBring((s) => s.turn), focus = useStore((s) => s.focus), project = useStore((s) => s.project), part = project.parts[focus]
-  const [q, setQ] = useState(''), [shelf, setShelf] = useState<Shelf>('All'), [tag, setTag] = useState(''), [order, setOrder] = useState<Order>('newest'), list = useRef<HTMLUListElement>(null), [gone, setGone] = useState<Wanted[]>([]), loud = useUi((u) => u.previewLevel)
+  const [q, setQ] = useState(''), [shelf, setShelf] = useState<Shelf>('All'), [tag, setTag] = useState(''), [order, setOrder] = useState<Order>('newest'), list = useRef<HTMLUListElement>(null), [gone, setGone] = useState<Wanted[]>([]), [mic, setMic] = useState(false), loud = useUi((u) => u.previewLevel)
   useQuietEnd()
   // biome-ignore lint/correctness/useExhaustiveDependencies: `turn` says that something was stored
   useEffect(() => { let over = false; void lacking(project).then((x) => { if (!over) setGone(x) }); return () => { over = true } }, [project.parts, turn])
@@ -174,15 +178,34 @@ export function Samples() {
     list.current?.children[at]?.querySelector<HTMLElement>('.rec')?.focus()
     useBring.setState({ back: '' })
   }, [back, found])
+  // With the last recording gone, the way to another one comes next.
+  const had = useRef(false)
+  useEffect(() => {
+    if (had.current && !rows.length && document.activeElement === document.body) document.querySelector<HTMLElement>('dialog[open] .no-recs button')?.focus()
+    had.current = rows.length > 0
+  }, [rows])
   if (blocked) return <div className="warning" role="alert"><p>{blocked}</p></div>
   if (!known) return <p role="status">Reading your samples</p>
+  const byMic = <button type="button" className="by-mic" aria-label="Record with the microphone" onClick={() => setMic(true)}><Microphone size={18} /><span>Record</span></button>
+  if (mic) return <><Target /><MicPage onBack={() => { setMic(false); landOn({ detail: 0 }, 'dialog[open] .by-mic') }} onKept={(r, use) => {
+    if (use !== 'no') { playWith([r], 'keyboard', focus); notify('info', `Instrument ${letter(focus)} plays ${r.name}, over the whole keyboard.`) } else say(`${r.name} is in your samples`)
+    useBring.setState({ chosen: [r.key], fresh: [r.key] })
+    changed()
+    setMic(false)
+  }} /></>
   return <>
     <Target />
     <Report /><Missing all={gone} />
     {known.older > 0 && <div className="said"><p>{count(known.older, 'sample')} you imported before version 2.3 {known.older === 1 ? 'is' : 'are'} not in this list yet. Projects play {known.older === 1 ? 'it' : 'them'} all the same.</p><button type="button" onClick={() => void bringOlder()}>Add {known.older === 1 ? 'it' : 'them'} to the list</button></div>}
-    {!rows.length ? <div className="no-recs"><p><b>No samples yet</b></p><p>Import audio files, or drop them anywhere on this page. WAV, AIFF, CAF, FLAC, MP3 and Ogg are read, and M4A where the browser can. They stay on this device.</p><ImportAudio primary /></div> : <>
+    {!rows.length ? <div className="no-recs">
+      <div className="drop-here" aria-hidden="true"><b>Drop audio here</b></div>
+      <h3>No samples yet</h3>
+      <p>Import audio files, or record something. It reads {READS}. Everything stays on this device.</p>
+      <div className="row"><ImportAudio primary />{byMic}</div>
+      <ul className="then"><li><b>One recording</b> plays over the whole keyboard, at the pitch of each key.</li><li><b>Several at once</b> lie on the pads as a kit, one on each.</li><li><b>A loop</b> can be cut into slices, each on a key of its own.</li></ul>
+    </div> : <>
       <div className="rec-top">
-        <ImportAudio primary={!picked.length} />
+        <ImportAudio primary={!picked.length} />{byMic}
         <input type="search" autoComplete="off" aria-label="Search samples" placeholder="Name or word" value={q} onChange={(e) => setQ(e.target.value)} />
         {tags.length > 0 && <select aria-label="Word" value={tags.includes(tag) ? tag : ''} onChange={(e) => setTag(e.target.value)}><option value="">Any word</option>{tags.map((t) => <option key={t}>{t}</option>)}</select>}
       </div>
@@ -214,11 +237,11 @@ function Chosen({ picked, none, leave }: { picked: Recording[]; none: () => void
   }
   const most = picked.length > room ? `first ${room} of ${picked.length}` : ''
   const brief = [most, same ? `${one ? 'plays' : 'play'} in ${letter(focus)}` : was ? `replaces ${was}` : one ? 'over the whole keyboard' : `a key each from ${noteName(FIRST_KEY)} up`].filter(Boolean).join(', ')
-  return <section className="picked" aria-label="Chosen samples">
+  return <section className={one ? 'picked one' : 'picked'} aria-label="Chosen samples">
     <p><b>{one ? picked[0].name : `${picked.length} chosen`}</b> <span className="full">{same ? `Instrument ${letter(focus)} plays ${most ? `the ${most}` : one ? 'it' : 'them'}.` : <>{one ? `Plays over the whole keyboard, and as it was recorded on ${noteName(60)}.` : `Each gets a key of its own from ${noteName(FIRST_KEY)} up, in the order you chose them.`}{picked.length > room ? ` There are keys for the first ${room}.` : ''}{was ? ` It takes the place of ${was}; Undo brings that back.` : ''}</>}</span><span className="brief">{brief}</span></p>
     <div className="row">
       <button type="button" className="primary" aria-disabled={same || undefined} onClick={put}>{one ? `Play it in instrument ${letter(focus)}` : `Make a kit in instrument ${letter(focus)}`}</button>
-      <button type="button" aria-label="Delete the chosen samples" onClick={(e) => { const keys = !e.detail; void remove(picked).then((gone) => { if (gone && keys) leave(true) }) }}><Trash size={18} /><span>Delete</span></button>
+      <button type="button" className="bin" aria-label="Delete the chosen samples" onClick={(e) => { const keys = !e.detail; void remove(picked).then((gone) => { if (gone && keys) leave(true) }) }}><Trash size={18} /><span>Delete</span></button>
       <button type="button" aria-label="Choose none" onClick={(e) => { if (!e.detail) leave(false); none() }}><X size={18} /><span>Choose none</span></button>
     </div>
   </section>

@@ -70,6 +70,10 @@ export async function menu(page: Page, name: string) {
   await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await page.locator('.menu').getByRole('button', { name, exact: true }).click()
 }
+/** The instrument's own window for a question. */
+export const question = (page: Page) => page.getByRole('alertdialog')
+/** Says yes to every question that comes up from now on. */
+export const sayYes = (page: Page) => page.addLocatorHandler(question(page), (q) => q.getByRole('button').last().click())
 /** Opens the drawing of the instrument on a small screen. */
 export const look = (page: Page) => page.getByRole('button', { name: '3D', exact: true }).click()
 /** How far the middle of the page is scrolled. The page itself never is, except at extreme zoom. */

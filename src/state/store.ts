@@ -12,7 +12,7 @@ import { fromNorm, sanitize, toNorm } from '../spec/values.ts'
 
 /** The view that is open. `studio` is for wide screens alone: every panel in a place of the player's choosing. */
 export type Mode = 'perform' | 'shape' | 'patch' | 'sequence' | 'studio'
-export interface Notice { id: number; kind: 'info' | 'error'; text: string }
+export interface Notice { id: number; kind: 'info' | 'error'; text: string; /** The project right after what it tells of. While that is still the open one, its button takes the change back. */ after?: Project }
 export interface Hover { kind: 'param' | 'port' | 'other'; id: string }
 
 interface State {
@@ -169,7 +169,7 @@ export function undo() {
   const p = past.at(-1)
   if (!p) return
   endGesture()
-  set({ project: p, ...stay(project, p, get()), past: past.slice(0, -1), future: [project, ...future], announce: aloud('Undone'), cable: null })
+  set((s) => ({ project: p, ...stay(project, p, s), past: past.slice(0, -1), future: [project, ...future], announce: aloud('Undone'), cable: null, notices: s.notices.filter((n) => n.after !== project) }))
 }
 export function redo() {
   const { past, future, project } = get()
@@ -180,11 +180,16 @@ export function redo() {
 }
 
 let notice = 0
-export function notify(kind: Notice['kind'], text: string) {
+export function notify(kind: Notice['kind'], text: string, after?: Project) {
   const id = ++notice
-  set((s) => ({ notices: [...s.notices.filter((n) => n.text !== text).slice(-2), { id, kind, text }] }))
-  setTimeout(() => dismiss(id), kind === 'error' ? 9000 : 4500)
+  set((s) => ({ notices: [...s.notices.filter((n) => n.text !== text).slice(-2), { id, kind, text, ...(after ? { after } : {}) }] }))
+  // Not from under a hand or the keyboard focus.
+  const go = () => { if (globalThis.document?.querySelector(`[data-notice="${id}"]:is(:hover, :focus-within)`)) setTimeout(go, 1500); else dismiss(id) }
+  setTimeout(go, kind === 'error' || after ? 9000 : 4500)
+  return id
 }
+/** Says that something is gone, with a button that brings it back. */
+export const gone = (text: string) => notify('info', `${text} Undo brings it back.`, get().project)
 export const dismiss = (id: number) => set((s) => ({ notices: s.notices.filter((n) => n.id !== id) }))
 /** Live regions only speak when their text changes, so a message said twice running needs a difference nobody hears. */
 export const aloud = (text: string) => (get().announce === text ? `${text}\u00a0` : text)
@@ -247,7 +252,7 @@ export function deleteInstrument(i: number) {
   const list = [...get().project.parts.keys()], name = called(get().project.parts[i])
   if (list.length < 2) return
   relist(list.filter((k) => k !== i), (p) => p.parts[i])
-  notify('info', `${name} deleted. Undo brings it back.`)
+  gone(`${name} deleted.`)
 }
 export const renameInstrument = (i: number, text: string) => {
   const label = text.trim().slice(0, 40)
@@ -463,7 +468,7 @@ export function deletePattern(at = part().active, i = get().focus) {
   if (p.patterns.length < 2) return
   const name = patternName(p, at)
   repattern(i, (x) => ({ patterns: x.patterns.toSpliced(at, 1), from: [...x.patterns.keys()].toSpliced(at, 1), active: x.active > at || x.active === x.patterns.length - 1 ? x.active - 1 : x.active }))
-  say(`${name} deleted. Undo brings it back.`)
+  gone(`${name} deleted.`)
 }
 export function movePattern(at: number, by: -1 | 1, i = get().focus) {
   const to = at + by

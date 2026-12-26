@@ -8,7 +8,12 @@
 
 .rec-top { display: flex; flex-wrap: wrap; gap: 8px; } .rec-top input[type='search'] { flex: 1 1 180px; width: auto; } .rec-top select { flex: 0 1 150px; width: auto; } .rec-shelves select { width: auto; }
 .rec-shelves { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; color: var(--ink-2); } .rec-shelves [role='status'] { margin-right: auto; } .rec-shelves button { color: var(--ink); } .rec-shelves button[aria-pressed='true'] { color: var(--on-ink); }
-.no-recs { display: grid; justify-items: start; gap: 10px; max-width: 62ch; padding: 22px 0; }
+.no-recs { display: grid; justify-items: start; gap: 12px; padding: 4px 0 22px; } .no-recs > p { max-width: 68ch; line-height: 1.45; } .no-recs h3 { margin: 4px 0 -4px; }
+/* An empty tape: the glass of the instrument with a line that is at rest. Files can be dropped anywhere on the page, and this says so. */
+.drop-here { position: relative; display: grid; place-items: center; width: 100%; height: clamp(120px, 26dvh, 230px); border-radius: 4px; background: linear-gradient(var(--trace-2), var(--trace-2)) 50% 50% / 100% 2px no-repeat, repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), color-mix(in srgb, var(--trace-2) 16%, transparent) calc(12.5% - 1px) 12.5%), var(--glass); }
+.drop-here b { position: relative; padding: 6px 16px; background: var(--glass); color: var(--trace); font: 700 19px/1.2 var(--title); }
+.then { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 26px; width: 100%; margin: 12px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); list-style: none; line-height: 1.4; } .then b { display: block; }
+@media (hover: none), (max-width: 900px), (max-height: 480px) { .drop-here { display: none; } }
 
 .recs { border-top: 1px solid var(--line); outline-offset: 4px; }
 .recs > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 67px; }
@@ -61,3 +66,5 @@
 @media (pointer: coarse) { .rec-shelves .shelves button { min-width: 44px; } .rec-foot summary { min-height: 44px; padding: 12px 0; } }
 @media (max-height: 480px) and (min-width: 560px) { .long-in { height: 84px; } }
 @media (prefers-reduced-motion: reduce) { .rec-more { animation: none; } }
+/* The open row of the one that is chosen has its own Delete. */
+:has(> .recs .chosen .rec-more) > .picked.one .bin { display: none; }
