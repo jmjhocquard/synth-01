@@ -5,6 +5,7 @@ import { FASTEST, LONGEST_STRETCH, SLOWEST } from '../../sampling/stretch.ts'
 import { stretch } from '../../sampling/work.ts'
 import { LEAST } from '../../sampling/zone.ts'
 import { stopPreview } from '../../state/engine.ts'
+import { roomLeft } from '../../state/sampling.ts'
 import { notify, say, state, useStore } from '../../state/store.ts'
 import { Field, Slide } from '../parts.tsx'
 import { remake, used } from './act.ts'
@@ -36,7 +37,10 @@ export function ChangePanel({ slot, s, z, x, sel, setSel }: At) {
   const slow = () => {
     const c = new AbortController()
     stop.current = c
-    void run('Stretch', `${round(percent)}%`, all, () => stretch(x.data, x.rate, from, to, percent / 100, (f) => { if (alive.current) setBusy({ what: 'Stretch', f }) }, c.signal))
+    void run('Stretch', `${round(percent)}%`, all, async () => {
+      if (((to - from) * percent) / 100 > (await roomLeft(undefined, [z.key]))) throw new Error('Stretched, this would be too long for this device beside the other recordings of the project. Choose a shorter stretch.')
+      return stretch(x.data, x.rate, from, to, percent / 100, (f) => { if (alive.current) setBusy({ what: 'Stretch', f }) }, c.signal)
+    })
   }
   const full = () => (peakOf(x.data, from, to) < 1e-4 ? notify('info', 'There is only silence in this stretch, so there is nothing to make louder.') : void run('Full level', 'full level', all, () => normalised(x.data, from, to)!))
   const fits = LENGTHS.filter((n) => ratio(n) >= FASTEST && ratio(n) <= SLOWEST), guess = guessSteps(seconds, tempo), noFade = several ? 'Only for a recording that a single zone plays' : z.fadeIn || z.fadeOut ? '' : 'Set the fades under Sound first'

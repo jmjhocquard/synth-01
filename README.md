@@ -1,6 +1,6 @@
 # SYNTH-01 MK II
 
-**A modular synthesizer you can play in the browser.** Real synthesis, real patch cables, a sampler for your own recordings, 110 sounds, a full sequencer, and a 3D instrument in which every knob, key and jack works. On a computer or a phone.
+**A modular synthesizer you can play in the browser.** Real synthesis, real patch cables, a sampler for your own recordings, 111 sounds, a full sequencer, and a 3D instrument in which every knob, key and jack works. On a computer or a phone.
 
 ### [▶ Play it now](https://jmjhocquard.github.io/synth-01/)
 
@@ -10,7 +10,7 @@ Nothing to install, no account, no tracking. Your music stays on your device.
 
 ## What it does
 
-- **Play at once.** Turn on the sound, choose one of **110 sounds** by name, genre or character, and play keys or pads. Listen to a sound before you load it. Choosing one is silent unless you switch previews on.
+- **Play at once.** Turn on the sound, choose one of **111 sounds** by name, genre or character, and play keys or pads. Listen to a sound before you load it. Choosing one is silent unless you switch previews on.
 - **Shape it.** 21 modules, 98 controls, 68 jacks: two oscillators, wavetables, FM, sub, noise, sampler, granular cloud, multimode filter, envelopes, LFOs, arpeggiator and five effects. Pictures show what the main ones do. On a touch screen, knobs turn under your finger and a tap opens large controls for exact values.
 - **Play it live.** Four quick knobs, four macros that move several controls each, a pad for two at once, and snapshots of a sound that arrive over some beats.
 - **Patch it.** Any sensible pair of jacks can be connected, on a diagram, in a list or with cables in 3D. Modules are already wired inside, and a cable replaces that wiring.

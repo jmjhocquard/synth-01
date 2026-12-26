@@ -82,13 +82,22 @@ Measured on 26 December 2026 on a PC that other work was using at the same time 
 | Filter | Two trapezoidal state-variable stages with saturating integrators |
 | Drive | Antiderivative anti-aliasing |
 | Reverb | Eight modulated delay lines through a Householder matrix, four diffusers |
-| Sampler content | Synthesized from scratch in `src/dsp/samples.ts` |
+| Built-in samples | Synthesized from scratch in `src/dsp/samples.ts` |
 
 Notes, probability and random sources are seeded and start over whenever the song starts from its first step, so a song and its export make the same choices.
 The slow sweeps inside the chorus, phaser and reverb run freely.
 
 A WAV export runs only the instruments it was asked for. The files for single instruments add up to the mix before the limiter within -80 dB (measured: -92 dB); each ends when all its instruments sleep and it is quieter than -90 dB, or after twelve seconds of tail, and that is what may be missing. The 32-bit format leaves the limiter out, the others keep it, because they could clip.
 An export that would be silent is held back with the reason: `audible.ts` follows the signal path in the project before rendering, and the finished file is measured.
+
+## Recordings
+An instrument that plays recordings has a list of **zones** (`src/sampling/zone.ts`), up to 128. A zone is a stretch of one recording with the keys that play it, its root note, fades, direction and loop. One zone over all keys, a slice on each key, a drum kit and several recordings side by side are the same list, so there is one engine and one editor.
+
+- **Playing** (`src/dsp/zones.ts`). The sampler and the grains in there take the place of those in `voice.ts` when there are zones. Without zones an instrument sounds as in 2.2. Copies of a recording at a half, a quarter and so on of its rate, made before it plays, keep high notes from folding back. The engine gets sounds and zones in separate messages, so moving a handle sends no audio. An export job holds both in the same shape.
+- **Keeping** (`src/state/recordings.ts`). Recordings have a database of their own, `synth-01-recordings`, because 2.2 deletes at every start what none of its projects uses. A recording is a WAV file in the narrowest form that holds it exactly, and its key is the hash of that file. Editing changes zones; stretching, normalising and cutting out make a new recording.
+- **Reading and writing files** (`src/files`). A worker is started for one task and ends with it. `sniff.ts` tells a format by its first bytes, `pcm.ts` reads WAV, AIFF and CAF, and Mediabunny reads FLAC, MP3, Ogg and M4A a stretch at a time, with the decoders of the browser. FLAC and MP3 are written by libFLAC and LAME as WebAssembly, loaded when they are asked for. `limits.ts` says how long a recording may be.
+- **Project files** (`src/state/bundle.ts`, `src/files/zip.ts`). A project or sound with recordings is a ZIP with its JSON and one WAV for each recording. Hashes are worked out again from the sound. What is missing is named.
+- **The microphone** (`src/sampling/mic.ts`) is open only while its page of the editor is. It is not played back, and nothing is kept until the player says so.
 
 ## Notes and MIDI
 `src/music/phrase.ts` changes groups of notes without touching the rest of a pattern. A note may strike up to eight times (`repeat`); the strikes divide the grid
@@ -103,7 +112,7 @@ Every press has a source name, so a note ends when the last key holding it does.
 The project is one immutable object. Every edit makes a new one, which is what undo keeps. `engine.ts` compares the old and the new object and sends the audio thread
 only the difference, so turning a knob costs one small message. Files and stored projects are validated by a versioned schema before they are used. Version 2.0 keeps the format of version 1.0: what it adds is optional, and version 1.0 leaves it out. Version 2.1 does the same: macros, the pad, snapshots and the time signature are optional. Automation is stored as a place on a control's travel, so the arpeggiator order, which gained two positions, is converted when a project without a `made` field is opened.
 
-Version 3 of the format holds one to eight instruments and up to 32 patterns each. In memory a project is always version 3. `toFile` writes version 2 as long as four instruments and eight patterns are enough, with empty instruments beside fewer than four and their real number in `count`, so that 2.2 still opens it; anything larger is written as version 3, which 2.2 refuses as newer.
+Version 3 of the format holds one to eight instruments and up to 32 patterns each. In memory a project is always version 3. `toFile` writes version 2 as long as four instruments and eight patterns are enough, with empty instruments beside fewer than four and their real number in `count`, so that 2.2 still opens it; anything larger, or with zones, is written as version 3, which 2.2 refuses as newer.
 `tests/schema-2.2.ts` is the reader of 2.2.1, kept to test this. The largest possible project is about 60 MB of text, and `MAX_FILE` follows from that.
 
 Projects, sounds and imported audio are kept in IndexedDB. Saves run one after another. If another tab changed the same project, this tab saves a copy. A page being left writes unsaved work to localStorage in one step, and the next start puts it into the database.
@@ -117,7 +126,7 @@ Projects, sounds and imported audio are kept in IndexedDB. Saves run one after a
 - Frames are drawn only when something moves. That includes the light that runs along a cable while its signal does. Without WebGL 2 the app shows the flat panel, which plays, patches and edits everything the 3D view does; only the walk around and into the instrument is missing.
 
 ## Security and privacy
-A content security policy allows only the page's own files. Imported projects are data: they are checked against the schema and never executed. No analytics.
+A content security policy allows only the page's own files. Imported projects, sounds and audio files are data: sizes and counts in them are not believed, projects are checked against the schema, and nothing in them is executed. Recordings and the microphone stay on the device. No analytics.
 
 ## Hardware
 See [INDUSTRIAL_DESIGN.md](INDUSTRIAL_DESIGN.md). The model is generated by Python scripts from the specification: `blender/scripts/run.sh all`.

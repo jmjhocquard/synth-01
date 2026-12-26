@@ -248,8 +248,9 @@ test('on a small phone an import shows what came in: the row is clear of the bar
   const clear = async (name: string) => { const r = (await row(page, name).boundingBox())!, b = (await bar.boundingBox())!, top = (await box(page).locator('.dialog-top').boundingBox())!; return r.y >= top.y + top.height - 1 && r.y + r.height <= b.y + 1 }
   // Newest first, so the last one stands on top.
   await expect.poll(() => clear('Bell')).toBe(true)
+  // The page slides in, so its place counts once it has arrived.
+  await expect.poll(async () => { const b = (await bar.boundingBox())!; return b.y + b.height }).toBeLessThanOrEqual(664)
   const b = (await bar.boundingBox())!
-  expect(b.y + b.height).toBeLessThanOrEqual(664)
   expect(b.height).toBeLessThan(110)
   for (const name of ['Make a kit in instrument A', 'Delete the chosen samples', 'Choose none']) {
     const r = (await bar.getByRole('button', { name }).boundingBox())!

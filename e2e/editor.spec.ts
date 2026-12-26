@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, heard, openFlat, silent, test, view } from './app.ts'
+import { expect, menu, openFlat, test, view } from './app.ts'
 
 const RATE = 44100
 function wav(seconds: number, f: (t: number) => number): Buffer {
@@ -18,27 +18,39 @@ const handle = (page: Page, name: string) => box(page).getByRole('slider', { nam
 const at = async (page: Page, name: string) => Number(await handle(page, name).getAttribute('aria-valuenow'))
 const undo = (page: Page) => button(page, 'Undo').click()
 
-/** Loads a recording into the first instrument, as players did before there was an editor, and opens it. */
+/** Measures what goes to the speakers. The meter of the app shows the instruments, and a recording that is heard here goes past them. */
+const tap = (page: Page) => page.addInitScript(() => {
+  const real = AudioNode.prototype.connect as (...a: unknown[]) => AudioNode, w = window as unknown as { taps: AnalyserNode[] }
+  w.taps = []
+  AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode | AudioParam, ...rest: unknown[]) {
+    if (to instanceof AudioDestinationNode) { const a = new AnalyserNode(this.context, { fftSize: 8192 }); w.taps.push(a); real.call(this, a) }
+    return real.call(this, to, ...rest)
+  } as typeof AudioNode.prototype.connect
+})
+const out = (page: Page) => page.evaluate(() => (window as unknown as { taps: AnalyserNode[] }).taps.reduce((m, a) => { const d = new Float32Array(a.fftSize); a.getFloatTimeDomainData(d); return Math.max(m, ...d.map(Math.abs)) }, 0))
+const heard = (page: Page) => expect.poll(() => out(page), { intervals: [50] }).toBeGreaterThan(0.02)
+const silent = (page: Page) => expect.poll(() => out(page), { intervals: [100] }).toBeLessThan(0.001)
+
+/** Imports a recording, puts it into the first instrument and opens the editor from Shape. */
 async function open(page: Page, seconds = 2.1, sound = hits, size?: { width: number; height: number }) {
   await openFlat(page, './')
-  await page.getByLabel('Load a sample').first().setInputFiles({ name: 'hits.wav', mimeType: 'audio/wav', buffer: wav(seconds, sound) })
-  await expect(page.getByText('hits.wav loaded')).toBeVisible({ timeout: 30000 })
+  await menu(page, 'Songs')
+  await box(page).getByRole('navigation', { name: 'Library' }).getByRole('button', { name: 'Samples', exact: true }).click()
+  await page.locator('input[type=file][aria-label="Import audio"]').last().setInputFiles({ name: 'hits.wav', mimeType: 'audio/wav', buffer: wav(seconds, sound) })
+  await button(page, 'Play it in instrument A').click({ timeout: 30000 })
+  await button(page, 'Close').click()
   if (size) await page.setViewportSize(size)
   await view(page, 'Shape')
   if (size) {
     await page.getByRole('group', { name: 'Section' }).getByRole('button', { name: 'Source' }).click()
     await page.getByRole('button', { name: /^Sampler/ }).first().click()
   }
-  await page.getByRole('button', { name: 'Edit hits.wav' }).first().click()
+  await page.getByRole('button', { name: 'Edit the recording' }).first().click()
   await expect(handle(page, 'Start')).toBeVisible()
 }
 
-test('looking changes nothing, and one drag of a handle is one step back', async ({ page }) => {
+test('one drag of a handle is one step back', async ({ page }) => {
   await open(page)
-  // The project still holds what it held: Shape offers the file by its old name, not the zones of the editor.
-  await button(page, 'Close').click()
-  await page.getByRole('button', { name: 'Edit hits.wav' }).first().click()
-  await expect(handle(page, 'Start')).toBeVisible()
   const end = await at(page, 'End'), h = (await handle(page, 'Start').boundingBox())!
   expect(await at(page, 'Start')).toBe(0)
   await page.mouse.move(h.x + 12, h.y + 10)
@@ -81,6 +93,7 @@ test('zooms round the pointer and moves the picture along', async ({ page }) => 
 })
 
 test('a selected stretch is heard by its button, once or round and round', async ({ page }) => {
+  await tap(page)
   await open(page)
   await silent(page)
   const pic = (await box(page).locator('.ed-wave').boundingBox())!
@@ -123,8 +136,9 @@ test('ways to play, and a loop with its handles', async ({ page }) => {
   await way.selectOption('shot')
   await undo(page)
   await expect(way).toHaveValue('loop')
-  // One recording cannot take turns: the reason is told, and nothing changes.
-  await way.selectOption('turn')
+  // One recording makes no kit: the reason is told, and nothing changes.
+  await way.selectOption('kit')
+  await expect(box(page).getByText('It needs two recordings or more.')).toBeVisible()
   await expect(way).toHaveValue('loop')
 })
 
@@ -155,6 +169,12 @@ test('cuts a loop into slices, writes them as a phrase, and warns before notes w
   const was = await at(page, 'Marker 4')
   await handle(page, 'Marker 4').press('ArrowRight')
   expect(await at(page, 'Marker 4')).toBeGreaterThan(was)
+  // While the pattern plays, the picture shows where in the recording it is.
+  await button(page, 'Close').click()
+  await page.getByRole('button', { name: 'Play', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Edit the recording' }).first().click()
+  const head = box(page).locator('.ed-wave-head'), seen = new Set<string>()
+  await expect.poll(async () => { const [on, x] = await head.evaluate((e) => [getComputedStyle(e).opacity, (e as HTMLElement).style.transform]); if (on === '1') seen.add(x); return seen.size }, { intervals: [60], timeout: 20000 }).toBeGreaterThan(8)
 })
 
 test('stretches into a new recording, and Cancel leaves everything as it was', async ({ page }) => {
@@ -165,7 +185,7 @@ test('stretches into a new recording, and Cancel leaves everything as it was', a
   await button(page, 'Cancel').click()
   await expect(button(page, 'Stretch it')).toBeVisible()
   expect(await at(page, 'End')).toBe(60 * RATE)
-  await expect(box(page).locator('.ed-list')).toContainText('hits.wav')
+  await expect(box(page).locator('.ed-list')).toContainText('hits')
   // A short one, to its end.
   await handle(page, 'End').press('Home')
   for (let k = 0; k < 2; k++) await handle(page, 'End').press('PageUp')
@@ -176,7 +196,7 @@ test('stretches into a new recording, and Cancel leaves everything as it was', a
   await expect.poll(() => at(page, 'End'), { timeout: 40000 }).toBeGreaterThan(end * 1.45)
   expect(await at(page, 'End')).toBeLessThan(end * 1.55)
   await button(page, 'Add a recording').click()
-  await expect(box(page).locator('.ed-recs')).toContainText('hits.wav, 150%')
+  await expect(box(page).locator('.ed-recs')).toContainText('hits, 150%')
   await button(page, 'Back').click()
   await undo(page)
   await expect.poll(() => at(page, 'End')).toBe(end)
@@ -211,6 +231,7 @@ test.describe('microphone', () => {
   }
 
   test('records only when asked, plays nothing back, and lets go of the microphone', async ({ page }) => {
+    await tap(page)
     await beeper(page)
     await toMic(page)
     expect(await asked(page)).toEqual([])
@@ -221,7 +242,7 @@ test.describe('microphone', () => {
     await button(page, 'Record').click()
     await expect(box(page).locator('.ed-now')).toContainText('Recording')
     await page.waitForTimeout(1500)
-    await silent(page)
+    expect(await out(page)).toBeLessThan(0.001)
     await button(page, 'Stop').click()
     await expect(handle(page, 'End')).toBeVisible()
     expect(await live(page)).toBe(false)
@@ -232,7 +253,7 @@ test.describe('microphone', () => {
     const from = await at(page, 'Start')
     expect(from).toBeGreaterThan(0)
     await box(page).getByLabel('Name').fill('Beeps')
-    await button(page, 'Keep and use it for hits.wav').click()
+    await button(page, 'Keep and use it for hits').click()
     await expect(box(page).locator('.ed-list')).toContainText('Beeps')
     expect(await at(page, 'End')).toBe(long - from)
   })
@@ -245,13 +266,13 @@ test.describe('microphone', () => {
     await page.waitForTimeout(900)
     await button(page, 'Close').click()
     await expect.poll(() => live(page)).toBe(false)
-    await page.getByRole('button', { name: 'Edit hits.wav' }).first().click()
+    await page.getByRole('button', { name: 'Edit the recording' }).first().click()
     await expect(box(page).getByText('Your take')).toBeVisible()
     await button(page, 'Throw it away').click()
     await start(page)
     await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')) })
     await expect.poll(() => live(page)).toBe(false)
-    await expect(box(page).getByText('the microphone was switched off')).toBeVisible()
+    await expect(box(page).locator('.ed-mic').getByText('the microphone was switched off')).toBeVisible()
   })
 
   test('says what to do when it is refused', async ({ page }) => {
@@ -277,6 +298,11 @@ test.describe('on a phone', () => {
   for (const [width, height] of [[390, 844], [844, 390]]) test(`${width} by ${height}: everything can be reached and taken with a finger`, async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'only Chromium takes two fingers from a test')
     await open(page, 2.1, hits, { width, height })
+    // The title stays on one line, and the button for hearing keeps its icon, a word that fits and its full name.
+    const title = box(page).getByRole('heading', { name: 'Recordings of A' })
+    expect(await title.evaluate((e) => e.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(e).fontSize))).toBeLessThan(2)
+    const cut = () => button(page, /^Hear (the stretch|Slice)/).evaluate((b) => { const i = b.querySelector('svg')!.getBoundingClientRect(), t = b.querySelector('span')!; return { icon: i.width, over: t.scrollWidth - t.clientWidth, says: t.innerText.trim() } })
+    expect(await cut()).toEqual({ icon: 18, over: 0, says: 'Hear' })
     for (const t of ['Zones', 'Sound', 'Loop', 'Slices', 'Change']) {
       await button(page, t).tap()
       const wrong = await box(page).evaluate((d) => {

@@ -136,7 +136,7 @@ An instrument that is silent costs almost nothing. If many together are too much
 ## Your own recordings
 **Samples** in the library keeps your recordings on this device. Nothing is uploaded.
 
-- **Import audio** reads WAV, AIFF, CAF, FLAC, MP3 and Ogg, and M4A where the browser can. A recording holds up to five minutes, on a phone two. If a file is longer, you choose the part you want.
+- **Import audio** reads WAV, AIFF, CAF, FLAC, MP3 and Ogg, and M4A where the browser can. A recording holds up to five minutes, on a phone two. If a file is longer, you choose the part you want. Stereo is kept, and played in mono.
 - Hear a recording first, give it a name, words to find it by or a star. **Play it in instrument A** makes it the sound of that instrument and leaves the notes as they are. Choose several to make a kit. **Edit** opens the editor below.
 - To mix a recording with the sound you have, open the Sampler in **Shape** instead and press **Use your own recording**.
 - Before one is deleted, SYNTH-01 says which projects play it.

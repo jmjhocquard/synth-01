@@ -54,6 +54,7 @@
 - A recording can be made longer or shorter at the same pitch, brought to full level, reversed or cut. That makes a new recording, and the first one stays.
 - Record with the microphone, up to three minutes, with a level, a warning when it is too loud, and a trim before you keep it. The page asks first, and nothing leaves your device.
 - Recordings play cleanly far above their own pitch, where the old sampler added tones that were not in them.
+- Stereo recordings are kept in stereo and played in mono.
 - Audio you imported before plays as it did.
 
 ### Audio files

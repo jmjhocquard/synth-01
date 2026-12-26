@@ -46,7 +46,7 @@
 /* On its side a phone shows the recording and the settings beside each other, and the recording stays where it is. */
 @media (max-height: 480px) and (min-width: 700px) {
   .ed:has(> .ed-body) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 10px 16px; align-items: start; } .ed > :is(.ed-rest, .ed-ask) { grid-column: 1 / -1; } .ed > :is(.ed-sound, .ed-wave-none) { grid-column: 1; grid-row: 1 / span 4; position: sticky; top: 60px; } .ed > :is(.ed-top, .ed-body, .ed-ask, .ed-rest) { grid-column: 2; }
-  .ed-wave-box { height: 158px; } :is(.ed-flag-top, .ed-flag-cut) i { height: 140px; } .ed-wave-none { min-height: 200px; } .ed .ed-cols { grid-template-columns: minmax(0, 1fr); } .ed-hear { min-width: 0; flex: 1; } .ed-hear-what { display: none; } .dialog .ed-tabs button { padding: 0 4px; }
+  .ed-sound { gap: 4px; } .ed-wave-box { height: 150px; } :is(.ed-flag-top, .ed-flag-cut) i { height: 132px; } .ed-wave-none { min-height: 200px; } .ed .ed-cols { grid-template-columns: minmax(0, 1fr); } .ed-hear { min-width: 0; flex: 1; } .ed-hear-what { display: none; } .dialog .ed-tabs button { padding: 0 4px; }
 }
 @media (pointer: coarse) { .ed-wave-strip { height: 44px; } .ed-more summary { min-height: 44px; align-content: center; } .ed-list li button { min-height: 46px; } }
 
