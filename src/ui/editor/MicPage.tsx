@@ -18,7 +18,7 @@ import { type Handle, Wave } from './Wave.tsx'
 /** A take that nobody has kept or thrown away yet. It outlives the dialog, so that closing it by mistake loses nothing. */
 let left: { take: Take; x: Loaded } | null = null
 export const hasTake = () => !!left
-const WAITED = 'You recorded this earlier, and it is neither kept nor thrown away yet. Back lets it wait and goes on to the instrument.'
+const WAITED = 'You recorded this earlier and have neither kept it nor thrown it away, so it comes first; Back lets it wait.'
 const ENDED = { limit: `The take ended after ${MIC_LIMIT / 60} minutes, which is the most one can hold.`, unplugged: 'The microphone was unplugged, so the take ended there.', hidden: 'The page went out of sight, so the microphone was switched off.' }
 
 /** Records from the microphone, trims the take and keeps it. Nothing is asked for, recorded or played without its own button. */

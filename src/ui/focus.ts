@@ -11,48 +11,59 @@ export function round(e: React.KeyboardEvent, box: HTMLElement) {
   ;(e.shiftKey ? all.at(-1) : all[0])?.focus()
 }
 const named = (e: HTMLElement) => e.id || e.getAttribute('aria-label') || e.textContent
-/** How long new contents may take before the focus goes to something else, in milliseconds. */
-const PATIENCE = 600
+/** What has the focus, and what is around it, noted while it is still there. */
+interface Held { el: HTMLElement; name: string | null; /** The other controls, those after it first and then those before it, the nearest first. */ order: HTMLElement[]; around: Element[] }
+/** Where the focus goes in a part of the window: to the same control drawn anew, or what came after it, or before it, or the first of what is new there. */
+function next(part: Element, { el, name, order }: Held) {
+  const all = controls(part).filter(seen), old = new Set(order)
+  return all.find((e) => !old.has(e) && e !== el && named(e) === name) ?? order.find((e) => all.includes(e)) ?? all.find((e) => e !== el)
+}
+/** In milliseconds: how long an empty place is left without the focus, and how long it may take to be filled. A long recording is read for seconds on a phone. */
+const SOON = 250, LATER = 8000
 /**
  * In a window or a small panel a press can take away or switch off the very control that was pressed, and the browser then drops the focus.
- * This gives it to the same control where that was only drawn anew, or else to the nearest one that is left in the smallest part around it
- * that is still there. Only for the keyboard: after a mouse or a finger nothing moves.
+ * This gives it to the nearest control in the smallest part around it that is still there. When that part is empty for the moment, because a
+ * recording is being read or a page of the window is being made, the focus waits beside it and goes in once there is something, unless the
+ * player did something else meanwhile. Only for the keyboard: after a mouse or a finger nothing moves.
  */
 export function holdFocus() {
-  let at: HTMLElement | null = null, name: string | null = '', order: HTMLElement[] = [], around: Element[] = [], keyed = false, timer = 0
-  const drop = () => { at = null; order = []; around = []; clearTimeout(timer); timer = 0; watch.disconnect() }
-  const lost = () => !!at && (!at.isConnected || at.matches(':disabled'))
-  const taken = () => { const now = document.activeElement; return !!now && now !== document.body && now !== at && !now.matches('dialog') }
-  /** What is next in a part of the window: after the lost control, before it, or the first of what is new there. */
-  const next = (part: Element) => {
-    const all = controls(part).filter(seen), old = new Set(order)
-    return all.find((e) => !old.has(e) && e !== at && named(e) === name) ?? order.find((e) => all.includes(e)) ?? all.find((e) => e !== at)
-  }
+  let held: Held | null = null, keyed = false, timer = 0, leave = () => {}
+  const drop = () => { held = null; clearTimeout(timer); timer = 0; watch.disconnect() }
+  const lost = () => !!held && (!held.el.isConnected || held.el.matches(':disabled'))
+  const taken = () => { const now = document.activeElement; return !!now && now !== document.body && now !== held?.el && !now.matches('dialog') }
   const look = () => {
-    if (!lost()) return
+    if (!held || !lost()) return
     if (taken()) return drop()
-    const part = around.find((p) => p.isConnected), to = part && next(part)
+    const part = held.around.find((p) => p.isConnected), to = part && next(part, held)
     if (to) return to.focus()
-    // Its place is empty for the moment: a recording is being read, or a page of the window is being made.
     timer ||= window.setTimeout(() => {
-      if (!lost() || taken()) return drop()
-      for (const p of around) { const e = p.isConnected && next(p); if (e) return e.focus() }
-      drop()
-    }, PATIENCE)
+      if (!held || !lost() || taken()) return drop()
+      const was = held, beside = was.around.reduce<HTMLElement | undefined>((e, p) => e ?? (p.isConnected ? next(p, was) : undefined), undefined)
+      if (!beside) return drop()
+      beside.focus()
+      if (part) follow(part, was, beside)
+    }, SOON)
+  }
+  const follow = (part: Element, was: Held, beside: HTMLElement) => {
+    const filled = new MutationObserver(() => {
+      if (document.activeElement !== beside) return leave()
+      const to = next(part, was)
+      if (to) { leave(); to.focus() }
+    }), end = window.setTimeout(() => leave(), LATER)
+    leave = () => { filled.disconnect(); clearTimeout(end); leave = () => {} }
+    filled.observe(part, { subtree: true, childList: true })
   }
   const watch = new MutationObserver(look)
   const note = (el: EventTarget | null) => {
     drop()
     const room = el instanceof HTMLElement ? el.closest('dialog[open], :popover-open') : null
-    if (!keyed || !room || room === el) return
-    at = el as HTMLElement
-    name = named(at)
-    const all = controls(room), i = all.indexOf(at)
-    order = [...all.slice(i + 1), ...all.slice(0, Math.max(0, i)).reverse()]
-    for (let p = at.parentElement; p; p = p === room ? null : p.parentElement) around.push(p)
+    if (!keyed || !(el instanceof HTMLElement) || !room || room === el) return
+    const all = controls(room), i = all.indexOf(el), around: Element[] = []
+    for (let p = el.parentElement; p; p = p === room ? null : p.parentElement) around.push(p)
+    held = { el, name: named(el), order: [...all.slice(i + 1), ...all.slice(0, Math.max(0, i)).reverse()], around }
     watch.observe(room, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] })
   }
-  addEventListener('keydown', (e: KeyboardEvent) => { keyed = true; if (!e.repeat && !lost()) note(e.target) }, true)
-  addEventListener('pointerdown', () => { keyed = false; drop() }, true)
+  addEventListener('keydown', (e: KeyboardEvent) => { keyed = true; leave(); if (!e.repeat && !lost()) note(e.target) }, true)
+  addEventListener('pointerdown', () => { keyed = false; leave(); drop() }, true)
   addEventListener('focusin', (e) => note(e.target), true)
 }

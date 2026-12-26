@@ -19,7 +19,7 @@ import { notify, say, state, useStore } from '../../state/store.ts'
 import { letter } from '../library.ts'
 import { Field, Slide } from '../parts.tsx'
 import { Target, useQuietEnd } from '../Places.tsx'
-import { landOn, refocus, setUi, useUi } from '../ui.ts'
+import { landOn, setUi, useUi } from '../ui.ts'
 import { AUDIO, bring, bringOlder, changed, hear, hearId, older, putInPlace, reason, useBring } from './import.ts'
 import { editRecording, playedBy } from './editing.ts'
 import { Wave } from './Wave.tsx'
@@ -154,6 +154,9 @@ export function Samples() {
   }, [rows, q, shelf, tag, order, inUse])
   const mine = useMemo(() => playedBy(part), [part]), picked = chosen.flatMap((k) => rows.find((r) => r.key === k) ?? []), narrowed = !!q || shelf !== 'All' || !!tag
   const all = () => { setQ(''); setShelf('All'); setTag('') }, none = () => useBring.setState({ chosen: [] })
+  /** Gives a row the focus at once: a moment later the list may have been read again, and its rows have moved up. */
+  const near = (i: number) => list.current?.querySelectorAll<HTMLElement>('.rec')[i]?.focus()
+  const leave = (gone: boolean) => { const first = found.findIndex((r) => chosen.includes(r.key)), rest = found.flatMap((r, i) => (chosen.includes(r.key) ? [] : [i])); near(gone ? rest.find((i) => i > first) ?? rest.at(-1) ?? -1 : Math.max(0, first)) }
   const fresh = useBring((s) => s.fresh)
   useEffect(() => {
     if (!fresh.length || !rows.some((r) => fresh.includes(r.key))) return
@@ -197,11 +200,11 @@ export function Samples() {
         <Slide label="Volume of listening" value={loud} min={0.1} max={1} step={0.05} text={`${Math.round(loud * 100)}%`} onChange={(v) => setUi({ previewLevel: v })} />
       </details>
     </>}
-    {picked.length > 0 && <Chosen picked={picked} none={none} back={() => refocus(list.current, '.rec', found.findIndex((r) => chosen.includes(r.key)))} />}
+    {picked.length > 0 && <Chosen picked={picked} none={none} leave={leave} />}
   </>
 }
 /** What can be done with the chosen recordings. Nothing is put into an instrument before this is pressed. */
-function Chosen({ picked, none, back }: { picked: Recording[]; none: () => void; /** Gives the focus to the first of them in the list, when this bar goes away. */ back: () => void }) {
+function Chosen({ picked, none, leave }: { picked: Recording[]; none: () => void; /** This bar goes away: gives the focus to the first of them in the list, or beside it when they are `gone`. */ leave: (gone: boolean) => void }) {
   const focus = useStore((s) => s.focus), part = useStore((s) => s.project.parts[s.focus]), one = picked.length === 1, room = Math.min(MAX_ZONES, 128 - FIRST_KEY), used = Math.min(room, picked.length)
   const was = instead(part), playing = playedBy(part).size > 0, same = playing && (one ? part.sampling?.zones.length === 1 && part.sampling.zones[0].key === picked[0].key : part.sampling?.zones.map((z) => z.key).join() === picked.slice(0, room).map((r) => r.key).join())
   const put = () => {
@@ -215,8 +218,8 @@ function Chosen({ picked, none, back }: { picked: Recording[]; none: () => void;
     <p><b>{one ? picked[0].name : `${picked.length} chosen`}</b> <span className="full">{same ? `Instrument ${letter(focus)} plays ${most ? `the ${most}` : one ? 'it' : 'them'}.` : <>{one ? `Plays over the whole keyboard, and as it was recorded on ${noteName(60)}.` : `Each gets a key of its own from ${noteName(FIRST_KEY)} up, in the order you chose them.`}{picked.length > room ? ` There are keys for the first ${room}.` : ''}{was ? ` It takes the place of ${was}; Undo brings that back.` : ''}</>}</span><span className="brief">{brief}</span></p>
     <div className="row">
       <button type="button" className="primary" aria-disabled={same || undefined} onClick={put}>{one ? `Play it in instrument ${letter(focus)}` : `Make a kit in instrument ${letter(focus)}`}</button>
-      <button type="button" aria-label="Delete the chosen samples" onClick={(e) => { const keys = !e.detail; void remove(picked).then((gone) => { if (gone && keys) back() }) }}><Trash size={18} /><span>Delete</span></button>
-      <button type="button" aria-label="Choose none" onClick={(e) => { if (!e.detail) back(); none() }}><X size={18} /><span>Choose none</span></button>
+      <button type="button" aria-label="Delete the chosen samples" onClick={(e) => { const keys = !e.detail; void remove(picked).then((gone) => { if (gone && keys) leave(true) }) }}><Trash size={18} /><span>Delete</span></button>
+      <button type="button" aria-label="Choose none" onClick={(e) => { if (!e.detail) leave(false); none() }}><X size={18} /><span>Choose none</span></button>
     </div>
   </section>
 }

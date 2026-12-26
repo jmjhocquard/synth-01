@@ -498,7 +498,8 @@ test('a knob is seen to turn, shows its value by the hand, and goes on with the 
   // Pressed, it neither sinks nor shrinks, and its value stays.
   await page.waitForTimeout(250)
   expect(Math.abs((await face.locator('.dial-cap').evaluate((e) => e.getBoundingClientRect().width)) - size)).toBeLessThan(0.1)
-  expect((await face.boundingBox())!.y).toBe(b.y)
+  // Firefox rounds the same place in different ways.
+  expect((await face.boundingBox())!.y).toBeCloseTo(b.y, 1)
   expect(await angle()).toBe(was)
   await page.mouse.move(x, y + 40, { steps: 10 })
   expect(await angle()).toBeLessThan(was - 20)

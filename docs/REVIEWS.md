@@ -118,7 +118,7 @@ One review by an agent that had not written them, in Chromium at seven sizes, in
 | Samples had other names in Export, and no entry in the menu | One name, and an entry |
 | "By the beat" ran past the edge of small windows | The row wraps |
 | A take that waited opened the editor's microphone page without a reason | The page says why |
-| Some targets for fingers were under 44 px | They are 44 px |
+| Some targets for fingers were under 44 px | They are 44 px, but for the steps on phones (37 x 40) and the octave buttons in Shape and Patch (40 wide), which would cost notes and keys |
 | A project without a name left an empty button | It says "Untitled" |
 | Two facts of a sample were read as one word, and Shape on phones skipped a heading | Both are separate, and the heading is there |
 | "Too loud" at the microphone was not announced | It is, at most every six seconds |

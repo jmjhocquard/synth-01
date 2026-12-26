@@ -210,7 +210,7 @@ test('stretches into a new recording, and Cancel leaves everything as it was', a
 async function press(page: Page, what: Locator, then: Locator) {
   await what.focus()
   await page.keyboard.press('Enter')
-  await expect(then).toBeFocused()
+  await expect(then).toBeFocused({ timeout: 3000 })
 }
 test('the keyboard goes on from every button that disappears', async ({ page }) => {
   await open(page)
