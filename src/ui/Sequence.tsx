@@ -23,17 +23,23 @@ import { KeyAndScale } from './Perform.tsx'
 import { Ideas, NoteEdit, PhraseTools, PianoRoll, hear, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
 import { refocus, setUi, useNarrow, usePhone, useSlim, useUi } from './ui.ts'
 
-function PatternBar() {
-  const p = usePart(), cur = p.patterns[p.active], swing = useStore((s) => s.project.swing)
+function PatternBar({ slim }: { /** On a phone the rest of it comes after the notes, which are what the view is for. */ slim?: boolean }) {
   return <div className="bar pattern-bar" role="group" aria-label="Pattern">
     <PatternChoice />
+    {!slim && <PatternRest />}
+    <Now />
+  </div>
+}
+/** How long the open pattern is, how it swings, and what empties it. */
+function PatternRest() {
+  const p = usePart(), cur = p.patterns[p.active], swing = useStore((s) => s.project.swing)
+  return <>
     <Field label="Steps">{(id) => <select id={id} value={cur.length} onChange={(e) => { endGesture(); setPatternLength(Number(e.target.value)) }}>
       {[...new Set([4, 6, 8, 12, 16, 24, 32, 48, 64, cur.length])].sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}
     </select>}</Field>
-    <button type="button" disabled={!cur.notes.length && !cur.lanes.length} onClick={(e) => { for (const n of cur.notes) keepOf(p).add(n.pitch); endGesture(); editPattern('', (x) => ({ ...x, notes: [], lanes: [] })); refocus(e.currentTarget.parentElement, '.pats [aria-pressed="true"]', 0) }}>Clear</button>
+    <button type="button" disabled={!cur.notes.length && !cur.lanes.length} onClick={(e) => { for (const n of cur.notes) keepOf(p).add(n.pitch); endGesture(); editPattern('', (x) => ({ ...x, notes: [], lanes: [] })); refocus(e.currentTarget.closest('.plate'), '.pats [aria-pressed="true"]', 0) }}>Clear</button>
     <Slide label="Swing" value={swing} min={0.5} max={0.75} step={0.01} def={0.5} text={`${Math.round(swing * 100)}%`} onChange={(v) => edit('swing', (x) => ({ ...x, swing: v }))} />
-    <Now />
-  </div>
+  </>
 }
 
 /** Rows kept on screen for each pattern, so writing or clearing a step never takes a row away. */
@@ -253,7 +259,7 @@ export function Sequence() {
   // On a phone, one section at a time: all of them together are eleven screens long.
   if (phone) return <div className="sequence">
     <nav className="sections" aria-label="Sections of Sequence">{SECTIONS.map(([id, name]) => <button key={id} type="button" aria-current={id === at ? 'true' : undefined} onClick={() => { setUi({ section: id }); toTop() }}>{name}</button>)}</nav>
-    {at === 'steps' && <div className="plate"><PatternBar /><Steps /><NoteEdit /><PhraseTools /><Ideas /></div>}
+    {at === 'steps' && <div className="plate by-steps"><PatternBar slim /><Steps /><div className="bar" role="group" aria-label="Pattern settings"><PatternRest /></div><NoteEdit /><PhraseTools /><Ideas /></div>}
     {at === 'roll' && <div className="plate first"><PianoRoll /><NoteEdit /><PatternBar /><div className="bar"><KeyAndScale /></div></div>}
     {at === 'mix' && <Mixer />}
     {at === 'lanes' && <div className="plate"><Automation /></div>}

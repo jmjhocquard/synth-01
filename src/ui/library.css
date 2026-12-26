@@ -59,7 +59,7 @@
 /* Above the list of sounds in its panel: the other places, small. */
 .browser-top > .places { display: grid; grid-template-columns: repeat(5, auto); gap: 2px; } .browser-top > .places :is(svg, .places-of) { display: none; }
 .browser-top > .places button { justify-content: center; min-height: 28px; padding: 0 4px; font-size: 14px; }
-@container panel (max-width: 300px) { .browser-top > .places { grid-template-columns: repeat(3, 1fr); } }
+@container panel (max-width: 335px) { .browser-top > .places { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .browser-top .count { gap: 5px; } .browser-top .count .small { margin-left: auto; }
 /* A very low panel has one line of places, as it has one line of families. */
 @container panel (max-height: 540px) { .browser-top > .places { display: flex; overflow-x: auto; scrollbar-width: thin; } .browser-top > .places button { flex: none; padding: 0 9px; } }
@@ -70,6 +70,8 @@
   .lib > .places { position: static; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0; } .lib > .places .places-of { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .lib > .places button { flex-direction: column; justify-content: center; gap: 1px; min-height: 52px; padding: 4px 2px; font-size: 14px; border-color: var(--line); }
   .lib .browser-top { top: 58px; } .target button { gap: 5px; padding: 0 7px; }
+  /* The list begins higher: the instruments in one row, as in the header, and the title already says which one a sound is for. */
+  .target { display: flex; } .target button { flex: 1 1 auto; flex-direction: column; justify-content: center; gap: 1px; min-height: 46px; padding: 0 5px; font-size: 13px; } .target span { max-width: 100%; } .lib-page:has(.browser) > .lib-line { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .sift .seg { display: flex; width: 100%; } .sift .seg button { flex: 1 1 auto; padding: 0 5px; }
   .this-one { grid-template-columns: 1fr; } .dialog.wide:has(.lib) { height: calc(100dvh - max(20px, env(safe-area-inset-top))); }
   .pick-more { padding-left: 0; } .note-pic, .curve-pic { width: 104px; } .pick { gap: 11px; } .kept-projects .card > :is(svg, .no-pic) { width: 96px; }

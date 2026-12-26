@@ -111,7 +111,7 @@ body { overflow: hidden; }
 .vol { display: flex; align-items: center; gap: 2px; width: 150px; flex: none; margin-left: 10px; }
 .vol .icon { width: 36px; } .top .mute[aria-pressed='true'], .mute[aria-pressed='true'] { background: var(--alarm); color: var(--surface); border-color: transparent; }
 .modes { display: flex; }
-.modes button { min-height: 44px; border-radius: 0; padding: 0 16px; font-weight: 600; }
+.modes button { min-height: 44px; border-radius: 0; padding: 0 16px; font-weight: 600; } @media (min-width: 901px) and (max-width: 1250px) { .modes button { padding: 0 9px; } }
 .top .modes button[aria-current] { background: var(--surface); color: var(--ink); }
 /* A drawer at the side the button is on. Only it slides: nothing else moves. */
 .menu { position: fixed; inset: 0 auto 0 0; width: min(336px, 100vw - 44px); height: 100dvh; max-height: none; margin: 0; padding: 0 0 max(16px, env(safe-area-inset-bottom)); overflow-y: auto; border: 0; border-right: 1px solid var(--edge); background: var(--surface); color: var(--ink); box-shadow: 0 0 40px #0007; translate: -100% 0; transition: translate var(--soft) var(--ease), display var(--soft) allow-discrete, overlay var(--soft) allow-discrete; --focus-frame: var(--focus); --line: color-mix(in srgb, var(--surface) 68%, var(--ink)); }
@@ -286,13 +286,20 @@ body { overflow: hidden; }
 
 /* ---- shape */
 .shape { position: relative; overflow-y: auto; scroll-padding-top: 53px; }
-.explain { min-width: 0; color: var(--ink-2); font-size: 14px; }
+.explain { visibility: hidden; position: sticky; bottom: 0; z-index: 3; min-width: 0; min-height: 30px; padding: 5px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--ink); color: var(--on-ink); font-size: 14px; pointer-events: none; } .explain.on { visibility: visible; }
+.who { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; } .who b { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r); background: var(--signal); color: var(--on-signal); font: 700 16px/1 var(--title); } .who-name { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .groups { display: flex; align-items: center; gap: 16px; position: sticky; top: 0; z-index: 3; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .group { display: grid; grid-template-columns: 112px minmax(0, 1fr); border-bottom: 1px solid var(--ink); background: var(--sheet); --surface: var(--sheet); --surface-2: color-mix(in srgb, var(--sheet) 90%, var(--ink)); --line: color-mix(in srgb, var(--sheet) 52%, var(--ink)); --edge: color-mix(in srgb, var(--sheet) 35%, var(--ink)); --ink-2: color-mix(in srgb, var(--ink) 86%, var(--sheet)); --raised: color-mix(in srgb, var(--sheet) 55%, var(--raised-0)); }
 .group-source { --sheet: var(--source); } .group-tone { --sheet: var(--tone); } .group-motion { --sheet: var(--motion); } .group-effects { --sheet: var(--effects); }
 .group .dial .dial-fill { stroke: var(--ink); }
 .group > h2 { padding: 18px 0 0 14px; font-size: 18px; }
 .glyph path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; } .glyph { flex: none; }
+/* The buttons of the stages wear the colours of their plates. */
+.to-source { --at: var(--source); } .to-tone { --at: var(--tone); } .to-motion { --at: var(--motion); } .to-effects { --at: var(--effects); }
+.groups .seg button:not([aria-pressed='true']) { background: var(--at); } @media (hover: hover) { .groups .seg button:hover:not([aria-pressed='true']) { background: color-mix(in srgb, var(--at) 70%, var(--raised)); } }
+/* Black means chosen, as with the instruments in the header and the buttons above: the module worked on last. */
+.shape:not(.one) .mod > header { margin: -12px -16px 8px; padding: 4px 10px 4px 16px; min-height: 42px; transition: background-color var(--quick), color var(--quick); }
+.shape:not(.one) .mod.chosen > header { --ink-2: var(--on-ink); --surface-2: transparent; --focus: var(--on-ink); background: var(--ink); color: var(--on-ink); } @media (hover: hover) { .shape:not(.one) .mod.chosen > header button:hover { background: color-mix(in srgb, var(--on-ink) 20%, transparent); } }
 /* A module takes as much of the row as it has controls. */
 .mods { display: flex; flex-wrap: wrap; margin-bottom: -1px; }
 .mod { position: relative; flex: var(--n) 1 calc(var(--n) * 60px + 40px); min-width: min(100%, 236px); padding: 12px 16px 14px; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -317,7 +324,7 @@ body { overflow: hidden; }
 .choice { display: grid; gap: 2px; font-size: 14px; } .choice label { color: var(--ink-2); }
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
 .dials { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 10px 0; justify-items: center; align-items: start; }
-.mod .dial { width: 100%; } .mod .dial-label { font-size: 13.5px; overflow: visible; hyphens: manual; } .mod .dial-l { grid-column: span 2; }
+.mod .dial { width: 100%; } .mod .dial-m .dial-face { width: 64px; height: 64px; } .mod .dial-l .dial-face { width: 84px; height: 84px; } .mod .dial-label { font-size: 13.5px; overflow: visible; hyphens: manual; } .mod .dial-l { grid-column: span 2; }
 .ports { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .ports .field, .side .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: 10px; }
 .outs { display: grid; gap: 6px; }
@@ -337,7 +344,7 @@ body { overflow: hidden; }
 .ghost { stroke: var(--signal); stroke-width: 4; pointer-events: none; }
 .col { display: grid; gap: 14px; align-content: space-around; }
 .node { position: relative; background: color-mix(in srgb, var(--frame-2) 86%, transparent); border: 1px solid var(--frame-3); border-radius: var(--r); padding: 2px 0 6px; }
-.node.chosen { border-color: var(--on-frame); }
+.node.chosen { border-color: var(--on-frame); } .node.chosen .node-name { background: var(--on-frame); color: var(--frame); border-radius: 0; } .node.chosen .node-name :is(.glyph, small) { color: inherit; }
 .node-name .glyph { color: var(--sheet); } .node-name small { margin-left: auto; font: 13px var(--text); color: var(--on-frame-2); } .node.idle { border-style: dashed; }
 .patch-head { display: grid; gap: 8px; }
 .diagram button { background: transparent; border-color: transparent; }
@@ -524,7 +531,7 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .strip { grid-template-columns: minmax(0, 1fr) 336px; } }
 /* The menu carries the name. The room goes to the project and to Stop all notes. */
 @media (max-width: 1240px) { .top h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
-@media (min-width: 901px) and (max-height: 720px) and (pointer: fine) { .m-shape .keys, .m-patch .keys, .m-shape .pads, .m-patch .pads { display: none; } .m-shape .deck .seg, .m-patch .deck .seg { display: none; } .strip { max-height: 198px; overflow: hidden; } }
+@media (min-width: 901px) and (max-height: 720px) and (pointer: fine) { .m-shape .played, .m-patch .played, .m-shape .keys, .m-patch .keys, .m-shape .pads, .m-patch .pads { display: none; } .m-shape .deck .seg, .m-patch .deck .seg { display: none; } .strip { max-height: 198px; overflow: hidden; } }
 
 /* ---- phones and small windows. ui.ts uses the same query. */
 @media (max-width: 900px), (max-height: 480px) {
@@ -579,11 +586,12 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .shut { position: absolute; left: 10px; top: max(10px, env(safe-area-inset-top)); z-index: 2; }
   /* The buttons above say which section it is. For a screen reader the heading stays, so that no level is missing. */
   .group { display: block; position: relative; border: 0; } .group > h2 { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .groups { gap: 6px; padding: 6px 10px; } .groups .seg { flex: 1; } .groups .seg button { flex: 1; padding: 0 6px; } .groups > button { flex: none; padding: 0 10px; }
+  /* One strip of coloured tabs that runs on into the plate below, and no bar around it. */
+  .groups { gap: 0; padding: 0; border-bottom: 0; } .groups .seg { flex: 1; } .groups .seg button { flex: 1; min-height: 44px; margin: 0; padding: 0 6px; border-width: 0 1px 0 0; border-color: color-mix(in srgb, var(--at) 52%, var(--ink)); border-radius: 0; font-weight: 600; } .groups > button { flex: none; min-height: 44px; padding: 0 12px; border: 0; }
   .mod { flex-basis: 340px; } .pictures label { height: 44px; max-width: none; } .picks > * { max-width: none; }
-  .mod { border-left: 0; padding-inline: 14px; } .dials { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
+  .mod { border-left: 0; padding-inline: 14px; } .shape:not(.one) .mod > header { margin-inline: -14px; padding-left: 14px; } .dials { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
   .diagram { align-items: start; }
-  .patch-head { padding: 10px 14px; }
+  .patch-head { position: sticky; top: 0; z-index: 4; flex: none; align-content: center; min-height: 58px; padding: 6px 14px; background: var(--surface); } .patch-head > .bar { flex-wrap: nowrap; gap: 8px; } .patch-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .patch-head .bar p { flex: 1; min-width: 0; line-height: 1.25; }
   .shape .pad { height: 96px; } .choice { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
   .sequence .bar { gap: 6px 10px; } .bar .ctl-range { width: 100%; grid-template-columns: auto 1fr auto; align-items: center; } .bar .ctl-range input { grid-column: 2; grid-row: 1; } .bar .ctl-range output { grid-column: 3; }
   .more-rows { margin-top: 10px; }
@@ -721,19 +729,19 @@ td:first-child { font-weight: 600; padding-right: 18px; }
 /* ---- what a phone does differently */
 /* The modules of a section, one of which fills the view. */
 .sections { display: flex; margin-inline: -12px; background: var(--surface); border-bottom: 1px solid var(--line); } .sections button { flex: 1 1 auto; min-height: 46px; padding: 0 4px; border: 0; border-radius: 0; background: transparent; color: var(--ink-2); font-size: 15px; } .sections button[aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -4px var(--signal); }
-.chips { display: flex; padding: 0 6px; background: var(--surface); border-bottom: 1px solid var(--line); } .chips button { position: relative; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; min-height: 52px; padding: 4px 0 5px; border: 0; border-radius: 0; background: transparent; color: var(--ink-2); font-size: 13px; }
-.chips button[aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -4px var(--signal); } .chips i { position: absolute; top: 6px; left: calc(50% + 14px); width: 9px; height: 9px; border: 1.5px solid currentColor; border-radius: 50%; } .chips i.on { background: var(--signal); border-color: var(--ink); }
-.one .dials { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); } .shape.one .pad, .one .graph { height: 76px; margin: 2px 0 8px; } .one .dial-label { font-size: 13px; line-height: 1.1; }
-.one .mod { flex: 1 1 100%; min-width: 0; border: 0; padding: 4px 12px 12px; animation: arrive var(--soft) var(--ease); }
+.chips { display: flex; background: var(--at, var(--surface)); border-bottom: 1px solid color-mix(in srgb, var(--at) 52%, var(--ink)); } [data-at='source'] .chips { --at: var(--source); } [data-at='tone'] .chips { --at: var(--tone); } [data-at='motion'] .chips { --at: var(--motion); } [data-at='effects'] .chips { --at: var(--effects); } .chips button { position: relative; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; min-height: 48px; padding: 3px 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font-size: 13px; }
+.chips button[aria-current] { background: var(--ink); color: var(--on-ink); font-weight: 600; } .chips i { position: absolute; top: 6px; left: calc(50% + 14px); width: 9px; height: 9px; border: 1.5px solid currentColor; border-radius: 50%; } .chips i.on { background: var(--signal); border-color: var(--ink); }
+.one .dials { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); } .shape.one .pad, .one .graph { height: 72px; margin: 0 0 8px; } .one .dial-label { font-size: 13px; line-height: 1.1; }
+.one .mod { flex: 1 1 100%; min-width: 0; border: 0; padding: 0 12px 8px; animation: arrive var(--soft) var(--ease); }
 .pager { display: flex; align-items: center; gap: 4px; margin-left: auto; } .pager span { min-width: 5.5ch; text-align: center; } .pager > span > span { color: var(--on-frame-2); }
-.patch-line { position: sticky; top: 0; z-index: 4; flex: none; padding: 0 14px 6px; background: var(--surface); display: flex; align-items: center; gap: 10px; min-height: 48px; } .patch-line p { flex: 1; } .patch-line .ctl { flex: 1; margin: 0; } .patch-line button { flex: none; }
+.patch-line { display: flex; align-items: center; gap: 10px; min-height: 46px; } .patch-line.on { position: absolute; top: 100%; left: 0; right: 0; min-height: 54px; padding: 0 14px 6px; background: var(--surface); border-bottom: 1px solid var(--line); } .patch-line p { flex: 1; } .patch-line .ctl { flex: 1; margin: 0; } .patch-line button { flex: none; }
 .top .redo { display: inline-flex; }
-@media (max-width: 374px) { .screen-foot button { width: 44px; padding: 0; } .deck-bar .oct { gap: 0; } .deck-bar .oct span { min-width: 52px; font-size: 13px; } .deck-bar > button { padding-inline: 8px; } .sounds li { padding: 0; } .sounds .sound { flex-basis: 150px; column-gap: 6px; } .sounds li > .icon { padding: 0; width: 40px; } .patch-head .bar { gap: 6px; } .patch-head h2 { font-size: 17px; margin: 0; } }
+@media (max-width: 374px) { .screen-foot button { width: 44px; padding: 0; } .deck-bar .oct { gap: 0; } .deck-bar .oct span { min-width: 52px; font-size: 13px; } .deck-bar > button { padding-inline: 8px; } .sounds li { padding: 0; } .sounds .sound { flex-basis: 150px; column-gap: 6px; } .sounds li > .icon { padding: 0; width: 40px; } .patch-head .bar { gap: 6px; } }
 @media (max-width: 359px) { .top .redo { display: none; } }
 /* A short window keeps the wave low, so that the keys stay whole. */
 @media (max-width: 599px) and (max-height: 660px) { .m-perform .screen { grid-template-rows: auto minmax(34px, 1fr) auto; } .m-perform .scope { min-height: 34px; } .m-perform .keys { min-height: 116px; } }
 @media (max-width: 599px) {
-  .steps.eight { min-width: 0; --name: 46px; } .steps.eight .steps-row { grid-template-columns: var(--name) repeat(8, minmax(0, 1fr)); } .steps.eight .steps-name { padding: 0 4px; font-size: 13px; overflow: hidden; } .plate .steps.eight .step { min-height: 40px; }
+  .steps.eight { min-width: 0; --name: 46px; } .steps.eight .steps-row { grid-template-columns: var(--name) repeat(8, minmax(0, 1fr)); } .steps.eight .steps-name { padding: 0 4px; font-size: 13px; overflow: hidden; } .plate .steps.eight .step { min-height: 44px; }
   .steps.eight .steps-head { left: calc(var(--name) + 4px + var(--at, 0) * ((100% - var(--name)) / 8)); width: calc((100% - var(--name)) / 8 - 4px); }
 }
 @media (max-width: 599px), (max-height: 480px) {
@@ -747,9 +755,9 @@ td:first-child { font-weight: 600; padding-right: 18px; }
 }
 /* A phone on its side, in Shape: sections in a column of their own, and a module's picture beside its knobs. */
 @media (max-height: 480px) and (min-width: 560px) {
-  .shape.one { display: grid; grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: auto 1fr; } .one .groups { grid-row: 1 / 3; flex-direction: column; align-items: stretch; padding: 6px; border: 0; border-right: 1px solid var(--line); } .one .groups .seg { flex: none; flex-direction: column; } .one .groups .seg button { margin: 0 0 -1px; border-radius: 0; }
+  .shape.one { display: grid; grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: auto 1fr; } .one .groups { grid-row: 1 / 3; flex-direction: column; align-items: stretch; border-right: 1px solid var(--ink); } .one .groups .seg { flex: 1; flex-direction: column; } .one .groups .seg button { border-width: 0 0 1px; }
   .chips button { min-height: 46px; } .chips i { left: calc(50% + 14px); } .one .group { min-width: 0; } .one .mods { height: 100%; }
-  .one .mod { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 0 14px; align-content: start; min-height: 100%; } .one .mod > .picks, .one .mod > .dials { align-self: start; } .one .dials { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); } .shape.one .pad, .one .graph { height: 88px; } .one .mod header, .one .mod .about, .one .mod .ports { grid-column: 1 / -1; } .one .mod .about { display: none; } .one .mod > .picks { grid-column: 1; } .one .mod > .dials { grid-column: 2; grid-row: 2 / 4; } .one .mod:not(:has(.graph, .picks)) > .dials { grid-column: 1 / -1; }
+  .one .mod { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto auto minmax(0, 1fr); gap: 0 14px; align-content: start; min-height: 100%; } .one .mod > .picks, .one .mod > .dials { align-self: start; } .one .dials { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); } .shape.one .pad, .one .graph { height: 72px; } .one .mod header, .one .mod .about, .one .mod .ports { grid-column: 1 / -1; } .one .mod .about { display: none; } .one .mod > .picks { grid-column: 1; } .one .mod > .dials { grid-column: 2; grid-row: 2 / 4; } .one .mod:not(:has(.graph, .picks)) > .dials { grid-column: 1 / -1; }
 }
 @media (min-width: 600px) and (max-width: 900px) { .steps { min-width: 0; --name: 58px; } }
 /* In a low window the drawing slides under its keys, which stay in reach. */
@@ -771,6 +779,10 @@ input[role='switch'], input[role='switch']::before, input[role='switch']::after 
   .picks .choice { grid-template-columns: minmax(0, 1fr); gap: 2px; } .picks > * { flex: 1 1 104px; min-width: 104px; }
   .plate { margin-top: 0; }
 }
+/* The notes come first: the plate begins where the tabs end, and on its side the pages of steps stand beside the patterns. */
+.sections + .plate { margin-top: -12px; } /* Which pattern plays and which waits is drawn on its button; in words it would push the notes down when the song starts. */
+.by-steps .pat-now { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
+@media (max-height: 480px) and (min-width: 560px) { .by-steps { grid-template-columns: minmax(0, 1fr) auto; } .by-steps > *, .by-steps > section > * { grid-column: 1 / -1; } .by-steps > section { display: contents; } .by-steps > .pattern-bar { grid-column: 1; } .by-steps > section > .bar:first-child { grid-column: 2; margin: 0; } .by-steps h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 599px) and (min-height: 481px) { .m-sequence { scroll-padding: 60px 0 10px; } .m-sequence > .transport { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); } }
 /* The line about the sound is read out; on its side a phone has room for the buttons alone. */
 @media (max-height: 480px) and (min-width: 560px) { .deck-bar .slot .gate p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
@@ -779,7 +791,7 @@ input[role='switch'], input[role='switch']::before, input[role='switch']::after 
   .more { width: 44px; } .vol .icon, .top .part { min-width: 44px; } .mod .reset { min-width: 44px; margin-right: 8px; }
   .flat-wrap .keys { display: none; } .deck > .keys { height: 116px; }
 }
-@media (pointer: coarse) and (min-width: 901px) { .steps-name, .plate .step, .quick-bar .seg button { min-height: 44px; } }
+@media (pointer: coarse) { .steps-name, .plate .step, .quick-bar .seg button { min-height: 44px; } .pictures label { height: 44px; } }
 @media (max-height: 480px) and (min-width: 560px) { .deck-help { gap: 6px 8px; padding: 6px 10px; } .deck-help .field { flex: 0 1 auto; } .deck-help .field select { max-width: 130px; } .deck-help .wheels { flex: 1 1 200px; } }
 /* A tablet on its side: one bar above the keys, and what More shows lies over the instrument. */
 .deck.compact { position: relative; } .compact .deck-bar { flex-wrap: nowrap; padding: 4px 12px; } .compact .oct { margin-right: auto; }
@@ -834,6 +846,19 @@ dialog.all-keys { position: fixed; inset: 0; width: 100%; height: 100%; max-widt
   .panel > .diagram-wrap { overflow: auto; }
   /* The name of a stage stands on end, so that its controls have the width. */
   .panel .group { grid-template-columns: 42px minmax(0, 1fr); } .panel .group > h2 { writing-mode: vertical-rl; rotate: 180deg; justify-self: center; align-self: start; padding: 0; margin-top: 14px; font-size: 17px; }
+  /* With the height for it, the stages are tabs down the left edge, and the plates begin right under the header. */
+  @container panel (min-height: 430px) {
+    .shape { display: grid; grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: repeat(4, auto) 1fr; scroll-padding-top: 0px; } .shape > * { grid-column: 2; }
+    .groups { grid-column: 1; grid-row: 1 / -1; height: 100cqh; flex-direction: column; gap: 6px; padding: 6px 0; border: 0; border-right: 1px solid var(--ink); }
+    .groups > button { flex: none; writing-mode: vertical-rl; rotate: 180deg; width: 36px; min-height: 78px; padding: 8px 0; border-color: transparent; }
+    .groups .seg { flex: 1 1 auto; flex-direction: column; align-self: stretch; min-height: 0; border-block: 1px solid var(--ink); }
+    .groups .seg button { flex: 1 1 0; writing-mode: vertical-rl; rotate: 180deg; width: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--ink); border-radius: 0; font: 700 clamp(12.5px, 2.3cqh, 15px)/1 var(--title); } .groups .seg button:first-child { border-top: 0; }
+    .groups .seg button:active { translate: none; }
+    .who { flex-direction: column; } .who b { width: 36px; height: 36px; font-size: 20px; } .who-name { writing-mode: vertical-rl; rotate: 180deg; max-width: none; max-height: 150px; }
+    .panel .group { display: block; } .panel .group > h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+    .explain { grid-row: 5; align-self: end; }
+  }
+  @container panel (min-height: 430px) and (max-height: 500px) { .who-name { display: none; } }
   .panel > * { animation: arrive var(--soft) var(--ease); } .panel > .scene { animation: none; }
 }
 .panel-bar { position: absolute; z-index: 3; display: flex; align-items: stretch; justify-content: space-between; gap: 8px; background: var(--raised); border-bottom: 1px solid var(--line); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -875,9 +900,14 @@ input[type='range']:active { cursor: grabbing; } .panel-bar :is(.panel-tools, .p
 @container panel (max-height: 540px) { .families { display: flex; overflow-x: auto; scrollbar-width: thin; } .families button { flex: none; } }
 @container panel (max-height: 380px) { .browser .shelves { display: none; } }
 /* An upright phone has room for longer keys under one module. */
-@media (max-width: 559px) and (min-height: 740px) { .m-shape .deck .keys { height: clamp(84px, 18dvh, 156px); } }
+@media (max-width: 559px) and (min-height: 740px) { .m-shape .deck .keys { height: clamp(84px, 15dvh, 156px); }
+  /* And for larger knobs further apart, so that a finger can scroll between them. */
+  .one .mod .dial-m .dial-face { width: 72px; height: 72px; } .one .dials { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 0; } .one .dials:has(> :nth-child(7)), .one .dials:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* What a browser's own bars leave of a phone. Every module but the largest shows whole, so a finger on a knob never has to be told from one that scrolls. */
+@media (max-width: 599px) and (max-height: 739px) { .shape.one .pad, .one .graph { height: 60px; } .one .mod { padding-bottom: 4px; } }
 /* An upright tablet: two modules in a row with taller pictures, and keys a hand can play. */
-@media (min-width: 560px) and (max-width: 900px) and (min-height: 900px) { .m-shape .deck .keys { height: clamp(120px, 15dvh, 200px); } .m-shape .mod > .graph:not(.pad) { height: 150px; } }
+@media (min-width: 560px) and (max-width: 900px) and (min-height: 900px) { .m-shape .mod .dial-m .dial-face { width: 72px; height: 72px; } .m-shape .dials { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); } .m-shape .deck .keys { height: clamp(120px, 15dvh, 200px); } .m-shape .mod > .graph:not(.pad) { height: 150px; } }
 /* Colours chosen by the system: what shows a position keeps a colour of its own. */
 @media (forced-colors: active) {
   .wheel-face, .wheel-face i, .roll-keys, .divider, .divider::after { forced-color-adjust: none; }
@@ -885,3 +915,17 @@ input[type='range']:active { cursor: grabbing; } .panel-bar :is(.panel-tools, .p
   .divider { background: ButtonText; } .divider::after { background: ButtonFace; } .divider:is(:hover, :active) { background: Highlight; }
 }
 :is(select, input[type='range'], input[type='checkbox']):disabled { cursor: not-allowed; }
+/* In a low window the quick knobs and their row of buttons fit the strip whole. */
+@media (min-width: 901px) and (max-height: 720px) and (pointer: fine) { .quick { padding: 6px 8px 4px; } .quick .dial-face { width: 64px; height: 64px; } .quick-bar { flex-wrap: nowrap; padding-left: 0; } .quick-bar .seg button, .quick-bar .quick-edit { padding: 0 7px; white-space: nowrap; } }
+/* The three choices of oscillator A share one row, so that all its knobs show below them. */
+@media (min-width: 360px) and (max-width: 599px) { .one .mod-oscA .picks { display: grid; grid-template-columns: minmax(0, 1fr) 58px 110px; gap: 8px; } .one .mod-oscA .picks > * { min-width: 0; } }
+/* On its side a phone keeps the stages and Vary in sight while a module scrolls, and a small one has five knobs in a row. */
+@media (max-height: 480px) and (min-width: 560px) { .shape.one > .groups { position: sticky; top: 0; max-height: calc(100dvh - 48px - env(safe-area-inset-top)); } }
+@media (max-height: 480px) and (min-width: 560px) and (max-width: 800px) { .one .mod .dial-m .dial-face { width: 58px; height: 58px; } .one .dials { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); } }
+@media (pointer: coarse) {
+  .groups > div > button, .groups > button { min-width: 44px; }
+  /* A tablet on its side: the families in one row to push, so that more than two sounds show. */
+  @container panel (max-height: 640px) { .families { display: flex; overflow-x: auto; scrollbar-width: none; } .families button { flex: none; } }
+}
+/* Instrument, stage and module are all black when chosen. Where they stand on top of each other a line keeps them apart. */
+.one .groups .seg button[aria-pressed='true'] { box-shadow: inset 0 2px var(--frame); } .chips button[aria-current] { box-shadow: inset 0 3px var(--at); }

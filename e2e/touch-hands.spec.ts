@@ -1,5 +1,5 @@
 import type { CDPSession, Locator, Page } from '@playwright/test'
-import { expect, heard, openFlat, scrolled, section, test, view } from './app.ts'
+import { expect, heard, openFlat, scrolled, section, test, turnOn, view } from './app.ts'
 
 /** Several real fingers, as the browser itself sees them: it scrolls, selects and cancels as it would on a phone. Only Chromium lets a test do this. */
 class Fingers {
@@ -278,7 +278,17 @@ test('a cable is held, put down, plugged, set and removed next to the diagram', 
   await expect(line).toContainText('Holding a cable from')
   await line.getByRole('button', { name: 'Put down' }).tap()
   await expect(held).toHaveCount(0)
-  await expect(line).toContainText('Press an output')
+  await expect(page.locator('.patch-head')).toContainText('Press an output')
+  // Plugged into an input that is lit, it has its amount and its bin below the row, and the row stays as it was.
+  const cables = page.locator('.cables li'), n = await cables.count(), tall = (await page.locator('.patch-head').boundingBox())!.height
+  await out.tap()
+  await page.locator('.port.in.fits:not(.wired)').first().tap()
+  await expect(cables).toHaveCount(n + 1)
+  await expect(line.getByRole('slider')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Panel', exact: true })).toBeVisible()
+  expect((await page.locator('.patch-head').boundingBox())!.height).toBe(tall)
+  await line.getByRole('button', { name: /^Remove this cable/ }).tap()
+  await expect(cables).toHaveCount(n)
 })
 test('eight steps a page: all of a pattern is reached without sliding sideways', async ({ page }) => {
   await openFlat(page)
@@ -544,4 +554,54 @@ test('menus in Shape say what is chosen', async ({ page }) => {
   await page.locator('.groups .seg button').first().tap()
   await page.locator('.chips button').nth(1).tap()
   expect((await page.getByLabel('Wavetable', { exact: true }).boundingBox())!.width).toBeGreaterThanOrEqual(90)
+})
+test('a phone shows every module of Shape whole, with large knobs, and names the chosen one', async ({ page }) => {
+  // What Safari leaves of an iPhone 13, and the whole of its screen.
+  for (const [height, face] of [[664, 64], [844, 72]]) {
+    await page.setViewportSize({ width: 390, height })
+    await openFlat(page)
+    await turnOn(page)
+    await expect(page.locator('.gate')).toHaveCount(0, { timeout: 15000 })
+    await view(page, 'Shape')
+    const parts = page.locator('.groups .seg button'), chips = page.locator('.chips button'), long: string[] = []
+    for (let i = 0; i < await parts.count(); i++) {
+      await parts.nth(i).tap()
+      for (let j = 0; j < await chips.count(); j++) {
+        await chips.nth(j).tap()
+        const m = await page.evaluate(() => { const el = document.querySelector('#main')!; return { name: document.querySelector('.mod h3')!.textContent!, over: el.scrollHeight - el.clientHeight, faces: [...document.querySelectorAll('.mod .dial-face')].map((e) => Math.round(e.getBoundingClientRect().width)) } })
+        if (m.over > 12) long.push(m.name)
+        expect(Math.min(...m.faces), m.name).toBeGreaterThanOrEqual(face)
+        await expect(page.locator('.chips [aria-current]')).toHaveCount(1)
+      }
+    }
+    expect(long).toEqual([])
+  }
+})
+test('on a phone the notes, the diagram and the sounds begin high on the page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await openFlat(page)
+  await turnOn(page)
+  await expect(page.locator('.gate')).toHaveCount(0, { timeout: 15000 })
+  const top = (q: string) => page.locator(q).first().evaluate((e) => e.getBoundingClientRect().top)
+  await view(page, 'Sequence')
+  expect(await top('.steps-row')).toBeLessThan(330)
+  // What was above the notes is below them, and still works.
+  const rest = page.getByRole('group', { name: 'Pattern settings' })
+  await rest.getByLabel('Steps').selectOption('8')
+  await expect(page.locator('.pager')).toHaveCount(0)
+  await rest.getByRole('button', { name: 'Clear' }).tap()
+  await expect(page.locator('.steps [data-on="1"], .steps [data-on="2"]')).toHaveCount(0)
+  await view(page, 'Patch')
+  expect(await top('.diagram-wrap')).toBeLessThan(160)
+  // Neither a cable in hand nor a chosen one moves the diagram under the finger.
+  const at = await top('.diagram-wrap')
+  await page.locator('.port.out').first().tap()
+  await expect(page.locator('.patch-line')).toContainText('Holding a cable')
+  expect(await top('.diagram-wrap')).toBe(at)
+  await page.locator('.patch-line').getByRole('button', { name: 'Put down' }).tap()
+  await expect(page.getByRole('button', { name: 'Panel', exact: true })).toBeVisible()
+  await view(page, 'Perform')
+  await page.locator('.screen-name').tap()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect.poll(() => top('.dialog .sounds li')).toBeLessThan(480)
 })

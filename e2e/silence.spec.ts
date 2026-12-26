@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { expect, menu, openFlat, test, turnOn, view } from './app.ts'
 
@@ -268,4 +269,53 @@ test('opening the library, going through its places, choosing and writing are si
   await page.keyboard.press('Escape')
   await page.waitForTimeout(400)
   await quiet(page, 2000, 'after closing the library')
+})
+
+/** One second of a plain tone in a WAV file of 16 bits. */
+function tone(hz: number, rate = 44100): Buffer {
+  const n = rate, b = Buffer.alloc(44 + n * 2)
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin((i * hz * 2 * Math.PI) / rate) * 16000), 44 + i * 2)
+  return b
+}
+test('the whole way: a silent new project, a sample imported, played, recorded, stopped and exported', async ({ page }) => {
+  test.setTimeout(120000)
+  await turnOn(page)
+  await menu(page, 'New project')
+  await quiet(page, 1500, 'a new project')
+  await menu(page, 'Songs')
+  const box = page.getByRole('dialog')
+  await box.getByRole('navigation', { name: 'Library' }).getByRole('button', { name: 'Samples', exact: true }).click()
+  await page.locator('input[type=file][aria-label="Import audio"]').last().setInputFiles([{ name: 'Glass.wav', mimeType: 'audio/wav', buffer: tone(330) }])
+  await expect(box.getByRole('list', { name: 'Samples' }).getByRole('listitem').filter({ hasText: 'Glass' })).toBeVisible()
+  await box.getByRole('button', { name: 'Play it in instrument A' }).click()
+  await quiet(page, 1500, 'a sample imported and put on the keys')
+  await page.keyboard.press('Escape')
+  await page.keyboard.down('KeyA')
+  await sounds(page, 'the sample on a key')
+  await page.keyboard.up('KeyA')
+  await page.waitForTimeout(2500)
+  const rec = page.getByRole('button', { name: 'Record notes' })
+  await rec.click()
+  await expect(rec).toHaveAttribute('aria-pressed', 'true')
+  await quiet(page, 1500, 'recording before anything is played')
+  await page.keyboard.down('KeyA')
+  await sounds(page, 'the key that is recorded')
+  await page.keyboard.up('KeyA')
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(rec).toHaveAttribute('aria-pressed', 'false')
+  await page.waitForTimeout(3000)
+  await quiet(page, 1500, 'after Stop')
+  await view(page, 'Sequence')
+  await expect(page.locator('.roll [data-id]')).toHaveCount(1)
+  await menu(page, 'Export and record')
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), box.getByRole('button', { name: 'Export WAV', exact: true }).click()])
+  const b = await readFile(await file.path()), at = b.indexOf('data') + 8, bytes = b.readUInt16LE(34) / 8, step = bytes * b.readUInt16LE(22), rate = b.readUInt32LE(24), n = Math.floor(b.readUInt32LE(at - 4) / step)
+  const x = Float32Array.from({ length: n }, (_, i) => b.readIntLE(at + i * step, bytes) / 2 ** (8 * bytes - 1)), top = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), first = x.findIndex((v) => Math.abs(v) > top * 0.5)
+  expect(top).toBeGreaterThan(0.02)
+  // The tone that went in is the tone that comes out.
+  let turns = 0
+  for (let i = first + 1; i < first + rate / 10; i++) if (x[i - 1] < 0 && x[i] >= 0) turns++
+  expect(turns * 10).toBeGreaterThan(310)
+  expect(turns * 10).toBeLessThan(350)
 })
