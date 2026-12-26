@@ -2,6 +2,9 @@ import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { expect, menu, openFlat, test, view } from './app.ts'
 
+/** Chromium brings a microphone for tests, which beeps, and allows it without asking. */
+test.use({ launchOptions: [async ({ browserName }, use) => use(browserName === 'chromium' ? { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } : {}), { scope: 'worker' }] })
+
 const RATE = 44100
 function wav(seconds: number, f: (t: number) => number): Buffer {
   const n = Math.round(seconds * RATE), b = Buffer.alloc(44 + n * 2)
@@ -197,6 +200,7 @@ test('stretches into a new recording, and Cancel leaves everything as it was', a
   expect(await at(page, 'End')).toBeLessThan(end * 1.55)
   await button(page, 'Add a recording').click()
   await expect(box(page).locator('.ed-recs')).toContainText('hits, 150%')
+  await expect(box(page).locator('.ed-recs')).not.toContainText('200%')
   await button(page, 'Back').click()
   await undo(page)
   await expect.poll(() => at(page, 'End')).toBe(end)
@@ -204,19 +208,12 @@ test('stretches into a new recording, and Cancel leaves everything as it was', a
 
 test.describe('microphone', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium has a microphone for tests')
-  /** A microphone that beeps, made in the page, so that no browser needs starting in a special way. It counts how often it is asked for and keeps what it gave. */
-  const beeper = (page: Page) => page.addInitScript(() => {
-    const w = window as unknown as { asked: MediaStreamConstraints[]; streams: MediaStream[] }
+  /** Counts how often the microphone is asked for, and keeps what the browser gives. */
+  const spy = (page: Page) => page.addInitScript(() => {
+    const w = window as unknown as { asked: MediaStreamConstraints[]; streams: MediaStream[] }, real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
     w.asked = []
     w.streams = []
-    navigator.mediaDevices.getUserMedia = async (c) => {
-      w.asked.push(c!)
-      const ctx = new AudioContext(), o = new OscillatorNode(ctx, { frequency: 440 }), g = new GainNode(ctx, { gain: 0.5 }), out = new MediaStreamAudioDestinationNode(ctx, { channelCount: 1 })
-      o.connect(g).connect(out)
-      o.start()
-      w.streams.push(out.stream)
-      return out.stream
-    }
+    navigator.mediaDevices.getUserMedia = async (c) => { w.asked.push(c!); const s = await real(c); w.streams.push(s); return s }
   })
   const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked: MediaStreamConstraints[] }).asked)
   const live = (page: Page) => page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.some((s) => s.getTracks().some((t) => t.readyState === 'live')))
@@ -232,7 +229,7 @@ test.describe('microphone', () => {
 
   test('records only when asked, plays nothing back, and lets go of the microphone', async ({ page }) => {
     await tap(page)
-    await beeper(page)
+    await spy(page)
     await toMic(page)
     expect(await asked(page)).toEqual([])
     await start(page)
@@ -259,7 +256,7 @@ test.describe('microphone', () => {
   })
 
   test('goes off when the editor closes or the page is out of sight, and a take waits', async ({ page }) => {
-    await beeper(page)
+    await spy(page)
     await toMic(page)
     await start(page)
     await button(page, 'Record').click()
@@ -275,6 +272,28 @@ test.describe('microphone', () => {
     await expect(box(page).locator('.ed-mic').getByText('the microphone was switched off')).toBeVisible()
   })
 
+  test('is offered to an instrument that has no recording yet, beside importing one', async ({ page }) => {
+    await spy(page)
+    await openFlat(page, './')
+    await view(page, 'Shape')
+    await page.getByRole('button', { name: 'Use your own recording' }).first().click()
+    await expect(box(page).getByText('This instrument plays no recording of your own yet.')).toBeVisible()
+    await expect(button(page, 'Record with the microphone')).toBeVisible()
+    expect(await asked(page)).toEqual([])
+    await button(page, 'Import a file').click()
+    await expect(page.getByRole('dialog', { name: /^Samples for instrument/ })).toBeVisible()
+    // A take becomes the first recording of the instrument.
+    await button(page, 'Close').click()
+    await page.getByRole('button', { name: 'Use your own recording' }).first().click()
+    await button(page, 'Record with the microphone').click()
+    await start(page)
+    await button(page, 'Record').click()
+    await page.waitForTimeout(900)
+    await button(page, 'Stop').click()
+    await button(page, 'Keep and play it on the keys').click()
+    await expect(box(page).locator('.ed-list')).toContainText('Take')
+  })
+
   test('says what to do when it is refused', async ({ page }) => {
     await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')) })
     await toMic(page)
@@ -282,6 +301,45 @@ test.describe('microphone', () => {
     await expect(box(page).getByRole('alert')).toBeVisible()
     await expect(button(page, 'Turn on the microphone')).toBeEnabled()
   })
+})
+
+test('an instrument with audio from before 2.3 is not changed by looking at it', async ({ page }) => {
+  await open(page)
+  await button(page, 'Close').click()
+  await page.waitForTimeout(1500)
+  const stored = () => page.evaluate(async () => {
+    const d = await new Promise<IDBDatabase>((yes) => { const r = indexedDB.open('synth-01'); r.onsuccess = () => yes(r.result) }), all = await new Promise<{ data: { parts: { sampling?: unknown; sampleKey?: string }[] } }[]>((yes) => { const q = d.transaction('projects').objectStore('projects').getAll(); q.onsuccess = () => yes(q.result) })
+    d.close()
+    return all.map((r) => ({ zones: !!r.data.parts[0].sampling, old: r.data.parts[0].sampleKey?.length ?? 0 }))
+  })
+  // The project becomes one of those days: a key to the audio, and no zones.
+  await page.evaluate(async () => {
+    const d = await new Promise<IDBDatabase>((yes) => { const r = indexedDB.open('synth-01'); r.onsuccess = () => yes(r.result) }), t = d.transaction(['projects', 'samples'], 'readwrite'), key = 'a'.repeat(64)
+    t.objectStore('samples').put({ key, name: 'Old door', rate: 44100, root: 0, data: Float32Array.from({ length: 44100 }, (_, i) => Math.sin(i / 9) / 3).buffer })
+    const q = t.objectStore('projects').getAll()
+    q.onsuccess = () => { for (const r of q.result) { delete r.data.parts[0].sampling; Object.assign(r.data.parts[0], { sampleKey: key, sampleName: 'Old door' }); t.objectStore('projects').put(r) } }
+    await new Promise((yes) => { t.oncomplete = yes })
+    d.close()
+  })
+  await page.reload()
+  await view(page, 'Shape')
+  const edit = page.getByRole('button', { name: 'Edit Old door' }).first()
+  await edit.click()
+  await expect(handle(page, 'Start')).toBeVisible()
+  expect(await at(page, 'End')).toBe(44100)
+  await expect(button(page, 'Undo')).toBeDisabled()
+  await button(page, 'Close').click()
+  await expect(edit).toBeVisible()
+  await page.waitForTimeout(1500)
+  expect(await stored()).toEqual([{ zones: false, old: 64 }])
+  // The first change gives it zones, and one step back takes them away again.
+  await edit.click()
+  await handle(page, 'Start').press('PageUp')
+  await expect.poll(() => at(page, 'Start')).toBeGreaterThan(0)
+  await undo(page)
+  await expect.poll(() => at(page, 'Start')).toBe(0)
+  await button(page, 'Close').click()
+  await expect(edit).toBeVisible()
 })
 
 test('nothing in the editor fails the accessibility scan', async ({ page }) => {
@@ -329,5 +387,14 @@ test.describe('on a phone', () => {
     await touch('touchEnd', [])
     await expect(handle(page, 'What is in the picture')).not.toHaveAttribute('aria-valuetext', 'All of the recording')
     await expect(button(page, 'Play only this')).toHaveCount(0)
+    // The buttons for markers are in view beside the picture, not under the edge of the screen.
+    await button(page, 'Slices').tap()
+    await button(page, /^Cut into \d/).tap()
+    await box(page).evaluate((d) => d.scrollTo(0, 0))
+    const del = button(page, /^Delete marker/), r = (await del.boundingBox())!, zones = Number(/Cut into (\d+)/.exec(await box(page).locator('.ed-panel .help').first().innerText())![1])
+    expect(r.y + r.height).toBeLessThanOrEqual(height)
+    await touch('touchStart', [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }])
+    await touch('touchEnd', [])
+    await expect(box(page).getByText(`Cut into ${zones - 1} slices.`)).toBeVisible()
   })
 })
