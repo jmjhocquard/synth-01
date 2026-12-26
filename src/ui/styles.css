@@ -980,7 +980,7 @@ input[type='range']:active { cursor: grabbing; } .panel-bar :is(.panel-tools, .p
 /* The menu shows all it has at once where there is room: two columns, nothing below the edge. */
 @media (min-width: 901px) and (min-height: 481px) { .menu { width: min(660px, 100vw - 44px); } .menu:popover-open { display: grid; grid-template-columns: 1fr 1fr; align-content: start; } .menu > :is(.menu-top, p) { grid-column: 1 / -1; } .menu section { align-content: start; } .menu section:nth-of-type(odd) { border-right: 1px solid var(--line); } }
 /* A name of two words takes two lines on a phone, rather than losing its end. */
-@media (max-width: 599px) and (min-height: 481px) { .top .parts-list .part .part-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; text-wrap: balance; line-height: 1.05; overflow-wrap: anywhere; } }
+@media (max-width: 599px) and (min-height: 481px) { .top .parts-list .part { height: 44px; min-height: 0; padding-block: 0; gap: 1px; align-content: center; } .top .parts-list .part b { font-size: 15px; line-height: 14px; } .top .parts-list .part .part-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; text-wrap: balance; line-height: 13px; overflow-wrap: anywhere; } }
 /* Lines of text end well: headings in even lines, sentences without a word left alone. */
 h1, h2, h3, .card b { text-wrap: balance; } p, .help, .card span, dd { text-wrap: pretty; }
 /* What sounds is lit, then fades: the grid shows the music and not only where the line is. */

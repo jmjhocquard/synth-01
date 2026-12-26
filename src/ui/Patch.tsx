@@ -124,6 +124,13 @@ export function Diagram() {
     }
     best?.focus()
   }
+  const enter = (e: React.FocusEvent) => {
+    const b = (e.target as Element).closest<HTMLElement>('.node button')
+    if (!b) return
+    setStop(b.dataset.port ?? b.dataset.name ?? '')
+    // The line of a chosen cable hangs over the top of the diagram, where the keyboard could not see what it is on.
+    if (narrow && b.matches(':focus-visible') && state().cable) setState({ cable: null })
+  }
   // The view can change in the middle of a drag.
   useEffect(() => () => quit.current(), [])
   const built = useMemo(() => INPUTS.filter((i) => i.normal && !cables.some((c) => c.to === i.id)), [cables])
@@ -164,7 +171,7 @@ export function Diagram() {
     window.addEventListener('pointercancel', end)
   }
   return <div className={fit ? 'diagram-wrap fitted' : 'diagram-wrap'}>
-    <div className={`diagram${pending ? ' choosing' : ''}${fit ? ' fit' : ''}`} ref={box} role="group" aria-label="Patch diagram, arrow keys go from jack to jack" onKeyDown={walk} onFocus={(e) => { const b = (e.target as Element).closest<HTMLElement>('.node button'); if (b) setStop(b.dataset.port ?? b.dataset.name ?? '') }}>
+    <div className={`diagram${pending ? ' choosing' : ''}${fit ? ' fit' : ''}`} ref={box} role="group" aria-label="Patch diagram, arrow keys go from jack to jack" onKeyDown={walk} onFocus={enter}>
       <svg ref={svg} className="wires" aria-hidden="true">
         {built.map((i) => { const a = spots.get(`out:${i.normal}`), b = spots.get(`in:${i.id}`); return a && b && <path key={i.id} className={[i.id, i.normal!].some((x) => x.startsWith(`${near}.`)) ? 'built near' : 'built'} d={bow(a, b)} /> })}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse; the list beside it does the same from the keyboard */}
