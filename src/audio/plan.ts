@@ -4,6 +4,7 @@ import { type Format, type Goal, RATES } from '../files/formats.ts'
 import { noteName } from '../music/theory.ts'
 import type { Project } from '../project/schema.ts'
 import type { End } from './finish.ts'
+import { LONGEST_JOB, ringOf } from './ring.ts'
 import type { WavFormat } from './wav.ts'
 
 /** What is chosen in the export dialog, and remembered on this device. */
@@ -110,6 +111,11 @@ export function meets(p: Project, which: readonly number[], loops: number): { fi
 }
 export const audible = (p: Project) => p.parts.flatMap((x, i) => (!x.mute && (x.solo || !p.parts.some((q) => q.solo)) ? [i] : []))
 
+/** Seconds that ring on after the stretch, about: some echo, or what is left of a recording that plays to its end. The rates are not known here, and most are this one. */
+export function ringsOn(x: Plan, which: readonly number[]): number {
+  const s = x.asked, ring = ringOf(s, x.loops, (i) => (which.includes(i) ? s.parts[i].sampling?.zones.map((z) => ({ ...z, rate: 48000 })) : undefined))
+  return Math.max(2, Math.min(LONGEST_JOB - x.seconds, ring))
+}
 /** Bytes of a file of so many seconds. FLAC depends on the sound: two thirds is what music from here usually comes to. */
 export function bytesFor(o: Out, seconds: number): number {
   const plain = seconds * o.rate * o.channels

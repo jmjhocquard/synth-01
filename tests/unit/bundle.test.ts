@@ -17,7 +17,7 @@ const { lacking, listed, oldKey, openBundle, projectFile, replaced, room, soundF
 const { openFile } = await import('../../src/state/engine.ts')
 const { addRecording, allRecordings, bytesOf, change, recordings, soundOf } = await import('../../src/state/recordings.ts')
 const { db, loadSample, storeSample } = await import('../../src/state/db.ts')
-const { openProject, part, setFocus, setState, state } = await import('../../src/state/store.ts')
+const { edit, openProject, part, setFocus, setState, state } = await import('../../src/state/store.ts')
 
 const tone = (n: number, by = 5) => Float32Array.from({ length: n }, (_, i) => Math.round(Math.sin(i / by) * 20000) / 32768 + 0)
 /** Another device: nothing of this one is there. */
@@ -144,6 +144,9 @@ describe('a file someone has changed', () => {
     expect(crc(bomb)).toBeGreaterThan(0)
     expect((await openBundle(await claim(zip([j, { name, bytes: bomb }]), 1000, bomb))).trouble).toEqual([{ name: 'Rain', why: 'is damaged' }])
     expect(await allRecordings()).toEqual([])
+    // Twenty megabytes of silence out of twenty kilobytes.
+    const swell = new Uint8Array(deflateRawSync(new Uint8Array(2e7)))
+    expect((await openBundle(await claim(zip([j, { name, bytes: swell }]), 2e7, swell))).trouble).toEqual([{ name: 'Rain', why: 'is damaged' }])
   })
   it('without room for its recordings it is not opened halfway', async () => {
     const b = (await projectFile(await song())).data
@@ -164,6 +167,27 @@ describe('opening by what the bytes say', () => {
     await openFile(new File([f], 'song.mid.json'))
     expect([state().project.name, said()]).toEqual(['My song', ''])
     expect(await soundOf(part().sampling!.zones[1].key)).not.toBeNull()
+  })
+  it('a project that could not be saved is left only when the player says so, wherever the file was chosen', async () => {
+    openProject(newProject('Mine'), null)
+    // The page marks every edit like this once it has started.
+    const work = (notes: string) => { edit('', (q) => ({ ...q, notes })); setState({ saved: 'pending' }) }
+    work('an hour of work')
+    const put = vi.spyOn(db.projects, 'put').mockRejectedValue(new Error('full')), ask = vi.fn(() => false), other = new File([written(newProject('Other'))], 'other.json')
+    vi.stubGlobal('confirm', ask)
+    try {
+      await openFile(other)
+      expect([state().project.name, state().project.notes, ask.mock.calls.length]).toEqual(['Mine', 'an hour of work', 1])
+      ask.mockReturnValue(true)
+      await openFile(other)
+      expect([state().project.name, ask.mock.calls.length]).toEqual(['Other', 2])
+    } finally { put.mockRestore(); vi.unstubAllGlobals(); restub() }
+    // Saved without a question where it can be, with what was changed while the file was read.
+    openProject(newProject('Mine too'), null)
+    const going = openFile(other)
+    work('meanwhile')
+    await going
+    expect([state().project.name, (await db.projects.toArray()).some((r) => (r.data as { notes?: string }).notes === 'meanwhile')]).toEqual(['Other', true])
   })
   it('says what is missing and where to put it right, also for a plain file', async () => {
     const p = await song()

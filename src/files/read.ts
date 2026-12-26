@@ -42,12 +42,26 @@ async function cutOff(file: Blob, c: Container, t: InputAudioTrack, seconds: num
   const meant = await t.getDurationFromMetadata()
   return meant !== null && Number.isFinite(meant) && meant - seconds > 0.1 ? meant - seconds : null
 }
+/**
+ * The seconds of sound in a file. An MP3 comes in blocks, and what fills the last one up is not part of the sound: LAME and those after it write
+ * down how much that is, without which a loop would come back with a gap. A file that was cut off, or that another was stuck to, does not hold to it.
+ */
+async function lengthOf(file: Blob, c: Container, t: InputAudioTrack, rate: number): Promise<number> {
+  const seconds = await t.computeDuration()
+  if (c !== 'mp3') return seconds
+  const at = tagSize(new Uint8Array(await file.slice(0, 10).arrayBuffer())), v = new DataView(await file.slice(at, at + 400).arrayBuffer()), head = String.fromCharCode(...new Uint8Array(v.buffer)), i = head.search(/Xing|Info/), flags = i < 0 || i + 12 > v.byteLength ? 0 : v.getUint32(i + 4)
+  if (!(flags & 1)) return seconds
+  const own = i + 12 + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0)
+  if (own + 24 > v.byteLength || !/^(LAME|Lavf|Lavc)/.test(head.slice(own, own + 4))) return seconds
+  const block = rate >= 32000 ? 1152 : 576, sound = v.getUint32(i + 8) * block - (v.getUint16(own + 21) >> 4) - (v.getUint16(own + 22) & 4095), more = Math.round(seconds * rate) - sound
+  return sound > 0 && more > 0 && more < 2 * block ? sound / rate : seconds
+}
 /** What a file holds, without decoding it. */
 export async function look(file: Blob): Promise<Look> {
   const container = await kind(file), p = await plain(file, container)
   if (p) return { container, codec: p.codec, rate: p.rate, channels: p.channels, seconds: p.frames / p.rate, direct: true, cut: p.lost ? p.lost / p.rate : null }
   return withTrack(file, container, async (t) => {
-    const codec = (await t.getCodec()) ?? String((await t.getInternalCodecId()) ?? 'unknown'), rate = await t.getSampleRate(), channels = await t.getNumberOfChannels(), seconds = await t.computeDuration()
+    const codec = (await t.getCodec()) ?? String((await t.getInternalCodecId()) ?? 'unknown'), rate = await t.getSampleRate(), channels = await t.getNumberOfChannels(), seconds = await lengthOf(file, container, t, rate)
     if (!(rate > 0) || !(channels > 0) || !(seconds > 0)) throw new FileProblem('empty', `This ${nameOf(container)} file has no sound in it.`)
     if (!Number.isInteger(rate) || rate < 1000 || rate > 768000 || channels > 64 || !Number.isFinite(seconds)) throw new FileProblem('damaged', `This ${nameOf(container)} file is damaged and cannot be read.`)
     return { container, codec, rate, channels, seconds, direct: await t.canDecode(), cut: await cutOff(file, container, t, seconds) }
@@ -70,15 +84,17 @@ async function pass(file: Blob, from: number, to: number, start: (p: Passage) =>
     return { ...about, last: n }
   }
   return withTrack(file, container, async (t) => {
-    const rate = await t.getSampleRate(), count = await t.getNumberOfChannels(), end = Math.min(to, await t.computeDuration()), begin = Math.max(0, Math.min(from, end)), n = Math.round((end - begin) * rate), about = { rate, channels: Math.min(2, count), n }
+    const rate = await t.getSampleRate(), count = await t.getNumberOfChannels(), end = Math.min(to, await lengthOf(file, container, t, rate)), begin = Math.max(0, Math.min(from, end)), n = Math.round((end - begin) * rate), about = { rate, channels: Math.min(2, count), n }
     if (n < 1) throw nothing()
     if (!(await t.canDecode())) throw new FileProblem('browser', `This browser cannot read ${nameOf(container)} files of this kind.`)
     start(about)
+    const first = Math.round(begin * rate)
     let last = 0
     try {
       for await (const s of new AudioSampleSink(t).samples(begin, end)) {
         try {
-          const at = Math.round((s.timestamp - begin) * rate), skip = Math.max(0, -at), take = Math.min(s.numberOfFrames, n - at) - skip
+          // Both in whole frames of the file: rounded together, blocks could end up one frame apart or over each other.
+          const at = Math.round(s.timestamp * rate) - first, skip = Math.max(0, -at), take = Math.min(s.numberOfFrames, n - at) - skip
           if (take <= 0) continue
           const piece = Array.from({ length: count }, () => new Float32Array(take))
           for (let c = 0; c < Math.min(count, s.numberOfChannels); c++) { s.copyTo(piece[c], { planeIndex: c, format: 'f32-planar', frameOffset: skip, frameCount: take }); for (let i = 0; i < take; i++) if (!Number.isFinite(piece[c][i])) piece[c][i] = 0 }

@@ -25,12 +25,12 @@ export function readMidi(b: Uint8Array): MidiSong {
   for (let k = 0; k < count && at + 8 <= b.length; k++) {
     const tag = text(4), size = u32(), end = Math.min(b.length, at + size)
     if (tag !== 'MTrk') { at = end; k--; continue }
-    const mine = new Map<number, MidiTrack>(), open = new Map<number, { at: number; vel: number }[]>()
+    const mine = new Map<number, MidiTrack>(), open = new Map<number, { done: number; all: { at: number; vel: number }[] }>()
     let tick = 0, running = 0, name = ''
     const close = (key: number, until: number) => {
-      const o = open.get(key)?.shift()
-      if (!o) return
-      if (++total > MOST) throw new MidiError('This MIDI file has too many notes.')
+      const list = open.get(key), o = list?.all[list.done]
+      if (!list || !o) return
+      if (++list.done === list.all.length) open.delete(key)
       const ch = key >> 7, start = (o.at * 4) / division
       if (!mine.has(ch)) mine.set(ch, { name: '', channel: ch, notes: [] })
       mine.get(ch)!.notes.push({ start, length: Math.max(0.05, ((until - o.at) * 4) / division), pitch: key & 127, velocity: Math.max(0.05, o.vel / 127), accent: false, probability: 1 })
@@ -51,10 +51,16 @@ export function readMidi(b: Uint8Array): MidiSong {
       else {
         running = s
         const kind = s & 0xf0, a = u8() & 127, v = kind === 0xc0 || kind === 0xd0 ? 0 : u8() & 127, key = ((s & 15) << 7) | a
-        if (kind === 0x90 && v > 0) { const list = open.get(key) ?? []; open.set(key, list); list.push({ at: tick, vel: v }) } else if (kind === 0x80 || kind === 0x90) close(key, tick)
+        if (kind === 0x90 && v > 0) {
+          // Counted as they begin: notes that never end would pile up unseen.
+          if (++total > MOST) throw new MidiError('This MIDI file has too many notes.')
+          const list = open.get(key) ?? { done: 0, all: [] }
+          open.set(key, list)
+          list.all.push({ at: tick, vel: v })
+        } else if (kind === 0x80 || kind === 0x90) close(key, tick)
       }
     }
-    for (const [key, list] of open) while (list.length) close(key, tick)
+    for (const key of [...open.keys()]) while (open.has(key)) close(key, tick)
     at = end
     for (const t of mine.values()) tracks.push({ ...t, name: name.replace(/\p{Cc}/gu, '').trim().slice(0, 40), notes: t.notes.sort((x, y) => x.start - y.start || x.pitch - y.pitch) })
   }

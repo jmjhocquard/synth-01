@@ -61,7 +61,7 @@ export async function takeStretch(file: Blob, l: Look, from: number, to: number,
   return { kept: await packSound(s.data, s.rate, watch), missing: s.missing }
 }
 /** Makes a recording that can be stored of sound that is there. The arrays are handed over and are empty afterwards. */
-export const packSound = async (data: Float32Array<ArrayBuffer>[], rate: number, watch?: Watch) => (await run({ t: 'pack', channels: data, rate }, watch, data.map((d) => d.buffer))).kept
+export const packSound = async (data: Float32Array<ArrayBuffer>[], rate: number, watch?: Watch, any = false) => (await run({ t: 'pack', channels: data, rate, any }, watch, data.map((d) => d.buffer))).kept
 /**
  * Draws a file from its beginning to its end, however long it is, and hands over the picture while it grows: lowest and highest value of
  * `of` stretches from the one numbered `from` on. Gives the seconds that could be read.

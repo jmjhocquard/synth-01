@@ -4,7 +4,7 @@ import { Limiter } from './fx.ts'
 import { BLOCK, hash01 } from './math.ts'
 import { Metronome, Preview } from './monitor.ts'
 import { Part } from './part.ts'
-import { MAX_PARTS, type Note, type PartScore, type Pattern, type Score, slotOf, songSteps, strikeGap, swung } from './score.ts'
+import { MAX_PARTS, type Note, type PartScore, type Pattern, type Score, placed, slotOf, songSteps, strikeGap, swung } from './score.ts'
 import type { SampleData } from './voice.ts'
 import { type Sound, type Zones, type ZoneSet, ready } from './zones.ts'
 
@@ -316,10 +316,10 @@ export class Rack {
           for (let hit = 0; hit < times; hit++) {
             const start = n.start + hit * gap
             if (start >= len) break
-            const t = loop * len + swung(start, s.swing)
+            const t = loop * len + placed(start, len, s.swing)
             if (t < rel0 - 1e-9 || t >= rel1 - 1e-9) continue
             if (n.probability < 1 && hash01(s.seed, i * 64 + idx, n.id, loop + scene * 1024) >= n.probability) continue
-            if (hit === 0 && this.skips.length && this.skipped(i, idx, n.id, origin + t)) continue
+            if (hit === 0 && this.skips.length && this.skipped(i, idx, n.id, origin + loop * len + swung(start, s.swing))) continue
             this.fire(i, n, start, n.length / times, origin + t, frame(origin + t), len, s.swing)
           }
         }

@@ -78,16 +78,20 @@ test('MP3 and FLAC are read back in by the reader of the app: the same note, fro
     for (let i = 0; i < n; i++) { peak = Math.max(peak, Math.abs(wav[i])); off = Math.max(off, Math.abs(wav[i] - flac[i])) }
     /** What is left of the note when the MP3 is taken from it, moved by some samples. */
     const left = (by: number) => { let a = 0, b = 0; for (let i = 2000; i < n - 2000; i++) { a += (wav[i] - mp3[i + by]) ** 2; b += wav[i] ** 2 } return Math.sqrt(a / b) }
-    return { looks: out.map((o) => [o.look.container, o.look.rate, o.look.channels]), lengths: [n, flac.length, mp3.length], peak, off, left: [-2, -1, 0, 1, 2].map(left) }
+    const half = ((await ask({ t: 'read', file: new Blob([new Uint8Array(files[1])]), from: 1000.5 / 48000, to: 0.45 })) as never as { stretch: { data: Float32Array[] } }).stretch.data[0]
+    let between = 0
+    for (let i = 0; i < half.length - 1; i++) between = Math.max(between, Math.abs(half[i] - flac[1001 + i]))
+    return { between, looks: out.map((o) => [o.look.container, o.look.rate, o.look.channels]), lengths: [n, flac.length, mp3.length], peak, off, left: [-2, -1, 0, 1, 2].map(left) }
   }, { files, reader })
   expect(x.looks).toEqual([['wav', 48000, 2], ['flac', 48000, 2], ['mp3', 48000, 2]])
   expect(x.peak).toBeGreaterThan(0.02)
   expect(x.lengths[0]).toBe(24000)
   expect(x.lengths[1]).toBe(24000)
   expect(x.off).toBeLessThan(1e-6)
-  // The reader counts an MP3 in blocks of 1152, so it may give silence behind the end.
-  expect(x.lengths[2]).toBeGreaterThanOrEqual(24000)
-  expect(x.lengths[2]).toBeLessThan(24000 + 1152)
+  // An MP3 comes in blocks of 1152, and what fills the last one is left out again.
+  expect(x.lengths[2]).toBe(24000)
+  // A stretch that begins between two samples has no holes where the blocks of the file meet.
+  expect(x.between).toBeLessThan(1e-6)
   expect(Math.min(...x.left)).toBe(x.left[2])
   expect(x.left[2]).toBeLessThan(0.2)
 })

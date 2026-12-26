@@ -101,8 +101,8 @@ export interface PreviewJob {
   /** The sound plays a sample or zones, which are sent on their own. Nothing starts before it is there. */
   sample: boolean
 }
-/** Longest phrase, longest time to ring on after it, and the fade that ends it, in seconds. */
-export const PREVIEW = { phrase: 16, ring: 2.5, fade: 0.8, patience: 5 } as const
+/** Longest phrase, longest time to ring on after it, the fade that ends it, and how long it waits for a recording, which can be minutes long. In seconds. */
+export const PREVIEW = { phrase: 16, ring: 2.5, fade: 0.8, patience: 30 } as const
 
 /** A part beside the project's that plays one short phrase at a time, never touches the project and always ends. */
 export class Preview {

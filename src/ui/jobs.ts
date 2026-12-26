@@ -1,26 +1,24 @@
 import { SILENT, whySilent } from '../audio/audible.ts'
 import { gainTo } from '../audio/finish.ts'
 import { host } from '../audio/host.ts'
-import { type Out, type Plan, type Stretch, dbText, goalOf, noteOf, planOf, settled } from '../audio/plan.ts'
+import { type Out, type Plan, type Stretch, dbText, goalOf, lengthText, noteOf, planOf, settled } from '../audio/plan.ts'
 import type { Which } from '../audio/render.ts'
 import type { Sound } from '../audio/worker.ts'
 import { LETTERS, slotOf } from '../dsp/score.ts'
-import { writeFile } from '../files/files.ts'
+import { packSound, writeFile } from '../files/files.ts'
+import { longest } from '../files/limits.ts'
 import { KINDS, holds } from '../files/formats.ts'
 import { zip } from '../files/zip.ts'
 import { noteName } from '../music/theory.ts'
 import { type Zone, wholeZone } from '../sampling/zone.ts'
-import { type Recording, addRecording } from '../state/recordings.ts'
+import { type Recording, putRecording } from '../state/recordings.ts'
 import { alone, storedKeys, takeOver } from '../state/sampling.ts'
 import { download, fileName, power, renderSound } from '../state/engine.ts'
 import { addInstrument, called, notify, state } from '../state/store.ts'
 import { setUi, useUi } from './ui.ts'
 
-/**
- * Longest sound taken into the library, in seconds. Chosen without measuring: the sound is hashed and stored in one piece on the thread that draws
- * the page, and how long that holds the page up is not known. To be set anew once it has been measured in a browser.
- */
-export const LONGEST = 300
+/** The longest sound taken into the library, in seconds: what an instrument of this device can play. */
+export const longestKept = (rate: number) => longest({ rate, channels: 2 })
 type Data = Float32Array<ArrayBuffer>[]
 /** Where a sound goes that is kept as a recording: its name, its tag, and the instrument that plays it at once, by seat. */
 export interface Keep { name: string; tag: string; into: 'none' | 'new' | number }
@@ -38,11 +36,11 @@ const words = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Th
 const peakText = (p: number) => `peak ${(20 * Math.log10(p + 1e-9)).toFixed(1)} dB`
 const changed = (gain: number) => (Math.abs(gain - 1) < 0.005 ? '' : `, ${gain > 1 ? 'raised' : 'lowered'} by ${dbText(gain)}`)
 
-const TOO_LONG = `Recordings are kept up to ${LONGEST / 60} minutes. Save this one as a file, or make it shorter.`
+const tooLong = (rate: number) => `Recordings are kept up to ${lengthText(longestKept(rate))}. Save this one as a file, or make it shorter.`
 /** Keeps a sound as a recording, and says so. */
 async function keepSound(data: Data, rate: number, k: Keep, name = k.name): Promise<{ recording: Recording; said: string }> {
-  if (data[0].length > LONGEST * rate) throw new Error(TOO_LONG)
-  const { recording, known } = await addRecording(data, rate, name.trim() || 'Recording', k.tag.trim() ? [k.tag] : [])
+  if (data[0].length > longestKept(rate) * rate) throw new Error(tooLong(rate))
+  const { recording, known } = await putRecording(await packSound(data as Float32Array<ArrayBuffer>[], rate, undefined, true), name.trim() || 'Recording', k.tag.trim() ? [k.tag] : [])
   return { recording, said: known ? `The same sound is in your recordings already, as ${recording.name}` : `${recording.name} is in your recordings` }
 }
 /** Gives a recording to an instrument, or to a new one that plays nothing else. `loads` and the seat tell whether they are still the ones that were meant. */
@@ -145,7 +143,7 @@ export async function exportSound(order: Order, sure = false) {
   if (what === 'note' && !p.parts[at]) return
   const plan: Plan = what === 'note' ? noteOf(p, at, order.pitch, out) : planOf(p, stretch, out.loops), stored = (k: number) => !!p.parts[k].sampleKey
   // Said before it is rendered for nothing.
-  if (out.to === 'library' && plan.seconds > LONGEST) return notify('error', TOO_LONG)
+  if (out.to === 'library' && plan.seconds > longestKept(out.rate)) return notify('error', tooLong(out.rate))
   let here = (_: string) => true
   if (p.parts.some((x) => x.sampling)) {
     asking = true

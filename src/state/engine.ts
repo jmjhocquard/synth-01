@@ -1,6 +1,6 @@
 import { host } from '../audio/host.ts'
 import { TELE, type Told, trim } from '../audio/protocol.ts'
-import { type RenderJob, jobSeconds } from '../audio/render.ts'
+import { type RenderJob, jobSeconds, tailOf } from '../audio/render.ts'
 import type { Shape } from '../audio/worker.ts'
 import { type Watch, FileProblem } from '../files/files.ts'
 import { HEAD, sniff } from '../files/sniff.ts'
@@ -587,7 +587,8 @@ export async function renderSound(score: Project, o: Pick<RenderJob, 'rate' | 'l
   const samples = await Promise.all(score.parts.map((_, i) => (usesSample(score, slotOf(score, i)) ? sampleFor(score, slotOf(score, i)) : null)))
   score.parts.forEach((x, i) => { if (!samples[i] && x.sampleName && usesSample(score, slotOf(score, i)) && o.solo === -1) notify('info', `${x.sampleName} is not stored in this browser, so instrument ${LETTERS[i]} is exported without it.`) })
   signal?.throwIfAborted()
-  const job: RenderJob = { ...o, score, samples, tail: shape.end === 'cut' ? 0 : 12 }
+  const job: RenderJob = { ...o, score, samples, tail: 0 }
+  if (shape.end !== 'cut') job.tail = tailOf(job)
   if (jobSeconds(job) <= 0) throw new Error('There is nothing to render yet. Add a pattern first.')
   if (jobSeconds(job) > 900) throw new Error('An export reaches as far as 15 minutes. Choose fewer repeats, or a stretch that ends earlier.')
   return host.render(job, shape, progress)
@@ -611,6 +612,7 @@ export async function openFile(file: File, watch?: Watch) {
     if (!packed && file.size > MAX_FILE) return notify('error', 'That file is too large to be a SYNTH-01 project or sound.')
     if (midi) {
       const { project, left } = fromMidi(readMidi(new Uint8Array(await file.arrayBuffer())), file.name)
+      if (!(await mayLeave())) return
       if (state().loads !== loads) return notify('info', `${file.name} was not opened, because another project was opened.`)
       openProject(project, null)
       void saveNow()
@@ -623,6 +625,8 @@ export async function openFile(file: File, watch?: Watch) {
       if (added < 0) return notify('error', 'The sounds could not be stored. This browser has no room left, or blocks storage.')
       return notify(x.trouble.length ? 'error' : 'info', `${added} ${added === 1 ? 'sound' : 'sounds'} added under Yours.${added < x.sounds.length ? ` ${x.sounds.length - added} were there already.` : ''}${x.bad ? ` ${x.bad} could not be read.` : ''}${x.trouble.length ? ` ${tell(x.trouble)}` : ''}`)
     }
+    // Asked here and not before the file was read, for what is played or changed meanwhile counts too.
+    if (x.kind === 'project' && !(await mayLeave())) return
     if (state().loads !== loads) return notify('info', `${file.name} was not opened, because another project was opened.`)
     if (x.kind === 'sound') {
       const at = placeOf(slot)
@@ -699,6 +703,12 @@ function save(): Promise<boolean> {
 /** Gives the project another name, also in the steps Undo goes back to: they belong to the renamed project now. */
 const rename = (name: string) => setState((s) => ({ project: { ...s.project, name }, past: s.past.map((p) => ({ ...p, name })), future: s.future.map((p) => ({ ...p, name })) }))
 export const saveNow = () => { clearTimeout(timer); return save() }
+/** Whether the open project may be left: it is safe on this device, or the player accepts losing the latest changes. */
+export async function mayLeave(): Promise<boolean> {
+  // Someone may play on while it is being saved.
+  for (let i = 0; state().saved !== 'clean' && i < 4; i++) if (!(await saveNow())) return confirm('This project could not be saved, so leaving it loses its latest changes. To keep them, press Cancel and use Export, Project file. Leave anyway?')
+  return true
+}
 
 /** Keeps the stored project as it is and goes on in a copy. False when nothing could be stored; the project is then unchanged. */
 export async function saveCopy(): Promise<boolean> {

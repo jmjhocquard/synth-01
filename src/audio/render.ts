@@ -4,6 +4,7 @@ import { Rack } from '../dsp/rack.ts'
 import { type Score, slotOf, songSteps } from '../dsp/score.ts'
 import type { SampleData } from '../dsp/voice.ts'
 import type { ZoneSet } from '../dsp/zones.ts'
+import { LONGEST_JOB, ringOf } from './ring.ts'
 
 /** The place of one instrument in the list, or of several, which are then heard also when muted; -1 is the mix as it is heard. */
 export type Which = number | readonly number[]
@@ -25,6 +26,20 @@ export interface RenderJob {
 export const jobSteps = (j: Pick<RenderJob, 'score' | 'loops' | 'from'>) =>
   (j.score.mode === 'song' ? songSteps(j.score) : Math.max(...j.score.parts.map((p) => p.patterns[p.active]?.length ?? 0)) * j.loops) - (j.from ?? 0)
 export const jobSeconds = (j: Pick<RenderJob, 'score' | 'loops' | 'from'>) => (jobSteps(j) * 15) / j.score.tempo
+
+/** Seconds that echoes and reverb may ring on. */
+const ECHOES = 12
+/** The tail a job needs: that of its longest recording that plays to its end, as far as an export reaches, and echoes after it. Quiet ends it sooner. */
+export function tailOf(j: RenderJob): number {
+  const wanted = (i: number) => j.solo === -1 || i === j.solo || (j.solo as readonly number[]).includes?.(i)
+  const ring = ringOf(j.score, j.loops, (i) => {
+    const s = j.samples[i]
+    if (!wanted(i) || !s || !('zones' in s)) return
+    const rates = new Map(s.sounds.map((x) => [x.id, x.rate]))
+    return s.zones.flatMap((z) => { const rate = rates.get(z.sound); return rate ? [{ ...z, rate }] : [] })
+  })
+  return Math.max(ECHOES, Math.min(LONGEST_JOB - jobSeconds(j), ring + ECHOES))
+}
 
 /** The memory of the recordings in a job, which can go to the worker without a copy. Built-in samples stay: the page keeps those. */
 export const buffersOf = (j: RenderJob) => [...new Set(j.samples.flatMap((s) => (s && 'zones' in s ? s.sounds.flatMap((x) => x.levels.map((d) => d.buffer)) : [])))]

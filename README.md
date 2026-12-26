@@ -21,13 +21,15 @@ Nothing to install, no account, no tracking. Your music stays on your device.
 - **Five skins** colour the page and the instrument together.
 - **Works without 3D.** A flat panel plays, patches and edits everything the 3D view does, for keyboards, screen readers and older devices.
 
-## Four views
+## Five views
 
 | Perform | Shape |
 |---|---|
 | ![Perform: the instrument in 3D, a display, four quick controls and the list of sounds](docs/images/perform.webp) | ![Shape: knobs and pictures of the filter, envelopes and amplifier](docs/images/shape.webp) |
 | **Patch** | **Sequence** |
 | ![Patch: modules as a diagram with their cables, and the cables as a list](docs/images/patch.webp) | ![Sequence: the step grid with a chord progression, and the tools for changing notes](docs/images/sequence.webp) |
+| **Studio**, on wide screens | **The editor for your recordings** |
+| ![Studio: sounds, modules, piano roll and keyboard side by side](docs/images/studio.webp) | ![A drum loop as a picture, cut into slices where its sounds begin](docs/images/editor.webp) |
 
 The 3D instrument turns, opens and comes close, and every control on it works.
 
@@ -89,23 +91,21 @@ Tested automatically in Chromium, Firefox and WebKit, and in simulated phones. *
 
 ## Measured performance
 
-Version 2.2.0, 26 December 2026, from a server on the same machine: a desktop PC with a Radeon RX 9070 XT, Chrome without a visible window, 1440 x 900 at 1.5 pixels per CSS pixel, three runs. **The PC was shared with other work,** with the processor close to full load. So these are not best-case figures. The download size was measured on the public site with 2.1.0; it has hardly changed.
+Version 2.3.0, 26 December 2026, from a server on the same machine: a desktop PC with a Radeon RX 9070 XT, Chrome without a visible window, 1440 x 900 at 1.5 pixels per CSS pixel, three runs. **The PC was shared with other work,** with the processor at full load. So these are not best-case figures.
 
 | | |
 |---|---|
-| Download | 1.7 MB in 14 files, of which the 3D model is 1.0 MB |
-| Interface usable / 3D instrument ready | 0.3 to 0.7 s / 1.5 to 2.3 s |
-| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 99% within 16.9 ms; the longest frame took 19 ms in two runs and 1.9 s in one, see below |
+| Download | 1.8 MB in 14 files, of which the 3D model is 1.0 MB. The readers and writers for audio files come only when they are used |
+| Interface usable / 3D instrument ready | 0.3 to 0.5 s / 2.1 to 2.4 s |
+| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 99% within 19 ms; the longest frame took 19 and 20 ms in two runs and 132 ms in one |
 | Pointer move to drawn frame | median 17 ms |
 | Audio output delay | 50 ms |
 | Audio dropouts during those 20 s | none |
-| Audio load | 9 to 19% of one processor core |
-| JavaScript memory | 22 MB at the start and after the 20 s |
-| WAV export of the opening song (102 s) | 14 to 17 s |
+| Audio load | 11 to 16% of one processor core |
+| JavaScript memory | 23 MB at the start, 24 MB after the 20 s |
+| WAV export of the opening song (102 s) | 12 to 18 s |
 
-In two of the three runs the picture stood still once for 1.9 s, while the sound went on. Version 2.1.0, measured in turn with it, did the same in one of two runs. The cause is not established; other programs were using the graphics card at the time.
-
-When the sound starts for the first time, Chrome counts 0.12 to 0.17 s of missing audio. That is the silence while the sound engine is being built, before the first note.
+When the sound starts for the first time, Chrome counts up to 0.15 s of missing audio. That is the silence while the sound engine is being built, before the first note.
 
 For comparison, version 1.0.0 on the same PC with nothing else using the graphics card: 3D instrument ready after 1.2 s, median frame 16.7 ms, 95% within 17.8 ms, no dropouts. In Firefox, without 3D, version 1.0.0 took 23 to 26 s to export a 99 s song; that was not measured again.
 
@@ -116,7 +116,7 @@ Slower machines get fewer pixels instead of fewer frames. These are figures from
 - No person has judged the sound by ear yet. What is said about its quality here rests on measurements.
 - At extreme settings some aliasing remains: about -38 dB with full filter drive on the highest octave.
 - Projects live in the browser's storage. Clearing it deletes them and your recordings, so export a project file to keep one.
-- A recording holds up to five minutes, and up to two on a phone. Of a longer file you choose a part.
+- A recording holds up to five minutes, up to three on a tablet and two on a phone, and less at very high sample rates. Of a longer file you choose a part.
 - The instrument is a visual design, not a buildable product.
 
 ## Development

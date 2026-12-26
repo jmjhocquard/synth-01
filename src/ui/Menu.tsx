@@ -21,7 +21,7 @@ import { X } from '@phosphor-icons/react/dist/csr/X'
 import { useId, useRef, useSyncExternalStore } from 'react'
 import { version } from '../../package.json'
 import { starter } from '../content/demos.ts'
-import { saveNow } from '../state/engine.ts'
+import { mayLeave, saveNow } from '../state/engine.ts'
 import { edit, openProject, redo, say, state, useStore } from '../state/store.ts'
 import { Slide } from './parts.tsx'
 import { Panic } from './Transport.tsx'
@@ -36,8 +36,7 @@ export function Skins() {
 }
 /** Leaves the open project once it is safe on this device, or once the player accepts losing the latest changes. */
 export async function away(go: () => void | Promise<void>) {
-  if (state().saved !== 'clean' && !(await saveNow()) && !confirm('This project could not be saved, so leaving it loses its latest changes. To keep them, press Cancel and use Export, Project file. Leave anyway?')) return
-  await go()
+  if (await mayLeave()) await go()
 }
 const onFull = (f: () => void) => { document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }
 /** Everything that is needed now and then, in a drawer at the side of the instrument. */

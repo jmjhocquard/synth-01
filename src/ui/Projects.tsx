@@ -54,7 +54,7 @@ export function Projects() {
     </div>
     <div className="row"><button type="button" onClick={() => void saveCopy().then((ok) => (ok ? refresh() : undefined))}>Save a copy</button>
       <button type="button" onClick={() => void leave(() => openProject(starter(), null))}>New project</button>
-      <Import label="Open a project or MIDI file" accept=".json,application/json,.zip,application/zip,.mid,.midi,audio/midi" onFile={(f) => void leave(() => openWith(f))} /></div>
+      <Import label="Open a project or MIDI file" accept=".json,application/json,.zip,application/zip,.mid,.midi,audio/midi" onFile={(f) => void openWith(f).then(() => openDialog(null))} /></div>
     <h3>On this device</h3>
     {rows?.length ? <ul className="list kept-projects" ref={list} tabIndex={-1} aria-label="Projects on this device">{rows.map((r, i) => <li key={r.id}>
       <button type="button" className={r.id === id ? 'card on' : 'card'} aria-pressed={r.id === id} onClick={() => void leave(async () => {

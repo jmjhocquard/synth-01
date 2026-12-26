@@ -12,7 +12,7 @@ export type Task =
   /** Reads a stretch and makes a recording of it. */
   | { t: 'take'; file: Blob; from: number; to: number }
   /** Makes a recording of sound that is there already. */
-  | { t: 'pack'; channels: Float32Array[]; rate: number }
+  | { t: 'pack'; channels: Float32Array[]; rate: number; /** Silence too: whoever keeps it knows. */ any?: boolean }
   | { t: 'scan'; file: Blob; bins: number }
   /** Takes recordings out of a project file, each on its own terms. */
   | { t: 'unpack'; file: Blob; names: string[]; most: number }
@@ -36,7 +36,7 @@ async function run(m: Task, post: (a: Answer, tr?: Transferable[]) => void): Pro
   if (m.t === 'look') post({ t: 'look', look: await look(m.file) })
   else if (m.t === 'read') { const s = await stretch(m.file, m.from, m.to, progress); post({ t: 'read', stretch: s }, s.data.map((d) => d.buffer)) }
   else if (m.t === 'take') { const s = await stretch(m.file, m.from, m.to, progress), kept = await make(s.data, s.rate); post({ t: 'take', kept, missing: s.missing }, [kept.bytes.buffer]) }
-  else if (m.t === 'pack') { const kept = await make(m.channels, m.rate); post({ t: 'pack', kept }, [kept.bytes.buffer]) }
+  else if (m.t === 'pack') { const kept = await (m.any ? pack : make)(m.channels, m.rate); post({ t: 'pack', kept }, [kept.bytes.buffer]) }
   else if (m.t === 'scan') post({ t: 'scan', seconds: await scan(m.file, m.bins, (from, peaks, of) => post({ t: 'piece', from, peaks, of }, [peaks.buffer])) })
   else if (m.t === 'unpack') {
     const there = await unzip(m.file, m.most), all: Unpacked[] = []

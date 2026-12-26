@@ -39,6 +39,8 @@ export function whyNot(s: Sampling, to: WayId): string {
   if (to === 'side' && new Set(s.zones.map((z) => z.root)).size < s.zones.length) return 'Give every recording a root note of its own first.'
   return ''
 }
+/** Played to its end by every press: a loop would keep it from getting there. */
+const struckOnce = ({ force: _f, loop: _l, ...z }: Zone): Zone => ({ ...z, whole: true })
 /** A piece of the middle to go round in, as a beginning. */
 const middle = (z: Zone) => ({ from: Math.round(z.from + (z.to - z.from) * 0.4), to: Math.round(z.from + (z.to - z.from) * 0.9), fade: 0.02, way: 'round' as const })
 /**
@@ -55,10 +57,10 @@ export function goWay(s: Sampling, to: WayId, chosen: number, slices: (z: Zone) 
   if (to === 'side') return { pick: 'turn', zones: besides(s.zones.map(({ force: _f, ...z }) => z)) }
   const zones = s.zones.length > 1 ? s.zones : slices(at)
   if (to === 'turn' || to === 'chance') return { pick: to, zones: zones.map(({ force: _f, ...z }) => ({ ...z, lo: 0, hi: 127, root: 60 })) }
-  if (to === 'kit') return { pick: 'turn', zones: onKeys(zones).map(({ force: _f, ...z }) => ({ ...z, whole: true })) }
+  if (to === 'kit') return { pick: 'turn', zones: onKeys(zones).map(struckOnce) }
   // Slices of one recording: those of the chosen one, when there are others.
   const mine = zones.filter((z) => z.key === at.key)
-  return { pick: 'turn', zones: onKeys(mine.length > 1 ? mine : slices(at)).map(({ force: _f, ...z }) => ({ ...z, whole: true })) }
+  return { pick: 'turn', zones: onKeys(mine.length > 1 ? mine : slices(at)).map(struckOnce) }
 }
 /** The zones with one more recording, played the way the others are. Beside a single sound it makes a kit of two. Null when there are as many as fit. */
 export function withMore(s: Sampling, more: Source): { to: Sampling; id: number } | null {

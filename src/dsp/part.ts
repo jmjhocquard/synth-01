@@ -502,6 +502,13 @@ export class Part {
   private clearEffects() {
     for (const fx of [this.drive, this.phaser, this.chorus, this.delay, this.reverb]) fx.clear()
   }
+  /** A voice that is over holds no recording, so that one nobody plays leaves the memory. */
+  private letGo(v: number) {
+    if (!this.zones) return
+    this.zoneAt[v] = null
+    this.zoned.reset(v)
+    this.cloud.reset(v)
+  }
   /** Forgets everything that sounds. */
   private wipe() {
     this.wiping = false
@@ -514,7 +521,7 @@ export class Part {
     this.note.fill(-1)
     this.evN.fill(0)
     this.late.fill(0)
-    this.zoneAt.fill(null)
+    for (let v = 0; v < MAX_VOICES; v++) this.letGo(v)
     this.arpAgain = this.arpNote
     this.arpNote = -1
     // An LFO led past the amplifier has nothing left to play for. Without this it would sound until its gate had closed.
@@ -1005,6 +1012,7 @@ export class Part {
       else if (gone || ++this.quiet[v] > (this.env1.idle(v) && this.env2.idle(v) ? over : wait)) {
         this.active[v] = 0
         this.note[v] = -1
+        this.letGo(v)
         for (const buf of this.vOut[v]) buf.fill(0)
       }
     }

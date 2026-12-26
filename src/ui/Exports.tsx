@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { CHORDS, HELD, KBPS, LOOPS, type Out, PEAKS, type Plan, type Stretch, audible, barsOf, bytesFor, lengthText, meets, noteOf, planOf, settled, sizeText } from '../audio/plan.ts'
+import { CHORDS, HELD, KBPS, LOOPS, type Out, PEAKS, type Plan, type Stretch, audible, barsOf, bytesFor, lengthText, meets, noteOf, planOf, ringsOn, settled, sizeText } from '../audio/plan.ts'
 import type { End } from '../audio/finish.ts'
 import type { WavFormat } from '../audio/wav.ts'
 import { LETTERS, MAX_PARTS, barSteps, slotOf } from '../dsp/score.ts'
@@ -10,7 +10,7 @@ import { quickFor } from '../project/schema.ts'
 import { holders, projectFile, soundFile, wanted } from '../state/bundle.ts'
 import { download, fileName } from '../state/engine.ts'
 import { called, notify, part, useStore } from '../state/store.ts'
-import { type Keep, LONGEST, type Order, cancelExport, dropTake, exportSound, saveTake, tape } from './jobs.ts'
+import { type Keep, type Order, cancelExport, dropTake, exportSound, longestKept, saveTake, tape } from './jobs.ts'
 import { Dialog, Field, Slide } from './parts.tsx'
 import { landOn, setUi, useUi } from './ui.ts'
 import { giveFile } from './samples/import.ts'
@@ -48,7 +48,8 @@ export function Exports() {
   const [keep, setKeep] = useState<Keep>({ name: '', tag: '', into: 'none' })
   const real = p.scenes.length ? of : 'pattern', from = Math.min(first, bars), to = Math.max(from, Math.min(last, bars))
   const stretch: Stretch = real === 'scene' ? { of: 'scene', scene: Math.min(scene, p.scenes.length - 1) } : real === 'bars' ? { of: 'bars', from, to } : { of: real }
-  const plan: Plan = note ? noteOf(p, at, pitch, out) : planOf(p, stretch, out.loops), files = what === 'stems' ? which.length : 1, size = bytesFor(out, plan.seconds + (out.end === 'tail' ? 2 : 0))
+  const plan: Plan = note ? noteOf(p, at, pitch, out) : planOf(p, stretch, out.loops), rings = out.end === 'tail' ? ringsOn(plan, note ? [at] : what === 'mix' ? audible(p) : which) : 0
+  const files = what === 'stems' ? which.length : 1, size = bytesFor(out, plan.seconds + rings)
   const order: Order = { out, stretch, which, at, pitch, keep: { ...keep, tag: keep.tag || 'export' } }, title = note ? `${called(p.parts[at])} ${noteName(pitch)}` : p.name
   const base = fileName(p.name), x = part(), round = real === 'pattern' && !note ? meets(p, what === 'mix' ? audible(p) : which, out.loops) : null, float = !library && format === 'wav' && out.bits === 32
   const midi = () => { if (!p.parts.some((q) => q.patterns.some((y) => y.notes.length))) return notify('error', 'There are no notes to export yet.'); try { download(toMidi(p), `${base}.mid`, 'audio/midi') } catch (e) { notify('error', e instanceof Error ? e.message : 'The export failed.') } }
@@ -79,7 +80,7 @@ export function Exports() {
         <Field label="Tag, to find it by">{(id) => <input id={id} value={keep.tag} maxLength={40} placeholder="export" onChange={(e) => setKeep({ ...keep, tag: e.target.value })} />}</Field>
         {what !== 'stems' && <Choice label="Then play it with" value={keep.into} all={[['none', 'Nothing yet'], ...(p.parts.length < MAX_PARTS ? [['new', 'A new instrument'] as const] : []), ...p.parts.map((q, i) => [slotOf(p, i), `Instrument ${LETTERS[i]}, ${called(q)}`] as const)]} onChange={(into) => setKeep({ ...keep, into })} />}
       </div>
-      <p className="help">Kept exactly as it is rendered, on this device. {what === 'stems' ? 'Each instrument becomes a recording.' : typeof keep.into === 'number' ? 'It takes the place of what that instrument plays now. Undo brings that back.' : ''} Recordings are kept up to {LONGEST / 60} minutes.</p>
+      <p className="help">Kept exactly as it is rendered, on this device. {what === 'stems' ? 'Each instrument becomes a recording.' : typeof keep.into === 'number' ? 'It takes the place of what that instrument plays now. Undo brings that back.' : ''} Recordings are kept up to {lengthText(longestKept(out.rate))}.</p>
     </> : <p className="help">{about(out)}</p>}
     <details className="fine"><summary>More settings <span>{[khz(out.rate), library ? '' : format === 'mp3' ? `${out.kbps} kbit/s` : `${out.bits} bits`, out.channels === 1 ? 'mono' : 'stereo', out.end === 'loop' ? 'closed loop' : out.end === 'cut' ? 'cut at the end' : ''].filter(Boolean).join(', ')}</span></summary>
       <div className="grid2 out">

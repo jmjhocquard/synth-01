@@ -3,10 +3,11 @@ import { Record as Dot } from '@phosphor-icons/react/dist/csr/Record'
 import { SpeakerX } from '@phosphor-icons/react/dist/csr/SpeakerX'
 import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { packSound } from '../../files/files.ts'
 import { MIC_LIMIT, Mic, type MicProblem, PLAIN, SAYS, type Take, type Treat } from '../../sampling/mic.ts'
 import { LEAST, wholeZone } from '../../sampling/zone.ts'
 import { pause, stopPreview } from '../../state/engine.ts'
-import { type Recording, addRecording } from '../../state/recordings.ts'
+import { type Recording, putRecording } from '../../state/recordings.ts'
 import { notify, say, state, useStore } from '../../state/store.ts'
 import { Field } from '../parts.tsx'
 import { setUi, useUi } from '../ui.ts'
@@ -117,7 +118,7 @@ function TakePage({ x, take, note, inZone, onKept, onDrop, onBack }: { x: Loaded
   const keep = async (use: 'add' | 'swap' | 'no') => {
     setBusy(true)
     if (state().previewing?.startsWith('edit:')) stopPreview()
-    try { const { recording } = await addRecording(take.data.map((d) => d.slice(cut[0], cut[1])), take.rate, name.trim() || 'Take', ['Microphone']); onKept(recording, use) } catch (e) { setBusy(false); notify('error', e instanceof Error && e.message ? e.message : 'The take could not be stored.') }
+    try { const { recording } = await putRecording(await packSound(take.data.map((d) => d.slice(cut[0], cut[1]) as Float32Array<ArrayBuffer>), take.rate, undefined, true), name.trim() || 'Take', ['Microphone']); onKept(recording, use) } catch (e) { setBusy(false); notify('error', e instanceof Error && e.message ? e.message : 'The take could not be stored.') }
   }
   return <div className="ed-mic">
     <h3>Your take</h3>

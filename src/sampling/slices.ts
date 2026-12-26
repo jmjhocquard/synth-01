@@ -134,9 +134,9 @@ export function strayed(was: readonly Zone[], now: readonly Zone[]): Map<number,
 
 /** Lengths a loop is likely to have, in sixteenths. A pattern holds 64. */
 export const LOOPS = [4, 8, 12, 16, 24, 32, 48, 64] as const
-/** How long a loop is in the music, guessed from the tempo it would then have: the one nearest to that of the project, whole bars before others. */
+/** How long a loop is in the music, guessed from the tempo it would then have: the one nearest to that of the project. One, two and four bars go before the others, which few loops have, unless one of those fits the project exactly. */
 export function guessSteps(seconds: number, tempo: number): number {
-  const off = (n: number) => Math.abs(Math.log2((n * 15) / seconds / tempo)) + (n % 16 ? (n % 8 ? 0.3 : 0.12) : 0)
+  const off = (n: number) => { const far = Math.abs(Math.log2((n * 15) / seconds / tempo)); return far + (n === 16 || n === 32 || n === 64 || far < 0.01 ? 0 : 0.5) }
   return LOOPS.reduce((best, n) => (off(n) < off(best) ? n : best), LOOPS[0] as number)
 }
 /** One note for each slice, where the slice stands in the loop, so that they play it again at any tempo. */

@@ -87,3 +87,16 @@ it('eight instruments go out to a MIDI file and come back with their own names, 
   expect(back.parts.map((x) => x.patterns[0].notes.map((n) => [n.start, n.pitch]))).toEqual(p.parts.map((_, i) => [[i, 40 + i]]))
   expect(new Set(back.parts.map((x) => x.slot)).size).toBe(8)
 })
+
+it('notes that never end are counted too, and many on one key take no longer than others', () => {
+  const file = (n: number, off: number) => {
+    const body = [...Array.from({ length: n }, () => [0, 0x90, 60, 100]).flat(), ...Array.from({ length: off }, () => [1, 0x80, 60, 0]).flat(), 0, 0xff, 0x2f, 0]
+    return new Uint8Array([...'MThd'].map((c) => c.charCodeAt(0)).concat([0, 0, 0, 6, 0, 0, 0, 1, 0, 96], [...'MTrk'].map((c) => c.charCodeAt(0)), [body.length >>> 24, (body.length >> 16) & 255, (body.length >> 8) & 255, body.length & 255], body))
+  }
+  expect(() => readMidi(file(40001, 0))).toThrow('too many notes')
+  const from = performance.now(), notes = readMidi(file(40000, 20000)).tracks[0].notes
+  expect(performance.now() - from).toBeLessThan(2000)
+  expect(notes).toHaveLength(40000)
+  // The first to begin is the first to end.
+  expect(notes[1].length).toBeGreaterThan(notes[0].length)
+})

@@ -5,6 +5,7 @@ import { FileProblem } from '../../src/files/problem.ts'
 import { look, scan, stretch } from '../../src/files/read.ts'
 import { Peaks, fold, shapeOf } from '../../src/files/shape.ts'
 import { DESKTOP, PHONE, longest } from '../../src/files/limits.ts'
+import { COMPUTER, PHONE as SMALL, roomFor } from '../../src/sampling/zone.ts'
 import { containerOf, sniff, tagSize } from '../../src/files/sniff.ts'
 import { RATES, encodeAiff, write } from '../../src/files/write.ts'
 
@@ -139,7 +140,17 @@ describe('the picture of a long file', () => {
 })
 describe('how much is taken in at once', () => {
   it('depends on the rate and the channels as they are stored, not on the time alone', () => {
-    expect([longest({ rate: 48000, channels: 2 }, DESKTOP), longest({ rate: 192000, channels: 8 }, DESKTOP), longest({ rate: 192000, channels: 1 }, DESKTOP), longest({ rate: 48000, channels: 2 }, PHONE)]).toEqual([300, 174, 300, 120])
+    expect([longest({ rate: 48000, channels: 2 }, DESKTOP), longest({ rate: 192000, channels: 8 }, DESKTOP), longest({ rate: 192000, channels: 1 }, DESKTOP), longest({ rate: 48000, channels: 2 }, PHONE)]).toEqual([300, 150, 150, 120])
+  })
+  it('nothing is taken in that the instruments of the device then refuse to play', () => {
+    for (const [here, most] of [[COMPUTER, DESKTOP], [SMALL, DESKTOP], [SMALL, PHONE]] as const) for (const rate of [44100, 48000, 96000, 192000]) for (const channels of [1, 2]) expect(longest({ rate, channels }, most, here) * rate).toBeLessThanOrEqual(roomFor(0, here))
+    // A tablet: as much room as a phone, and a larger screen.
+    expect([longest({ rate: 48000, channels: 1 }, DESKTOP, SMALL), longest({ rate: 96000, channels: 1 }, PHONE, SMALL)]).toEqual([180, 90])
+  })
+  it('a file of nothing but empty parts is given up at once', async () => {
+    const parts = new Uint8Array(2e6), riff = (head: string) => { const b = parts.slice(); b.set(new TextEncoder().encode(head)); return new Blob([b]) }, from = performance.now()
+    expect([await why(look(riff('RIFF----WAVE'))), await why(look(riff('FORM----AIFF')))]).toEqual(['damaged', 'damaged'])
+    expect(performance.now() - from).toBeLessThan(5000)
   })
 })
 describe('reading and writing', () => {

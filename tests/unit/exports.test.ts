@@ -45,9 +45,8 @@ describe('what is written is what was asked for', () => {
       // The way in: the app's own reader. Node has no decoder for MP3 and FLAC; e2e/export.spec.ts reads those back in a browser.
       const l = await look(new Blob([bytes]))
       expect(l).toMatchObject({ container: kind.container, rate, channels: ch })
-      // The length of an MP3 is counted in blocks here; how much of the last one is sound is known once it is read.
-      expect(Math.round(l.seconds * rate) - N).toBeGreaterThanOrEqual(0)
-      expect(Math.round(l.seconds * rate) - N).toBeLessThan(goal.format === 'mp3' ? 1152 : 1)
+      // Also an MP3, whose last block is filled up: it says by how much.
+      expect(Math.round(l.seconds * rate)).toBe(N)
       if (l.direct) check((await stretch(new Blob([bytes]), 0, l.seconds)).data)
       if (!has) return
       const f = join(dir, `x.${kind.ending}`)

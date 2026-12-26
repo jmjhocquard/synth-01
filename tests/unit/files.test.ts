@@ -2,6 +2,7 @@ import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { encodeWav } from '../../src/audio/wav.ts'
 import { parseMidi, toMidi } from '../../src/music/midi.ts'
+import { readMidi } from '../../src/music/midifile.ts'
 import { CHORDS, SCALES, type ScaleId, inScale, noteName, snap, voicing } from '../../src/music/theory.ts'
 import { four } from '../four.ts'
 import { ProjectError, newProject, parsePatch, parseProject, patchJson } from '../../src/project/schema.ts'
@@ -69,6 +70,13 @@ describe('MIDI files', () => {
     expect(tracks).toBe(v.getUint16(10))
     expect(tempo).toBe(600000)
     expect(notes).toEqual([[0, 0x91, 60, 127], [119, 0x81, 60, 0], [480, 0x91, 64, 64], [719, 0x81, 64, 0]])
+  })
+  it('late notes of an odd pattern stay in their pass under swing, as they are played', () => {
+    const p = newProject()
+    p.swing = 0.75
+    p.parts[0].patterns = [{ length: 5, lanes: [], notes: [{ id: 1, start: 4.75, length: 0.1, pitch: 60, velocity: 1, accent: false, probability: 1 }] }]
+    const [{ notes }] = readMidi(toMidi(p)).tracks.filter((t) => t.notes.length)
+    expect(notes.map((n) => n.start < 5 && n.start > 4.9)).toEqual([true])
   })
   it('writes every strike of a repeated note', () => {
     const p = newProject('Roll')

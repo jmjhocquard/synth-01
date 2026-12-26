@@ -2,6 +2,7 @@
  * Playing zones of recordings: what `src/sampling/zone.ts` describes, as the audio thread sees it. The sampler and the grains in here take the
  * place of those in voice.ts when an instrument has zones; without them nothing of this runs, and an instrument sounds as it did before 2.3.
  */
+import { struck } from '../sampling/force.ts'
 import type { Choice, Zone } from '../sampling/zone.ts'
 import { mustParam } from '../spec/instrument.ts'
 import { PAIRS, TAPS as HALVING } from './copies.ts'
@@ -92,7 +93,7 @@ export function ready(z: Zones, sounds: ReadonlyMap<number, Sound>, before: read
   })
 }
 /** The same rule as `answering`, for one zone and without making a list. */
-export const answers = (x: Pick<Zone, 'lo' | 'hi' | 'force'>, note: number, vel: number) => note >= x.lo && note <= x.hi && (!x.force || (vel >= x.force[0] && vel <= x.force[1]))
+export const answers = (x: Pick<Zone, 'lo' | 'hi' | 'force'>, note: number, vel: number) => note >= x.lo && note <= x.hi && struck(x.force, vel)
 /**
  * Chooses the zone for a note, once, when it starts. In turn means the one that has waited longest, so that zones on every key follow each other
  * in the order of the list whatever is played, and two on one key take turns also when other keys are struck in between.
@@ -180,6 +181,10 @@ class Head {
   /** Near a turning point: 0, 1 at its end, 2 at its beginning. */
   turn = 0
   looped = false
+  /** Its key is up and it has left the loop for the end of the zone. */
+  left = false
+  /** How far it has come up again after its beginning was moved past it, from 0 to 1. */
+  rise = 1
   /** The step where a long loop without a fade begins again. */
   leap = 0
   /** How far from its edges a copy is read as it is. */
@@ -252,7 +257,7 @@ function value(h: Head): number {
   } else y = read(h, u)
   if (h.gone < h.fadeIn) y *= h.gone / h.fadeIn
   if (h.way === ONCE && h.E - u < h.fadeOut) y *= Math.max(0, (h.E - u) / h.fadeOut)
-  return y
+  return h.rise < 1 ? y * h.rise : y
 }
 /** How alike the recording is around two places, going the same way from both or in opposite ones. */
 function alike(h: Head, a: number, b: number, n: number, way: 1 | -1): number {
@@ -272,7 +277,7 @@ function lay(h: Head, rate: number) {
   const z = h.z!, { loop } = z, N = (h.N = z.to - z.from), r = z.snd.rate
   h.rev = z.reverse !== (h.mode === 3)
   const u0 = Math.min(N * h.st, Math.max(0, N - LEAST)), E = (h.E = Math.min(N, u0 + Math.max(LEAST, N * h.len)))
-  h.way = h.mode === 1 ? ROUND : h.mode === 2 ? FORTH : loop ? (loop.way === 'round' ? ROUND : FORTH) : ONCE
+  h.way = h.mode === 1 ? ROUND : h.mode === 2 ? FORTH : loop && !h.left ? (loop.way === 'round' ? ROUND : FORTH) : ONCE
   h.turn = 0
   h.wraps = false
   h.F = h.leap = 0
@@ -324,11 +329,13 @@ export class ZoneSampler {
   private heads = Array.from({ length: MAX_VOICES }, () => new Head())
   private restC: number
   private mixC: number
+  private riseC: number
   private rate: number
   constructor(rate: number) {
     this.rate = rate
     this.restC = Math.exp(-1 / (0.002 * rate))
     this.mixC = 1 / (0.004 * rate)
+    this.riseC = 1 / (0.002 * rate)
   }
   reset(v: number) {
     const h = this.heads[v]
@@ -361,6 +368,8 @@ export class ZoneSampler {
   }
   private end(h: Head) {
     h.on = false
+    // Or the recording would stay in memory for as long as this voice is not needed again.
+    h.z = null
     if (!h.waits) h.over = true
   }
   private move(h: Head, z: Ready, mode: number) {
@@ -369,7 +378,8 @@ export class ZoneSampler {
     h.mode = mode
     const u0 = lay(h, this.rate)
     let u = h.rev ? z.to - 1 - frame : frame - z.from
-    if (u < Math.min(u0, h.way ? h.A : u0)) u = u0
+    // The beginning has moved past the place. What starts there starts in the middle of a wave.
+    if (u < Math.min(u0, h.way ? h.A : u0)) { u = u0; h.rise = 0 }
     if (h.way !== way) { h.dir = 1; h.looped = false }
     if (h.way === ROUND && u >= h.B) u = h.A + ((u - h.B) % (h.B - h.A))
     else if (h.way === FORTH) {
@@ -380,7 +390,8 @@ export class ZoneSampler {
     h.u = u
     this.copy(h)
     h.mix = 0
-    if (u < h.E) h.rest += (was - value(h)) * h.mul
+    // A loop may lie past the end that LENGTH gives, where it found the sound for its seam.
+    if (h.way !== ONCE || u < h.E) h.rest += (was - value(h)) * h.mul
     else { h.rest += was * h.mul; this.end(h) }
   }
   private begin(h: Head, z: Ready | null, mode: number, st: number, len: number, step: number) {
@@ -395,7 +406,8 @@ export class ZoneSampler {
     h.len = len
     h.step = step
     h.dir = 1
-    h.looped = false
+    h.looped = h.left = false
+    h.rise = 1
     h.mix = 0
     h.u = lay(h, this.rate)
     if (h.way === FORTH && h.u > h.B - h.F / 2) h.turn = 1
@@ -407,17 +419,26 @@ export class ZoneSampler {
     h.k = levelFor(h.step, h.most)
     h.z!.skin?.need(h.k)
   }
-  /** Lets a loop go once its key is up, so that a zone that plays to its end gets there. Not in the middle of a seam. */
+  /**
+   * Lets a loop go once its key is up, so that a zone that plays to its end gets there. Not in the middle of a seam, but where a seam has just ended
+   * or not begun: with fades as long as the loop there is nothing else between one seam and the next.
+   */
   private leave(h: Head) {
-    if (h.way === ROUND ? h.u > h.B - h.F : h.turn || h.dir < 0) return
+    if (h.dir < 0) return
+    const other = h.way === ROUND ? (h.u - h.B + h.F) / h.F : h.turn ? 0.5 - Math.abs(h.u - (h.turn === 1 ? h.B : h.A)) / h.F : 0
+    if (other > h.step / h.F) return
+    const was = value(h)
     h.way = ONCE
     h.wraps = false
+    h.left = true
     h.E = Math.min(h.N, Math.max(h.E, h.u + SOFT_OUT * this.rate * h.step))
     h.fadeOut = Math.min(h.fadeOut, h.E - h.u)
+    h.rest += (was - value(h)) * h.mul
   }
   private advance(h: Head) {
     const { step } = h
     h.gone += step
+    if (h.rise < 1) h.rise = Math.min(1, h.rise + this.riseC)
     if (h.mix > 0) h.mix = Math.max(0, h.mix - this.mixC)
     if (h.way === FORTH) {
       const near = h.F / 2, { A, B } = h
@@ -511,10 +532,13 @@ const cubic = (d: Buf, x: number, lo: number, hi: number, skin: Skin | null, cop
   const c = (y2 - y0) * 0.5, e = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3, g = (y3 - y0) * 0.5 + (y1 - y2) * 1.5
   return ((g * f + e) * f + c) * f + y1
 }
-interface Grain { d: Buf; z: Ready; copy: number; at: number; step: number; age: number; life: number; lo: number; hi: number }
+const NOTHING = new Float32Array(0)
+interface Grain { d: Buf; z: Ready | null; copy: number; at: number; step: number; age: number; life: number; lo: number; hi: number }
 /** Grains out of the stretch of a zone. POSITION runs along the zone in its direction of play, and each grain reads in that direction. */
 export class ZoneGrains {
-  private all: Grain[] = Array.from({ length: MAX_VOICES * MAX_GRAINS }, () => ({ d: new Float32Array(0), z: null as unknown as Ready, copy: 0, at: 0, step: 0, age: 0, life: 0, lo: 0, hi: 0 }))
+  /** The level each voice had last, which changes with size and density. */
+  private share = new Float64Array(MAX_VOICES)
+  private all: Grain[] = Array.from({ length: MAX_VOICES * MAX_GRAINS }, () => ({ d: NOTHING, z: null, copy: 0, at: 0, step: 0, age: 0, life: 0, lo: 0, hi: 0 }))
   private wait = new Float64Array(MAX_VOICES)
   /** The one begun last, for the display. */
   private latest = new Int16Array(MAX_VOICES).fill(-1)
@@ -527,11 +551,14 @@ export class ZoneGrains {
   }
   reseed(seed: number) { this.rng.forEach((r, v) => { r.reseed(seed * 6151 + v * 7907 + 3) }) }
   reset(v: number) {
-    for (let g = v * MAX_GRAINS; g < (v + 1) * MAX_GRAINS; g++) this.all[g].life = 0
+    for (let g = v * MAX_GRAINS; g < (v + 1) * MAX_GRAINS; g++) this.done(this.all[g])
+    this.share[v] = 0
     this.wait[v] = 0
     this.latest[v] = -1
     this.gain[v] = 0
   }
+  /** Lets go of the recording too, which may have been taken away. */
+  private done(g: Grain) { g.life = 0; g.d = NOTHING; g.z = null }
   frame(v: number) { const g = this.all[this.latest[v]]; return g?.life > 0 ? Math.round(Math.min(g.hi, Math.max(g.lo, g.at))) : -1 }
   zone(v: number) { return this.all[this.latest[v]]?.z ?? null }
   process(v: number, p: Params, z: Ready | null, pitch: Buf, posCv: Buf, out: Buf) {
@@ -566,8 +593,10 @@ export class ZoneGrains {
     this.wait[v] = w - BLOCK
     const to = z ? z.amp : this.gain[v], g0 = this.gain[v] || to, dg = ((to - g0) * 0.2) / BLOCK, share = 0.9 / Math.sqrt(Math.max(1, size * den * 0.6))
     this.gain[v] = g0 + dg * BLOCK
+    const s0 = this.share[v] || share, ds = (share - s0) / BLOCK
+    this.share[v] = share
     for (let k = o; k < o + MAX_GRAINS; k++) {
-      const g = this.all[k], { life, d, copy, lo, hi } = g, scale = SCALE[copy]
+      const g = this.all[k], { life, d, copy, lo, hi } = g, scale = SCALE[copy], skin = g.z?.skin ?? null
       if (life <= 0) continue
       let { age, at, step } = g
       const least = Math.ceil(lo * scale), most = Math.max(least, Math.floor(hi * scale))
@@ -575,7 +604,7 @@ export class ZoneGrains {
         if (age < 0) continue
         if (age >= life) break
         const win = sin1((age / life) * 0.5)
-        out[i] += cubic(d, at * scale, least, most, g.z.skin, copy) * win * win * share * (g0 + dg * i)
+        out[i] += cubic(d, at * scale, least, most, skin, copy) * win * win * (s0 + ds * i) * (g0 + dg * i)
         at += step
         // A grain longer than the zone turns round at its ends instead of leaping.
         if (at > hi) { at = Math.max(lo, 2 * hi - at); step = -step } else if (at < lo) { at = Math.min(hi, 2 * lo - at); step = -step }
@@ -583,7 +612,7 @@ export class ZoneGrains {
       g.at = at
       g.step = step
       g.age = age
-      if (age >= life) g.life = 0
+      if (age >= life) this.done(g)
     }
   }
 }

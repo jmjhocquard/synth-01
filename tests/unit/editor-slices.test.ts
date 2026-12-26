@@ -130,6 +130,8 @@ describe('slices', () => {
   it('guess the length of a loop from the tempo of the project', () => {
     // Two bars recorded at 90, in a song at 100; one bar at 120; three quarters of a second at 80.
     expect([guessSteps(16 / 3, 100), guessSteps(2, 120), guessSteps(0.75, 80), guessSteps(8, 125)]).toEqual([32, 16, 4, 64])
+    // Two bars at 120 in a song at 92, not one and a half at 90. Where one and a half fit exactly, they are meant.
+    expect([guessSteps(4, 92), guessSteps(4, 90), guessSteps(1, 92)]).toEqual([32, 24, 8])
   })
 })
 
@@ -150,6 +152,10 @@ describe('ways to play', () => {
     expect([whyNot(one, 'kit'), whyNot(one, 'side')].every(Boolean)).toBe(true)
     expect(whyNot({ ...three(), zones: three().zones.map((z) => ({ ...z, root: 60 })) }, 'side')).toMatch(/root/)
     for (const id of ['keys', 'shot', 'loop', 'slices', 'turn', 'chance'] satisfies WayId[]) expect(whyNot(one, id)).toBe('')
+  })
+  it('a kit and slices play to their ends, so a loop does not come along', () => {
+    const looped = { ...three(), zones: three().zones.map((z) => ({ ...z, loop: { from: z.from, to: z.to, fade: 0.02, way: 'round' as const } })) }
+    for (const way of ['kit', 'slices'] as const) for (const z of goWay(looped, way, looped.zones[0].id, slices).zones) expect([z.whole, z.loop]).toEqual([true, undefined])
   })
   it('put slices back together when one sound is wanted again', () => {
     const cut = goWay({ pick: 'turn', zones: [loop(8000)] }, 'slices', 0, slices)

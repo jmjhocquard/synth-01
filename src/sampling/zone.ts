@@ -4,6 +4,7 @@
  * sound in here, so the page, the engine, the workers and the tests read the same.
  */
 import * as z from 'zod/mini'
+import { struck } from './force.ts'
 
 export interface Loop {
   /** Frames of the recording, inside the zone. */
@@ -96,7 +97,7 @@ export const kitOf = (all: readonly Source[], first = FIRST_KEY): Sampling => ({
   pick: 'turn', zones: all.slice(0, Math.min(MAX_ZONES, 128 - first)).map((s, i) => wholeZone(s, { id: i, lo: first + i, hi: first + i, root: first + i, whole: true })),
 })
 /** The zones that answer to a key struck this hard, in the order of the list. */
-export const answering = (zones: readonly Zone[], note: number, velocity: number) => zones.filter((x) => note >= x.lo && note <= x.hi && (!x.force || (velocity >= x.force[0] && velocity <= x.force[1])))
+export const answering = (zones: readonly Zone[], note: number, velocity: number) => zones.filter((x) => note >= x.lo && note <= x.hi && struck(x.force, velocity))
 /**
  * How much of recordings fits, in frames at any rate, whether they have one channel or two.
  *

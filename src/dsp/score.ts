@@ -84,6 +84,14 @@ export function swung(step: number, swing: number): number {
   const pair = Math.floor(step / 2) * 2, t = step - pair
   return pair + (t < 1 ? t * (1 + s) : 1 + s + (t - 1) * (1 - s))
 }
+/**
+ * Where a note begins when its pattern of `len` steps is played with swing. In a pattern with an odd number of steps the last one has no partner to take
+ * its time from, and swing would put what stands late in it past the end, where no pass plays it. Such notes stay just inside, in their order.
+ */
+export function placed(start: number, len: number, swing: number): number {
+  const at = swung(start, swing)
+  return at < len ? at : len - (len - start) / 64
+}
 /** The other way: where on the straight grid a swung position lies. */
 export function unswung(at: number, swing: number): number {
   const s = (swing - 0.5) * 2

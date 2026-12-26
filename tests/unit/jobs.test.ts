@@ -38,7 +38,8 @@ const host = {
 vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host }))
 vi.mock('../../src/files/files.ts', async () => {
   const { write } = await import('../../src/files/write.ts'), { FileProblem } = await import('../../src/files/problem.ts')
-  return { writeFile: async (d: Float32Array[], r: number, goal: { format: string }, w?: { signal?: AbortSignal }) => {
+  const { pack } = await import('../../src/files/exact.ts')
+  return { packSound: (d: Float32Array[], r: number) => pack(d, r), writeFile: async (d: Float32Array[], r: number, goal: { format: string }, w?: { signal?: AbortSignal }) => {
     if (fail === goal.format) throw new FileProblem('refused', 'The writer broke.')
     if (hold) await Promise.race([hold, new Promise((_, no) => w?.signal?.addEventListener('abort', () => { stops.push('write'); no(new DOMException('Stopped', 'AbortError')) }))])
     return write(d, r, goal as never)
@@ -170,7 +171,7 @@ describe('into the recordings', () => {
     openProject({ ...state().project, scenes: [{ steps: 1000, patterns: [0, 0, 0] }] }, null)
     await exportSound(order({ to: 'library' }, { stretch: { of: 'song' } }))
     expect(renders).toHaveLength(1)
-    expect(told()).toContain('Recordings are kept up to 5 minutes')
+    expect(told()).toContain('Recordings are kept up to 5 min.')
   })
 })
 describe('a take', () => {

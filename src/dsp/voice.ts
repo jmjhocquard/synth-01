@@ -473,6 +473,8 @@ export class Grains {
   private age = new Float64Array(V * MAX_GRAINS)
   private life = new Float64Array(V * MAX_GRAINS)
   private wait = new Float64Array(V)
+  /** The level each voice had last, which changes with size and density. */
+  private gain = new Float64Array(V)
   private rng: Rng[]
   private rate: number
   constructor(rate: number, seed: number) {
@@ -484,7 +486,7 @@ export class Grains {
   }
   reset(v: number) {
     this.life.fill(0, v * MAX_GRAINS, (v + 1) * MAX_GRAINS)
-    this.wait[v] = 0
+    this.wait[v] = this.gain[v] = 0
   }
   process(v: number, p: Params, smp: SampleData | null, pitch: Buf, posCv: Buf, out: Buf) {
     out.fill(0)
@@ -509,7 +511,8 @@ export class Grains {
       w += Math.max(1, (this.rate / den) * (0.6 + 0.8 * r.next()))
     }
     this.wait[v] = w - BLOCK
-    const gain = 0.9 / Math.sqrt(Math.max(1, size * den * 0.6))
+    const gain = 0.9 / Math.sqrt(Math.max(1, size * den * 0.6)), g0 = this.gain[v] || gain, dg = (gain - g0) / BLOCK
+    this.gain[v] = gain
     for (let g = o; g < o + MAX_GRAINS; g++) {
       const life = this.life[g]
       if (life <= 0) continue
@@ -519,7 +522,7 @@ export class Grains {
         if (age < 0) continue
         if (age >= life) break
         const win = sin1((age / life) * 0.5)
-        out[i] += cubic(d, at, n) * win * win * gain
+        out[i] += cubic(d, at, n) * win * win * (g0 + dg * i)
         at += st
         if (at >= n) at -= n
       }

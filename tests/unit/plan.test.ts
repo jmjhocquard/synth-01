@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { whySilent } from '../../src/audio/audible.ts'
-import { OUT, bytesFor, cleanOut, goalOf, lengthText, meets, noteOf, notesOf, planOf, settled, sizeText } from '../../src/audio/plan.ts'
+import { OUT, bytesFor, cleanOut, goalOf, lengthText, meets, noteOf, notesOf, planOf, ringsOn, settled, sizeText } from '../../src/audio/plan.ts'
+import { USER_SAMPLE } from '../../src/dsp/samples.ts'
 import { RATES, holds } from '../../src/files/formats.ts'
 import { type Project, newPart, newProject } from '../../src/project/schema.ts'
+import { wholeZone } from '../../src/sampling/zone.ts'
 
 const note = (id: number, start: number) => ({ id, start, length: 1, pitch: 60, velocity: 0.8, accent: false, probability: 1 })
 const two = (a = 16, b = 12): Project => {
@@ -54,6 +56,13 @@ describe('what is exported', () => {
   it('a chord stops where the keys do, and its file is named after it', () => {
     expect(notesOf(120, 'major7')).toEqual([120, 124, 127])
     expect(noteOf(two(), 1, 61, { chord: 'minor7', held: 1, force: 0.5 }).suffix).toBe('-cs4-minor-seventh')
+  })
+  it('a recording that plays to its end counts in the size, about as long as it rings on', () => {
+    const p = two()
+    Object.assign(p.parts[0], { params: { ...p.parts[0].params, 'sampler.sample': USER_SAMPLE }, sampling: { pick: 'turn', zones: [wholeZone({ key: 'a'.repeat(64), name: 'Rain', frames: 48000 * 60 }, { whole: true })] } })
+    const x = planOf(p, { of: 'pattern' }, 1)
+    expect(ringsOn(x, [0, 1])).toBeCloseTo(60 - x.seconds, 3)
+    expect([ringsOn(x, [1]), ringsOn(planOf(two(), { of: 'pattern' }, 1), [0, 1])]).toEqual([2, 2])
   })
   it('sizes and lengths are told beforehand', () => {
     expect(bytesFor({ ...OUT, bits: 16 }, 10)).toBe(1920000)

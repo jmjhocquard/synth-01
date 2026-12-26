@@ -2,6 +2,7 @@ import { Play } from '@phosphor-icons/react/dist/csr/Play'
 import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
 import { useEffect, useRef } from 'react'
 import { noteName, noteSpoken } from '../../music/theory.ts'
+import { forceOf, strikes } from '../../sampling/force.ts'
 import { MAX_GAIN, type Sampling, type Zone } from '../../sampling/zone.ts'
 import { useStore } from '../../state/store.ts'
 import { Field, Slide } from '../parts.tsx'
@@ -37,7 +38,7 @@ export function Time({ label, value, most, onChange }: { label: string; value: n
 /** How the chosen zone sounds. What is needed most is in front. */
 export function SoundPanel({ slot, s, z, x }: At) {
   const set = (what: string, change: Partial<Zone>) => slide(slot, withZone(s, z.id, change), `${z.id}:${what}`), once = (change: Partial<Zone>) => put(slot, withZone(s, z.id, change))
-  const most = x ? Math.min(10, (z.to - z.from) / x.rate) : 10, force = z.force ?? [0, 1]
+  const most = x ? Math.min(10, (z.to - z.from) / x.rate) : 10, [soft, hard] = strikes(z.force ?? [0, 1])
   return <div className="ed-cols">
     <Slide label="Gain" value={z.gain} min={-MAX_GAIN} max={MAX_GAIN} step={0.5} def={0} text={dB(z.gain)} onChange={(gain) => set('gain', { gain })} />
     <Slide label="Fine tune" value={z.tune} min={-100} max={100} step={1} def={0} text={`${z.tune > 0 ? '+' : ''}${z.tune} cents`} onChange={(tune) => set('tune', { tune })} />
@@ -49,8 +50,8 @@ export function SoundPanel({ slot, s, z, x }: At) {
         <Time label="Fade in" value={z.fadeIn} most={most} onChange={(fadeIn) => set('in', { fadeIn })} />
         <Time label="Fade out" value={z.fadeOut} most={most} onChange={(fadeOut) => set('out', { fadeOut })} />
         <Slide label="Left and right" value={z.pan} min={-1} max={1} step={0.05} def={0} text={Math.abs(z.pan) < 0.01 ? 'Middle' : `${Math.round(Math.abs(z.pan) * 100)}% ${z.pan < 0 ? 'left' : 'right'}`} onChange={(pan) => set('pan', { pan })} />
-        <Slide label="Softest touch that plays it" value={force[0]} min={0} max={1} step={0.01} def={0} text={`${Math.round(force[0] * 127)}`} onChange={(v) => set('force', { force: [Math.min(v, force[1]), force[1]] })} />
-        <Slide label="Hardest touch that plays it" value={force[1]} min={0} max={1} step={0.01} def={1} text={`${Math.round(force[1] * 127)}`} onChange={(v) => set('force', { force: [force[0], Math.max(v, force[0])] })} />
+        <Slide label="Softest touch that plays it" value={soft} min={1} max={127} step={1} def={1} text={`${soft}`} onChange={(v) => set('force', { force: forceOf(Math.min(v, hard), hard) })} />
+        <Slide label="Hardest touch that plays it" value={hard} min={1} max={127} step={1} def={127} text={`${hard}`} onChange={(v) => set('force', { force: forceOf(soft, Math.max(v, soft)) })} />
       </div>
     </details>
   </div>

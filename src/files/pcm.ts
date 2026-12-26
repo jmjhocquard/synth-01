@@ -29,6 +29,8 @@ export function extended(v: DataView, at: number): number {
   const e = v.getUint16(at) & 0x7fff, m = v.getUint32(at + 2) * 2 ** 32 + v.getUint32(at + 6)
   return e === 0x7fff ? Number.NaN : m * 2 ** (e - 16383 - 63)
 }
+/** Real files have a dozen parts. One made of millions of empty ones would be walked through for minutes. */
+const PARTS = 4096
 function sound(p: Plain, what: string, size: number): Plain {
   // A file that was cut off says it has more than it has.
   const frames = Math.min(p.frames, Math.floor(Math.max(0, size - p.at) / (p.wide * p.channels)))
@@ -40,8 +42,9 @@ function sound(p: Plain, what: string, size: number): Plain {
 /** Null for a WAV file that is compressed. */
 export async function readWav(file: Blob): Promise<Plain | null> {
   const riff = (await view(file, 4, 4)).getUint32(0, true)
-  let fmt: DataView | null = null, at = 0, bytes = 0, big = 0, p = 12
+  let fmt: DataView | null = null, at = 0, bytes = 0, big = 0, p = 12, seen = 0
   while (p + 8 <= file.size && !(fmt && at)) {
+    if (++seen > PARTS) throw damaged('WAV')
     const h = await view(file, p, 8), id = four(h, 0)
     let size = h.getUint32(4, true)
     if (id === 'ds64') { const v = await view(file, p + 8, 16); if (v.byteLength === 16) big = Number(v.getBigUint64(8, true)) }
@@ -71,7 +74,8 @@ const KINDS: Readonly<Record<string, readonly [number, boolean, boolean, boolean
 }
 export async function readAiff(file: Blob): Promise<Plain> {
   let common: { channels: number; frames: number; bits: number; rate: number; kind: string } | null = null, at = 0
-  for (let p = 12; p + 8 <= file.size && !(common && at);) {
+  for (let p = 12, seen = 0; p + 8 <= file.size && !(common && at);) {
+    if (++seen > PARTS) throw damaged('AIFF')
     const h = await view(file, p, 8), id = four(h, 0), size = h.getUint32(4)
     if (id === 'COMM') {
       const v = await view(file, p + 8, Math.min(size, 22))
@@ -92,7 +96,8 @@ export async function readAiff(file: Blob): Promise<Plain> {
 }
 export async function readCaf(file: Blob): Promise<Plain> {
   let desc: DataView | null = null, at = 0, bytes = 0
-  for (let p = 8; p + 12 <= file.size && !(desc && at);) {
+  for (let p = 8, seen = 0; p + 12 <= file.size && !(desc && at);) {
+    if (++seen > PARTS) throw damaged('CAF')
     const h = await view(file, p, 12), id = four(h, 0), size = Number(h.getBigInt64(4))
     if (id === 'desc') desc = await view(file, p + 12, 32)
     else if (id === 'data') {

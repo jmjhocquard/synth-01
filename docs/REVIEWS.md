@@ -53,6 +53,36 @@ One review by an agent that had not written them. Four findings; three were defe
 | Files of single instruments lost late echoes | They end when the instrument is at rest, after twelve seconds of tail at most | `stems` |
 | The four instrument buttons of the 3D model reach A to D only | Left: the letters are printed on the model. E to H are chosen in the row, with the keys 5 to 8 and in the mixer. The guide says so | `stage` |
 
+### Sound engine and sampling
+One review by an agent that had not written it, by measuring rendered sound. Pitch, the agreement of live sound and export, and random playing were in order. Nine findings; two were serious. All are fixed but the last.
+
+| Finding | Fix | Test |
+|---|---|---|
+| A held loop fell silent when its recording was edited while Length stood below 100% | A loop keeps its place, also past the end that Length gives | sound |
+| A recording set to play to its end, with a loop in it, rang for ever | It leaves the loop when the key is let go | sound |
+| An export stopped twelve seconds after the last note, also in the middle of a long recording | It lasts as long as its recordings ring, up to 15 minutes in all | unit, sound |
+| Between two layers for soft and hard touch, some touches played nothing | Layers meet without a gap | unit |
+| Recordings nobody played any more stayed in the memory of the sound thread | A voice that is over lets go of its recording | sound |
+| Start clicked when turned while a note sounded, and Size and Density crackled in the grains | Both glide | sound |
+| A late note in a pattern with an odd number of steps was lost under strong swing | It plays just before the pattern ends | unit |
+| A preview gave up when its recording took more than five seconds to load | It waits half a minute | |
+| Chorus, phaser and reverb sweep freely, so an export is not the same sample for sample as what was heard | Left, and described in ARCHITECTURE.md: that is how such effects behave | |
+
+### Files, storage and exports
+One review by an agent that had not written them, with files made byte by byte, in Node and in Chromium. Nothing critical or high. All seven proven defects are fixed.
+
+| Finding | Fix | Test |
+|---|---|---|
+| A stretch taken out of a long compressed file could have single samples of silence where its blocks meet, heard as crackle, when it began exactly between two samples | Places are worked out in whole samples | `export` |
+| A project file chosen under "Import sounds" replaced a project that could not be saved, without a question | Whoever opens a file is asked in that case, wherever it was chosen, and after it was read | unit |
+| Import took recordings that the instruments of a tablet, or of a phone at high rates, then refused to play | One limit for both | unit |
+| A MIDI file of 0.9 MB, made for it, held the page up for 20 seconds | Notes are counted as they begin | unit |
+| A WAV file of empty parts kept the reader busy until its time ran out | More than 4096 parts are refused | unit |
+| An exported MP3 that was imported again was up to one block too long, so it no longer looped cleanly | What fills its last block is left out, as the file says | unit, `export` |
+| Keeping a long export as a recording held the page up for about a second | The worker does it | unit |
+
+Suspected and also closed: a small ZIP file that unpacks to hundreds of megabytes of silence. Suspected and open: when a project is deleted while another tab has it open, audio imported before 2.3 that only it used may be lost to that tab. That is older than this release, and nobody has seen it happen.
+
 ## Before v2.2.0
 Two reviews of the finished touch and layout work: one read the code, the other used the app in Chromium with an emulated finger at phone, tablet and desktop sizes. Neither had a real phone.
 

@@ -60,7 +60,8 @@ export async function unzip(file: Blob, most: number): Promise<Entry[]> {
     if (name.endsWith('/')) continue
     out.push({ name, size: full, bytes: async () => {
       if (flags & 1 || (way !== 0 && way !== 8) || packed === LIMIT || full === LIMIT) throw new FileProblem('damaged', 'This file is packed in a way SYNTH-01 cannot open.')
-      if (full > most) throw new FileProblem('large', 'Something in this file is too large.')
+      // A small file that swells to hundreds of megabytes holds silence, and enough of them would fill the disk.
+      if (full > most || (full > 16 * 1024 * 1024 && full > packed * 200)) throw new FileProblem('large', 'Something in this file is too large.')
       const h = new DataView(await file.slice(at, at + 30).arrayBuffer())
       if (h.byteLength < 30 || h.getUint32(0, true) !== 0x04034b50) throw broken()
       const start = at + 30 + h.getUint16(26, true) + h.getUint16(28, true), body = file.slice(start, start + packed), b = way ? await inflate(body, full) : new Uint8Array(await body.arrayBuffer())

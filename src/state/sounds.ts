@@ -7,7 +7,8 @@ import { copies } from '../dsp/copies.ts'
 import type { Sound, ZoneSet, Zones } from '../dsp/zones.ts'
 import { PHONE, type Sampling, keysOf, roomFor } from '../sampling/zone.ts'
 import { recordings } from './recordings.ts'
-import { mono, roomHere, soundFor } from './sampling.ts'
+import { roomHere } from '../files/limits.ts'
+import { mono, soundFor } from './sampling.ts'
 import { notify } from './store.ts'
 
 /** The seat of an instrument, or the preview. */

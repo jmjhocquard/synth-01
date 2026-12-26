@@ -1,8 +1,8 @@
 /** Recordings and instruments: which sound a key stands for, and putting recordings into an instrument. */
-import { isIos } from '../audio/life.ts'
 import { USER_SAMPLE } from '../dsp/samples.ts'
 import { type Patch, defaultParams } from '../project/schema.ts'
-import { COMPUTER, PHONE, type Room, type Sampling, type Source, keysOf, kitOf, roomFor, wholeZone } from '../sampling/zone.ts'
+import { roomHere } from '../files/limits.ts'
+import { type Sampling, type Source, keysOf, kitOf, roomFor, wholeZone } from '../sampling/zone.ts'
 import { loadSample } from './db.ts'
 import { addRecording, recordings, soundOf } from './recordings.ts'
 import { editPart, endGesture, part, state } from './store.ts'
@@ -65,8 +65,6 @@ export async function zonesToEdit(at = state().focus): Promise<Sampling | null> 
   const { recording } = await addRecording([old.data], old.rate, p.sampleName ?? 'Imported audio')
   return { pick: 'turn', zones: [wholeZone(recording)] }
 }
-/** What this device can hold. Phones and tablets end a page that takes too much, computers hardly ever do. */
-export const roomHere = (): Room => (isIos() || /Android/.test(navigator.userAgent) ? PHONE : COMPUTER)
 /** The longest recording, in frames, that still fits beside those the project plays: what an import may offer. `without` is about to be replaced. */
 export async function roomLeft(p: { parts: readonly { sampling?: Sampling }[] } = state().project, without: readonly string[] = []): Promise<number> {
   const keys = new Set(p.parts.flatMap((x) => keysOf(x.sampling)))

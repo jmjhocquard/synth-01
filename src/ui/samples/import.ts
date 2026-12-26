@@ -9,7 +9,6 @@ import { download, openFile, power, recordingsCame, hearRecording, stopPreview }
 import { type Recording, putRecording, soundOf } from '../../state/recordings.ts'
 import { mono } from '../../state/sampling.ts'
 import { edit, notify, say, state } from '../../state/store.ts'
-import { away } from '../Menu.tsx'
 import { setUi, useUi } from '../ui.ts'
 import { forgetWay } from './editing.ts'
 import { bare, count, rate, sides, size, time } from './words.ts'
@@ -145,7 +144,7 @@ export async function receive(files: readonly File[]) {
     const head = f.size && !known ? new TextDecoder('latin1').decode(await f.slice(0, 64).arrayBuffer().catch(() => new ArrayBuffer(0))) : ''
     ;(known || !(/^(PK|MThd|\s*\{|\xef\xbb\xbf\s*\{)/.test(head) || /\.(json|zip|midi?)$/i.test(f.name)) ? audio : others).push(f)
   }
-  for (const f of others) await away(async () => { forgetWay(); setUi({ dialog: null }); await openWith(f) })
+  for (const f of others) { forgetWay(); setUi({ dialog: null }); await openWith(f) }
   await bring(audio)
 }
 
