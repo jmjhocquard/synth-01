@@ -3,13 +3,14 @@ import { PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useMemo, useRef, useState } from 'react'
 import { type Macro, REACH, SNAPS, reached, variation } from '../music/live.ts'
-import { MAX_PATTERNS, quickFor } from '../project/schema.ts'
+import { quickFor } from '../project/schema.ts'
 import { MODULES, mustParam } from '../spec/instrument.ts'
 import { formatValue, fromNorm } from '../spec/values.ts'
-import { type Launch, keepSnap, launch, recall } from '../state/engine.ts'
-import { edit, editMacro, editPart, endGesture, macroOf, part, partMacros, say, setMacro, setSpot, setState, spotName, spotOf, turn, useStore } from '../state/store.ts'
+import { keepSnap, recall } from '../state/engine.ts'
+import { editMacro, editPart, endGesture, letterOf, macroOf, part, partMacros, say, setMacro, setSpot, setState, spotName, spotOf, turn, useStore } from '../state/store.ts'
 import { useSolid } from './gesture.ts'
 import { Dial, ParamDial } from './Knob.tsx'
+import { Launcher } from './Patterns.tsx'
 import { Dialog, Field, Pop, Slide } from './parts.tsx'
 import { GROUPS, landOn, openDialog, refocus, setUi, useNarrow, useUi, useTight } from './ui.ts'
 
@@ -75,23 +76,10 @@ function Snaps() {
       : <p className="help">Keep a few states of a sound, then move between them while you play, at once or over some beats.</p>}
   </div>
 }
-const WHEN: [Launch, string][] = [['bar', 'With the next bar'], ['top', 'From its first step'], ['now', 'At once']]
-/** Other patterns while the song plays, without leaving the instrument. */
-function Patterns() {
-  const p = useStore((s) => s.project.parts[s.focus]), wait = useStore((s) => s.cue[s.focus]?.pattern ?? -1), song = useStore((s) => s.project.mode === 'song'), when = useUi((u) => u.launch), all = useUi((u) => u.launchAll)
-  if (song) return <div className="snaps"><p className="help">The song chooses the patterns, scene by scene.</p>
-    <div className="snap-row"><button type="button" onClick={(e) => { edit('', (x) => ({ ...x, mode: 'pattern' })); refocus(e.currentTarget.closest('.quick'), '.launch button', 0) }}>Choose them by hand</button></div></div>
-  return <div className="snaps">
-    <div className="launch" role="group" aria-label="Patterns">{Array.from({ length: MAX_PATTERNS }, (_, i) => <button key={i} type="button" aria-pressed={i === p.active} className={`${p.patterns[i]?.notes.length ? 'has' : ''}${i === wait ? ' waits' : ''}`}
-      aria-label={`Pattern ${i + 1}${p.patterns[i]?.notes.length ? '' : ', empty'}${i === wait ? ', waiting' : ''}`} onClick={() => launch(i, when, all ? [0, 1, 2, 3] : undefined)}>{i + 1}</button>)}</div>
-    <div className="launch-how"><Field label="Change">{(id) => <select id={id} value={when} onChange={(e) => setUi({ launch: e.target.value as Launch })}>{WHEN.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>}</Field>
-      <div className="toggle"><label htmlFor="launch-all">All parts</label><input id="launch-all" type="checkbox" role="switch" checked={all} onChange={(e) => setUi({ launchAll: e.target.checked })} /></div></div>
-  </div>
-}
 export function Quick() {
   const page = useUi((u) => u.live), narrow = useNarrow()
   return <section className={`quick quick-${page}`} aria-label="Quick controls">
-    {page === 'knobs' ? <Knobs /> : page === 'macros' ? <Macros /> : page === 'pad' ? <Pad /> : page === 'snaps' ? <Snaps /> : <Patterns />}
+    {page === 'knobs' ? <Knobs /> : page === 'macros' ? <Macros /> : page === 'pad' ? <Pad /> : page === 'snaps' ? <Snaps /> : <Launcher />}
     {!narrow && <div className="quick-bar"><div className="seg" role="group" aria-label="Under your hands">{Object.entries(PAGES).map(([k, n]) => <button key={k} type="button" aria-pressed={k === page} onClick={() => setUi({ live: k as LivePage, swapping: false })}>{n}</button>)}</div><Change /></div>}
   </section>
 }
@@ -121,7 +109,7 @@ export function MacroDialog() {
     say(`${m.name} now moves ${d.name} too`)
   }
   return <Dialog title="Macros">
-    <p className="help">A macro is one knob for several controls. They belong to the sound in part {'ABCD'[useStore.getState().focus]} and are saved with it.</p>
+    <p className="help">A macro is one knob for several controls. They belong to the sound of instrument {letterOf()} and are saved with it.</p>
     <div className="seg wrap" role="group" aria-label="Macro">{all.map((x, i) => <button key={i} type="button" aria-pressed={i === n} onClick={() => setN(i)}>{x.name || `Macro ${i + 1}`}</button>)}</div>
     <div className="grid2"><Field label="Name">{(id) => <input id={id} value={m.name} maxLength={24} onChange={(e) => editMacro(n, { name: e.target.value }, `macro-name${n}`)} onBlur={() => { if (!m.name.trim()) editMacro(n, { name: `Macro ${n + 1}` }); endGesture() }} />}</Field>
       <Slide label="Where it stands" value={m.value} min={0} max={1} step={0.01} text={`${Math.round(m.value * 100)}%`} def={0} onChange={(v) => setMacro(n, v)} /></div>
@@ -140,13 +128,13 @@ export function MacroDialog() {
 export function SnapDialog() {
   const p = useStore((s) => s.project.parts[s.focus]), snaps = p.snaps ?? [], list = useRef<HTMLUListElement>(null)
   return <Dialog title="Snapshots">
-    <p className="help">Each one holds every knob and cable of the sound in part {'ABCD'[useStore.getState().focus]}. They are saved with the project.</p>
+    <p className="help">Each one holds every knob and cable of the sound of instrument {letterOf()}. They are saved with the project.</p>
     <ul className="list" ref={list} tabIndex={-1} aria-label="Snapshots">{snaps.map((s, i) => <li key={i}>
       <input aria-label={`Name of snapshot ${i + 1}`} value={s.name} maxLength={40} onChange={(e) => editPart(`snap${i}`, (x) => ({ ...x, snaps: x.snaps!.map((o, k) => (k === i ? { ...o, name: e.target.value } : o)) }))} onBlur={() => { if (!s.name.trim()) editPart('', (x) => ({ ...x, snaps: x.snaps!.map((o, k) => (k === i ? { ...o, name: `Snapshot ${i + 1}` } : o)) })); endGesture() }} />
       <button type="button" aria-label={`Replace ${s.name} with the sound as it is now`} onClick={() => keepSnap(i)}>Replace</button>
       <button type="button" className="icon" aria-label={`Delete ${s.name}`} onClick={(e) => { endGesture(); editPart('', (x) => ({ ...x, snaps: x.snaps!.filter((_, k) => k !== i) })); say(`${s.name} deleted. Undo brings it back`); if (snaps.length > 1) refocus(list.current, 'button.icon', i); else landOn(e, 'dialog[open] header button') }}><Trash size={18} /></button>
     </li>)}</ul>
-    {!snaps.length && <p>There are none in this part.</p>}
+    {!snaps.length && <p>This instrument has none yet.</p>}
     <button type="button" disabled={snaps.length >= SNAPS} onClick={() => keepSnap()}>Keep this sound as it is now</button>
   </Dialog>
 }

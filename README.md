@@ -1,6 +1,6 @@
 # SYNTH-01 MK II
 
-**A modular synthesizer you can play in the browser.** Real synthesis, real patch cables, 110 sounds, a full sequencer, and a 3D instrument in which every knob, key and jack works. On a computer or a phone.
+**A modular synthesizer you can play in the browser.** Real synthesis, real patch cables, a sampler for your own recordings, 111 sounds, a full sequencer, and a 3D instrument in which every knob, key and jack works. On a computer or a phone.
 
 ### [▶ Play it now](https://jmjhocquard.github.io/synth-01/)
 
@@ -10,22 +10,26 @@ Nothing to install, no account, no tracking. Your music stays on your device.
 
 ## What it does
 
-- **Play at once.** Turn on the sound, choose one of **110 sounds** by name, genre or character, and play keys or pads. Listen to a sound before you load it. Choosing one is silent unless you switch previews on.
+- **Play at once.** Turn on the sound, choose one of **111 sounds** by name, genre or character, and play keys or pads. Listen to a sound before you load it. Choosing one is silent unless you switch previews on.
 - **Shape it.** 21 modules, 98 controls, 68 jacks: two oscillators, wavetables, FM, sub, noise, sampler, granular cloud, multimode filter, envelopes, LFOs, arpeggiator and five effects. Pictures show what the main ones do. On a touch screen, knobs turn under your finger and a tap opens large controls for exact values.
 - **Play it live.** Four quick knobs, four macros that move several controls each, a pad for two at once, and snapshots of a sound that arrive over some beats.
 - **Patch it.** Any sensible pair of jacks can be connected, on a diagram, in a list or with cables in 3D. Modules are already wired inside, and a cable replaces that wiring.
-- **Write with it.** Four parts, patterns of 4 to 64 steps, piano roll, step input, even rhythms, variations, ties, swing, chance, automation, scenes and songs. **Twelve songs** to take apart, seventeen phrases and five lessons.
-- **Take it with you.** WAV and MIDI out, MIDI files in, MIDI keyboards with controls you can assign.
+- **Write with it.** One to eight instruments, each with up to 32 patterns of 4 to 64 steps, piano roll, step input, even rhythms, variations, ties, swing, chance, automation, scenes and songs. **Twelve songs** to take apart, 24 phrases, 17 rhythms, twelve movements and five lessons.
+- **Sample it.** Bring in your own audio or record with the microphone. Play it over the keys, in slices, in loops or as a kit, and edit it on its picture.
+- **Take it with you.** WAV, AIFF, FLAC, MP3 and MIDI out, as a mix, a loop or a file for each instrument. Project files bring their recordings along. MIDI files in, MIDI keyboards with controls you can assign.
+- **Arrange the page.** On a wide screen, panels can be moved, resized, floated and saved as a layout.
 - **Five skins** colour the page and the instrument together.
 - **Works without 3D.** A flat panel plays, patches and edits everything the 3D view does, for keyboards, screen readers and older devices.
 
-## Four views
+## Five views
 
 | Perform | Shape |
 |---|---|
 | ![Perform: the instrument in 3D, a display, four quick controls and the list of sounds](docs/images/perform.webp) | ![Shape: knobs and pictures of the filter, envelopes and amplifier](docs/images/shape.webp) |
 | **Patch** | **Sequence** |
 | ![Patch: modules as a diagram with their cables, and the cables as a list](docs/images/patch.webp) | ![Sequence: the step grid with a chord progression, and the tools for changing notes](docs/images/sequence.webp) |
+| **Studio**, on wide screens | **The editor for your recordings** |
+| ![Studio: sounds, modules, piano roll and keyboard side by side](docs/images/studio.webp) | ![A drum loop as a picture, cut into slices where its sounds begin](docs/images/editor.webp) |
 
 The 3D instrument turns, opens and comes close, and every control on it works.
 
@@ -39,7 +43,7 @@ The 3D instrument turns, opens and comes close, and every control on it works.
 
 Without WebGL, a flat panel takes the place of the 3D view:
 
-![The flat panel with a held chord](docs/images/flat-panel.webp)
+![The flat panel: the same controls and jacks as a drawing, with the keyboard below](docs/images/flat-panel.webp)
 
 ## Quick start
 
@@ -54,7 +58,7 @@ Without WebGL, a flat panel takes the place of the 3D view:
 | A to ; and W E T Y U O P | Play notes |
 | Z, X | Octave down, up |
 | Space / Shift Space | Play or stop / pause |
-| 1 to 4 / Shift 1 to 4 | Choose a part / choose a view |
+| 1 to 8 / Shift 1 to 5 | Choose an instrument / choose a view |
 | Shift T / Shift C | Tap the tempo / metronome |
 | Shift R / Shift . | Record notes / stop all sound |
 | Ctrl or Cmd Z / S | Undo / save |
@@ -87,23 +91,21 @@ Tested automatically in Chromium, Firefox and WebKit, and in simulated phones. *
 
 ## Measured performance
 
-Version 2.2.0, 26 December 2026, from a server on the same machine: a desktop PC with a Radeon RX 9070 XT, Chrome without a visible window, 1440 x 900 at 1.5 pixels per CSS pixel, three runs. **The PC was shared with other work,** with the processor close to full load. So these are not best-case figures. The download size was measured on the public site with 2.1.0; it has hardly changed.
+Version 2.3.0, 26 December 2026, from a server on the same machine: a desktop PC with a Radeon RX 9070 XT, Chrome without a visible window, 1440 x 900 at 1.5 pixels per CSS pixel, three runs. **The PC was shared with other work,** with the processor at full load. So these are not best-case figures.
 
 | | |
 |---|---|
-| Download | 1.7 MB in 14 files, of which the 3D model is 1.0 MB |
-| Interface usable / 3D instrument ready | 0.3 to 0.7 s / 1.5 to 2.3 s |
-| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 99% within 16.9 ms; the longest frame took 19 ms in two runs and 1.9 s in one, see below |
+| Download | 1.8 MB in 12 files, of which the 3D model is 1.0 MB. The readers and writers for audio files come only when they are used |
+| Interface usable / 3D instrument ready | 0.3 to 0.5 s / 2.1 to 2.4 s |
+| Frame time while a song plays, a knob turns, the camera moves and keys are played, for 20 s | median 16.7 ms, 99% within 19 ms; the longest frame took 19 and 20 ms in two runs and 132 ms in one |
 | Pointer move to drawn frame | median 17 ms |
 | Audio output delay | 50 ms |
 | Audio dropouts during those 20 s | none |
-| Audio load | 9 to 19% of one processor core |
-| JavaScript memory | 22 MB at the start and after the 20 s |
-| WAV export of the opening song (102 s) | 14 to 17 s |
+| Audio load | 11 to 16% of one processor core |
+| JavaScript memory | 23 MB at the start, 24 MB after the 20 s |
+| WAV export of the opening song (102 s) | 12 to 18 s |
 
-In two of the three runs the picture stood still once for 1.9 s, while the sound went on. Version 2.1.0, measured in turn with it, did the same in one of two runs. The cause is not established; other programs were using the graphics card at the time.
-
-When the sound starts for the first time, Chrome counts 0.12 to 0.17 s of missing audio. That is the silence while the sound engine is being built, before the first note.
+When the sound starts for the first time, Chrome counts up to 0.15 s of missing audio. That is the silence while the sound engine is being built, before the first note.
 
 For comparison, version 1.0.0 on the same PC with nothing else using the graphics card: 3D instrument ready after 1.2 s, median frame 16.7 ms, 95% within 17.8 ms, no dropouts. In Firefox, without 3D, version 1.0.0 took 23 to 26 s to export a 99 s song; that was not measured again.
 
@@ -113,8 +115,8 @@ Slower machines get fewer pixels instead of fewer frames. These are figures from
 
 - No person has judged the sound by ear yet. What is said about its quality here rests on measurements.
 - At extreme settings some aliasing remains: about -38 dB with full filter drive on the highest octave.
-- Projects live in the browser's storage. Clearing it deletes them, so export a project file to keep one.
-- Imported audio is not included in project files.
+- Projects live in the browser's storage. Clearing it deletes them and your recordings, so export a project file to keep one.
+- A recording holds up to five minutes, up to three on a tablet and two on a phone, and less at very high sample rates. Of a longer file you choose a part.
 - The instrument is a visual design, not a buildable product.
 
 ## Development
@@ -143,6 +145,6 @@ Each release was reviewed by AI agents that had not worked on the code. Their fi
 
 The source code is under the [MIT licence](LICENSE). The original 3D model, textures, pictures, sounds and songs are under [CC BY 4.0](LICENSE-ASSETS.md): use them, also commercially, and name the source. Music you make with SYNTH-01 is yours.
 
-Built with React, Three.js, Zustand, Zod, Dexie (Apache 2.0), meshoptimizer, Phosphor Icons and the typefaces Mattone, Ronzino and Departure Mono (SIL Open Font License). Their licences are in [third-party-notices.txt](public/third-party-notices.txt). The headings use the instrument's own engraved alphabet.
+Built with React, Three.js, Zustand, Zod, Dexie (Apache 2.0), Mediabunny (MPL 2.0) with LAME (LGPL) and libFLAC (BSD), meshoptimizer, Phosphor Icons and the typefaces Mattone, Ronzino and Departure Mono (SIL Open Font License). Their licences are in [third-party-notices.txt](public/third-party-notices.txt). The headings use the instrument's own engraved alphabet.
 
 SYNTH-01 is an independent project. It is not connected to any maker of instruments, and no existing product was used as a model.

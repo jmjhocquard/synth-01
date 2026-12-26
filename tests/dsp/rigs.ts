@@ -4,7 +4,8 @@ import { Rack } from '../../src/dsp/rack.ts'
 import { builtinSample } from '../../src/dsp/samples.ts'
 import type { Note } from '../../src/dsp/score.ts'
 import type { Cable } from '../../src/patch/rules.ts'
-import { type Project, newProject } from '../../src/project/schema.ts'
+import type { Project } from '../../src/project/schema.ts'
+import { four } from '../four.ts'
 import { OUTPUTS, mustParam } from '../../src/spec/instrument.ts'
 import { PLAIN, RATE, peak } from './util.ts'
 
@@ -16,7 +17,7 @@ export const wire = (s: string): Cable[] => s.split(' ').filter(Boolean).map((w,
 let id = 1
 export const note = (start: number, length: number, pitch: number): Note => ({ id: id++, start, length, pitch, velocity: 0.8, accent: false, probability: 1 })
 export function rig(params: Record<string, number> = {}, cables = '', edit: (p: Project) => void = () => {}, rate = RATE) {
-  const p = newProject()
+  const p = four()
   for (const x of p.parts) x.cables = []
   Object.assign(p.parts[0].params, PLAIN, params)
   p.parts[0].cables = wire(cables)

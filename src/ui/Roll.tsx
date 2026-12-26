@@ -18,7 +18,7 @@ import { inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
 import { MAX_NOTES } from '../project/schema.ts'
 import { clamp } from '../spec/values.ts'
 import { noteOff, noteOn, onKeys, struck } from '../state/engine.ts'
-import { addNote, addNotes, changeNotes, editPattern, endGesture, notify, pattern, removeNotes, say, setState, state, useStore } from '../state/store.ts'
+import { addNote, addNotes, changeNotes, editPattern, endGesture, notify, openPlace, pattern, removeNotes, say, setState, state, useStore } from '../state/store.ts'
 import { Field, Slide } from './parts.tsx'
 import { setUi, useCoarse, useNarrow, useUi } from './ui.ts'
 
@@ -124,7 +124,7 @@ export function NoteEdit() {
       <Slide label="Repeats" value={times} min={1} max={REPEATS} step={1} text={times === 1 ? 'Once' : `${times} times`} onChange={(v) => set('rep', ({ repeat: _, ...n }) => (v > 1 ? { ...n, repeat: v } : n))} />
       <div className="row">
         <button type="button" aria-pressed={one.accent} onClick={() => { endGesture(); set('', (n) => ({ ...n, accent: !one.accent })) }}>Accent</button>
-        <button type="button" onClick={(e) => { say(`Deleted ${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`); removeNotes(sel); select([]); e.currentTarget.closest('.plate')?.querySelector<SVGElement>('[role="application"]')?.focus({ preventScroll: true }) }}>Delete</button>
+        <button type="button" onClick={() => { say(`Deleted ${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`); removeNotes(sel); select([]); (document.querySelector<SVGElement>('#main [role="application"]') ?? document.querySelector<HTMLElement>('#main .step[tabindex="0"], #main .step'))?.focus({ preventScroll: true }) }}>Delete</button>
       </div>
     </> : <p>Press a step or the piano roll to add a note, then change it here. {coarse ? 'Select several, above the roll, lets you choose more than one.' : 'Drag across empty space in the roll to select several.'}</p>}
   </div>
@@ -230,11 +230,11 @@ function useStepInput() {
   return on
 }
 
-const LOW = 24, HIGH = 96
+const LOW = 0, HIGH = 127
 const GRIDS = [[4, '1/4'], [2, '1/8'], [4 / 3, '1/8 triplet'], [1, '1/16'], [2 / 3, '1/16 triplet'], [0.5, '1/32'], [0, 'Free']] as const
 type Grab = { kind: 'move' | 'size' | 'box'; x: number; y: number; from: Note[]; step: number; pitch: number; moved: boolean; where: string }
 /** The pattern on screen. A drag that began in another one must not go on in this one. */
-const place = () => { const s = state(); return `${s.loads}:${s.focus}:${s.project.parts[s.focus].active}` }
+const place = () => openPlace(state())
 export function PianoRoll() {
   const p = usePart(), pat = p.patterns[p.active], quant = useUi((u) => u.quantize)
   const key = useStore((s) => s.project.key), raw = useStore((s) => s.project.scale), scale = isScale(raw) ? raw : 'chromatic', kit = isKit(p)
@@ -244,12 +244,12 @@ export function PianoRoll() {
   // Rows are taller where a finger has to hit them.
   const [ROW] = useState(() => (matchMedia('(pointer: coarse)').matches ? 24 : 14)), zoom = useUi((u) => u.zoom)
   const H = (HIGH - LOW + 1) * ROW, len = pat.length, unit = quant || 0.25
-  const focus = useStore((x) => x.focus), loads = useStore((x) => x.loads)
+  const which = useStore(openPlace)
   // biome-ignore lint/correctness/useExhaustiveDependencies: centre once per pattern, not after every note
   useEffect(() => {
     const ns = pat.notes.map((n) => n.pitch), mid = ns.length ? (Math.min(...ns) + Math.max(...ns)) / 2 : 62, el = scroller.current
     if (el) el.scrollTop = (HIGH - mid) * ROW - el.clientHeight / 2
-  }, [p.active, focus, loads])
+  }, [which])
   // A pattern may have become shorter than where the cursor stood.
   const cur = { step: Math.min(here, lastPlace(len, unit)), pitch: spot }
   const setCur = (c: { step: number; pitch: number }) => { setSpot(c.pitch); useSel.setState({ at: c.step }) }

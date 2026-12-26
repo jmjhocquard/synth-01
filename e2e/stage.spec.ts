@@ -1,7 +1,9 @@
-import { expect, test, view } from './app.ts'
+import { expect, test, turnOn, view } from './app.ts'
 
 test('the 3D instrument loads, answers the pointer and changes view', async ({ page }) => {
-  await page.goto('./')
+  // More than three hundred moves of the pointer, each drawn. Without a graphics card on a busy machine that can take over a minute.
+  test.slow()
+  await page.goto('./#demo')
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   await expect(page.locator('.flat-note')).toHaveCount(0)
   const box = (await page.locator('.stage-gl canvas').boundingBox())!, seen = new Set<string>()
@@ -21,7 +23,7 @@ test('the 3D instrument loads, answers the pointer and changes view', async ({ p
 
 test('the camera goes to a module and to the back by name', async ({ page }) => {
   test.slow()
-  await page.goto('./')
+  await page.goto('./#demo')
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   const look = page.getByRole('combobox', { name: 'Look at' }), box = (await page.locator('.stage-gl canvas').boundingBox())!
   /** Names what the pointer finds round the middle, up to the first one that is `enough`: without a graphics card every move takes a while. */
@@ -61,7 +63,7 @@ test('the picture rests once the camera has arrived', async ({ page }) => {
     Object.assign(window, { drawn: 0 })
     gl.drawElements = function (...a) { (window as unknown as { drawn: number }).drawn++; draw.apply(this, a) }
   })
-  await page.goto('./')
+  await page.goto('./#demo')
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   const drawn = () => page.evaluate(() => (window as unknown as { drawn: number }).drawn)
   // Reverb is small enough that the camera's nearest distance stops it short of its place.
@@ -75,7 +77,7 @@ test('the picture rests once the camera has arrived', async ({ page }) => {
 
 test('a small window shows the 3D panel in Patch, with its jacks', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 })
-  await page.goto('./')
+  await page.goto('./#demo')
   await view(page, 'Patch')
   await page.getByRole('button', { name: 'Panel', exact: true }).click()
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
@@ -89,7 +91,7 @@ test('a small window shows the 3D panel in Patch, with its jacks', async ({ page
   }).toPass({ timeout: 40000 })
 })
 test('the picture is never empty while the window changes size', async ({ page }) => {
-  await page.goto('./')
+  await page.goto('./#demo')
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   const empty = await page.evaluate(async () => {
     const el = document.querySelector<HTMLElement>('.stage-gl')!, c = el.querySelector('canvas')!, small = document.createElement('canvas'), out: number[] = []
@@ -132,7 +134,7 @@ test('time between slow moves of a knob does not count as a slow machine', async
     const ask = G.getParameter
     G.getParameter = function (x) { return x === 0x9246 ? 'Test GPU' : ask.call(this, x) }
   })
-  await page.goto('./')
+  await page.goto('./#demo')
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   await page.waitForTimeout(1500)
   const canvas = page.locator('.stage-gl canvas'), sharp = () => canvas.evaluate((c) => (c as HTMLCanvasElement).width / c.clientWidth), box = (await canvas.boundingBox())!
@@ -159,7 +161,7 @@ test('losing the graphics card shows the drawing, and 3D can be brought back', a
       return c
     } as typeof real
   })
-  await page.goto('./')
+  await page.goto('./#demo')
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   await page.evaluate(() => (window as unknown as { gl: WebGL2RenderingContext }).gl.getExtension('WEBGL_lose_context')!.loseContext())
   await expect(page.locator('.flat-note')).toBeVisible()
@@ -179,6 +181,73 @@ test('a browser that refuses WebGL for a moment still gets its 3D', async ({ pag
       return (real as (...a: unknown[]) => unknown).call(this, kind, ...rest)
     } as typeof real
   })
+  await page.goto('./#demo')
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+})
+test('from every close look there is a visible way back to the whole instrument, and Escape takes it', async ({ page }) => {
+  test.slow()
+  await page.goto('./#demo')
+  await expect(page.getByRole('group', { name: 'Camera' })).toBeVisible({ timeout: 40000 })
+  const way = page.locator('.way-back'), back = way.getByRole('button', { name: 'Whole instrument' }), look = page.getByRole('combobox', { name: 'Look at' })
+  await expect(way).toHaveCount(0)
+  await look.selectOption({ label: 'Filter' })
+  await expect(way).toContainText('Filter')
+  await back.click()
+  await expect(way).toHaveCount(0)
+  await look.selectOption({ label: 'Keys' })
+  await expect(way).toContainText('Keys')
+  await page.keyboard.press('Escape')
+  await expect(way).toHaveCount(0)
+  // Escape closes what lies on top first: here the large controls of a knob.
+  await look.selectOption({ label: 'Filter' })
+  await page.evaluate(() => dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' })))
+  await page.locator('.quick .dial-value').first().evaluate((e: HTMLElement) => e.click())
+  await expect(page.locator('.adjust')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.adjust')).toHaveCount(0)
+  await expect(way).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(way).toHaveCount(0)
+  // The buttons and the wheel offer the same way back, and none of it touches the sound.
+  const box = (await page.locator('.stage-gl canvas').boundingBox())!, sound = () => page.locator('.parts').innerText(), was = await sound()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(way).toBeVisible()
+  await back.click()
+  await expect(way).toHaveCount(0)
+  await page.mouse.move(box.x + 12, box.y + box.height - 12)
+  await page.mouse.wheel(0, -400)
+  await expect(way).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(way).toHaveCount(0)
+  expect(await sound()).toBe(was)
+})
+
+test('the four instrument buttons of the 3D panel choose what is there, say what is not, and E to H break nothing', async ({ page }) => {
+  test.slow()
   await page.goto('./')
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  const row = page.locator('.parts-list .part'), none = page.getByText(/There is no instrument [BCD] yet/).first()
+  await expect(row).toHaveCount(1)
+  /** Feels its way over the buttons at the right end of the deck until one does what is wanted. The picture grows when the bar above it goes, which can be in the middle of this, so it is measured before every press. */
+  const press = async (done: () => Promise<boolean>) => {
+    for (let y = 0.47; y < 0.56; y += 0.012) for (let x = 0.73; x > 0.65; x -= 0.01) {
+      const box = (await page.locator('.stage-gl canvas').boundingBox())!
+      await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
+      await page.waitForTimeout(120)
+      if (await done()) return true
+    }
+    return false
+  }
+  await turnOn(page)
+  await page.waitForTimeout(2000)
+  expect(await press(() => none.isVisible())).toBe(true)
+  await expect(row).toHaveCount(1)
+  for (let i = 0; i < 4; i++) {
+    await page.locator('.parts').getByRole('button', { name: 'Add instrument', exact: true }).click()
+    await page.locator('.parts .pop').getByRole('button', { name: 'Bass', exact: true }).click()
+  }
+  const open = page.locator('.part[aria-pressed="true"] b')
+  await expect(open).toContainText('E')
+  await page.waitForTimeout(1000)
+  expect(await press(async () => /[A-D]/.test((await open.textContent())!.replace('Instrument', '')))).toBe(true)
 })

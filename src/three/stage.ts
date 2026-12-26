@@ -11,7 +11,8 @@ import { type Cable, checkConnection } from '../patch/rules.ts'
 import { BODY, DECK, INPUTS, OUTPUTS, PARAMS, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
 import { clamp, formatValue, fromNorm, isStepped, toNorm } from '../spec/values.ts'
 import * as engine from '../state/engine.ts'
-import { edit, endGesture, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
+import { LETTERS } from '../dsp/score.ts'
+import { edit, endGesture, notify, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
 import { drawDisplay, touched } from '../ui/display.ts'
 import { showReading } from '../ui/Adjust.tsx'
 import { Turn, kind } from '../ui/gesture.ts'
@@ -22,6 +23,7 @@ import { moved } from './orbit.ts'
 import { Bed, type Lie, POINTS, type Spot } from './route.ts'
 import { FINISH } from './skins.ts'
 import { installTone } from './tone.ts'
+import { type Footing, softGround, surface } from './surface.ts'
 import { InstrumentModel, type LayerId, METER_DB, poseOf } from './model.ts'
 import { type Hit, onSurface, pick, pickKey } from './pick.ts'
 
@@ -31,6 +33,8 @@ const MODULE_URL = new URL('models/synth01.glb', document.baseURI).href
 /** Times that follow the tempo when their module is told to. */
 const isTimed = (id: string) => /^(delay\.time|lfo[12]\.rate)$/.test(id)
 /** Roughly what a finger covers. */
+/** Places to look at, as the way back names them. */
+const NEAR: Record<string, string> = { panel: 'Panel', keys: 'Keys', above: 'From above', front: 'Front', side: 'Side', back: 'Back' }
 const spot = (e: PointerEvent) => new DOMRect(e.clientX - 24, e.clientY - 24, 48, 48)
 interface View { target: Vector3; dir: Vector3; dist: number }
 interface Lead { id: string; geo: CableGeometry; mesh: Mesh; mat: ReturnType<typeof cableMaterial>; plugs: Group; from: string; to: string; sag: number; vel: number; color: number; lane: number; amount: number; shown?: Float32Array }
@@ -77,6 +81,11 @@ function studio(renderer: WebGLRenderer) {
   panel(3, 7, -8, 3, 2, 3.4, 0xffffff)
   panel(2, 6, 8, 3, 0, 2.2, 0xeaf2ff)
   panel(10, 1.2, 0, 2.4, -9, 3, 0xffffff)
+  // Narrow and bright, with a dark flag beside each: metal shows what it reflects, and an even room makes it grey.
+  panel(0.7, 7, -4.6, 5.4, 4.6, 11, 0xffffff)
+  panel(1.6, 7, -3.2, 5.6, 5.2, 0.05)
+  panel(0.5, 6, 5.6, 5.4, -3.4, 9, 0xf4f8ff)
+  panel(1.5, 6, 4.6, 6, -4.4, 0.05)
   panel(14, 6, 0, 1.5, 11, 1.2)
   panel(16, 16, 0, -5, 0, 0.5, 0xc4c9c0)
   const gen = new PMREMGenerator(renderer)
@@ -116,6 +125,7 @@ export class Stage {
   model: InstrumentModel | null = null
   /** The shadow right under the case. */
   private footing: Mesh | null = null
+  private fall: Footing | null = null
   private alone: LayerId | null = null
   /** Rolling averages for the performance read-out. */
   stats = { fps: 0, ms: 0, calls: 0, triangles: 0, ratio: 1, frames: 0 }
@@ -152,6 +162,8 @@ export class Stage {
   private dead = false
   private ready: () => void
   private userMoved = false
+  /** Where the camera stood when a hand took it. */
+  private handed: Vector3 | null = null
   /** A place chosen while the case was still opening or closing. Its parts were moving then, so it is aimed at again once they rest. */
   private spot = ''
   private soft: boolean
@@ -177,7 +189,7 @@ export class Stage {
     el.append(r.domElement)
     this.env = studio(r)
     this.scene.environment = this.env.texture
-    this.scene.environmentIntensity = 0.92
+    this.scene.environmentIntensity = 0.85
     this.scene.add(new AmbientLight(0xffffff, 0.28))
     const key = new DirectionalLight(new Color(1, 0.965, 0.91), 1.45)
     key.position.set(-0.75, 1.5, 0.35)
@@ -188,7 +200,8 @@ export class Stage {
     key.shadow.normalBias = 0.0004
     this.key = key
     this.scene.add(key, key.target)
-    const ground = new Mesh(new PlaneGeometry(6, 6), new ShadowMaterial({ opacity: 0.3 }))
+    const table = new ShadowMaterial({ opacity: 0.3 }), ground = new Mesh(new PlaneGeometry(6, 6), table)
+    if (!this.soft) this.fall = softGround(table)
     ground.rotation.x = -Math.PI / 2
     ground.receiveShadow = true
     this.scene.add(ground)
@@ -203,8 +216,12 @@ export class Stage {
     c.zoomSpeed = 0.7
     c.rotateSpeed = 0.55
     // The frame being drawn finds out by itself whether another is needed.
-    c.addEventListener('change', () => { if (!this.drawing) this.invalidate() })
-    c.addEventListener('start', () => { this.goal = null; this.spot = ''; this.userMoved = true })
+    c.addEventListener('change', () => {
+      if (!this.drawing) this.invalidate()
+      // A press alone starts nothing: only a camera that a hand has really moved offers the way back.
+      if (this.handed && this.handed.distanceTo(this.camera.position) > 0.004) { this.handed = null; if (!useUi.getState().near) setUi({ near: 'Your own view' }) }
+    })
+    c.addEventListener('start', () => { this.goal = null; this.spot = ''; this.userMoved = true; this.handed = this.camera.position.clone() })
 
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     loader.load(MODULE_URL, (g) => { if (!this.dead) this.begin(g.scene) }, (e) => on.progress(e.total ? e.loaded / e.total : 0), (e) => on.failed(e instanceof Error ? e.message : 'The 3D model could not be loaded.'))
@@ -230,6 +247,8 @@ export class Stage {
     this.scene.add(this.footing = contact(m.bounds))
     const sharp = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
     m.screen.anisotropy = sharp
+    // Drawn by the processor, the extra look-ups would cost more than they show.
+    if (!this.soft) m.roughen(surface(sharp))
     root.traverse((o) => { if (o instanceof Mesh) for (const x of Object.values(o.material as object)) if (x instanceof Texture) x.anisotropy = sharp })
     const panel = this.panel
     // Module outline, sage while browsing.
@@ -244,7 +263,7 @@ export class Stage {
     this.params()
     this.cables(s.project.parts[s.focus].cables, true)
     this.outline(s.module)
-    const turn = () => { m.set('wheel:bend', engine.wheels.bend); m.set('wheel:mod', engine.wheels.mod[state().focus] * 2 - 1); this.invalidate() }
+    const turn = () => { m.set('wheel:bend', engine.wheels.bend); m.set('wheel:mod', engine.wheels.mod * 2 - 1); this.invalidate() }
     const sub = useStore.subscribe
     this.offs.push(
       sub((x) => x.project.parts[x.focus].params, () => this.params()),
@@ -313,9 +332,10 @@ export class Stage {
     // With one layer shown, places on the hidden ones lead to that layer.
     const on = spot === 'panel' || moduleById.has(spot) ? 'panel' : spot === 'keys' ? 'keys' : null
     if (this.alone && (on ? on !== this.alone : spot === 'whole')) spot = `layer:${this.alone}`
-    if (spot === 'whole') { this.userMoved = false; return this.travel(this.view(this.open > 0.5 ? 'inside' : 'instrument'), false) }
+    if (spot === 'whole') { this.userMoved = false; setUi({ near: '' }); return this.travel(this.view(this.open > 0.5 ? 'inside' : 'instrument'), false) }
     if (moduleById.has(spot)) return this.focusModule(spot)
     this.userMoved = true
+    if (!this.alone) setUi({ near: NEAR[spot] ?? '' })
     const layer = this.model.layers.get(spot.slice(6) as LayerId), box = this.alone ? new Box3().setFromObject(this.model.layers.get(this.alone)!) : this.open > 0.5 ? this.model.openBounds : this.model.bounds
     if (spot.startsWith('layer:') && layer) return this.travel(this.frameOn(corners8(new Box3().setFromObject(layer)), new Vector3(-0.62, 0.7, 1).normalize(), 0.8), false)
     if (spot === 'panel') return this.travel(this.panelView(), false)
@@ -327,9 +347,9 @@ export class Stage {
     const at = [[0, 0], [right, 0], [0, y + whiteL], [right, y + whiteL]].map(([px, py]) => new Vector3(px / 1000, py / 1000, 0.01).applyMatrix4(this.pivot('deck').matrixWorld))
     this.travel(this.frameOn(at, new Vector3(0, 1.3, 1).normalize(), 0.94), false)
   }
-  /** Aims and backs away until every point sits inside `fill` of the picture. */
-  private frameOn(points: Vector3[], dir: Vector3, fill: number): View {
-    const ty = Math.tan(MathUtils.degToRad(this.camera.fov / 2)) * fill, tx = ty * this.camera.aspect
+  /** Aims and backs away until every point sits inside `fill` of the picture, or of what is free of it between `top` and `bottom`. */
+  private frameOn(points: Vector3[], dir: Vector3, fill: number, [top, bottom] = [0, 0]): View {
+    const half = Math.tan(MathUtils.degToRad(this.camera.fov / 2)), tx = half * fill * this.camera.aspect, ty = half * fill * (1 - top - bottom)
     const right = new Vector3().crossVectors(new Vector3(0, 1, 0), dir).normalize(), up = new Vector3().crossVectors(dir, right)
     const target = points.reduce((s, p) => s.add(p), new Vector3()).divideScalar(points.length), o = new Vector3()
     let dist = 1
@@ -348,10 +368,12 @@ export class Stage {
       }
       target.addScaledVector(right, ((x0 + x1) / 2) * dist).addScaledVector(up, ((y0 + y1) / 2) * dist)
     }
-    return { target, dir, dist }
+    return { target: target.addScaledVector(up, (top - bottom) * half * dist), dir, dist }
   }
   setMode(mode: Pose, instant = false) {
     this.mode = mode
+    setUi({ near: '' })
+    this.handed = null
     if (!this.model) return
     this.userMoved = false
     this.openGoal = mode === 'inside' ? 1 : 0
@@ -381,6 +403,8 @@ export class Stage {
   }
   resetView() {
     if (!this.model) return
+    this.handed = null
+    setUi({ near: '' })
     if (this.alone) return this.aim('whole')
     this.userMoved = false
     this.travel(this.view(this.mode), false)
@@ -391,7 +415,16 @@ export class Stage {
     const at = (x: number, y: number) => new Vector3(x / 1000, y / 1000, 0.01).applyMatrix4(this.panel.matrixWorld)
     const a = (BODY.panel.rakeDeg * Math.PI) / 180
     this.userMoved = true
-    this.travel(this.frameOn([at(m.x, m.y), at(m.x + m.w, m.y), at(m.x, m.y + m.h), at(m.x + m.w, m.y + m.h)], new Vector3(0, Math.cos(a), Math.sin(a) + 0.12).normalize(), 0.9), false)
+    setUi({ near: m.name })
+    this.travel(this.frameOn([at(m.x, m.y), at(m.x + m.w, m.y), at(m.x, m.y + m.h), at(m.x + m.w, m.y + m.h)], new Vector3(0, Math.cos(a), Math.sin(a) + 0.12).normalize(), 0.92, this.covered()), false)
+  }
+  /** How much of the picture the buttons over it take away, at the top and at the bottom, as shares of its height. */
+  private covered(): [number, number] {
+    const h = this.el.clientHeight, row = this.el.parentElement?.querySelector('.cam')?.getBoundingClientRect()
+    if (!row || !h) return [0, 0]
+    // The way back stands at the top as soon as the camera goes near. It is one button high, however many rows the others need.
+    const button = 52 / h, below = Math.max(0, this.el.getBoundingClientRect().bottom - row.top + 6) / h, most = Math.min(1, 0.45 / (button + below))
+    return [button * most, below * most]
   }
   /** Keyboard and button orbiting, for people who do not drag. */
   nudge(yaw: number, pitch: number, zoom: number) {
@@ -400,6 +433,7 @@ export class Stage {
     const theta = Math.atan2(o.x, o.z) + yaw
     const phi = clamp(Math.acos(clamp(o.y / o.length(), -1, 1)) + pitch, this.controls.minPolarAngle, this.controls.maxPolarAngle)
     this.userMoved = true
+    if (!useUi.getState().near) setUi({ near: 'Your own view' })
     this.travel({ target: this.controls.target.clone(), dir: new Vector3(Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)), dist: d }, false)
   }
   /** Goes round to the connectors, or back to the front. */
@@ -422,9 +456,13 @@ export class Stage {
     c.updateMatrixWorld()
     const b = new Box3(), inv = c.matrixWorld.clone().invert()
     for (const p of corners8(this.openGoal || this.open ? m.openBounds : m.bounds)) b.expandByPoint(p.applyMatrix4(inv))
-    b.expandByScalar(0.02)
+    // Room for the soft edge of the shadow on the table.
+    b.expandByScalar(0.04)
     Object.assign(c, { left: b.min.x, right: b.max.x, bottom: b.min.y, top: b.max.y, near: Math.max(0.05, -b.max.z), far: -b.min.z + 0.6 })
     c.updateProjectionMatrix()
+    this.fall?.caseLow.value.set(m.bounds.min.x, m.bounds.min.z)
+    this.fall?.caseHigh.value.set(m.bounds.max.x, m.bounds.max.z)
+    this.fall?.shadowScale.value.set(1 / (b.max.x - b.min.x), 1 / (b.max.y - b.min.y))
     this.renderer.shadowMap.needsUpdate = true
   }
   /** Where the page itself scrolls, a finger moving up or down over the picture scrolls it, unless it holds a control. */
@@ -798,6 +836,11 @@ export class Stage {
     d.addEventListener('touchstart', grab, { passive: false })
     this.offs.push(() => d.removeEventListener('touchstart', grab))
   }
+  /** Where a place on the panel, in millimetres, is seen in the window. */
+  private onScreen(x: number, y: number) {
+    const r = this.renderer.domElement.getBoundingClientRect(), at = new Vector3(x / 1000, y / 1000, 0.01).applyMatrix4(this.panel.matrixWorld).project(this.camera)
+    return { x: r.left + ((at.x + 1) / 2) * r.width, y: r.top + ((1 - at.y) / 2) * r.height }
+  }
   private ndc(e: { clientX: number; clientY: number }) {
     const r = this.renderer.domElement.getBoundingClientRect()
     return [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2] as const
@@ -837,7 +880,7 @@ export class Stage {
       this.touch(h.id)
       if (p.kind === 'button' || p.kind === 'switch') this.cycle(h.id)
       // A fader only goes up and down, so it is told of no movement to the side.
-      else d.turn = new Turn(e.pointerId, p.kind === 'fader' ? 0 : e.clientX, e.clientY, d.norm, kind(e), isStepped(p) ? p.max - p.min + 1 : 0)
+      else d.turn = new Turn(e.pointerId, p.kind === 'fader' ? 0 : e.clientX, e.clientY, d.norm, kind(e), isStepped(p) ? p.max - p.min + 1 : 0, p.kind === 'fader' || useUi.getState().turn !== 'round' ? undefined : this.onScreen(p.x, p.y))
     } else if (h.kind === 'key') {
       d.note = h.note
       engine.noteOn(source, h.note, strength(h.force))
@@ -847,7 +890,7 @@ export class Stage {
       touchJack(h.dir, h.id)
       this.follow(...this.ndc(e))
     } else if (h.kind === 'step') toggleStep(s.page * 16 + h.index, this.stepPitch())
-    else if (h.kind === 'wheel') d.norm = engine.wheels.mod[s.focus]
+    else if (h.kind === 'wheel') d.norm = engine.wheels.mod
     else if (h.kind === 'deck') this.button(h.id, d)
     if (h.kind === 'step') this.press(`step:${h.index}`, d)
     this.drags.set(e.pointerId, d)
@@ -875,7 +918,7 @@ export class Stage {
     if (id === 'play') void engine.play()
     else if (id === 'stop') engine.stop()
     else if (id === 'record') void engine.record()
-    else if (id.startsWith('part')) setFocus(Number(id.slice(4)))
+    else if (id.startsWith('part')) { const i = Number(id.slice(4)); if (s.project.parts[i]) setFocus(i); else notify('info', `There is no instrument ${LETTERS[i]} yet. The plus sign beside the letters at the top adds one.`) }
     else if (id.startsWith('page')) {
       const page = Number(id.slice(4)), p = s.project.parts[s.focus]
       if (page * 16 < p.patterns[p.active].length) setState({ page })
@@ -907,7 +950,7 @@ export class Stage {
       if (to === null) return
       setParam(p.id, fromNorm(p, to))
       this.touch(p.id)
-      if (e.pointerType === 'touch') { const now = state().project.parts[state().focus].params; showReading({ id: p.id, name: p.name, text: formatValue(p, now[p.id], isTimed(p.id) && now[`${p.module}.sync`] > 0.5), by: spot(e) }) }
+      { const now = state().project.parts[state().focus].params; showReading({ id: p.id, name: p.name, text: formatValue(p, now[p.id], isTimed(p.id) && now[`${p.module}.sync`] > 0.5), by: spot(e) }) }
     } else if (d.hit.kind === 'deck' && (d.hit.id === 'tempo' || d.hit.id === 'swing')) {
       d.norm = clamp(d.norm + ((dx - dy) / 260) * (e.shiftKey ? 0.15 : 1), 0, 1)
       d.x = e.clientX
@@ -958,6 +1001,7 @@ export class Stage {
   }
   dispose() {
     this.dead = true
+    setUi({ near: '' })
     // A hand may still be turning something as the view goes.
     if (this.drags.size) { this.drags.clear(); showReading(null); endGesture() }
     clearTimeout(this.settle)

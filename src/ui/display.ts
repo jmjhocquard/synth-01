@@ -1,5 +1,6 @@
 import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
+import { LETTERS } from '../dsp/score.ts'
 import { moduleById, mustParam, outputById } from '../spec/instrument.ts'
 import { formatValue } from '../spec/values.ts'
 import { state, useStore } from '../state/store.ts'
@@ -52,7 +53,7 @@ export function drawDisplay(g: CanvasRenderingContext2D): number {
     text(moving.name, pad, 50, 58, INK, 'left', w * 0.56)
     text(formatValue(moving, v[moving.id], synced(moving.id, v)), w - pad, 50, 66, TRACE, 'right', w * 0.36)
   } else {
-    text('ABCD'[s.focus], pad, 50, 58, TRACE)
+    text(LETTERS[s.focus], pad, 50, 58, TRACE)
     text(part.name, pad + 62, 50, 58, INK, 'left', w * 0.52)
     if (s.probe) text(outputById.get(s.probe)!.name, w - pad, 50, 46, SAGE, 'right', w * 0.34)
     else {

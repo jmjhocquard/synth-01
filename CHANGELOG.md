@@ -1,5 +1,100 @@
 # Changelog
 
+## 2.3.0 (MK II), 2026-12-26
+
+### Starting and recording
+- The first visit opens an empty project with an electric piano, not a song. Nothing plays until you do. **Hear a demo song** opens one.
+- A new project is still there after a reload, even before its first note. It used to give way to the song from before.
+- Recording over music tells how many other instruments play along. Beside the record button you choose what you hear: all instruments, only this instrument, or only what you play. The notes already there can stay, be replaced from your first note on, or be left alone in favour of a new pattern.
+
+### Instruments
+- A project holds one to eight instruments, A to H, instead of always four. A new one starts with the electric piano alone; the plus sign beside the letters adds more. Songs from before keep their four, and sound the same.
+- In the mixer, every instrument can be named, duplicated with its patterns, moved, and deleted, also while the song plays. Undo takes each of these back.
+- When the order changes, held notes, recording, automation and scenes stay with their instrument.
+- Keys 1 to 8 choose an instrument. The chosen one says that it plays and records.
+- An instrument that is silent costs almost nothing. A warning appears when the device cannot keep up, and says what helps.
+- WAV export of chosen instruments, or of one file for each. In 32-bit these add up to the mix before the limiter.
+- MIDI files with up to eight tracks and 128 bars open, and the names of instruments are kept both ways.
+- Projects with more than four instruments or eight patterns cannot be opened in version 2.2, which says so. All others can.
+
+### Patterns
+- Up to 32 patterns for each instrument, made as they are needed, instead of eight slots.
+- Patterns have names, and can be added, duplicated, moved and deleted. Scenes follow, and Undo takes each of these back.
+- Which pattern is open, which plays, which waits for the bar and which is empty can be told apart without colours.
+
+### Keyboard
+- All 128 notes can be played, with the letters and on every screen. The piano roll shows them all.
+- The range above the keys, C3 to D4 for instance, opens the keyboard on the whole screen: up to two rows, three sizes of keys, and a map of all notes to move along.
+- The keys show the letters that play them. AZERTY, QWERTY and QWERTZ are found out from the browser, the language or the keys you press, and can be chosen. C and V change the velocity, and a button turns playing with letters off.
+
+### Panels
+- On a wide screen, every view is made of panels that can be resized, moved, folded, closed, put together as tabs, floated over the page or made to fill it, with the mouse, a finger or the keyboard alone. The button **Panels** opens any panel in any view, and brings the first layout back.
+- **Studio**, a fifth view for wide screens, has sounds, controls, notes and mixer side by side. Layouts of your own can be saved under a name.
+- In Sequence, the piano roll now stands under the steps without scrolling. Mixer, Automation and Song are beside it as tabs.
+- Moving a layout is never lost: it is kept also when the page is closed at once, and two open tabs do not undo each other's layouts.
+- A tick beside the project's name says that it is saved, where there is no room for the word.
+
+### Sound
+- Turning Drive in the filter, Amount in the distortion, Depth in the chorus and the phaser, Feedback in the phaser, Size in the reverb or Velocity amount in the VCA no longer crackles. These moved in small steps, one for every 32 samples; now they glide.
+- Record no longer starts with four clicks. The count-in is off until you choose one, beside the metronome.
+
+### Knobs, wheels and the 3D view
+- Bend and Mod wheel stand beside the keys as two ribbed wheels wherever there is room. They move from where they are, one finger each, while other fingers play.
+- With Shift, the mouse moves a slider slowly from where it stands. A double click on a slider brings its default back.
+- Knobs have a grooved rim that turns with the value, instead of a cap that shrank like a pushed button. The value stands next to the hand with a mouse too.
+- In Settings, knobs can follow a hand going round them. Shift makes the arrow keys finer, as it does for the mouse, and Page Up and Page Down make bigger steps.
+- Whenever the 3D camera is near something, **Whole instrument** says where it is and brings the full view back. Escape does the same.
+- A module seen from near stands clear of the buttons over the picture, so the names of its jacks can be read.
+
+### Your own recordings
+- The sampler plays what you give it. **Samples**, a new place in the library, keeps recordings on this device: import them, hear them, name, tag and star them, and find out which project uses one before you delete it.
+- An editor for the recordings of an instrument, opened from the Sampler in Shape: a picture to zoom into, start and end, fades, level, fine tune, place, direction, root note, and a loop with a crossfade.
+- One recording over the keys, as a one shot or as a loop; cut into slices, each on a key of its own; or several as a kit, side by side, by turns or by chance. Up to 128 zones for each instrument, also by how hard a key is struck.
+- Slices are found where sounds begin, by the beat, or in equal parts. SYNTH-01 can write the notes that play them, so that a loop follows the tempo.
+- A recording can be made longer or shorter at the same pitch, brought to full level, reversed or cut. That makes a new recording, and the first one stays.
+- Record with the microphone, up to three minutes, with a level, a warning when it is too loud, and a trim before you keep it. The page asks first, and nothing leaves your device.
+- Recordings play cleanly far above their own pitch, where the old sampler added tones that were not in them.
+- Stereo recordings are kept in stereo and played in mono.
+- Audio you imported before plays as it did.
+
+### Audio files
+- Import reads WAV, AIFF, CAF, FLAC, MP3 and Ogg by their content and not by their name, and M4A where the browser can. Of a long file you choose the part you need. A damaged file is refused with its reason and changes nothing.
+- Export writes WAV, AIFF, FLAC or MP3: the mix, chosen instruments, one file for each or all of them in one ZIP file, a single note or chord, a scene, some bars, or a loop that closes without a gap.
+- An export or a performance can go straight into your recordings and be played again, by an instrument there is or by a new one.
+- Choose the sample rate, bits, stereo or mono, how it ends and how loud its peak is. An export can be cancelled at any moment.
+- **Project files bring their recordings.** A project that plays recordings is saved as one ZIP file with all of them, and opens on another device as it was. Sounds of your own do the same. If a recording is missing, SYNTH-01 names it and lets you choose a file for it.
+
+### Fixed
+- A song now sounds the same as its export also after you played by hand. A note that began on a voice you had used took over its place, loudness and pitch for some milliseconds.
+- Chords that share keys, played legato, are recorded with the lengths you held them.
+- A key pressed just as Record lights up is written at the start, not where the last song stopped.
+- Recording ends with a song that ends, and when the scenes begin to play.
+- Undo of one instrument's knob no longer puts another one back into the middle of a glide to a snapshot.
+- After choosing a shorter pattern, the step grid shows its steps and not an empty page.
+- The pitch comes back when a MIDI keyboard is unplugged while its wheel is bent.
+- Save and Save a copy no longer make an extra copy when only another tab has changed the project.
+- Opening a MIDI file says when notes longer than four bars were cut.
+- With the keyboard, the focus stays near a button that disappears when you press it, and Tab stays inside an open menu.
+
+### The 3D instrument
+- Its surfaces are no longer the same at every point. Moulded parts have a fine grain, keys and paint have the uneven polish that hands leave, and the nuts of the jacks show the rings of the lathe.
+- The room it stands in has narrow bright lights, so metal looks like metal and not like grey plastic.
+- The back is made of two sheets with a joint between them, and carries a rating plate.
+- The shadow on the table is sharp at the case and softens the further it falls.
+
+### Library
+- One library with nine places, each a press away from the others: sounds, samples, phrases, rhythms, motion, songs, projects, new and lessons.
+- 24 phrases and 17 rhythms, drawn from their notes, to add to a pattern, to replace it or to put in an empty one. Each says beforehand what it would change, and Undo takes it back.
+- Twelve ready movements for filter, loudness, space and stereo. They say what they replace.
+- Four sets of instruments ready to play, without notes, and a soft drum kit.
+- 25 sounds have clearer names. Projects and searches with the old names still find them.
+- The songs are closer to each other in loudness.
+
+### Look
+- The modules use the room they have: envelopes grow beside the filter, the dark editors fill their panels, and the names of the four stages stand on end at the side.
+- Keys under a module are taller on upright phones and tablets.
+- With the high-contrast colours of the system, the wheels, the lines between panels and the keys of the piano roll can be seen.
+
 ## 2.2.1 (MK II), 2026-12-26
 
 The first version of 2.2 on the public site, with everything listed under 2.2.0. The tag `v2.2.0` stands on the commit of its own preview, for which GitHub Pages keeps serving the preview's files, so that version was never online. The instrument is the same; the publishing workflow now refuses such a tag, and one test leaves a busy machine more time.

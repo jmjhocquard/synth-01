@@ -2,7 +2,9 @@ import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { encodeWav } from '../../src/audio/wav.ts'
 import { parseMidi, toMidi } from '../../src/music/midi.ts'
+import { readMidi } from '../../src/music/midifile.ts'
 import { CHORDS, SCALES, type ScaleId, inScale, noteName, snap, voicing } from '../../src/music/theory.ts'
+import { four } from '../four.ts'
 import { ProjectError, newProject, parsePatch, parseProject, patchJson } from '../../src/project/schema.ts'
 
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength)
@@ -41,7 +43,7 @@ describe('note numbers in a file', () => {
 })
 describe('MIDI files', () => {
   it('writes note pairs at the right ticks with tempo and swing', () => {
-    const p = newProject('Test')
+    const p = four('Test')
     p.tempo = 100
     p.parts[1].patterns = [{ length: 16, lanes: [], notes: [{ id: 1, start: 0, length: 1, pitch: 60, velocity: 1, accent: false, probability: 1 }, { id: 2, start: 4, length: 2, pitch: 64, velocity: 0.5, accent: false, probability: 1 }] }]
     const b = toMidi(p), v = view(b)
@@ -68,6 +70,13 @@ describe('MIDI files', () => {
     expect(tracks).toBe(v.getUint16(10))
     expect(tempo).toBe(600000)
     expect(notes).toEqual([[0, 0x91, 60, 127], [119, 0x81, 60, 0], [480, 0x91, 64, 64], [719, 0x81, 64, 0]])
+  })
+  it('late notes of an odd pattern stay in their pass under swing, as they are played', () => {
+    const p = newProject()
+    p.swing = 0.75
+    p.parts[0].patterns = [{ length: 5, lanes: [], notes: [{ id: 1, start: 4.75, length: 0.1, pitch: 60, velocity: 1, accent: false, probability: 1 }] }]
+    const [{ notes }] = readMidi(toMidi(p)).tracks.filter((t) => t.notes.length)
+    expect(notes.map((n) => n.start < 5 && n.start > 4.9)).toEqual([true])
   })
   it('writes every strike of a repeated note', () => {
     const p = newProject('Roll')
@@ -104,13 +113,13 @@ describe('music theory', () => {
 })
 describe('project files', () => {
   it('upgrades version 1 files', () => {
-    const { notes: _n, loopSong: _l, metronome: _m, ...old } = JSON.parse(JSON.stringify(newProject('Old')))
+    const { notes: _n, loopSong: _l, metronome: _m, ...old } = JSON.parse(JSON.stringify(four('Old')))
     old.version = 1
     old.swing = 0.5
     old.parts[0].cables = [{ id: 'a', from: 'lfo1.out', to: 'filter.cv', color: 1 }]
     for (const p of old.parts) { delete p.sampleKey; delete p.sampleName }
     const p = parseProject(old)
-    expect([p.version, p.swing, p.loopSong]).toEqual([2, 0.625, true])
+    expect([p.version, p.swing, p.loopSong]).toEqual([3, 0.625, true])
     expect(p.parts[0].cables[0].amount).toBe(1)
   })
   it('refuses damaged, foreign and newer files with a clear message', () => {

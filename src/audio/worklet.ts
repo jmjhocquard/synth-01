@@ -1,11 +1,10 @@
 /// <reference types="@types/audioworklet" />
 import { BLOCK } from '../dsp/math.ts'
 import { Rack } from '../dsp/rack.ts'
-import type { Score } from '../dsp/score.ts'
-import { PARTS } from '../dsp/score.ts'
+import { MAX_PARTS, type Score, slotOf } from '../dsp/score.ts'
 import { warmTables } from '../dsp/tables.ts'
 import { OUTPUTS, PARAMS } from '../spec/instrument.ts'
-import { type FromKernel, TELE, type ToKernel } from './protocol.ts'
+import { type FromKernel, TELE, type ToKernel, fill } from './protocol.ts'
 
 const TELE_SIZE = TELE.params + PARAMS.length
 const CAPTURE = 8192
@@ -28,7 +27,7 @@ class Synth01 extends AudioWorkletProcessor {
   constructor(o?: AudioWorkletNodeOptions) {
     super()
     warmTables()
-    this.rack = new Rack(sampleRate, (o!.processorOptions as { score: Score }).score)
+    this.rack = new Rack(sampleRate, (o!.processorOptions as { score: Score }).score, MAX_PARTS)
     for (let i = 0; i < 4; i++) this.pool.push(new Float32Array(TELE_SIZE))
     const perf = (globalThis as { performance?: { now(): number } }).performance
     // Safari and Firefox have no clock finer than Date here; averaged over a second it is still fair.
@@ -45,11 +44,16 @@ class Synth01 extends AudioWorkletProcessor {
     const r = this.rack
     switch (m.t) {
       case 'score': r.setScore(m.score, m.instant); break
-      case 'arrange': r.setArrangement(m.score); break
+      case 'arrange': r.setArrangement(fill(m.score, r.score)); break
       case 'cue': r.setCue(m.cue); break
       case 'cables': r.parts[m.part].setCables(m); break
       case 'param': r.parts[m.part].setParam(m.index, m.value); break
       case 'sample': r.setSample(m.part, this.sampleOf(m)); break
+      case 'sounds':
+        if (m.drop) r.dropSounds(m.drop)
+        if (m.add) r.addSounds(m.add)
+        break
+      case 'zones': r.setZones(m.part, m.zones); break
       case 'swap': r.swap(m.part, m); break
       case 'on': r.liveOn(m.part, m.note, m.vel); break
       case 'off': r.liveOff(m.part, m.note); break
@@ -66,6 +70,7 @@ class Synth01 extends AudioWorkletProcessor {
       case 'mute': r.muted = m.on; break
       case 'preview': r.preview.start(m.job); break
       case 'previewSample': r.preview.setSample(m.id, this.sampleOf(m)); break
+      case 'previewZones': r.previewZones(m.id, m.zones); break
       case 'previewLevel': r.preview.setLevel(m.level); break
       case 'previewStop': r.preview.stop(); break
       case 'focus': r.focus = m.part; r.parts[m.part].peaks.fill(0); break
@@ -134,9 +139,11 @@ class Synth01 extends AudioWorkletProcessor {
     b[TELE.allVoices] = r.parts.reduce((n, p) => n + p.voiceCount, r.preview.part.voiceCount)
     b[TELE.held] = r.parts.reduce((n, p) => n + p.heldCount, 0)
     b[TELE.preview] = r.preview.id
+    f.reads(b, TELE.zone)
     r.peak.fill(0)
     r.limiter.reduction = 1
-    for (let i = 0; i < PARTS; i++) { b[TELE.parts + i] = r.partPeak[i]; r.partPeak[i] = 0 }
+    for (let k = 0; k < MAX_PARTS; k++) b[TELE.parts + k] = k < r.score.parts.length ? r.partPeak[slotOf(r.score, k)] : 0
+    r.partPeak.fill(0)
     for (let i = 0; i < OUTPUTS.length; i++) { b[TELE.jacks + i] = f.peaks[i]; f.peaks[i] = 0 }
     for (let i = 0; i < PARAMS.length; i++) b[TELE.params + i] = f.value(i)
     this.send({ t: 'tele', buf: b }, [b.buffer])

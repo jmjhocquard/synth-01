@@ -1,14 +1,14 @@
 import Dexie, { type Table } from 'dexie'
 import type { SampleData } from '../dsp/voice.ts'
-import { type Patch, type Project, ProjectError, parseProject } from '../project/schema.ts'
+import { type Patch, type Project, ProjectError, type Stored, parseProject, toFile } from '../project/schema.ts'
 
-export interface ProjectRow { id: string; name: string; updated: number; data: Project }
+export interface ProjectRow { id: string; name: string; updated: number; data: Stored }
 export interface PatchRow { id: string; name: string; updated: number; data: Patch }
 export interface SampleRow { key: string; name: string; rate: number; root: number; data: ArrayBuffer }
 interface Setting { key: string; value: unknown }
 
 /** A preview stands beside the release on the same site. It keeps its own things, so that trying it changes nothing in the release. */
-const HOME = /\/mk2\//.test(globalThis.location?.pathname ?? '') ? 'synth-01-preview' : 'synth-01'
+export const HOME = /\/mk2\//.test(globalThis.location?.pathname ?? '') ? 'synth-01-preview' : 'synth-01'
 
 class Db extends Dexie {
   projects!: Table<ProjectRow, string>
@@ -24,20 +24,31 @@ export const db = new Db()
 
 /** Stamp of the last version this tab read or wrote, per project. */
 const seen = new Map<string, number>()
+/** Each project as it was last written or read here. Projects are never changed in place, so the same one again has nothing new in it. */
+const stored = new Map<string, Project>()
 let lastStamp = 0
 const stamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1))
 
-/** Saves, or forks when another tab saved the same project since we opened it. Returns the id used. */
+/**
+ * Saves, or forks when another tab saved the same project since we opened it. Returns the id used. What was not changed
+ * here since the last time is not written again, as long as the project is still there.
+ */
 export async function saveProject(id: string | null, data: Project): Promise<{ id: string; name: string; forked: boolean }> {
   return db.transaction('rw', db.projects, db.settings, async () => {
     const row = id ? await db.projects.get(id) : undefined
+    if (row && stored.get(row.id) === data) {
+      // It is still the one to open at the next start.
+      await db.settings.put({ key: 'last', value: row.id })
+      return { id: row.id, name: data.name, forked: false }
+    }
     const forked = !!row && row.updated !== (seen.get(row.id) ?? row.updated)
     const use = !id || forked ? crypto.randomUUID() : id
     const updated = stamp()
     const next = forked ? { ...data, name: `${data.name} (this tab)`.slice(0, 80) } : data
-    await db.projects.put({ id: use, name: next.name, updated, data: next })
+    await db.projects.put({ id: use, name: next.name, updated, data: toFile(next) })
     await db.settings.put({ key: 'last', value: use })
     seen.set(use, updated)
+    stored.set(use, data)
     return { id: use, name: next.name, forked }
   })
 }
@@ -63,7 +74,7 @@ export function freshName(name: string, taken: readonly string[]): string {
 /** Adds sounds to the ones on this device. One that is there already, by name and content, is left out; another of the same name gets a number. */
 export async function addSounds(sounds: readonly Patch[], taken: readonly string[] = []): Promise<number> {
   return db.transaction('rw', db.patches, async () => {
-    const rows = await db.patches.toArray(), names = [...taken, ...rows.map((r) => r.name)], print = (p: Patch) => JSON.stringify([Object.entries(p.params).sort(), p.cables.map((c) => [c.from, c.to, c.amount])])
+    const rows = await db.patches.toArray(), names = [...taken, ...rows.map((r) => r.name)], print = (p: Patch) => JSON.stringify([Object.entries(p.params).sort(), p.cables.map((c) => [c.from, c.to, c.amount]), ...(p.sampling ? [p.sampling.pick, p.sampling.zones.map((z) => Object.entries(z).sort())] : p.sampleKey ? [p.sampleKey] : [])])
     const own = (p: Patch, name: string) => `${name.replace(/ \d+$/, '').slice(0, 36)}${print(p)}`
     // Also under the number it was given when it came in before.
     const have = new Set(rows.map((r) => own(r.data, r.name)))
@@ -78,13 +89,22 @@ export async function addSounds(sounds: readonly Patch[], taken: readonly string
     return n
   })
 }
-/** Deletes a project and any imported audio that no other project and no saved sound uses. `open` is the one on screen, which may not be saved yet. */
+/** Whether another tab of this app is open. Where browsers do not say, there may be one. */
+async function company(): Promise<boolean> {
+  const held = (await globalThis.navigator?.locks?.query().catch(() => null))?.held
+  return !held || held.filter((l) => l.name === HOME).length > 1
+}
+/**
+ * Deletes a project and any imported audio that no other project and no saved sound uses. `open` is the one on screen, which may not be saved yet.
+ * Another tab may have the deleted project open and save it again, so the audio then stays until tidySamples finds this tab alone.
+ */
 export async function deleteProject(id: string, open: Project) {
+  const shared = await company()
   await db.transaction('rw', db.projects, db.samples, db.patches, async () => {
-    const keys = (p?: Project) => (p?.parts ?? []).flatMap((x) => [x.sampleKey, ...(x.snaps ?? []).map((s) => s.sampleKey)].flatMap((k) => k ?? []))
+    const keys = (p?: Pick<Project, 'parts'>) => (p?.parts ?? []).flatMap((x) => [x.sampleKey, ...(x.snaps ?? []).map((s) => s.sampleKey)].flatMap((k) => k ?? []))
     const mine = new Set(keys((await db.projects.get(id))?.data))
     await db.projects.delete(id)
-    if (!mine.size) return
+    if (!mine.size || shared) return
     await db.projects.each((r) => { for (const k of keys(r.data)) mine.delete(k) })
     await db.patches.each((r) => { if (r.data?.sampleKey) mine.delete(r.data.sampleKey) })
     for (const k of keys(open)) mine.delete(k)
@@ -120,7 +140,7 @@ let note = ''
 export function keepUnsaved(id: string | null, data: Project): boolean {
   const key = note || `${NOTE}${crypto.randomUUID()}`
   try {
-    localStorage.setItem(key, JSON.stringify({ id, base: id ? seen.get(id) : undefined, data }))
+    localStorage.setItem(key, JSON.stringify({ id, base: id ? seen.get(id) : undefined, data: toFile(data) }))
     note = key
     return true
   } catch { return false }
@@ -145,7 +165,7 @@ export async function restoreUnsaved(): Promise<void> {
         if (row && JSON.stringify(row.data) === JSON.stringify(data)) return
         const other = !!row && row.updated !== base, use = row && !other ? row.id : crypto.randomUUID()
         const next = other ? { ...project, name: `${project.name} (unsaved)`.slice(0, 80) } : project
-        await db.projects.put({ id: use, name: next.name, updated: stamp(), data: next })
+        await db.projects.put({ id: use, name: next.name, updated: stamp(), data: toFile(next) })
         await db.settings.put({ key: 'last', value: use })
       })
     } catch (e) {
@@ -159,7 +179,9 @@ export async function openStored(id: string): Promise<Project | null> {
   const row = await db.projects.get(id)
   if (!row) return null
   seen.set(id, row.updated)
-  return parseProject(row.data)
+  const project = parseProject(row.data)
+  stored.set(id, project)
+  return project
 }
 export async function lastProject(): Promise<{ id: string; project: Project } | null> {
   const id = (await db.settings.get('last'))?.value
@@ -167,6 +189,8 @@ export async function lastProject(): Promise<{ id: string; project: Project } | 
   const project = await openStored(id)
   return project ? { id, project } : null
 }
+/** The project on the screen is new and not kept yet, so the one before it must not come back in its place. */
+export const forgetLast = () => db.settings.delete('last')
 export async function getSetting<T>(key: string): Promise<T | undefined> {
   return (await db.settings.get(key))?.value as T | undefined
 }

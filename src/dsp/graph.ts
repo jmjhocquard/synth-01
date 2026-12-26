@@ -15,6 +15,8 @@ export interface Graph {
   edges: Edge[]
   /** The patch does not fall silent by itself when a key is lifted: something reaches the effects past the amplifier, or holds it open. */
   open: boolean
+  /** Effects feed each other in a circle, so what is left in them may grow again by itself. */
+  loop: boolean
 }
 
 export const MODULE_INDEX = new Map(MODULES.map((m, i) => [m.id, i]))
@@ -61,7 +63,7 @@ export function compile(cables: readonly Cable[]): Graph {
   }
   visit(MODULE_INDEX.get('master')!)
   for (let m = 0; m < MODULES.length; m++) if (state[m] === 0) visit(m)
-  return { order, edges, open: isOpen(edges) }
+  return { order, edges, open: isOpen(edges), loop: edges.some((e, i) => e.feedback && !isVoice[MODULE_OF_OUTPUT[e.src]] && !isVoice[MODULE_OF_INPUT[i]]) }
 }
 /** A voice closes by itself when all it sends out comes from the amplifier, opened by an envelope that follows the key. */
 function isOpen(edges: readonly Edge[]) {

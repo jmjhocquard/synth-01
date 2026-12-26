@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { newProject } from '../../src/project/schema.ts'
+import { four } from '../four.ts'
 import { db, lastProject, loadSample, openStored, saveProject, storeSample } from '../../src/state/db.ts'
 import { addNote, choosePattern, editPattern, endGesture, openProject, part, pattern, plug, redo, setFocus, setLane, setParam, setPatternLength, setState, state, toggleStep, touchJack, undo, unplug } from '../../src/state/store.ts'
 
-beforeEach(() => openProject(newProject('T'), null))
+beforeEach(() => openProject(four('T'), null))
 describe('editing', () => {
   it('folds one knob turn into one undo step and restores it exactly', () => {
     const before = state().project
@@ -75,15 +75,15 @@ describe('patterns', () => {
 })
 describe('storage', () => {
   it('saves, reopens and remembers the last project', async () => {
-    const { id } = await saveProject(null, newProject('Kept'))
+    const { id } = await saveProject(null, four('Kept'))
     expect((await lastProject())?.project.name).toBe('Kept')
     expect((await openStored(id))?.name).toBe('Kept')
   })
   it('forks instead of overwriting another tab', async () => {
-    const { id } = await saveProject(null, newProject('Shared'))
+    const { id } = await saveProject(null, four('Shared'))
     const row = (await db.projects.get(id))!
     await db.projects.put({ ...row, updated: row.updated + 50, data: { ...row.data, name: 'Theirs' } })
-    const r = await saveProject(id, newProject('Mine'))
+    const r = await saveProject(id, four('Mine'))
     expect(r.forked).toBe(true)
     expect((await db.projects.get(id))?.data.name).toBe('Theirs')
     expect((await db.projects.get(r.id))?.name).toBe('Mine (this tab)')

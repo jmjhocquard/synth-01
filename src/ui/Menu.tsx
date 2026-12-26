@@ -6,22 +6,27 @@ import { Blueprint } from '@phosphor-icons/react/dist/csr/Blueprint'
 import { Cube } from '@phosphor-icons/react/dist/csr/Cube'
 import { Ear } from '@phosphor-icons/react/dist/csr/Ear'
 import { Export } from '@phosphor-icons/react/dist/csr/Export'
+import { FileAudio } from '@phosphor-icons/react/dist/csr/FileAudio'
 import { FilePlus } from '@phosphor-icons/react/dist/csr/FilePlus'
 import { FloppyDisk } from '@phosphor-icons/react/dist/csr/FloppyDisk'
 import { FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen'
 import { Gear } from '@phosphor-icons/react/dist/csr/Gear'
+import { GraduationCap } from '@phosphor-icons/react/dist/csr/GraduationCap'
 import { List } from '@phosphor-icons/react/dist/csr/List'
 import { MusicNotes } from '@phosphor-icons/react/dist/csr/MusicNotes'
+import { PianoKeys } from '@phosphor-icons/react/dist/csr/PianoKeys'
 import { Question } from '@phosphor-icons/react/dist/csr/Question'
+import { WaveSine } from '@phosphor-icons/react/dist/csr/WaveSine'
 import { Waveform } from '@phosphor-icons/react/dist/csr/Waveform'
 import { X } from '@phosphor-icons/react/dist/csr/X'
 import { useId, useRef, useSyncExternalStore } from 'react'
 import { version } from '../../package.json'
-import { newProject } from '../project/schema.ts'
-import { saveNow } from '../state/engine.ts'
+import { starter } from '../content/demos.ts'
+import { mayLeave, saveNow } from '../state/engine.ts'
 import { edit, openProject, redo, say, state, useStore } from '../state/store.ts'
 import { Slide } from './parts.tsx'
 import { Panic } from './Transport.tsx'
+import { round } from './focus.ts'
 import { openDialog, setSkin, setUi, SKINS, useNarrow, useUi } from './ui.ts'
 
 const REPO = 'https://github.com/jmjhocquard/synth-01'
@@ -33,8 +38,7 @@ export function Skins() {
 }
 /** Leaves the open project once it is safe on this device, or once the player accepts losing the latest changes. */
 export async function away(go: () => void | Promise<void>) {
-  if (state().saved !== 'clean' && !(await saveNow()) && !confirm('This project could not be saved, so leaving it loses its latest changes. To keep them, press Cancel and use Export, Project file. Leave anyway?')) return
-  await go()
+  if (await mayLeave()) await go()
 }
 const onFull = (f: () => void) => { document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }
 /** Everything that is needed now and then, in a drawer at the side of the instrument. */
@@ -44,6 +48,7 @@ export function Menu() {
   const item = (Icon: typeof X, text: string, f: () => void, keys?: string, off?: boolean) => <button type="button" disabled={off} aria-label={text} onClick={go(f)}><Icon size={20} /><span>{text}</span>{keys && !narrow && <small aria-hidden="true">{keys}</small>}</button>
   const link = (text: string, href: string) => <a href={href} target="_blank" rel="noreferrer"><ArrowSquareOut size={20} /><span>{text}</span></a>
   const step = (e: React.KeyboardEvent) => {
+    round(e, box.current!)
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' || (e.target as HTMLElement).matches('input')) return
     e.preventDefault()
     const all = [...box.current!.querySelectorAll<HTMLElement>('button:not(:disabled), a, input:checked')], i = all.indexOf(e.target as HTMLElement)
@@ -51,19 +56,23 @@ export function Menu() {
   }
   return <>
     <button type="button" className="icon burger" aria-label="Menu" title="Menu" popoverTarget={id}><List size={22} /></button>
-    <div id={id} ref={box} popover="auto" className="menu" role="group" aria-label="Menu" onKeyDown={step}>
+    <div id={id} ref={box} popover="auto" className="menu" role="group" aria-label="Menu" onKeyDown={step} onToggle={(e) => { if (e.newState === 'open') box.current!.querySelector('button')!.focus() }}>
       <div className="menu-top"><button type="button" className="icon" aria-label="Close menu" onClick={go(() => {})}><X size={20} /></button><b>SYNTH-01</b>{narrow && <Panic />}</div>
       {narrow && <div className="menu-vol"><Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} /></div>}
       <section><h2>Song</h2>
-        {item(FilePlus, 'New song', () => void away(() => openProject(newProject(), null)))}
+        {item(FilePlus, 'New project', () => void away(() => openProject(starter(), null)))}
         {item(FolderOpen, 'Projects', () => openDialog('projects'))}
-        {item(MusicNotes, 'Songs, phrases and lessons', () => openDialog('explore'))}
         {item(FloppyDisk, 'Save now', () => void saveNow().then(() => { if (state().saved === 'clean') say('Saved') }), 'Ctrl S')}
         {item(Export, 'Export and record', () => openDialog('export'))}
         {narrow && item(ArrowClockwise, 'Redo', redo, undefined, !future)}
       </section>
-      <section><h2>Sounds</h2>
+      <section><h2>Library</h2>
         {item(Waveform, 'Sound library', () => openDialog('presets'))}
+        {item(FileAudio, 'Samples', () => setUi({ dialog: 'explore', explore: 'samples' }))}
+        {item(PianoKeys, 'Phrases and rhythms', () => setUi({ dialog: 'explore', explore: 'phrases' }))}
+        {item(WaveSine, 'Motion', () => setUi({ dialog: 'explore', explore: 'motion' }))}
+        {item(MusicNotes, 'Songs', () => setUi({ dialog: 'explore', explore: 'songs' }))}
+        {item(GraduationCap, 'Lessons', () => setUi({ dialog: 'explore', explore: 'lessons' }))}
         {item(FloppyDisk, 'Save this sound', () => openDialog('save'))}
       </section>
       <section><h2>Display</h2>

@@ -4,9 +4,8 @@ import type { SampleData } from '../dsp/voice.ts'
 import { PARAMS } from '../spec/instrument.ts'
 import { type AudioState, Life } from './life.ts'
 import { type FromKernel, TELE, type ToKernel } from './protocol.ts'
-import type { RenderJob } from './render.ts'
-import type { WavFormat } from './wav.ts'
-import type { Job, Reply } from './worker.ts'
+import { type RenderJob, buffersOf } from './render.ts'
+import type { Job, Polish, Reply, Shape, Sound } from './worker.ts'
 import workletUrl from './worklet.ts?worker&url'
 
 /** Reading outputLatency in Firefox can deadlock the whole tab while an AudioWorklet starts, so a typical value stands in for it. */
@@ -20,11 +19,9 @@ type JobBody = Job extends infer J ? (J extends { id: number } ? Omit<J, 'id'> :
 
 /** A live recording in the pieces the audio thread sent. */
 export interface Take { l: Float32Array[]; r: Float32Array[]; rate: number }
-export interface Rendered {
-  bytes: Uint8Array<ArrayBuffer>
-  seconds: number
-  peak: number
-}
+export type { Shape, Sound }
+/** Finished sound, one or two channels, at hand or put aside until it is needed. */
+export type Rendered = Sound & ({ data: Float32Array<ArrayBuffer>[]; aside?: undefined } | { aside: Blob[]; data?: undefined })
 
 /** One background thread and the jobs waiting on it. */
 class Crew {
@@ -76,6 +73,8 @@ class AudioHost {
   /** Latest telemetry. Read it inside a frame; it is replaced, never mutated. */
   tele: Float32Array = new Float32Array(TELE.params + PARAMS.length)
   teleAt = 0
+  /** Where a song that was just started begins, until the engine reports that it runs. Its last report still names the place where the one before stopped. */
+  private begins: number | null = null
   teleCount = 0
   scope: AnalyserNode | null = null
   probe: AnalyserNode | null = null
@@ -84,6 +83,8 @@ class AudioHost {
   onEnded: () => void = () => {}
   onPreviewed: (id: number) => void = () => {}
   private node: AudioWorkletNode | null = null
+  /** A recording that is listened to as it is, beside the instrument. */
+  private ear: { node: AudioBufferSourceNode; gain: GainNode; from: number; frames: number; loop: boolean; speed: number; at: number } | null = null
   private watchers = new Set<() => void>()
   private frames = new Set<() => void>()
   /** Samples and live recordings. Never cancelled, so stopping an export cannot lose a take. */
@@ -158,6 +159,7 @@ class AudioHost {
     node.connect(this.probe, 1)
   }
   private close() {
+    this.hush()
     this.node = this.scope = this.probe = this.bus = null
     this.teleCount = 0
     this.tele = new Float32Array(TELE.params + PARAMS.length)
@@ -197,14 +199,59 @@ class AudioHost {
     this.life.note(`test sound measured ${top.toFixed(3)} on the output bus`)
     return top
   }
-  send(m: ToKernel) {
-    this.node?.port.postMessage(m)
+  /**
+   * Plays a stretch of a recording as it is, past the instrument and its effects, so it is in no recording and no export. Needs a running
+   * context. A new one takes the place of the last; `ended` is only called for one that came to its end by itself.
+   */
+  listen(data: readonly Float32Array[], rate: number, o: { from: number; to: number; loop?: boolean; level: number }, ended: () => void): boolean {
+    this.hush()
+    const ctx = this.ctx, from = Math.max(0, Math.round(o.from)), to = Math.min(data[0]?.length ?? 0, Math.round(o.to)), n = to - from
+    if (!ctx || !this.bus || n < 1) return false
+    // Browsers must take buffers from 8 to 96 kHz. Others are played as one of those, at the speed that makes up for it.
+    const as = Math.min(96000, Math.max(8000, rate)), buffer = new AudioBuffer({ length: n, numberOfChannels: Math.min(2, data.length), sampleRate: as })
+    for (let c = 0; c < buffer.numberOfChannels; c++) buffer.getChannelData(c).set(data[c].subarray(from, to))
+    const node = new AudioBufferSourceNode(ctx, { buffer, loop: !!o.loop, playbackRate: rate / as }), gain = new GainNode(ctx, { gain: 0 }), t = ctx.currentTime + 0.01
+    // A stretch may begin and end anywhere in a wave: two milliseconds keep that from clicking.
+    gain.gain.setValueAtTime(0, t)
+    gain.gain.linearRampToValueAtTime(o.level, t + 0.002)
+    if (!o.loop && n / rate > 0.004) { gain.gain.setValueAtTime(o.level, t + n / rate - 0.002); gain.gain.linearRampToValueAtTime(0, t + n / rate) }
+    node.connect(gain).connect(this.bus)
+    const ear = { node, gain, from, frames: n, loop: !!o.loop, speed: rate, at: t }
+    node.onended = () => { gain.disconnect(); if (this.ear === ear) { this.ear = null; ended() } }
+    this.ear = ear
+    node.start(t)
+    return true
+  }
+  /** Ends it within some milliseconds. */
+  hush() {
+    const e = this.ear
+    this.ear = null
+    if (!e) return
+    const t = e.gain.context.currentTime
+    try {
+      e.gain.gain.cancelScheduledValues(t)
+      e.gain.gain.setTargetAtTime(0, t, 0.004)
+      e.node.stop(t + 0.03)
+    } catch { e.gain.disconnect() }
+  }
+  /** The frame of the recording that is heard at this moment, or -1. */
+  listening(): number {
+    const e = this.ear
+    if (!e || !this.ctx) return -1
+    const n = Math.max(0, (this.ctx.currentTime - this.latency - e.at) * e.speed)
+    return e.from + (e.loop ? n % e.frames : Math.min(n, e.frames))
+  }
+  send(m: ToKernel, transfer: Transferable[] = []) {
+    if (m.t === 'play' && m.from !== null && !this.tele[TELE.playing]) this.begins = m.from - m.countIn
+    if (m.t === 'stop') this.begins = null
+    this.node?.port.postMessage(m, transfer)
   }
   private receive(m: FromKernel) {
     if (m.t === 'tele') {
       const old = this.tele
       this.tele = m.buf
       this.teleAt = performance.now()
+      if (m.buf[TELE.playing]) this.begins = null
       if (this.teleCount++ > 0) this.node?.port.postMessage({ t: 'recycle', buf: old } satisfies ToKernel, [old.buffer])
       for (const f of this.frames) f()
     } else if (m.t === 'ended') this.onEnded()
@@ -225,7 +272,7 @@ class AudioHost {
   /** Song position the listener hears now, in sixteenths. */
   position(tempo: number): number {
     const b = this.tele
-    if (!b[TELE.playing]) return b[TELE.pos]
+    if (!b[TELE.playing]) return this.begins ?? b[TELE.pos]
     const ahead = (performance.now() - this.teleAt) / 1000 - this.latency
     return b[TELE.countIn] > 0 ? b[TELE.pos] - b[TELE.countIn] : Math.max(0, b[TELE.pos] + Math.min(0.1, ahead) * (tempo / 15))
   }
@@ -268,15 +315,30 @@ class AudioHost {
     }
     return p
   }
-  async render(job: RenderJob, bits: WavFormat, progress?: (f: number) => void): Promise<Rendered> {
-    const r = await this.renderer.run({ t: 'wav', job, bits }, progress)
-    if (r.t !== 'wav') throw new Error('Unexpected reply')
+  async render(job: RenderJob, shape: Shape, progress?: (f: number) => void): Promise<Rendered> {
+    const r = await this.renderer.run({ t: 'render', job, shape }, progress, buffersOf(job))
+    if (r.t === 'sound') return { ...r.sound, data: r.data }
+    if (r.t === 'aside') return { ...r.sound, aside: r.aside }
+    throw new Error('Unexpected reply')
+  }
+  /** Joins the pieces of a live recording and puts it aside. `t` is empty afterwards. */
+  async gather(t: Take): Promise<Sound & { aside: Blob[] }> {
+    const l = t.l as Float32Array<ArrayBuffer>[], right = t.r as Float32Array<ArrayBuffer>[]
+    const r = await this.helper.run({ t: 'take', l, r: right, rate: t.rate }, undefined, [...l, ...right].map((x) => x.buffer))
+    if (r.t !== 'aside') throw new Error('Unexpected reply')
+    return { ...r.sound, aside: r.aside }
+  }
+  /** Takes up again what was put aside: as long as `frames`, as loud as wanted, in one channel or two. `keep` is for recordings, which no cancelled export may end. */
+  async polish(aside: Blob[], o: Polish, keep = false): Promise<{ data: Float32Array<ArrayBuffer>[]; gain: number }> {
+    const r = await (keep ? this.helper : this.renderer).run({ t: 'polish', aside, ...o })
+    if (r.t !== 'polished') throw new Error('Unexpected reply')
     return r
   }
-  async encode(t: Take, bits: WavFormat): Promise<Rendered> {
-    const x = await this.helper.run({ t: 'encode', ...t, bits }, undefined, [...t.l, ...t.r].map((x) => x.buffer))
-    if (x.t !== 'wav') throw new Error('Unexpected reply')
-    return x
+  /** Turns the bytes of a file into a Blob with its checksum, for an archive. */
+  async seal(bytes: Uint8Array<ArrayBuffer>, type: string): Promise<{ blob: Blob; sum: number }> {
+    const r = await this.renderer.run({ t: 'seal', bytes, type }, undefined, [bytes.buffer])
+    if (r.t !== 'sealed') throw new Error('Unexpected reply')
+    return r
   }
 }
 export const host = new AudioHost()

@@ -10,30 +10,46 @@ SYNTH-01 is a synthesizer in a web page. Open it, press **Turn on sound**, and p
 4. After a call, or after another app has used the sound, press **Turn on sound** or **Start again**. A song that was playing is paused; press **Play** to go on.
 5. **Technical details** has a report you can copy when you ask for help. The page never sends it anywhere.
 
-## The four views
+## The views
 | View | For |
 |---|---|
 | **Perform** | Playing: choose a sound, turn its four quick controls, play keys or pads. The 3D instrument is here. |
 | **Shape** | Every control of the sound, from source to effects. Pictures show what the controls do. |
 | **Patch** | Cables between modules, as a diagram or as a list. |
 | **Sequence** | Steps, piano roll, automation, scenes and the mixer. |
+| **Studio** | On a wide screen, all of it together: sounds, controls, notes and mixer side by side. |
 
-The four parts **A to D** are four complete instruments, each with its own sound, patterns, level and pan. On a phone, Play and the four views are at the bottom,
+A project holds one to eight **instruments**, lettered A to H, each with its own sound, patterns, level and pan. They stand in a row at the top; the one you choose there is the one you play and record. **Add instrument**, the plus sign at the end of the row, asks which kind of sound it should have. More about them under [Instruments](#instruments-and-the-mixer).
+On a phone, Play and the four views are at the bottom,
 and **3D** opens the instrument. Shape shows one module at a time there: choose a section, then a module; a small lamp shows which effects are on. Sequence has five sections there: Steps, eight at a time, Roll, Mix, Automation and Song.
 
+### Panels
+On a wide screen every view is made of panels. Drag the line between two panels to give one more room, or move to the line with Tab and use the arrow keys. Press the line twice to put it back.
+
+**Panels**, the button beside the views, lists what is open and opens or closes any panel in any view. It also puts a bar on every panel: drag a panel by its bar to the side of another, or onto its middle to share the place as tabs.
+The menu on the bar does the same without dragging: **Left**, **Right**, **Up** and **Down** move the panel, **Together with** gives it a place shared with another. It can also fold a panel away, let it float over the page, or let it fill the page until Escape. In a small window, panels without room wait as tabs.
+
+Each view remembers its own panels on this device. A layout can be saved under a name, and **Reset this view** always brings back the first one. Moving panels never stops the sound or a recording. Phones keep one thing at a time.
+
 ## Finding a sound
-There are 110 sounds. Search by name, genre or character, such as *techno*, *warm* or *metallic*, press a family such as Bass or Pad, or open **Filter** to combine genre, character, bank and the way a sound is made.
+There are 111 sounds. Search by name, genre or character, such as *techno*, *warm* or *metallic*, press a family such as Bass or Pad, or open **Filter** to combine genre, character, bank and the way a sound is made.
 Pressing a sound loads it and plays nothing, unless **Preview a sound when I choose it** is on. The small play button beside it previews it as a phrase, a note or a chord, without loading it. **Previews** sets how loud and with what.
 
-- The star keeps a sound under **Favourites**. The **i** beside it tells what a sound is good for, how it is made, and what is worth moving.
+- The star keeps a sound under **Favourites**. The **i** beside it, or the right arrow key, tells what a sound is good for, how it is made, and what is worth moving; the left arrow key closes that.
+- **Changed** beside a sound means that yours is no longer as it came.
+- Some sounds have a clearer name since 2.3. Older projects still find them, and so does the search.
 - **Compare** lets you hear the sound as it was. Your changes stay; press again to go back to them. **Undo changes** drops them.
 - **Save sound** keeps your own version under **Yours**, with a family and tags. There you can rename, duplicate, replace and delete it, and under **Files** export all your sounds as one file.
 
 ## Learning by doing
-**Songs, phrases and lessons** in the menu has three pages.
+The library has nine places, each a press away from the others. **Sounds, Samples, Phrases, Rhythms** and **Motion** are for the open instrument; **Songs, Projects, New** and **Lessons** open something else. Opening another project saves the one you have first.
 
+- **A new project** is empty, with an electric piano ready as instrument A. It is also what a first visit opens. **Hear a demo song** beside **Turn on sound** opens one of the songs.
 - **Songs:** twelve songs in twelve styles, each with a hint of what to try. A song opens as a project of its own.
-- **Phrases:** seventeen short figures by genre. **Use** writes one into an empty pattern of the open part and moves it to your key. It never replaces notes.
+- **Phrases** and **Rhythms:** 24 phrases and 17 rhythms, drawn from their notes. The triangle plays one beside your project. Open one to read what it would change, then add it to the open pattern, replace that pattern, or use an empty one. A phrase moves to the key of your song. In a song that has no notes yet, it sets tempo and key.
+- **Bring its sound too** gives the instrument the sound the figure was written for. It is off when the instrument has notes or a sound you have changed, except for a rhythm on an instrument that is not a drum kit.
+- **Motion:** twelve movements, such as a filter that opens or a tremolo in eighths, made of the lanes, LFOs, cables and effects you could set yourself. **This gives way to it** lists what one would replace.
+- **New:** an empty project, or a set of instruments ready to play. All are silent.
 - **Lessons:** five sounds to build yourself. The control you need is outlined, and the lesson notices when a step is done.
 
 ## Controls
@@ -42,15 +58,19 @@ Pressing a sound loads it and plays nothing, unless **Preview a sound when I cho
 - **Knobs:** drag up or down, or sideways. A knob turns from where it stands, so touching it changes nothing, and the page stays still while you turn. To scroll, start beside the knob.
 - **With a finger:** the value stands above your finger while you turn. **Tap a knob** for its large controls: minus and plus, which repeat while held, a slider, a field to type in, and the way back to the default. The keys stay in reach meanwhile.
 - A second finger on the same knob makes the movement finer.
-- **With a mouse:** Shift makes it finer, and pressing twice brings the default back.
+- **With a mouse:** Shift makes it finer, and pressing twice brings the default back. After a turn, the arrow keys move the same knob.
+- **In a circle:** in Settings, knobs can also follow a hand going round them.
 - **Exact values:** press the number under a knob and type, for instance `2.4k`, `350 ms` or `1/8`.
 - **Sliders:** with a finger, slide to move from where the slider stands, or tap to set it.
 - **Filter curve in Shape:** drag across for the cutoff, up for the resonance.
-- **3D instrument:** its knobs, faders, keys and jacks work. On a phone it opens with **3D**, or from the menu when the phone is held sideways. Drag beside it to turn it, scroll or pinch to zoom.
+- **3D instrument:** its knobs, faders, keys and jacks work. On a phone it opens with **3D**, or from the menu when the phone is held sideways. Drag beside it to turn it, scroll or pinch to zoom. Press a module twice, or choose it under **Look at**, to go near it. **Whole instrument**, at the top right, or Escape brings you back.
+- The four letter buttons of the 3D instrument choose instruments A to D. E to H are chosen at the top of the page, or with the keys 5 to 8; while one of them is open, none of the four lamps is fully lit, and the display names it.
 - **Without 3D:** Settings can show a flat drawing with the same functions. Devices without WebGL 2 get it by themselves.
 
 ## Playing
 - **The keys** on the screen are as many as fit at a width you can play. Several fingers play chords, and a finger may slide from key to key. On a phone the bar above names the keys that show; minus and plus move them by an octave. In Shape and Patch the same two buttons stand at the ends of the keyboard.
+- **All keys:** the range above the keys, such as C3 to D4, opens the keyboard on the whole screen. There you choose how wide the keys are and move along all 128 notes with the map. **Middle** goes back to the start, and Escape or the cross to the instrument.
+- **Letters:** with a computer keyboard, each key shows the letter that plays it. AZERTY, QWERTY and QWERTZ are recognised, or chosen under **All keys** or in Settings. Notes follow the place of a key, so the hand position is the same everywhere.
 - **Octave, chord, key and scale** sit above the keys. On a phone, and on a tablet held sideways, chord, key and scale are under **More**, with the bend and mod wheels. **Stay in key** moves every note to the nearest one in the key.
 - The small arrow beside **Chord** opens its **Voicing**: inversions or a wide spread. To teach the keys a chord of your own, press **Hold**, play it, and press **Remember the chord I hold** there.
 - **Hold** keeps notes sounding after you let go, until your next press or **Stop**. It works for screen keys, letter keys, the 3D keys and MIDI.
@@ -66,8 +86,8 @@ Beside the display in Perform, choose what lies under your hands.
 | **Knobs** | Four controls of the sound. **Swap knobs** exchanges them |
 | **Macros** | Four knobs that each move several controls. **Edit macros** sets which ones, and where each begins and ends. They are saved with the sound |
 | **Pad** | One finger for two controls or macros |
-| **Snapshots** | Up to eight states of the part's sound. They come back at once, or arrive over 1 to 32 beats. Turning anything on the way stops the journey there |
-| **Patterns** | The eight patterns of the part, or of all parts. While the song plays, a new one waits for the next bar or for its own first step, and is outlined until then. Stop forgets it |
+| **Snapshots** | Up to eight states of the instrument's sound. They come back at once, or arrive over 1 to 32 beats. Turning anything on the way stops the journey there |
+| **Patterns** | The patterns of the instrument, or with **All instruments** the same number in all that have it. While the song plays, a new one waits for the next bar or for its own first step, and shows three dots in a frame until then. Stop forgets it |
 
 **Vary** in Shape makes new sounds near the one you have. Choose what may change and how far. Every variation has a number, so you can go back to it. Loudness and tuning are left alone.
 
@@ -79,12 +99,18 @@ Modules are already wired inside, and a cable replaces that wiring. An input tak
 straight to an effect, sounds while a key is down and then fades with the release of envelope 2. An LFO led into an effect is heard only while the part plays.
 
 ## Making a song
-1. Choose a part and a sound.
-2. Tap steps, draw notes in the piano roll, or press **Record notes** and play. From a standstill, recording starts with one bar of count-in. **Select several**, above the roll, lets each note you press join the selection or leave it, and a drag over empty space select what it covers. That is the way to do it with a finger.
+1. Choose an instrument and a sound.
+2. Tap steps, draw notes in the piano roll, or press **Record notes** and play. Recording starts at once and in silence. For a count-in of one, two or four bars, open the arrow beside the metronome. **Select several**, above the roll, lets each note you press join the selection or leave it, and a drag over empty space select what it covers. That is the way to do it with a finger.
    Knobs and macros you turn while recording are written into the automation of the pattern.
+   The arrow beside the record button (on a phone, the one beside the metronome) sets what you **hear** while recording: all instruments, only this instrument, or only what you play. It also sets what happens to **notes already there**: keep them, replace them from the first note you play, or use a new pattern. If you play nothing, nothing is lost.
 3. Collect patterns into scenes and play them as a song.
 
-Each part has eight patterns of 4 to 64 steps. A coloured bar marks the one being played, which in a song need not be the one on the screen. A note has a velocity, a length and a chance of playing. It can carry an accent, and **Repeats** plays it up to eight
+### Patterns
+An instrument starts with one pattern and can have up to 32, of 4 to 64 steps and up to 512 notes each. The plus sign beside their numbers adds an empty one. The three dots beside it name the open pattern, duplicate it, move it earlier or later, or delete it; scenes follow every move, and Undo brings a deleted one back, also into its scenes.
+The open pattern is filled. An empty one has a dashed edge, the one that plays shows a small triangle, and one that waits for the bar shows three dots in a frame. In a song, the one that plays need not be the open one; the line beside the numbers then names both.
+
+### Notes
+A note has a velocity, a length and a chance of playing. It can carry an accent, and **Repeats** plays it up to eight
 times within its length, for rolls and ratchets.
 
 | For the selected notes, or the whole pattern | |
@@ -93,7 +119,7 @@ times within its length, for rolls and ratchets.
 | Earlier, Later | By one step of the grid. What leaves at one end comes back at the other |
 | **Tie** | Holds each note until the next. Voices in Legato mode slide between them |
 | **Reverse**, **Invert** | Plays them backwards, or upside down within the key |
-| **Copy**, **Paste** | Also into another pattern or part |
+| **Copy**, **Paste** | Also into another pattern or instrument |
 | **Double length** | Repeats the pattern behind itself |
 
 **Step input** writes what you play at the cursor while the song stands still, and moves on when you let go. **Rest** skips a step.
@@ -102,24 +128,65 @@ times within its length, for rolls and ratchets.
 
 The roll has triplet grids and a zoom. The strip below it shows how hard each note is played. In automation, draw how a control moves over the pattern.
 
-The mixer shows the level each part really has, and how much the limiter at the output takes off.
+### Instruments and the mixer
+The mixer is the full list of instruments: level, pan, mute, solo, the level each one really has, and how much the limiter at the output takes off. The chosen one says **Plays and records**.
+The three dots beside a name open what can be done with an instrument: give it a name of its own, choose another sound, duplicate it with its patterns, move it earlier or later, or delete it. Each is one step of Undo and works while the song plays. When the order changes, letters change with it, but notes you hold, recording, automation and scenes stay with their instrument. The last instrument cannot be deleted.
+An instrument that is silent costs almost nothing. If many together are too much for your device, **Sound may crackle** appears at the top and says what helps.
+
+## Your own recordings
+**Samples** in the library keeps your recordings on this device. Nothing is uploaded.
+
+- **Import audio** reads WAV, AIFF, CAF, FLAC, MP3 and Ogg, and M4A where the browser can. A recording holds up to five minutes, on a tablet three and on a phone two, and less at sample rates above 48 kHz. If a file is longer, you choose the part you want. Stereo is kept, and played in mono.
+- Hear a recording first, give it a name, words to find it by or a star. **Play it in instrument A** makes it the sound of that instrument and leaves the notes as they are. Choose several to make a kit. **Edit** opens the editor below.
+- To mix a recording with the sound you have, open the Sampler in **Shape** instead and press **Use your own recording**.
+- Before one is deleted, SYNTH-01 says which projects play it.
+
+### Editing
+In **Shape**, the Sampler shows the recording it plays; **Edit the recording** opens it. Drag Start and End in the picture, zoom with the wheel or two fingers, and press **Hear the stretch**. Every change is one step of Undo.
+
+| How it plays | |
+|---|---|
+| **One sound over the keys** | Every key plays the sound at its own pitch, for as long as it is held |
+| **One shot** | A short press plays it to its end |
+| **Loop** | A stretch goes round while a key is held |
+| **Slices on keys** | Cut into pieces, each with a key of its own |
+| **Kit** | Every recording has a key of its own |
+| **Side by side** | Several recordings share the keyboard |
+| **By turns**, **By chance** | Every press plays another one |
+
+- **Sound** has the level, fine tune, fades, place, direction and the **root note**, the key on which it sounds as recorded.
+- **Loop** goes round, or back and forth. A crossfade hides the seam.
+- **Slices** cuts where sounds begin, by the beat or in equal parts. Move, add or delete markers until it fits, then **Play the loop from the pattern** writes one note for each slice, and the loop follows the tempo.
+- **Change** makes a new recording and keeps the first: longer or shorter at the same pitch, at full level, backwards, or cut.
+
+### The microphone
+**Record with the microphone** asks the browser for permission. A take holds up to three minutes. Use headphones or mute the speakers, because what they play is recorded too. Listen to the take and trim it before you keep it. The microphone is switched off as soon as you leave.
+
+The **Grains** play the same recording as a cloud.
 
 ## Projects
 Projects save themselves on this device. **Save a copy** keeps the project as it is and goes on in a copy. **Duplicate** copies a stored one.
-Clearing the browser's data deletes everything, so export a project file of what you want to keep.
+Clearing the browser's data deletes everything, recordings too, so export a project file of what you want to keep.
 
 ## Files
 | Export | Content |
 |---|---|
-| WAV | Full mix, one part, or one file per part. 16, 24 or 32-bit; 44.1, 48 or 96 kHz; up to 15 minutes |
+| WAV, AIFF, FLAC, MP3 | The mix, chosen instruments, a file for each instrument, or a single note or chord. All of the song, a scene, some bars or the open patterns, up to 15 minutes |
 | Live recording | What you play and the song, up to 15 minutes. The metronome and previews are left out |
-| MIDI | The parts you hear as tracks, with tempo, swing, repeats and the notes that chance let through. Muted parts are left out |
-| Project, sound | JSON. Audio you imported is not included |
+| MIDI | The instruments you hear as tracks with their names, with tempo, swing, repeats and the notes that chance let through. Muted instruments are left out |
+| Project, sound | One file. If it plays recordings, it is a ZIP file that holds them too |
+
+The files for single instruments contain them as they are, also when they are muted. In 32-bit they go without the limiter, so that together they give exactly the mix before it.
 
 If an export would be silent, SYNTH-01 says why and does not save the file unless you ask for it.
 
-You can open project files, sound files and **MIDI files**. A MIDI file becomes a new project: up to four tracks and 32 bars, with a message about anything that did not fit.
-You can also load your own audio into the sampler and the grains (WAV up to 80 MB, compressed files up to 20 MB, first 60 seconds). It never leaves your device.
+WAV and AIFF are exact copies, FLAC is an exact copy in a smaller file, and MP3 is small but not exact. **More settings** has the sample rate, bits, stereo or mono, the end and the peak. **Closed loop** lays what rings on after the end over the beginning, so that the file goes round without a gap; many players still leave one in an MP3.
+Under **Where to**, an export or a performance can go into your samples instead of a file, and an instrument can play it at once.
+
+Version 2.2 opens project files with up to four instruments and eight patterns each. A larger one, or one with recordings, it refuses with a message, and changes nothing.
+
+You can open project files, sound files and **MIDI files**. A MIDI file becomes a new project: up to eight tracks and 128 bars, with a message about anything that did not fit.
+Audio files go into **Samples** in the library, see above. You can also drop any of these files on the page.
 
 ## MIDI keyboards
 Open Settings and press **Connect MIDI**. Notes, velocity, pitch bend, mod wheel and the sustain pedal work at once. You can listen to one device or one channel, and
@@ -131,20 +198,21 @@ MIDI clock and MPE are not followed. Safari has no Web MIDI.
 |---|---|
 | A to ; (W E T Y U O P are the black keys) | Play notes |
 | Z, X | Octave down, up |
+| C, V | Softer, louder keys |
 | Space | Play or stop |
 | Shift Space | Pause, and go on from there |
 | Shift T | Tap the tempo |
 | Shift C, Shift M | Metronome, mute the speakers |
-| 1 to 4 | Part A to D |
-| Shift 1 to 4 | Perform, Shape, Patch, Sequence |
+| 1 to 8 | Choose instrument A to H |
+| Shift 1 to 5 | Perform, Shape, Patch, Sequence, Studio (wide screens) |
 | Shift R | Record notes |
 | Shift . | Stop all sound |
 | Ctrl or Cmd Z | Undo. Add Shift, or press Ctrl Y, to redo |
 | Ctrl or Cmd S | Save now |
-| Arrows on a knob | Turn it. Add Shift for bigger steps |
+| Arrows on a knob | Turn it. Add Shift for finer steps, or use Page Up and Page Down for bigger ones |
 | Enter on a knob | Type a value |
 | Delete on a knob | Back to its default |
-| Escape | Put down a cable |
+| Escape | Put down a cable, show the whole 3D instrument again, or end a panel that fills the page |
 
 | In the piano roll | |
 |---|---|

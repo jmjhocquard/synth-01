@@ -6,17 +6,19 @@ import type { ParamDef } from '../spec/types.ts'
 import { divisionFromNorm, formatValue, fromNorm, isStepped, parseValue, toNorm } from '../spec/values.ts'
 import { endGesture, say, setParam, setState, useStore } from '../state/store.ts'
 import { showReading, useReading } from './Adjust.tsx'
-import { Turn, kind, useSolid } from './gesture.ts'
+import { SWEEP, Turn, hub, kind, useSolid } from './gesture.ts'
 import { useParam, useSynced } from './parts.tsx'
 import { setUi, useUi } from './ui.ts'
 
-/** Travel of the pointer, 300 degrees from lower left to lower right. */
-const SWEEP = 300
+// The pointer travels SWEEP degrees, from lower left to lower right.
 const at = (n: number, r: number) => { const a = ((n - 0.5) * SWEEP * Math.PI) / 180; return [32 + r * Math.sin(a), 32 - r * Math.cos(a)] as const }
 const arc = (a: number, b: number, r: number) => {
   const lo = Math.min(a, b), hi = Math.max(a, b), [x0, y0] = at(lo, r), [x1, y1] = at(hi, r)
   return `M${x0} ${y0}A${r} ${r} 0 ${(hi - lo) * SWEEP > 180 ? 1 : 0} 1 ${x1} ${y1}`
 }
+
+/** The rim of the knob, with grooves for the fingers. They make it plain to see that it turns. */
+const RIM = `M${Array.from({ length: 144 }, (_, i) => { const a = (i * Math.PI) / 72, r = 20.4 + 0.9 * Math.min(1, 1.6 * Math.abs(Math.cos(8 * a)) - 0.4); return `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}` }).join('L')}Z`
 
 export interface DialProps {
   name: string
@@ -55,6 +57,12 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
   liveRef.current = live
   const watching = !!live
   useSolid(face)
+  // The arrow keys go on where the mouse left off, and nothing around the knob is selected.
+  useEffect(() => {
+    const el = face.current!, take = (e: MouseEvent) => { if (e.button) return; e.preventDefault(); el.querySelector('input')!.focus({ preventScroll: true }) }
+    el.addEventListener('mousedown', take)
+    return () => el.removeEventListener('mousedown', take)
+  }, [])
   useEffect(() => {
     if (!watching) return
     return host.onTele(() => {
@@ -72,7 +80,6 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
   const above = useReading((r) => r?.id === id)
   useEffect(() => { if (above) showReading({ id, name, text }) }, [above, id, name, text])
   const jump = steps > 1 ? 1 / (steps - 1) : 0.01
-  const [px, py] = at(norm, 8), [qx, qy] = at(norm, 18)
   const done = () => { drag.current = null; face.current?.classList.remove('turning'); showReading(null); endGesture() }
   const open = () => { if (param) setUi({ adjust: { id: param, name, by: face.current!.getBoundingClientRect() } }) }
   return (
@@ -83,14 +90,14 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
           if (drag.current && e.pointerType === 'touch' && !e.isPrimary) { drag.current.fine = true; return }
           e.currentTarget.setPointerCapture(e.pointerId)
           endGesture()
-          drag.current = new Turn(e.pointerId, e.clientX, e.clientY, norm, kind(e), steps)
+          drag.current = new Turn(e.pointerId, e.clientX, e.clientY, norm, kind(e), steps, hub(e.currentTarget))
           e.currentTarget.classList.add('turning')
         }}
         onPointerMove={(e) => {
           const d = drag.current
           if (!d || d.id !== e.pointerId) return
           const n = d.to(e.clientX, e.clientY, e.shiftKey)
-          if (d.moved && e.pointerType === 'touch' && !useReading.getState()) showReading({ id, name, text, by: e.currentTarget.getBoundingClientRect() })
+          if (d.moved && !useReading.getState()) showReading({ id, name, text, by: e.currentTarget.getBoundingClientRect() })
           // The middle of a control that goes both ways is easy to find again.
           if (n !== null) onNorm(!d.fine && !e.shiftKey && zero > 0 && Math.abs(n - zero) < 0.012 ? zero : n)
         }}
@@ -109,8 +116,7 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
           <path className="dial-track" d={arc(0, 1, 27)} />
           {Math.abs(norm - zero) > 0.002 && <path className="dial-fill" d={arc(zero, norm, 27)} />}
           {steps > 1 && steps <= 13 && Array.from({ length: steps }, (_, i) => { const [x, y] = at(i / (steps - 1), 27); return <circle key={i} className="dial-stop" cx={x} cy={y} r={1.6} /> })}
-          <circle className="dial-cap" cx={32} cy={32} r={20} />
-          <path className="dial-mark" d={`M${px} ${py}L${qx} ${qy}`} />
+          <g transform={`translate(32 32) rotate(${((norm - 0.5) * SWEEP).toFixed(2)})`}><path className="dial-cap" d={RIM} /><circle className="dial-top" r={14.6} /><path className="dial-mark" d="M0 -8V-19" /></g>
           {watching && <circle ref={dot} className="dial-live" r={3.4} style={{ opacity: 0 }} />}
         </svg>
         <input id={id} type="range" min={0} max={1} step={steps > 1 ? jump : 0.001} value={norm} aria-label={name} aria-valuetext={text} aria-describedby={help ? `${id}h` : undefined}
@@ -119,7 +125,7 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
             const up = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key]
             if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); endGesture(); onReset?.(); endGesture() }
             else if (e.key === 'Enter' && onType) { e.preventDefault(); setTyping(true) }
-            else if (up) { e.preventDefault(); onNorm(Math.max(0, Math.min(1, norm + up * jump * (e.shiftKey && (!steps || steps > 25) ? 5 : 1)))) }
+            else if (up) { e.preventDefault(); onNorm(Math.max(0, Math.min(1, norm + up * jump * (e.shiftKey && !steps && Math.abs(up) === 1 ? 0.2 : 1)))) }
           }} />
       </div>
       {label !== '' && <span className="dial-label" aria-hidden="true">{label ?? name}</span>}

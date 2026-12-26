@@ -4,6 +4,7 @@ import { formatValue, fromNorm, isStepped, nudge } from '../../src/spec/values.t
 import { Turn } from '../../src/ui/gesture.ts'
 import { setMacro, state, undo } from '../../src/state/store.ts'
 import { span } from '../../src/ui/Keys.tsx'
+import { OCTAVES } from '../../src/input/keyboard.ts'
 
 /** Moves a hand along these points and says where the control ends, or null while it was only a press. */
 const go = (t: Turn, points: [number, number][], fine = false) => points.reduce<number | null>((last, [x, y]) => t.to(x, y, fine) ?? last, null)
@@ -51,6 +52,22 @@ describe('a hand turning a control', () => {
     go(t, line(0, -300))
     expect(t.to(100, -190)).toBeLessThan(1)
   })
+  it('in a circle, the control turns by the angle the hand goes round, wherever it took hold', () => {
+    const round = (from: number, by: number, r = 40): [number, number][] => Array.from({ length: 40 }, (_, i) => { const a = ((from + (by * i) / 39) * Math.PI) / 180; return [100 + r * Math.cos(a), 100 + r * Math.sin(a)] })
+    const turn = (from: number, by: number, n: number, fine = false) => { const p = round(from, by); return go(new Turn(1, ...p[0], n, 'mouse', 0, { x: 100, y: 100 }), p, fine)! }
+    // Also across the line where the angle starts again.
+    for (const from of [0, 90, 150, 270]) {
+      expect(turn(from, 90, 0.2), `from ${from}`).toBeCloseTo(0.2 + (90 / 300) * (38 / 39), 1)
+      expect(turn(from, -90, 0.8), `from ${from}`).toBeCloseTo(0.8 - (90 / 300) * (38 / 39), 1)
+    }
+    expect(turn(0, 90, 0.5, true) - 0.5).toBeLessThan(0.06)
+    expect(turn(0, 350, 0.5)).toBe(1)
+  })
+  it('in a circle, a hand crossing the middle never makes it leap', () => {
+    const t = new Turn(1, 60, 100, 0.5, 'mouse', 0, { x: 100, y: 100 })
+    let last = 0.5
+    for (let x = 61; x <= 140; x++) { const n = t.to(x, 101) ?? last; expect(Math.abs(n - last)).toBeLessThan(0.12); last = n }
+  })
   it('a switch of few positions needs a shorter way', () => {
     expect(go(new Turn(1, 100, 100, 0, 'touch', 4), line(0, -80))!).toBeGreaterThan(go(new Turn(1, 100, 100, 0, 'touch'), line(0, -80))! * 1.5)
   })
@@ -82,8 +99,8 @@ describe('the keys on the screen', () => {
   it('reach the whole range with the octave buttons', () => {
     for (const w of sizes) {
       const seen = new Set<number>()
-      for (let o = -3; o <= 3; o++) { const { from, count } = span(w, o, true); expect(from % 12).toBe(0); expect(from + count).toBeLessThanOrEqual(128); for (let i = 0; i < count; i++) seen.add(from + i) }
-      for (let n = 21; n <= 95; n++) expect(seen.has(n), `${n} at ${w}`).toBe(true)
+      for (let o = OCTAVES.min; o <= OCTAVES.max; o++) { const { from, count } = span(w, o, true); expect(from % 12).toBe(0); expect(from + count).toBeLessThanOrEqual(128); for (let i = 0; i < count; i++) seen.add(from + i) }
+      for (let n = 0; n <= 127; n++) expect(seen.has(n), `${n} at ${w}`).toBe(true)
     }
   })
 })

@@ -10,8 +10,8 @@ import { SITE, chrome, gpu, open } from './lib-browser.mjs'
 
 const out = process.argv[2] ?? `${tmpdir()}/synth01-shots`
 mkdirSync(out, { recursive: true })
-/** Deck parts have no name under the pointer. These are their places in the opening view of a 1440 x 900 window. */
-const AT = { key: [378, 552], step: [370, 440], bend: [259, 530], mod: [305, 525], play: [237, 461] }
+/** Deck parts have no name under the pointer. These are their places in the opening view, from the middle of the picture, in heights of the picture. */
+const DECK = { key: [-0.213, 0.3], step: [-0.308, 0.113], bend: [-0.502, 0.263], mod: [-0.423, 0.253], play: [-0.543, 0.142] }
 let failed = 0
 const check = (what, ok, detail = '') => { if (!ok) failed++; console.log(ok ? 'ok  ' : 'FAIL', what, detail) }
 const faults = [], browser = await chrome()
@@ -40,6 +40,11 @@ try {
   })
   const jack = (k) => /put\)$/.test(k)
   let map = {}
+  // The sound goes on first: its notice takes room from the picture until it is gone.
+  await page.getByRole('button', { name: 'Turn on sound' }).click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await page.waitForTimeout(1500)
+  const AT = await page.evaluate((deck) => { const r = document.querySelector('.stage-gl canvas').getBoundingClientRect(); return Object.fromEntries(Object.entries(deck).map(([k, [x, y]]) => [k, [r.left + r.width / 2 + x * r.height, r.top + r.height / 2 + y * r.height]])) }, DECK)
   for (const name of ['Patch', 'Perform']) {
     await mode(name)
     if (name === 'Patch') await mode('Panel')
@@ -66,7 +71,6 @@ try {
   const key = await picture(AT.key, 90, 160)
   await page.mouse.move(...AT.key)
   await page.mouse.down()
-  // The first key also has to load the sound engine.
   const lights = () => page.evaluate(() => Number(document.querySelector('.meter canvas').dataset.level))
   let lit = 0
   for (let i = 0; i < 20 && lit <= 0.004; i++) { await page.waitForTimeout(200); lit = await lights() }

@@ -16,7 +16,7 @@ for (const [n, o] of Object.entries(all)) {
   if (want.length && !want.includes(n)) continue
   const c = await b.newContext(o), p = await c.newPage()
   p.on('console', (m) => m.type() === 'error' && console.log(n, m.text())); p.on('pageerror', (e) => console.log(n, String(e)))
-  await p.goto(url)
+  await p.goto(`${url}#demo`)
   await p.waitForTimeout(600)
   await p.screenshot({ path: `${out}/${n}-first.png` })
   await p.getByRole('button', { name: 'Turn on sound' }).click()

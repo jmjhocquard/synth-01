@@ -473,6 +473,8 @@ export class Grains {
   private age = new Float64Array(V * MAX_GRAINS)
   private life = new Float64Array(V * MAX_GRAINS)
   private wait = new Float64Array(V)
+  /** The level each voice had last, which changes with size and density. */
+  private gain = new Float64Array(V)
   private rng: Rng[]
   private rate: number
   constructor(rate: number, seed: number) {
@@ -484,7 +486,7 @@ export class Grains {
   }
   reset(v: number) {
     this.life.fill(0, v * MAX_GRAINS, (v + 1) * MAX_GRAINS)
-    this.wait[v] = 0
+    this.wait[v] = this.gain[v] = 0
   }
   process(v: number, p: Params, smp: SampleData | null, pitch: Buf, posCv: Buf, out: Buf) {
     out.fill(0)
@@ -509,7 +511,8 @@ export class Grains {
       w += Math.max(1, (this.rate / den) * (0.6 + 0.8 * r.next()))
     }
     this.wait[v] = w - BLOCK
-    const gain = 0.9 / Math.sqrt(Math.max(1, size * den * 0.6))
+    const gain = 0.9 / Math.sqrt(Math.max(1, size * den * 0.6)), g0 = this.gain[v] || gain, dg = (gain - g0) / BLOCK
+    this.gain[v] = gain
     for (let g = o; g < o + MAX_GRAINS; g++) {
       const life = this.life[g]
       if (life <= 0) continue
@@ -519,7 +522,7 @@ export class Grains {
         if (age < 0) continue
         if (age >= life) break
         const win = sin1((age / life) * 0.5)
-        out[i] += cubic(d, at, n) * win * win * gain
+        out[i] += cubic(d, at, n) * win * win * (g0 + dg * i)
         at += st
         if (at >= n) at -= n
       }
@@ -556,8 +559,10 @@ export class Filter {
     const c0 = Math.log2(a[F.cut] / 440), dc = (Math.log2(b[F.cut] / 440) - c0) / BLOCK
     const ea = b[F.env] * 6, tr = b[F.track]
     const res = b[F.res]
-    const drive = b[F.drive]
-    const pre = 1 + drive * drive * 9, post = 1 / (1 + drive * drive * 3.2)
+    // Turned by hand, the drive glides inside the block as well, or every block would begin with a small step: a crackle.
+    const d0 = a[F.drive], d1 = b[F.drive]
+    let pre = 1 + d0 * d0 * 9, post = 1 / (1 + d0 * d0 * 3.2)
+    const dPre = (1 + d1 * d1 * 9 - pre) / BLOCK, dPost = (1 / (1 + d1 * d1 * 3.2) - post) / BLOCK
     // Resonance reaches slightly negative damping: the saturating state then settles into a sine.
     const four = mode === 0
     const q = 1 - (1 - res) * (1 - res)
@@ -574,14 +579,15 @@ export class Filter {
       a2 = input[0] * pre
     }
     // The clipper fades in over the first twentieth of the dial, so leaving zero makes no step.
-    const amount = drive > 0.05 ? 1 : drive * 20
+    let amount = d0 > 0.05 ? 1 : d0 * 20
+    const dAmount = ((d1 > 0.05 ? 1 : d1 * 20) - amount) / BLOCK
     let x1 = this.x1[v], F1 = clipArea(x1)
     for (let i = 0; i < BLOCK; i++) {
       let w = (440 / this.rate) * exp2(c0 + dc * i + env[i] * ea + cv[i] * 5 + (pitch[i] - 0.75) * tr)
       w = w > wMax ? wMax : w < 0.0002 ? 0.0002 : w
       const g = tanApprox(w * Math.PI)
       let x = input[i] * pre + 1e-9
-      if (amount > 0) {
+      if (amount > 0 || dAmount > 0) {
         // First-order antiderivative anti-aliasing, as in the DRIVE effect.
         const u = x * 0.7, F2 = clipArea(u), du = u - x1
         x += ((du < 1e-5 && du > -1e-5 ? softClip((u + x1) * 0.5) : (F2 - F1) / du) * 1.43 - x) * amount
@@ -611,6 +617,9 @@ export class Filter {
         default: y = v2
       }
       out[i] = y * post
+      pre += dPre
+      post += dPost
+      amount += dAmount
     }
     if (!Number.isFinite(b1 + b2 + a1 + a2)) {
       a1 = a2 = b1 = b2 = 0

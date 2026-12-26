@@ -4,11 +4,12 @@ import { Limiter } from './fx.ts'
 import { BLOCK, hash01 } from './math.ts'
 import { Metronome, Preview } from './monitor.ts'
 import { Part } from './part.ts'
-import { type Note, PARTS, type PartScore, type Pattern, type Score, songSteps, strikeGap, swung } from './score.ts'
+import { MAX_PARTS, type Note, type PartScore, type Pattern, type Score, placed, slotOf, songSteps, strikeGap, swung } from './score.ts'
 import type { SampleData } from './voice.ts'
+import { type Sound, type Zones, type ZoneSet, ready } from './zones.ts'
 
 interface Off { note: number; at: number }
-/** For each part the pattern waiting to take over, and the place in the song where it does. */
+/** For each seat the pattern waiting to take over, and the place in the song where it does. */
 export type Cue = readonly ({ readonly at: number; readonly pattern: number } | null)[]
 export interface PlayedNote { part: number; pitch: number; velocity: number; at: number; on: boolean }
 
@@ -16,9 +17,14 @@ const partSeed = (s: Score, i: number) => s.seed * 101 + i * 13 + 1
 /** Shortest note played by hand, in seconds. */
 const SHORTEST = 0.04
 
-/** Four parts, one transport, one limiter. Everything that makes sound lives below this class. */
+/**
+ * Up to eight parts, one transport, one limiter. Everything that makes sound lives below this class. An instrument has a seat here for
+ * as long as it is in the project, whatever its place in the list; everything below goes by seat, and only the score goes by place.
+ */
 export class Rack {
-  readonly parts: Part[]
+  readonly parts: Part[] = []
+  /** The place in the score of the instrument in each seat, or -1. */
+  private place = new Int8Array(MAX_PARTS).fill(-1)
   /** The music alone: what is recorded and exported. */
   readonly L = new Float32Array(BLOCK)
   readonly R = new Float32Array(BLOCK)
@@ -35,9 +41,9 @@ export class Rack {
   score: Score
   focus = 0
   probe = -1
-  readonly partPeak = new Float32Array(PARTS)
+  readonly partPeak = new Float32Array(MAX_PARTS)
   readonly peak = new Float32Array(2)
-  readonly limiter: Limiter
+  limiter: Limiter
   /** The metronome and the preview have a limiter of their own, which also holds them back as long as the music's does. */
   private monitor: Limiter
   private monitorRest = Infinity
@@ -57,7 +63,7 @@ export class Rack {
 
   /** Blocks rendered, and the block in which each live note began. */
   private blocks = 0
-  private born = new Float64Array(PARTS * 128).fill(-1e9)
+  private born = new Float64Array(MAX_PARTS * 128).fill(-1e9)
   /** Live notes let go before their shortest length was over. */
   private early = new Set<number>()
   /** Notes just recorded that the player's own key is already sounding: not played at this one position. */
@@ -66,18 +72,23 @@ export class Rack {
   private fresh = false
   /** Playback ended by itself, and automated controls stay where the song left them until something is played again. */
   private parked = false
-  private offs: Off[][] = Array.from({ length: PARTS }, () => [])
-  private lanes: Set<number>[] = Array.from({ length: PARTS }, () => new Set())
-  private gain = new Float32Array(PARTS)
+  private offs: Off[][] = Array.from({ length: MAX_PARTS }, () => [])
+  private lanes: Set<number>[] = Array.from({ length: MAX_PARTS }, () => new Set())
+  private gain = new Float32Array(MAX_PARTS)
+  /** Where in the stereo field each seat was heard last, for one that has to fade out. */
+  private pan = new Float64Array(MAX_PARTS)
   private volume = 0.8
   private countIn = 0
   private cue: Cue = []
+  /** Recordings by number. Every seat and the preview may play the same one, which is here once. */
+  private bank = new Map<number, Sound>()
   readonly rate: number
 
-  constructor(rate: number, score: Score) {
+  /** `seats`: how many parts to make at once. Those a score needs beyond that are made when it arrives, which takes too long for live sound. */
+  constructor(rate: number, score: Score, seats = 0) {
     this.rate = rate
     this.score = score
-    this.parts = Array.from({ length: PARTS }, (_, i) => new Part(rate, partSeed(score, i)))
+    this.sit(score, seats)
     this.limiter = new Limiter(rate)
     this.monitor = new Limiter(rate)
     this.metronome = new Metronome(rate)
@@ -85,16 +96,41 @@ export class Rack {
     this.muteC = 1 - Math.exp(-1 / (0.004 * rate))
     this.dcC = 1 - (2 * Math.PI * 5) / rate
     this.volume = score.volume
-    score.parts.forEach((p, i) => {
+    score.parts.forEach((p, k) => {
+      const i = slotOf(score, k)
       this.parts[i].load(p, true)
       this.gain[i] = this.gainOf(i)
     })
   }
+  /** Finds the seat of every instrument in the score, and sees out those that are gone. */
+  private sit(score: Score, least = 0) {
+    const had = this.place, now = this.place = new Int8Array(MAX_PARTS).fill(-1)
+    score.parts.forEach((_, k) => { now[slotOf(score, k)] = k })
+    for (let i = 0; i < MAX_PARTS; i++) {
+      if (i < least || now[i] >= 0) while (this.parts.length <= i) this.parts.push(new Part(this.rate, partSeed(score, this.parts.length)))
+      if (had[i] >= 0 && now[i] < 0) this.leave(i)
+      // It was silent until now, so there is nothing to glide from.
+      if (had[i] < 0 && now[i] >= 0 && !this.parts[i].audible) this.gain[i] = this.gainOf(i, score)
+    }
+  }
+  /** The instrument in this seat was taken out of the project: silent within a few milliseconds, and nothing of it left behind. */
+  private leave(i: number) {
+    const p = this.parts[i]
+    p.panic()
+    p.wheel = 0
+    for (const k of this.lanes[i]) p.release(k)
+    this.lanes[i].clear()
+    this.offs[i].length = 0
+    for (const k of this.early) if (k >> 7 === i) this.early.delete(k)
+    this.skips = this.skips.filter((x) => x.part !== i)
+    if (this.cue[i]) this.cue = this.cue.map((c, k) => (k === i ? null : c))
+    this.cleared = true
+  }
 
-  private gainOf(i: number) {
-    const p = this.score.parts[i]
-    if (!p) return 0
-    const solo = this.score.parts.some((x) => x.solo)
+  private gainOf(i: number, score = this.score) {
+    const p = score.parts[this.place[i]]
+    if (!p) return this.gain[i]
+    const solo = score.parts.some((x) => x.solo)
     return p.mute || (solo && !p.solo) ? 0 : p.level * p.level * 1.25
   }
 
@@ -105,7 +141,9 @@ export class Rack {
   setScore(score: Score, instant: boolean) {
     this.cue = []
     this.score = score
-    score.parts.forEach((p, i) => {
+    this.sit(score)
+    score.parts.forEach((p, k) => {
+      const i = slotOf(score, k)
       if (instant) this.parts[i].reseed(partSeed(score, i))
       this.parts[i].load(p, instant)
     })
@@ -113,8 +151,10 @@ export class Rack {
   /** Notes, scenes, mixer and tempo; leaves sounds alone. */
   setArrangement(score: Score) {
     // A part whose pattern was changed, by the cue or by hand, no longer waits for one.
-    if (this.cue.length) this.cue = this.cue.map((c, i) => (score.parts[i].active === this.score.parts[i].active ? c : null))
+    const was = this.score, at = this.place
     this.score = score
+    this.sit(score)
+    if (this.cue.length) this.cue = this.cue.map((c, i) => (at[i] >= 0 && this.place[i] >= 0 && score.parts[this.place[i]].active === was.parts[at[i]].active ? c : null))
   }
   /** Other patterns from a place in the song on. They play until the arrangement says the same, or something else. */
   setCue(cue: Cue) {
@@ -123,13 +163,28 @@ export class Rack {
   /** Another sound for one part, while the song goes on. */
   swap(part: number, s: Pick<PartScore, 'params' | 'cables'> & { waits?: boolean }) {
     for (const k of this.early) if (k >> 7 === part) this.early.delete(k)
+    while (this.parts.length <= part) this.parts.push(new Part(this.rate, partSeed(this.score, this.parts.length)))
+    // A new instrument makes the choices it will make in an export.
+    if (this.place[part] < 0) this.parts[part].reseed(partSeed(this.score, part))
     this.lanes[part].clear()
     this.parts[part].swap(s)
     this.cleared = true
   }
-  setSample(part: number, s: SampleData | null, instant = false) {
-    this.parts[part].setSample(s, instant)
+  /** The sound of the sampler and the grains: a sample, or zones that bring their recordings along. */
+  setSample(part: number, s: SampleData | ZoneSet | null, instant = false) {
+    if (!s || !('zones' in s)) return this.parts[part]?.setSample(s, instant)
+    this.addSounds(s.sounds)
+    this.setZones(part, s, instant)
   }
+  addSounds(sounds: readonly Sound[]) { for (const s of sounds) this.bank.set(s.id, s) }
+  /** Voices and zones that still play one of these keep it until they are done. */
+  dropSounds(ids: readonly number[]) { for (const id of ids) this.bank.delete(id) }
+  /** Zones go before the sample. Their recordings must be here already; a zone whose recording is not stays silent. */
+  setZones(part: number, z: Zones | null, instant = false) {
+    const p = this.parts[part]
+    p?.setZones(z && ready(z, this.bank, p.zonesNow), z?.pick, instant)
+  }
+  previewZones(id: number, z: Zones) { this.preview.setZones(id, ready(z, this.bank), z.pick) }
 
   play(from?: number, countIn = 0) {
     if (from !== undefined) this.pos = from
@@ -147,6 +202,8 @@ export class Rack {
     this.countIn = 0
     this.metronome.hush()
     this.silenceSequencer(off, park)
+    // At its end a song lets the last hit ring, and so does its export.
+    if (!park) for (const p of this.parts) p.cut(off)
   }
   private silenceSequencer(off = 0, park = false) {
     this.parked = park
@@ -237,8 +294,8 @@ export class Rack {
       }
     }
     const frame = (t: number) => Math.max(0, Math.min(BLOCK - 1, off + Math.floor(((t - from) / (to - from)) * span)))
-    for (let i = 0; i < PARTS; i++) {
-      const ps = s.parts[i], part = this.parts[i]
+    for (let at = 0; at < s.parts.length; at++) {
+      const ps = s.parts[at], i = slotOf(s, at), part = this.parts[i]
       const list = this.offs[i]
       for (let k = list.length - 1; k >= 0; k--) {
         if (list[k].at < to) {
@@ -246,7 +303,7 @@ export class Rack {
           list.splice(k, 1)
         }
       }
-      const cue = this.cue[i], idx = scene >= 0 ? s.scenes[scene].patterns[i] : cue && from >= cue.at - 1e-9 ? cue.pattern : ps.active
+      const cue = this.cue[i], idx = scene >= 0 ? (s.scenes[scene].patterns[at] ?? -1) : cue && from >= cue.at - 1e-9 ? cue.pattern : ps.active
       const pat: Pattern | undefined = idx >= 0 ? ps.patterns[idx] : undefined
       this.automate(i, pat, from - origin, last - origin)
       if (!pat || ps.mute) continue
@@ -259,10 +316,10 @@ export class Rack {
           for (let hit = 0; hit < times; hit++) {
             const start = n.start + hit * gap
             if (start >= len) break
-            const t = loop * len + swung(start, s.swing)
+            const t = loop * len + placed(start, len, s.swing)
             if (t < rel0 - 1e-9 || t >= rel1 - 1e-9) continue
             if (n.probability < 1 && hash01(s.seed, i * 64 + idx, n.id, loop + scene * 1024) >= n.probability) continue
-            if (hit === 0 && this.skips.length && this.skipped(i, idx, n.id, origin + t)) continue
+            if (hit === 0 && this.skips.length && this.skipped(i, idx, n.id, origin + loop * len + swung(start, s.swing))) continue
             this.fire(i, n, start, n.length / times, origin + t, frame(origin + t), len, s.swing)
           }
         }
@@ -347,10 +404,10 @@ export class Rack {
       } else if (total > 0 && from + step >= total - 1e-9) {
         // The block that crosses the end plays the last events, then the first ones of the next pass.
         const cut = this.advance(from, total, step, 0)
-        for (let i = 0; i < PARTS; i++) {
+        this.parts.forEach((p, i) => {
           for (const o of this.offs[i]) o.at -= total
-          this.parts[i].wrap(total)
-        }
+          p.wrap(total)
+        })
         this.pos = Math.max(0, from + step - total)
         this.advance(0, this.pos, step, cut)
       } else {
@@ -360,8 +417,10 @@ export class Rack {
     }
     this.L.fill(0)
     this.R.fill(0)
-    for (let i = 0; i < PARTS; i++) {
-      const p = this.parts[i], ps = s.parts[i]
+    // In the order of the list, then whoever is on the way out.
+    for (let k = 0; k < s.parts.length + this.parts.length; k++) {
+      const i = k < s.parts.length ? slotOf(s, k) : k - s.parts.length, p = this.parts[i]
+      if (k >= s.parts.length && (this.place[i] >= 0 || !(p.audible || p.changing))) continue
       const focused = i === this.focus
       p.swing = s.swing
       p.render(clock, inc, s.tempo, this.playing && this.countIn === 0, focused ? this.probe : -1, meter && focused)
@@ -369,7 +428,8 @@ export class Rack {
       const g1 = Math.abs(t - g0) < 1e-5 ? t : g0 + (t - g0) * 0.08
       this.gain[i] = g1
       if (!p.audible) continue
-      const pan = (ps.pan + 1) * 0.7853981634
+      if (this.place[i] >= 0) this.pan[i] = s.parts[k].pan
+      const pan = (this.pan[i] + 1) * 0.7853981634
       const pl = Math.cos(pan) * Math.SQRT2, pr = Math.sin(pan) * Math.SQRT2
       let pk = this.partPeak[i]
       for (let k = 0; k < BLOCK; k++) {

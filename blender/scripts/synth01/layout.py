@@ -137,6 +137,15 @@ def rear_print():
             _text('MODULAR SOUND LABORATORY', -304, 51.4, 2.6, track=.05, ink=DARK, anchor='l', owner='rear', kind='brand')]
 
 
+RATING = (238.0, 42.0, 100.0, 26.0)     # x seen from behind, world z, width, height
+
+
+def rating_print():
+    x, z, _, _ = RATING
+    line = lambda t, dy, cap: _text(t, x, z + dy, cap, LIGHT, owner='rating', kind='brand')
+    return [line('SYNTH-01 MK II', 6.6, 3.4), line('AC 100-240 V   30 W', .2, 2.6), line('UNPLUG BEFORE OPENING', -6.6, 2.6)], [(LIGHT, [(x - 40, z + 3.3), (x + 40, z + 3.3)], .25)], [], []
+
+
 def panel_keepouts():
     """Footprints labels and neighbours must stay out of: ('c', x, y, r, id) or ('r', x0, y0, x1, y1, id)."""
     out = [('c', x, y, SCREW_R, f'screw{i}') for i, (x, y) in enumerate(PANEL_SCREWS)]

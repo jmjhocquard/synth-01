@@ -27,6 +27,8 @@ class Route {
   claim(note: (s: string) => void) {
     const s = session()
     if (s) {
+      // While the microphone is open (sampling/mic.ts), asking for playback alone would end it.
+      if (s.type === 'play-and-record') return
       if (this.how === 'session' && s.type === 'playback') return
       try { s.type = 'playback' } catch (e) { note(`audio session refused: ${e}`) }
       if (this.how !== 'element') note(`audio session is ${s.type}`)

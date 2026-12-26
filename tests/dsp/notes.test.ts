@@ -163,31 +163,30 @@ describe('the transport never drops or adds an event', () => {
     run(r, (18.5 * 15) / 123)
     expect(peak(run(r, 0.5).l)).toBeLessThan(1e-4)
   })
-  it('the shipped songs fire the same notes on every pass', () => {
-    for (const d of DEMOS) {
-      const p = d.build(), total = p.scenes.reduce((n, s) => n + s.steps, 0), r = new Rack(RATE, { ...p, loopSong: true }), laps: number[] = [0, 0, 0]
-      let pass = 0, last = 0
-      for (const q of r.parts) { q.render = () => {}; q.noteOn = () => { laps[pass]++ } }
-      r.play(0)
-      for (let blocks = 0; pass < 3; blocks++) {
-        if (blocks > 1e6) throw new Error(`${d.id} never came round`)
-        // Counted by the position at the end of the block: the note on beat one belongs to the new pass.
-        const inc = (p.tempo / 15 / RATE) * BLOCK
-        // The same margin as in the engine: a block may end exactly on the last step.
-        if (last + inc >= total - 1e-9) {
-          const before = laps[pass]
-          r.render()
-          const extra = laps[pass] - before
-          laps[pass] = before
-          if (++pass < 3) laps[pass] += extra
-        } else r.render()
-        last = r.pos
-      }
-      expect(laps[1], d.id).toBe(laps[2])
-      expect(laps[1], d.id).toBeGreaterThan(20)
-      const starts = p.parts.filter((x) => { const i = p.scenes[0].patterns[p.parts.indexOf(x)]; return i >= 0 && x.patterns[i]?.notes.some((n) => n.start === 0) }).length
-      expect(starts, d.id).toBeGreaterThan(0)
+  // One test for each song, so that a busy machine has a minute for each and not for all.
+  it.each(DEMOS.map((d) => [d.id, d] as const))('the shipped song %s fires the same notes on every pass', (_, d) => {
+    const p = d.build(), total = p.scenes.reduce((n, s) => n + s.steps, 0), r = new Rack(RATE, { ...p, loopSong: true }), laps: number[] = [0, 0, 0]
+    let pass = 0, last = 0
+    for (const q of r.parts) { q.render = () => {}; q.noteOn = () => { laps[pass]++ } }
+    r.play(0)
+    for (let blocks = 0; pass < 3; blocks++) {
+      if (blocks > 1e6) throw new Error(`${d.id} never came round`)
+      // Counted by the position at the end of the block: the note on beat one belongs to the new pass.
+      const inc = (p.tempo / 15 / RATE) * BLOCK
+      // The same margin as in the engine: a block may end exactly on the last step.
+      if (last + inc >= total - 1e-9) {
+        const before = laps[pass]
+        r.render()
+        const extra = laps[pass] - before
+        laps[pass] = before
+        if (++pass < 3) laps[pass] += extra
+      } else r.render()
+      last = r.pos
     }
+    expect(laps[1], d.id).toBe(laps[2])
+    expect(laps[1], d.id).toBeGreaterThan(20)
+    const starts = p.parts.filter((x) => { const i = p.scenes[0].patterns[p.parts.indexOf(x)]; return i >= 0 && x.patterns[i]?.notes.some((n) => n.start === 0) }).length
+    expect(starts, d.id).toBeGreaterThan(0)
   })
   it('an arpeggio held through the loop point keeps its note lengths', () => {
     const r = rig({ 'arp.on': 1, 'arp.rate': 4, 'arp.gate': 0.5 }, '', song(7, [], 123)), p = r.parts[0]

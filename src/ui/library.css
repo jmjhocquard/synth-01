@@ -1,0 +1,82 @@
+/* ---- the library: sounds, phrases, rhythms, motion, songs, projects, new, lessons */
+.places button { justify-content: flex-start; gap: 10px; min-height: 40px; padding: 0 10px; border-color: transparent; background: transparent; }
+.places button[aria-current='page'] { background: var(--ink); color: var(--on-ink); }
+@media (hover: hover) { .places button:not([aria-current]):hover { background: var(--raised); } }
+.places-of { display: flex; align-items: center; gap: 7px; margin: 0; padding: 0 10px 4px; font-size: 13px; color: var(--ink-2); } button + .places-of { margin-top: 16px; }
+
+/* One size for every place, so that nothing jumps when another is opened. */
+@media (min-width: 901px) and (min-height: 481px) { .dialog.wide:has(.lib) { width: min(1080px, calc(100vw - 24px)); height: min(860px, calc(100dvh - 24px)); } }
+.lib { display: grid; grid-template-columns: 158px minmax(0, 1fr); gap: 0 26px; align-items: start; }
+.lib > .places { position: sticky; top: 72px; display: grid; gap: 1px; margin-left: -10px; }
+.lib-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; } .lib-page > * { margin: 0; }
+.lib small { font-size: 13.5px; } .lib-line { max-width: 74ch; line-height: 1.4; }
+.lib-page .help { margin: 0; } .lib-page h3 { margin-top: 8px; }
+.lib .browser-top { top: 62px; }
+
+/* Which instrument it is for. */
+.target { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px; }
+.target button { justify-content: flex-start; min-width: 0; min-height: 38px; } .target b { font-family: var(--title); font-size: 13px; } .target span { overflow: hidden; text-overflow: ellipsis; }
+.now-open { font-size: 14px; color: var(--ink-2); }
+.sift { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; } .dialog .sift .field { display: flex; align-items: center; gap: 8px; margin: 0; } .sift .seg button { min-height: 36px; } .sift > [role='status'] { margin-left: auto; font-size: 14px; color: var(--ink-2); }
+
+/* Something to choose: how it goes, drawn from its own notes or its own course, then what it is. */
+.offers { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; border-top: 1px solid var(--line); } .offers.one-row { grid-template-columns: minmax(0, 1fr); }
+.offers > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.offers > li.open { grid-column: 1 / -1; padding-bottom: 14px; scroll-margin: 74px 0 12px; } .bring { justify-content: flex-start; gap: 14px; }
+.offers .hear { flex: none; background: transparent; border-color: transparent; } .offers .hear.on { background: var(--ink); color: var(--on-ink); }
+.pick { flex: 1; min-width: 0; min-height: 68px; justify-content: flex-start; gap: 14px; padding: 7px 8px 7px 0; border: 0; border-radius: 0; background: transparent; text-align: left; white-space: normal; }
+@media (hover: hover) { .pick:hover:not(:disabled) { background: transparent; } .pick:hover .pick-text b { text-decoration: underline 2px; text-underline-offset: 4px; } }
+.pick-text { flex: 1; display: grid; min-width: 0; line-height: 1.3; } .pick-text b { font-weight: 600; } .pick-text small { font-size: 13.5px; color: var(--ink-2); }
+.turn { flex: none; transition: rotate var(--quick) ease-out; } [aria-expanded='true'] > .turn { rotate: 180deg; }
+.there { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; font-weight: 600; }
+.motions .pick { padding-left: 0; }
+.pick-more { flex: 1 0 100%; display: grid; gap: 12px; padding: 4px 0 4px 46px; animation: arrive var(--soft) var(--ease); } .motions .pick-more { padding-left: 0; } .pick-more > * { margin: 0; } .pick-more .help { align-self: center; }
+.open .note-pic, .open .curve-pic { width: min(46%, 380px); height: 84px; }
+.pick-facts { display: flex; flex-wrap: wrap; gap: 6px 26px; font-size: 14px; } .pick-facts dt { color: var(--ink-2); } .pick-facts dd { margin: 0; font-weight: 600; }
+.effects { display: grid; gap: 4px; margin: 0; padding: 0; font-size: 14px; line-height: 1.4; } .effects li { display: block; padding: 0 0 0 16px; border: 0; text-indent: -16px; } .effects li::before { content: '\2192'; display: inline-block; width: 16px; text-indent: 0; color: var(--ink-2); }
+.gives-way { padding: 10px 14px; border: 2px solid var(--accent); border-radius: var(--r); background: var(--raised); font-size: 14px; } .gives-way ul { margin: 4px 0 0; padding-left: 18px; list-style: disc; }
+
+/* The small displays: black glass, as on the instrument. */
+.note-pic, .curve-pic, .song-pic { flex: none; display: block; width: 132px; height: 50px; border-radius: 3px; background: var(--glass); }
+.note-pic rect { fill: var(--trace-2); } .note-pic .loud { fill: var(--trace); }
+.note-pic line, .curve-pic line { stroke: var(--trace-2); vector-effect: non-scaling-stroke; } .beat { opacity: .16; } .bar-line { opacity: .45; }
+.curve-pic path { fill: none; stroke: var(--trace); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; } .curve-pic .second { stroke: var(--trace-2); }
+.song-pic rect { fill: var(--trace-2); }
+
+/* What a sound is made of. */
+.about-knobs > b { font-size: 14px; } .about-knobs ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; margin: 6px 0 2px; padding: 0; list-style: none; }
+.sounds .about-knobs li, .about-knobs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-content: start; padding: 5px 0 0; border: 0; border-top: 1px solid currentColor; font-size: 14px; background: none; } .about-knobs small { grid-column: 1 / -1; font-size: 13px; line-height: 1.35; white-space: normal; }
+
+/* Songs and ways to begin. */
+.lib .songs { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); margin: 0; } .works .card { row-gap: 7px; } .works .song-pic { grid-column: 1 / -1; width: 100%; height: 44px; }
+.works li { grid-template-rows: auto; line-height: 1.4; } .works .card[aria-pressed='true'] .song-pic { outline: 1px solid var(--on-ink-2); }
+.seats { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; font-size: 14px; } .lib .songs .seats li { display: block; } .seats b { display: inline-block; width: 18px; font-family: var(--title); font-size: 13px; }
+
+/* Projects. */
+.this-one { display: grid; grid-template-columns: 1fr 1.4fr; gap: 0 22px; align-items: start; } .this-one textarea { min-height: 0; }
+.kept-projects { gap: 4px; } .kept-projects .card { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center; } .kept-projects .card > :is(b, span) { grid-column: 1; } .kept-projects .card > :is(svg, .no-pic) { grid-column: 2; grid-row: 1 / 4; width: 150px; height: 46px; } .kept-projects .no-pic { display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 3px; }
+
+/* Above the list of sounds in its panel: the other places, small. */
+.browser-top > .places { display: grid; grid-template-columns: repeat(5, auto); gap: 2px; } .browser-top > .places :is(svg, .places-of) { display: none; }
+.browser-top > .places button { justify-content: center; min-height: 28px; padding: 0 4px; font-size: 14px; }
+@container panel (max-width: 300px) { .browser-top > .places { grid-template-columns: repeat(3, 1fr); } }
+.browser-top .count { gap: 5px; } .browser-top .count .small { margin-left: auto; }
+/* A very low panel has one line of places, as it has one line of families. */
+@container panel (max-height: 540px) { .browser-top > .places { display: flex; overflow-x: auto; scrollbar-width: thin; } .browser-top > .places button { flex: none; padding: 0 9px; } }
+.sounds .sound small { font-size: 13px; white-space: nowrap; }
+
+@media (max-width: 900px), (max-height: 480px) {
+  .lib { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .lib > .places { position: static; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0; } .lib > .places .places-of { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lib > .places button { flex-direction: column; justify-content: center; gap: 1px; min-height: 52px; padding: 4px 2px; font-size: 14px; border-color: var(--line); }
+  .lib .browser-top { top: 58px; } .target button { gap: 5px; padding: 0 7px; }
+  .sift .seg { display: flex; width: 100%; } .sift .seg button { flex: 1 1 auto; padding: 0 5px; }
+  .this-one { grid-template-columns: 1fr; } .dialog.wide:has(.lib) { height: calc(100dvh - max(20px, env(safe-area-inset-top))); }
+  .pick-more { padding-left: 0; } .note-pic, .curve-pic { width: 104px; } .pick { gap: 11px; } .kept-projects .card > :is(svg, .no-pic) { width: 96px; }
+  .pick-more .row button { flex: 1 1 100%; } .open .note-pic, .open .curve-pic { width: 104px; height: 50px; }
+}
+@media (max-width: 350px) { .lib > .places { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* On its side a phone has no height to give away: the places stand beside the page again, without words of their own. */
+@media (max-height: 480px) and (min-width: 560px) { .lib { grid-template-columns: 172px minmax(0, 1fr); } .lib > .places { grid-template-columns: 1fr 1fr; } }
+@media (pointer: coarse) { .places button, .browser-top > .places button, .target button, .sift .seg button { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .turn { transition: none; } .pick-more { animation: none; } }

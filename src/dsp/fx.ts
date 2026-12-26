@@ -13,10 +13,24 @@ const lnCosh = (x: number) => {
 /** Steps covered by a synced time or rate control. */
 export const syncedSteps = (id: string, value: number) => DIVISION_STEPS[divisionFromNorm(toNorm(mustParam(id), value))]
 
+/** What an effect holds counts as nothing below this: 140 dB under full scale. */
+const HUSH = 1e-7
+export const hushed = (xs: ArrayLike<number>) => { for (let i = 0; i < xs.length; i++) if (xs[i] > HUSH || xs[i] < -HUSH) return false; return true }
 const wet = (p: Params, on: number, mix: number) => p.b[on] * p.b[mix]
+/**
+ * Every effect can sit out the time in which nothing goes in and nothing is left in it. `calm` says whether that is so now, and
+ * `rest` lets one block pass: what turns by itself goes on turning. Chorus and reverb are calm once the whole of their lines is silent; the
+ * delay as soon as the part it reads is, so it has to go on taking in silence.
+ * `listen` is called after a block in which the part had no voice, and keeps count of how long the lines have been fed silence.
+ */
+export interface Resting {
+  listen(): void
+  calm(p: Params, bpm: number): boolean
+  rest(p: Params, bpm: number): void
+}
 
 const D = { on: P('drive.on'), amt: P('drive.amount'), tone: P('drive.tone'), mix: P('drive.mix') }
-export class Drive {
+export class Drive implements Resting {
   private x = new Float64Array(2)
   private lp = new Float64Array(2)
   private dc = new Float64Array(4)
@@ -29,6 +43,14 @@ export class Drive {
   clear() {
     this.fresh = true
   }
+  listen() {}
+  calm(p: Params) {
+    return (p.a[D.on] * p.a[D.mix] === 0 && wet(p, D.on, D.mix) === 0) || (p.a[D.amt] === p.b[D.amt] && (this.fresh || (hushed(this.lp) && hushed(this.dc))))
+  }
+  rest(p: Params) {
+    this.fresh = p.a[D.on] * p.a[D.mix] === 0 && wet(p, D.on, D.mix) === 0
+    if (!this.fresh) this.x.fill(p.b[D.amt] * 0.18)
+  }
   process(p: Params, inL: Buf, inR: Buf, outL: Buf, outR: Buf) {
     const m0 = p.a[D.on] * p.a[D.mix], m1 = wet(p, D.on, D.mix)
     if (m0 === 0 && m1 === 0) {
@@ -36,12 +58,13 @@ export class Drive {
       this.fresh = true
       return
     }
-    const amt = p.b[D.amt]
-    const pre = exp2(amt * 5.5)
-    const post = 1 / pre ** 0.62
-    const bias = amt * 0.18, rest = Math.tanh(bias)
+    // What a hand turns glides inside the block too, or every block would begin with a small step: a crackle.
+    const amt0 = p.a[D.amt], amt = p.b[D.amt]
+    const pre0 = exp2(amt0 * 5.5), dPre = (exp2(amt * 5.5) - pre0) / BLOCK
+    const post0 = 1 / pre0 ** 0.62, dPost = (1 / exp2(amt * 5.5) ** 0.62 - post0) / BLOCK
+    const bias0 = amt0 * 0.18, dBias = (amt * 0.18 - bias0) / BLOCK, rest0 = Math.tanh(bias0), dRest = (Math.tanh(amt * 0.18) - rest0) / BLOCK
     if (this.fresh) {
-      this.x.fill(bias)
+      this.x.fill(bias0)
       this.lp.fill(0)
       this.dc.fill(0)
       this.fresh = false
@@ -53,18 +76,18 @@ export class Drive {
       let F1 = lnCosh(x1)
       for (let i = 0; i < BLOCK; i++) {
         const dry = inp[i]
-        const x = dry * pre + bias
+        const x = dry * (pre0 + dPre * i) + bias0 + dBias * i
         const F = lnCosh(x)
         const dd = x - x1
         // First-order antiderivative anti-aliasing of tanh.
         const y = Math.abs(dd) < 1e-4 ? Math.tanh((x + x1) * 0.5) : (F - F1) / dd
         x1 = x
         F1 = F
-        lp += (y - rest - lp) * c
+        lp += (y - rest0 - dRest * i - lp) * c
         dy = lp - dx + 0.9993 * dy
         dx = lp
         const m = m0 + ((m1 - m0) * i) / BLOCK
-        out[i] = dry + (dy * post * 1.3 - dry) * m
+        out[i] = dry + (dy * (post0 + dPost * i) * 1.3 - dry) * m
       }
       this.x[ch] = x1
       this.lp[ch] = lp
@@ -75,7 +98,7 @@ export class Drive {
 }
 
 const H = { on: P('phaser.on'), rate: P('phaser.rate'), depth: P('phaser.depth'), fb: P('phaser.feedback'), mix: P('phaser.mix') }
-export class Phaser {
+export class Phaser implements Resting {
   private s = new Float64Array(12)
   private fb = new Float64Array(2)
   private ph = 0
@@ -87,6 +110,14 @@ export class Phaser {
     this.s.fill(0)
     this.fb.fill(0)
   }
+  listen() {}
+  /** Switched off, it keeps what it holds. */
+  calm(p: Params) {
+    return (p.a[H.on] * p.a[H.mix] === 0 && wet(p, H.on, H.mix) === 0) || (hushed(this.s) && hushed(this.fb))
+  }
+  rest(p: Params) {
+    this.ph = (this.ph + (p.b[H.rate] * BLOCK) / this.rate) % 1
+  }
   process(p: Params, inL: Buf, inR: Buf, outL: Buf, outR: Buf) {
     const m0 = p.a[H.on] * p.a[H.mix], m1 = wet(p, H.on, H.mix)
     this.ph = (this.ph + (p.b[H.rate] * BLOCK) / this.rate) % 1
@@ -94,19 +125,19 @@ export class Phaser {
       outL.set(inL); outR.set(inR)
       return
     }
-    const fbk = p.b[H.fb], inc = p.b[H.rate] / this.rate
+    const fbk0 = p.a[H.fb], dFbk = (p.b[H.fb] - fbk0) / BLOCK, inc = p.b[H.rate] / this.rate
     for (let ch = 0; ch < 2; ch++) {
       const inp = ch ? inR : inL, out = ch ? outR : outL, o = ch * 6
       let fb = this.fb[ch]
       // Coefficient glides linearly inside the block.
-      const coef = (t: number) => {
-        const f = 700 * exp2(sin1(t + ch * 0.22) * p.b[H.depth] * 2.3)
+      const coef = (t: number, depth: number) => {
+        const f = 700 * exp2(sin1(t + ch * 0.22) * depth * 2.3)
         const w = Math.tan(Math.PI * Math.min(0.4, f / this.rate))
         return (w - 1) / (w + 1)
       }
-      const c0 = coef(this.ph - inc * BLOCK), c1 = coef(this.ph)
+      const c0 = coef(this.ph - inc * BLOCK, p.a[H.depth]), c1 = coef(this.ph, p.b[H.depth])
       for (let i = 0; i < BLOCK; i++) {
-        const c = c0 + ((c1 - c0) * i) / BLOCK
+        const c = c0 + ((c1 - c0) * i) / BLOCK, fbk = fbk0 + dFbk * i
         let x = inp[i] + softClip(fb * fbk)
         for (let k = o; k < o + 6; k++) {
           const y = c * x + this.s[k]
@@ -148,12 +179,57 @@ class Line {
   clear() {
     this.buf.fill(0)
   }
+  /** Whether the last block pushed was as good as silent. */
+  quiet() {
+    const at = (this.w - BLOCK) & this.mask
+    for (let i = at; i < at + BLOCK; i++) { const x = this.buf[i]; if (x > HUSH || x < -HUSH) return false }
+    return true
+  }
+}
+/** Several seconds of memory. Emptied by forgetting how much was written, because filling megabytes takes longer than a block may. */
+class LongLine extends Line {
+  private n = 0
+  override push(x: number) {
+    super.push(x)
+    if (this.n < this.buf.length) this.n++
+  }
+  override at(d: number): number {
+    const x = this.w - 1 - d + this.buf.length, i = Math.floor(x), back = this.w - 1 + this.buf.length - i
+    const a = back < this.n ? this.buf[i & this.mask] : 0, b = back <= this.n ? this.buf[(i + 1) & this.mask] : 0
+    return a + (b - a) * (x - i)
+  }
+  override clear() {
+    this.n = 0
+  }
+  /** Takes in one block of silence. Lines are written a block at a time, so it never reaches over the end. */
+  skip() {
+    this.buf.fill(0, this.w, this.w + BLOCK)
+    this.w = (this.w + BLOCK) & this.mask
+    this.n = Math.min(this.buf.length, this.n + BLOCK)
+  }
+}
+/** For how many samples in a row a set of lines was fed silence. */
+class Still {
+  private n = Infinity
+  private ran = 0
+  private heard = 0
+  /** Called with every block worked on, so that one nobody listened to counts as sound. */
+  work() { this.ran++ }
+  listen(quiet: boolean) {
+    if (this.heard === this.ran) return
+    this.n = quiet && this.heard === this.ran - 1 ? this.n + BLOCK : quiet ? BLOCK : 0
+    this.heard = this.ran
+  }
+  rest() { this.n += BLOCK }
+  clear() { this.n = Infinity; this.heard = this.ran }
+  get samples() { return this.heard === this.ran ? this.n : 0 }
 }
 
 const C = { on: P('chorus.on'), rate: P('chorus.rate'), depth: P('chorus.depth'), mix: P('chorus.mix') }
-export class Chorus {
+export class Chorus implements Resting {
   private l: Line
   private r: Line
+  private still = new Still()
   private ph = 0
   private rate: number
   constructor(rate: number) {
@@ -162,15 +238,28 @@ export class Chorus {
     this.r = new Line(rate * 0.05)
   }
   clear() {
+    if (this.still.samples === Infinity) return
     this.l.clear()
     this.r.clear()
+    this.still.clear()
+  }
+  listen() {
+    this.still.listen(this.l.quiet() && this.r.quiet())
+  }
+  calm() {
+    return this.still.samples >= this.l.buf.length
+  }
+  rest(p: Params) {
+    const inc = p.b[C.rate] / this.rate
+    for (let i = 0; i < BLOCK; i++) { this.ph += inc; if (this.ph >= 1) this.ph -= 1 }
   }
   process(p: Params, inL: Buf, inR: Buf, outL: Buf, outR: Buf) {
     const m0 = p.a[C.on] * p.a[C.mix], m1 = wet(p, C.on, C.mix)
     const inc = p.b[C.rate] / this.rate
-    const dep = p.b[C.depth] * p.b[C.depth] * 0.006 * this.rate
+    const dep0 = p.a[C.depth] * p.a[C.depth] * 0.006 * this.rate, dDep = (p.b[C.depth] * p.b[C.depth] * 0.006 * this.rate - dep0) / BLOCK
     const base = 0.0115 * this.rate
     const off = m0 === 0 && m1 === 0
+    this.still.work()
     for (let i = 0; i < BLOCK; i++) {
       this.l.push(inL[i])
       this.r.push(inR[i])
@@ -180,7 +269,7 @@ export class Chorus {
         outL[i] = inL[i]; outR[i] = inR[i]
         continue
       }
-      const t = this.ph
+      const t = this.ph, dep = dep0 + dDep * i
       const a = sin1(t), b = sin1(t + 1 / 3), c = sin1(t + 2 / 3)
       const wl = this.l.at(base + dep * (1 + a)) + this.r.at(base * 1.37 + dep * (1 + b)) * 0.6
       const wr = this.r.at(base * 1.11 + dep * (1 + c)) + this.l.at(base * 1.52 + dep * (1 - a)) * 0.6
@@ -194,9 +283,10 @@ export class Chorus {
 const E = { on: P('delay.on'), time: P('delay.time'), fb: P('delay.feedback'), sync: P('delay.sync'), tone: P('delay.tone'), mix: P('delay.mix') }
 /** One bar at the slowest tempo is six seconds. */
 const DELAY_MAX_S = 6.1
-export class Delay {
-  private l: Line
-  private r: Line
+export class Delay implements Resting {
+  private l: LongLine
+  private r: LongLine
+  private still = new Still()
   private d = -1
   private lp = new Float64Array(2)
   private hp = new Float64Array(2)
@@ -204,8 +294,8 @@ export class Delay {
   private rate: number
   constructor(rate: number) {
     this.rate = rate
-    this.l = new Line(rate * DELAY_MAX_S)
-    this.r = new Line(rate * DELAY_MAX_S)
+    this.l = new LongLine(rate * DELAY_MAX_S)
+    this.r = new LongLine(rate * DELAY_MAX_S)
   }
   clear() {
     this.l.clear()
@@ -213,6 +303,26 @@ export class Delay {
     this.lp.fill(0)
     this.hp.fill(0)
     this.empty = true
+    this.still.clear()
+  }
+  listen() {
+    this.still.listen(this.empty || (this.l.quiet() && this.r.quiet()))
+  }
+  calm(p: Params, bpm: number) {
+    if ((p.a[E.on] === 0 && p.b[E.on] === 0) || this.empty) return true
+    return this.still.samples > Math.max(this.d, Delay.seconds(p, bpm) * this.rate) + BLOCK && hushed(this.lp) && hushed(this.hp)
+  }
+  rest(p: Params, bpm: number) {
+    const target = Delay.seconds(p, bpm) * this.rate, off = p.a[E.on] === 0 && p.b[E.on] === 0
+    if (off && !this.empty) this.clear()
+    if (off || this.d < 0) this.d = target
+    if (off) return
+    const slide = 1 - Math.exp(-1 / (0.09 * this.rate))
+    if (this.d !== target) for (let i = 0; i < BLOCK; i++) this.d += (target - this.d) * slide
+    if (this.empty) return
+    this.l.skip()
+    this.r.skip()
+    this.still.rest()
   }
   /** Current target spacing in seconds. */
   static seconds(p: Params, bpm: number): number {
@@ -233,6 +343,7 @@ export class Delay {
       return
     }
     this.empty = false
+    this.still.work()
     const slide = 1 - Math.exp(-1 / (0.09 * this.rate))
     const fb = p.b[E.fb] * keep
     const tone = p.b[E.tone]
@@ -265,10 +376,13 @@ const R = { on: P('reverb.on'), size: P('reverb.size'), damp: P('reverb.damp'), 
 const LINES = [1433, 1601, 1867, 2053, 2251, 2399, 2617, 2797] as const
 const DIFF = [142, 107, 379, 277] as const
 /** Eight modulated lines through a Householder matrix, fed by four all-pass diffusers. */
-export class Reverb {
+export class Reverb implements Resting {
   private lines: Line[]
   private diff: Line[]
   private pre: Line
+  private still = new Still()
+  /** The gains of the lines were not kept up while it rested. */
+  private late = false
   private lp = new Float64Array(8)
   private y = new Float64Array(8)
   private scale: number
@@ -284,8 +398,27 @@ export class Reverb {
     this.pre = new Line(rate * 0.22)
   }
   clear() {
+    if (this.still.samples === Infinity) return
     for (const l of [...this.lines, ...this.diff, this.pre]) l.clear()
     this.lp.fill(0)
+    this.still.clear()
+  }
+  listen() {
+    let quiet = this.pre.quiet()
+    for (let k = 0; k < 4 && quiet; k++) quiet = this.diff[k].quiet()
+    for (let k = 0; k < 8 && quiet; k++) quiet = this.lines[k].quiet()
+    this.still.listen(quiet)
+  }
+  calm() {
+    return this.still.samples >= this.pre.buf.length && hushed(this.lp)
+  }
+  rest(p: Params) {
+    const to = p.b[R.pre] * this.rate, inc = 0.43 / this.rate
+    if (this.sizeNow < 0) { this.sizeNow = p.b[R.size]; this.preD = to }
+    this.sizeNow += (p.b[R.size] - this.sizeNow) * 0.004
+    if (this.preD !== to) for (let i = 0; i < BLOCK; i++) this.preD += (to - this.preD) * 0.0005
+    for (let i = 0; i < BLOCK; i++) { this.ph += inc; if (this.ph >= 1) this.ph -= 1 }
+    this.late = true
   }
   /** RT60 in seconds for a size setting. */
   static decay(size: number) {
@@ -294,6 +427,14 @@ export class Reverb {
   process(p: Params, inL: Buf, inR: Buf, outL: Buf, outR: Buf) {
     const s0 = p.a[R.on], s1 = p.b[R.on], m0 = p.a[R.mix], m1 = p.b[R.mix]
     const size = p.b[R.size]
+    // Switched off and empty, it has nothing to add. Its lines are the largest memory a part goes through in every block.
+    if (s0 === 0 && s1 === 0) {
+      if (this.calm()) {
+        this.rest(p)
+        outL.set(inL); outR.set(inR)
+        return
+      }
+    }
     if (this.sizeNow < 0) {
       this.sizeNow = size
       this.preD = p.b[R.pre] * this.rate
@@ -307,8 +448,16 @@ export class Reverb {
     this.sizeNow += (size - prev) * 0.004
     const len = (0.8 + 1 * this.sizeNow) * this.scale
     const lenPrev = (0.8 + 1 * prev) * this.scale
-    const g = this.gains
-    for (let k = 0; k < 8; k++) g[k] = 10 ** ((-3 * LINES[k] * len) / (rt * this.rate))
+    const g = this.gains, dg = this.turning
+    if (this.late) for (let k = 0; k < 8; k++) this.settled[k] = 10 ** ((-3 * LINES[k] * lenPrev) / (Reverb.decay(p.a[R.size]) * this.rate))
+    this.late = false
+    this.still.work()
+    for (let k = 0; k < 8; k++) {
+      const to = 10 ** ((-3 * LINES[k] * len) / (rt * this.rate)), was = this.settled[k] || to
+      g[k] = was
+      dg[k] = (to - was) / BLOCK
+      this.settled[k] = to
+    }
     const inc = 0.43 / this.rate
     for (let i = 0; i < BLOCK; i++) {
       const send = s0 + ((s1 - s0) * i) / BLOCK
@@ -330,7 +479,7 @@ export class Reverb {
         const mod = k & 1 ? 0 : (1 + sin1(this.ph + k * 0.125)) * 5
         const v = lines[k].at(LINES[k] * L + mod - 1)
         lp[k] += (v - lp[k]) * cd
-        y[k] = lp[k] * g[k]
+        y[k] = lp[k] * (g[k] + dg[k] * i)
         sum += y[k]
       }
       sum *= 0.25
@@ -341,8 +490,13 @@ export class Reverb {
       outL[i] = inL[i] * dry + wl * m * 0.9
       outR[i] = inR[i] * dry + wr * m * 0.9
     }
+    // A part that plays on without it does not count for it.
+    if (s0 === 0 && s1 === 0) this.listen()
   }
+  /** Gain of each line at the start of the block, how it changes with every sample, and where it ends. */
   private gains = new Float64Array(8)
+  private turning = new Float64Array(8)
+  private settled = new Float64Array(8)
 }
 
 /**

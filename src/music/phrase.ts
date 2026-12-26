@@ -64,6 +64,7 @@ export function doubled(p: Pattern, max: number): Pattern | null {
   if (p.length * 2 > LONGEST || own.length * 2 > max) return null
   const top = p.notes.reduce((m, n) => Math.max(m, n.id), 0)
   return {
+    ...(p.name ? { name: p.name } : {}),
     length: p.length * 2,
     notes: [...own, ...own.map((n, i) => ({ ...n, id: top + 1 + i, start: n.start + p.length }))],
     lanes: p.lanes.map((l) => ({ ...l, values: Array.from({ length: LONGEST }, (_, i) => l.values[i < p.length * 2 ? i % p.length : i] ?? null) })),

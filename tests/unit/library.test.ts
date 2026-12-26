@@ -3,14 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'off', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, heard: async () => true, send() {} } }))
 const { ANY, browse, choices, choose, compare, duplicate, everything, keepSound, refreshOwn, setDetails, useOwn } = await import('../../src/ui/library.ts')
-const { addSounds, db, deleteProject, freshName, storeSample, tidySamples } = await import('../../src/state/db.ts')
+const { HOME, addSounds, db, deleteProject, freshName, storeSample, tidySamples } = await import('../../src/state/db.ts')
 const { USER_SAMPLE } = await import('../../src/dsp/samples.ts')
-const { newProject, parseSounds, soundsJson } = await import('../../src/project/schema.ts')
+const { four } = await import('../four.ts')
+const { parseSounds, soundsJson } = await import('../../src/project/schema.ts')
 const { editPart, endGesture, heard, openProject, part, setFocus, setParam, state, undo } = await import('../../src/state/store.ts')
 
 const all = () => everything(), find = (f: Partial<typeof ANY>, favourites: string[] = [], recent: string[] = [], sort: 'kind' | 'name' | 'newest' = 'kind') => browse(all(), { ...ANY, ...f }, favourites, recent, sort).map((e) => e.name)
 const load = (name: string) => choose(all().find((e) => e.name === name)!)
-beforeEach(async () => { await db.patches.clear(); await db.samples.clear(); await db.projects.clear(); await refreshOwn(); openProject(newProject('One'), null) })
+beforeEach(async () => { await db.patches.clear(); await db.samples.clear(); await db.projects.clear(); await refreshOwn(); openProject(four('One'), null) })
 
 describe('finding a sound', () => {
   it('by genre, by words in any order, and by several choices at once', () => {
@@ -81,21 +82,33 @@ describe('sounds of one’s own', () => {
     const key = await storeSample('door.wav', { data: new Float32Array([0, 1, 0]), rate: 44100, root: 0 })
     editPart('', (p) => ({ ...p, sampleKey: key, sampleName: 'door.wav', params: { ...p.params, 'sampler.sample': USER_SAMPLE, 'mixer.sampler': 0.8 } }))
     await keepSound('Door', 'Effect', [])
-    openProject(newProject('Other'), null)
+    openProject(four('Other'), null)
     expect(part().sampleKey).toBeNull()
     load('Door')
     expect([part().sampleKey, part().sampleName]).toEqual([key, 'door.wav'])
     // A project that used the same audio goes; the sound still needs it.
-    const p = newProject('Used it')
+    const p = four('Used it')
     p.parts[0].sampleKey = key
     await db.projects.put({ id: 'x', name: 'Used it', updated: 1, data: p })
-    await deleteProject('x', newProject('Open'))
+    await deleteProject('x', four('Open'))
     expect(await db.samples.count()).toBe(1)
     await tidySamples()
     expect(await db.samples.count()).toBe(1)
     // The file of a sound says nothing about audio that stays behind.
     expect(soundsJson(useOwn.getState().rows.map((e) => e.own!.data))).not.toContain(key)
   })
+})
+it('a deleted project takes its imported audio along, but not while another tab is open that may still play it', async () => {
+  const p = four('Goes')
+  p.parts[0].sampleKey = await storeSample('door.wav', { data: new Float32Array([0, 1, 0]), rate: 44100, root: 0 })
+  const left = async (tabs: number) => {
+    vi.stubGlobal('navigator', { locks: { query: async () => ({ held: [...Array.from({ length: tabs }, () => ({ name: HOME, mode: 'shared' })), { name: 'something else', mode: 'shared' }] }) } })
+    await db.projects.put({ id: 'x', name: 'Goes', updated: 1, data: p })
+    try { await deleteProject('x', four('Open')) } finally { vi.unstubAllGlobals() }
+    return [await db.projects.count(), await db.samples.count()]
+  }
+  expect(await left(2)).toEqual([0, 1])
+  expect(await left(1)).toEqual([0, 0])
 })
 describe('comparing with the original', () => {
   const cutoff = () => part().params['filter.cutoff'], sounding = (i = 0) => heard().parts[i].params['filter.cutoff']
@@ -132,7 +145,7 @@ describe('comparing with the original', () => {
     load('Girder')
     setParam('filter.cutoff', 333)
     compare()
-    openProject(newProject('Next'), null)
+    openProject(four('Next'), null)
     expect([state().compare, heard()]).toEqual([null, state().project])
   })
 })

@@ -2,6 +2,131 @@
 
 The reviewers were AI agents that had not worked on the code. No person has judged the sound by ear.
 
+## Before v2.3.0
+### Panels
+One review of the code of the panels, by an agent that ran the layout model on its own but opened no browser. All fourteen findings were confirmed and fixed.
+
+| Finding | Fix | Test |
+|---|---|---|
+| "Look inside" did nothing with the sounds closed, or in Patch with the panel chosen | The explanations get a place beside the instrument | `workspace` |
+| The keyboard lost its place after a tab, "Back in place", Escape, and in the list of own layouts | It stays, or goes to what comes next | `workspace` |
+| Layouts of floating panels only, or of more than eight columns, were gone after a reload | They are kept | unit |
+| In a small Studio, a tab chosen on one side changed the other back | Each place remembers what was asked for there | unit |
+| Dragging drew every open panel again for each move | Contents are drawn again only when they change; 60 frames a second measured | `scripts/measure-panels.mjs` |
+| The corner of a floating panel could go on resizing after it was let go | The order of the elements is fixed, and a lost pointer ends it | |
+| A note added in the roll scrolled the steps in the panel above | Only where both share a page | |
+| The control chosen in Automation was forgotten behind another tab | It is kept. Step input still goes off when the roll is hidden, on purpose: notes would be written out of sight | |
+| Closing the page at once lost a layout, two tabs undid each other's, and a touch screen plugged in later mixed two sets | A note for a page that closes, only changes are written, and the set is chosen once a visit | `workspace` |
+| The Instrument tab in Patch added a second panel for good | It goes the way of the switch | |
+| A line between panels had a dead zone and drifted from the hand | It stops at real sizes and turns back at once | unit |
+| Two panels could share a place only by dragging | "Together with" in the menu | `workspace` |
+| A finger probably could not drag a tab: the browser took the gesture for scrolling | Only sideways movement scrolls the row; not tried on a real phone | |
+| The menu announced moves that did not happen | It says that nothing moved | `workspace` |
+
+The first repair of "closing the page at once" passed in Chromium and failed in Firefox, whose database does not answer a closing page. The note was added then.
+
+### Library
+One review by an agent that had not written it, with the built app in Chromium and by running the real modules. It found no lost work and nothing that plays unasked. All ten findings were fixed.
+
+| Finding | Fix | Test |
+|---|---|---|
+| A movement replaced what the same LFO did to the same input without saying so | It is listed under "This gives way to it" | unit |
+| A phrase left out its lane when the pattern had one, and the notice said "added" | The card says so beforehand | |
+| A sound saved under a name from before 2.3 took that name over in older projects | Old names are taken, as today's are | unit |
+| A preview went on after its Stop button had gone | It ends with the button | `library` |
+| A sound the player had changed was replaced by default | It stays unless asked, and both card and notice name it | |
+| The swing a phrase was written for was shown, but not that the song's own applies | The card says so | |
+| Figures longer than 9 seconds were cut off when heard | Up to 16 seconds, enough for all | unit |
+| "Into an empty pattern" could fill a rest of the song | Patterns the song plays are passed over | unit |
+| Two descriptions did not fit their notes | Rewritten | |
+| Names of instruments were cut off on phones | Two in a row instead of four | looked at, 390 px |
+
+The reviewer read the melodies without being reminded of a protected one. That proves nothing; they were written for this project.
+
+### Instruments and patterns
+One review by an agent that had not written them. Four findings; three were defects and are fixed.
+
+| Finding | Fix | Test |
+|---|---|---|
+| After an instrument was deleted, notes chosen in the roll stayed chosen in the next one | The choice ends with its instrument | unit |
+| A pattern waiting for the next bar could miss it when the list of patterns changed meanwhile | It is found again by what it is, not by its number | unit, with the real engine |
+| Files of single instruments lost late echoes | They end when the instrument is at rest, after twelve seconds of tail at most | `stems` |
+| The four instrument buttons of the 3D model reach A to D only | Left: the letters are printed on the model. E to H are chosen in the row, with the keys 5 to 8 and in the mixer. The guide says so | `stage` |
+
+### Sound engine and sampling
+One review by an agent that had not written it, by measuring rendered sound. Pitch, the agreement of live sound and export, and random playing were in order. Nine findings; two were serious. All are fixed but the last.
+
+| Finding | Fix | Test |
+|---|---|---|
+| A held loop fell silent when its recording was edited while Length stood below 100% | A loop keeps its place, also past the end that Length gives | sound |
+| A recording set to play to its end, with a loop in it, rang for ever | It leaves the loop when the key is let go | sound |
+| An export stopped twelve seconds after the last note, also in the middle of a long recording | It lasts as long as its recordings ring, up to 15 minutes in all | unit, sound |
+| Between two layers for soft and hard touch, some touches played nothing | Layers meet without a gap | unit |
+| Recordings nobody played any more stayed in the memory of the sound thread | A voice that is over lets go of its recording | sound |
+| Start clicked when turned while a note sounded, and Size and Density crackled in the grains | Both glide | sound |
+| A late note in a pattern with an odd number of steps was lost under strong swing | It plays just before the pattern ends | unit |
+| A preview gave up when its recording took more than five seconds to load | It waits half a minute | |
+| Chorus, phaser and reverb sweep freely, so an export is not the same sample for sample as what was heard | Left, and described in ARCHITECTURE.md: that is how such effects behave | |
+
+### Files, storage and exports
+One review by an agent that had not written them, with files made byte by byte, in Node and in Chromium. Nothing critical or high. All seven proven defects are fixed.
+
+| Finding | Fix | Test |
+|---|---|---|
+| A stretch taken out of a long compressed file could have single samples of silence where its blocks meet, heard as crackle, when it began exactly between two samples | Places are worked out in whole samples | `export` |
+| A project file chosen under "Import sounds" replaced a project that could not be saved, without a question | Whoever opens a file is asked in that case, wherever it was chosen, and after it was read | unit |
+| Import took recordings that the instruments of a tablet, or of a phone at high rates, then refused to play | One limit for both | unit |
+| A MIDI file of 0.9 MB, made for it, held the page up for 20 seconds | Notes are counted as they begin | unit |
+| A WAV file of empty parts kept the reader busy until its time ran out | More than 4096 parts are refused | unit |
+| An exported MP3 that was imported again was up to one block too long, so it no longer looped cleanly | What fills its last block is left out, as the file says | unit, `export` |
+| Keeping a long export as a recording held the page up for about a second | The worker does it | unit |
+
+Two suspicions were closed as well: a small ZIP file that unpacks to hundreds of megabytes of silence is refused, and deleting a project no longer deletes audio imported before 2.3 while another tab is open that may still play it.
+
+### Recording, Undo, MIDI in and older projects
+One review by an agent that had not written them: reading, 97 random walks of up to 250 actions with the store checked after each, and a real page. Undo, seats, scenes, note numbers and files held in all walks, and the twelve songs of 2.2.1 opened and went back unchanged. Twelve findings and one suspicion, all fixed, each with a unit test that failed before.
+
+| Finding | Fix |
+|---|---|
+| With "Replace with mine" and "Only what I play", notes just recorded were silent until Stop | A new note never takes the number of one that is left out |
+| Recording went on when Undo or "Play song" made the scenes play, and after a song had ended | It ends there, and says so |
+| After moving to a shorter pattern the step grid showed a page that pattern does not have; a 3D step button then wrote a note nobody hears | The page belongs to the open pattern |
+| Legato chords with common keys were recorded with wrong lengths | A note belongs to the press that began it, and ends when it is struck again |
+| Undo of a knob on B put A back into the middle of its glide | Steps that caught a glide on its way are brought to its end |
+| A key pressed as Record lit up was written where the last song had stopped | A song that was just started is at its beginning until the engine reports |
+| A pattern lost its name when it was doubled or filled from the library | It keeps it |
+| Choosing a sample while recording wrote automation that no list showed | It is not written |
+| "Only this instrument" stayed with the first one when another was chosen | It goes along |
+| The pitch stayed bent when its MIDI device was given up | It comes back |
+| "Save a copy" and Save made an extra project when only another tab had changed it | What was not changed here is not written |
+| Long notes of a MIDI file were cut without a word | The notice says so |
+
+### Interface, phones and accessibility
+One review by an agent that had not written them, in Chromium at seven sizes, in all five skins, with axe-core, keys and touch. Nothing critical or high, and no error in any page. Five medium and ten low findings and one of its suspicions, all fixed.
+
+| Finding | Fix |
+|---|---|
+| The keyboard lost its place when the pressed control went away or was switched off, in Samples, the editor and the microphone | It goes to the same control, or to the nearest one left in that window |
+| On phones, a long name hid the warning that a sound would be replaced | Only the name is shortened |
+| On phones, nobody was told that a kit holds 92 recordings | The bar says "first 92 of 96" |
+| Undo of the step that brought a recording in left no Redo in the editor | Undo and Redo stay on that page |
+| Tab left the open menu for controls hidden under it | It goes round inside |
+| The bar of an import of several files jumped between empty and full | It goes once through all of them |
+| A long layout name pushed buttons out of the Panels window | The name is shortened |
+| "Saved" had too little contrast on phones in the skin Signal | It is lighter |
+| "Use instead" was called something else for voice control, and was offered for the recording in use | Its name begins with these words, and it is left out there |
+| Samples had other names in Export, and no entry in the menu | One name, and an entry |
+| "By the beat" ran past the edge of small windows | The row wraps |
+| A take that waited opened the editor's microphone page without a reason | The page says why |
+| Some targets for fingers were under 44 px | They are 44 px, but for the steps on phones (37 x 40) and the octave buttons in Shape and Patch (40 wide), which would cost notes and keys |
+| A project without a name left an empty button | It says "Untitled" |
+| Two facts of a sample were read as one word, and Shape on phones skipped a heading | Both are separate, and the heading is there |
+| "Too loud" at the microphone was not announced | It is, at most every six seconds |
+
+Left as they are: Escape in the name field of a sample drops the typed name and closes the library, and on phones a notice covers the tabs of Sequence for 4.5 seconds.
+
+Not looked at: a real screen reader, a real phone, enlarging only the text.
+
 ## Before v2.2.0
 Two reviews of the finished touch and layout work: one read the code, the other used the app in Chromium with an emulated finger at phone, tablet and desktop sizes. Neither had a real phone.
 

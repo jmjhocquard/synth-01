@@ -27,7 +27,9 @@ flowchart LR
 drawing, the 3D view and the Blender scripts all read it. A control cannot exist in one of them and be missing or different in another.
 
 ## Views
-`App.tsx` shows one of four views and keeps the 3D scene loaded between them on large screens.
+`App.tsx` shows one view at a time. On a wide screen a view is a layout of panels: `src/workspace/layout.ts` says where they are, as pure functions
+without React, and `Workspace.tsx` draws them. Every panel is a sibling with a key of its own, and only its place and size change, so the 3D scene is made once
+and stays, whatever is moved. Layouts belong to the device, one set for fingers and one for mice, under a settings key with a version; what cannot be read gives way to the default.
 
 | View | Files | For |
 |---|---|---|
@@ -56,8 +58,23 @@ Browsers, and phones most of all, stop, refuse or silently freeze sound output. 
 - in a **Web Worker** for WAV exports, faster than real time,
 - in **Node** for the tests, which measure pitch, levels, aliasing, timing and clicks.
 
-`Rack` holds the transport, four `Part`s, the mixer and a look-ahead limiter. A `Part` holds a patch, up to eight voices and five effects. Sound is made in blocks of
+`Rack` holds the transport, one to eight `Part`s, the mixer and a look-ahead limiter. A `Part` holds a patch, up to eight voices and five effects. Sound is made in blocks of
 32 samples, in buffers made once at the start. Modules run in the order the cables require; a feedback cable is delayed by one block (0.67 ms at 48 kHz).
+
+**Seats.** An instrument has a seat (`slot`, 0 to 7) for as long as it exists, and a place in the list, which gives its letter. The engine, held notes, wheels, takes, samples and random seeds go by seat;
+letters, keys 1 to 8, scenes and meters go by place. So changing the order moves nothing in the engine, and a note that is held ends in the instrument it began in. `placeOf` and `seat` in `store.ts` translate.
+
+**Sleep.** A part without voices, tails, gates and arpeggio, and without a loop of cables, runs `doze` instead of its modules. What has to go on does: free LFOs, clocks, drift and random sources are carried forward, so that it wakes on the
+sample it would have been at. `tests/dsp/sleep.test.ts` plays the same events with and without sleep and allows a difference of -120 dB.
+
+Measured on 26 December 2026 on a PC that other work was using at the same time (load average 15 to 30 on it), so these are not best figures. Every instrument held four-note chords.
+
+| Instruments | Node, 48 kHz, median of real time | Chromium, 44.1 kHz, `TELE.load`, median (highest) |
+|---|---|---|
+| 1 with chords | 4 to 6% | 7% (8%) |
+| 4 with chords | 12 to 18% | 23% (25%) |
+| 8 with chords | 19 to 32% | 64 to 71% (85%), 50 voices |
+| 8 silent | 2 to 4% | 1% (3%) |
 
 | Topic | Method |
 |---|---|
@@ -65,12 +82,22 @@ Browsers, and phones most of all, stop, refuse or silently freeze sound output. 
 | Filter | Two trapezoidal state-variable stages with saturating integrators |
 | Drive | Antiderivative anti-aliasing |
 | Reverb | Eight modulated delay lines through a Householder matrix, four diffusers |
-| Sampler content | Synthesized from scratch in `src/dsp/samples.ts` |
+| Built-in samples | Synthesized from scratch in `src/dsp/samples.ts` |
 
 Notes, probability and random sources are seeded and start over whenever the song starts from its first step, so a song and its export make the same choices.
 The slow sweeps inside the chorus, phaser and reverb run freely.
 
+A WAV export runs only the instruments it was asked for. The files for single instruments add up to the mix before the limiter within -80 dB (measured: -92 dB); each ends when all its instruments sleep and it is quieter than -90 dB, or after twelve seconds of tail, and that is what may be missing. The 32-bit format leaves the limiter out, the others keep it, because they could clip.
 An export that would be silent is held back with the reason: `audible.ts` follows the signal path in the project before rendering, and the finished file is measured.
+
+## Recordings
+An instrument that plays recordings has a list of **zones** (`src/sampling/zone.ts`), up to 128. A zone is a stretch of one recording with the keys that play it, its root note, fades, direction and loop. One zone over all keys, a slice on each key, a drum kit and several recordings side by side are the same list, so there is one engine and one editor.
+
+- **Playing** (`src/dsp/zones.ts`). The sampler and the grains in there take the place of those in `voice.ts` when there are zones. Without zones an instrument sounds as in 2.2. Copies of a recording at a half, a quarter and so on of its rate, made before it plays, keep high notes from folding back. The engine gets sounds and zones in separate messages, so moving a handle sends no audio. An export job holds both in the same shape.
+- **Keeping** (`src/state/recordings.ts`). Recordings have a database of their own, `synth-01-recordings`, because 2.2 deletes at every start what none of its projects uses. A recording is a WAV file in the narrowest form that holds it exactly, and its key is the hash of that file. Editing changes zones; stretching, normalising and cutting out make a new recording.
+- **Reading and writing files** (`src/files`). A worker is started for one task and ends with it. `sniff.ts` tells a format by its first bytes, `pcm.ts` reads WAV, AIFF and CAF, and Mediabunny reads FLAC, MP3, Ogg and M4A a stretch at a time, with the decoders of the browser. FLAC and MP3 are written by libFLAC and LAME as WebAssembly, loaded when they are asked for. `limits.ts` says how long a recording may be.
+- **Project files** (`src/state/bundle.ts`, `src/files/zip.ts`). A project or sound with recordings is a ZIP with its JSON and one WAV for each recording. Hashes are worked out again from the sound. What is missing is named.
+- **The microphone** (`src/sampling/mic.ts`) is open only while its page of the editor is. It is not played back, and nothing is kept until the player says so.
 
 ## Notes and MIDI
 `src/music/phrase.ts` changes groups of notes without touching the rest of a pattern. A note may strike up to eight times (`repeat`); the strikes divide the grid
@@ -85,17 +112,21 @@ Every press has a source name, so a note ends when the last key holding it does.
 The project is one immutable object. Every edit makes a new one, which is what undo keeps. `engine.ts` compares the old and the new object and sends the audio thread
 only the difference, so turning a knob costs one small message. Files and stored projects are validated by a versioned schema before they are used. Version 2.0 keeps the format of version 1.0: what it adds is optional, and version 1.0 leaves it out. Version 2.1 does the same: macros, the pad, snapshots and the time signature are optional. Automation is stored as a place on a control's travel, so the arpeggiator order, which gained two positions, is converted when a project without a `made` field is opened.
 
+Version 3 of the format holds one to eight instruments and up to 32 patterns each. In memory a project is always version 3. `toFile` writes version 2 as long as four instruments and eight patterns are enough, with empty instruments beside fewer than four and their real number in `count`, so that 2.2 still opens it; anything larger, or with zones, is written as version 3, which 2.2 refuses as newer.
+`tests/schema-2.2.ts` is the reader of 2.2.1, kept to test this. The largest possible project is about 60 MB of text, and `MAX_FILE` follows from that.
+
 Projects, sounds and imported audio are kept in IndexedDB. Saves run one after another. If another tab changed the same project, this tab saves a copy. A page being left writes unsaved work to localStorage in one step, and the next start puts it into the database.
 
 ## 3D view
 - `model.ts` loads the GLB and draws repeated parts with instancing. `pick.ts` finds what is under the pointer from the specification, not from meshes.
 - `route.ts` lays patch cables: each is one arch, raised until it clears the controls, the plugs and the cables below it.
 - `tone.ts` gives the browser the same view transform as the Blender renders.
+- `surface.ts` adds grain, wear and turned rings to the materials, and a shadow on the table that softens with distance. It writes into the shaders of three.js; `tests/unit/surface.test.ts` fails when a new version moves the places it writes to.
 - The camera goes to the whole instrument, the panel, the keys, the back or any module by name (`lookAt`).
 - Frames are drawn only when something moves. That includes the light that runs along a cable while its signal does. Without WebGL 2 the app shows the flat panel, which plays, patches and edits everything the 3D view does; only the walk around and into the instrument is missing.
 
 ## Security and privacy
-A content security policy allows only the page's own files. Imported projects are data: they are checked against the schema and never executed. No analytics.
+A content security policy allows only the page's own files. Imported projects, sounds and audio files are data: sizes and counts in them are not believed, projects are checked against the schema, and nothing in them is executed. Recordings and the microphone stay on the device. No analytics.
 
 ## Hardware
 See [INDUSTRIAL_DESIGN.md](INDUSTRIAL_DESIGN.md). The model is generated by Python scripts from the specification: `blender/scripts/run.sh all`.

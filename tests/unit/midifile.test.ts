@@ -4,7 +4,7 @@ import { DEMOS } from '../../src/content/demos.ts'
 import { toMidi } from '../../src/music/midi.ts'
 import { MidiError, readMidi } from '../../src/music/midifile.ts'
 import { fromMidi } from '../../src/project/frommidi.ts'
-import { MAX_NOTES, newProject, parseProject } from '../../src/project/schema.ts'
+import { MAX_NOTES, newPart, newProject, parseProject } from '../../src/project/schema.ts'
 
 const str = (s: string) => [...new TextEncoder().encode(s)], u32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
 const file = (format: number, division: number, ...tracks: number[][]) => new Uint8Array([...str('MThd'), ...u32(6), 0, format, 0, tracks.length, division >> 8, division & 255, ...tracks.flatMap((t) => [...str('MTrk'), ...u32(t.length), ...t])])
@@ -58,18 +58,45 @@ describe('a project from a MIDI file', () => {
     expect(p.parts[0].name).toBe('Desk kit')
   })
   it('cuts a long file into scenes and names what did not fit', () => {
-    const long = Array.from({ length: 700 }, (_, i) => note(i)), t = (k: number) => ({ name: `T${k}`, channel: k, notes: k ? long.slice(0, 100 - k) : long })
-    const { project: p, left } = fromMidi({ tempo: 120, tracks: [0, 1, 2, 3, 4, 5].map(t) }, 'Long.mid')
+    const long = Array.from({ length: 2100 }, (_, i) => note(i)), t = (k: number) => ({ name: `T${k}`, channel: k, notes: k ? long.slice(0, 100 - k) : long })
+    const { project: p, left } = fromMidi({ tempo: 120, tracks: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(t) }, 'Long.mid')
     expect(p.mode).toBe('song')
-    expect(p.scenes).toHaveLength(8)
-    expect(p.parts[0].patterns).toHaveLength(8)
-    expect(p.scenes[7].patterns).toEqual([7, -1, -1, -1])
-    expect(left).toBe('2 of 6 tracks, everything after bar 32')
-    expect(new Set(p.parts.map((x) => x.name)).size).toBe(4)
+    expect(p.scenes).toHaveLength(32)
+    expect(p.parts[0].patterns).toHaveLength(32)
+    expect(p.scenes[31].patterns).toEqual([31, -1, -1, -1, -1, -1, -1, -1])
+    // An instrument that rests has no empty patterns for it.
+    expect([p.scenes[1].patterns[1], p.scenes[2].patterns[1], p.parts[1].patterns.length]).toEqual([1, -1, 2])
+    expect(left).toBe('2 of 10 tracks, everything after bar 128')
+    for (const x of p.parts) expect(p.parts.filter((y) => y.name === x.name)).toHaveLength(2)
+    expect(p.parts.map((x) => x.label)).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((k) => `T${k}`))
+    expect(parseProject(JSON.parse(JSON.stringify(p)))).toEqual(p)
     expect(p.parts.every((x) => x.patterns.every((q) => q.notes.length <= MAX_NOTES))).toBe(true)
   })
-  it('leaves parts without a track as they are in a new project', () => {
+  it('makes as many instruments as there are tracks', () => {
     const { project: p } = fromMidi({ tempo: 120, tracks: [{ name: '', channel: 0, notes: [note(0)] }] }, 'x.mid')
-    expect(p.parts[3]).toEqual(newProject().parts[3])
+    expect(p.parts).toHaveLength(1)
   })
+})
+
+it('eight instruments go out to a MIDI file and come back with their own names, order and notes', () => {
+  const p = newProject('Eight')
+  p.parts = Array.from({ length: 8 }, (_, i) => ({ ...newPart(i), label: i % 2 ? `Line ${i}` : '', name: `Sound ${i}` }))
+  p.parts.forEach((x, i) => { x.patterns[0].notes = [{ id: 1, start: i, length: 1, pitch: 40 + i, velocity: 0.8, accent: false, probability: 1 }] })
+  const back = fromMidi(readMidi(toMidi(p)), 'eight.mid').project
+  expect(back.parts.map((x) => x.label || x.name)).toEqual(p.parts.map((x) => x.label || x.name))
+  expect(back.parts.map((x) => x.patterns[0].notes.map((n) => [n.start, n.pitch]))).toEqual(p.parts.map((_, i) => [[i, 40 + i]]))
+  expect(new Set(back.parts.map((x) => x.slot)).size).toBe(8)
+})
+
+it('notes that never end are counted too, and many on one key take no longer than others', () => {
+  const file = (n: number, off: number) => {
+    const body = [...Array.from({ length: n }, () => [0, 0x90, 60, 100]).flat(), ...Array.from({ length: off }, () => [1, 0x80, 60, 0]).flat(), 0, 0xff, 0x2f, 0]
+    return new Uint8Array([...'MThd'].map((c) => c.charCodeAt(0)).concat([0, 0, 0, 6, 0, 0, 0, 1, 0, 96], [...'MTrk'].map((c) => c.charCodeAt(0)), [body.length >>> 24, (body.length >> 16) & 255, (body.length >> 8) & 255, body.length & 255], body))
+  }
+  expect(() => readMidi(file(40001, 0))).toThrow('too many notes')
+  const from = performance.now(), notes = readMidi(file(40000, 20000)).tracks[0].notes
+  expect(performance.now() - from).toBeLessThan(2000)
+  expect(notes).toHaveLength(40000)
+  // The first to begin is the first to end.
+  expect(notes[1].length).toBeGreaterThan(notes[0].length)
 })

@@ -2,14 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PRESETS, presetById } from '../../src/content/presets.ts'
 import { SNAPS, between, macrosFor, reached, variation } from '../../src/music/live.ts'
 import { checkConnection, cleanCables } from '../../src/patch/rules.ts'
-import { newProject, parsePatch, parseProject, patchJson } from '../../src/project/schema.ts'
+import { parsePatch, parseProject, patchJson } from '../../src/project/schema.ts'
 import { MODULES, PARAMS, mustParam } from '../../src/spec/instrument.ts'
 import { sanitize, toNorm } from '../../src/spec/values.ts'
 import { keepSnap, recall } from '../../src/state/engine.ts'
 import { editMacro, loadPatch, openProject, part, partMacros, setMacro, setParam, setSpot, state, undo } from '../../src/state/store.ts'
+import { four } from '../four.ts'
 
 const load = (id: string) => loadPatch(presetById.get(id)!)
-beforeEach(() => { vi.useRealTimers(); openProject(newProject('T'), null); load('nightbus') })
+beforeEach(() => { vi.useRealTimers(); openProject(four('T'), null); load('nightbus') })
 
 describe('macros', () => {
   it('change nothing at zero, for every sound, and something audible at the top', () => {
@@ -96,7 +97,7 @@ describe('snapshots', () => {
     vi.advanceTimersByTime(ms * 2)
     expect(part().params).toBe(held)
     recall(0, 4)
-    openProject(newProject('Other'), null)
+    openProject(four('Other'), null)
     vi.advanceTimersByTime(ms * 2)
     expect(part().name).toBe('Part A')
   })
@@ -133,7 +134,7 @@ describe('variations of a sound', () => {
 })
 describe('files from before 2.1', () => {
   it('keep the arpeggio order their automation asked for', () => {
-    const old = JSON.parse(JSON.stringify(newProject('Old')))
+    const old = JSON.parse(JSON.stringify(four('Old')))
     delete old.made
     old.parts[0].patterns[0].lanes = [{ param: 'arp.mode', smooth: false, values: [0, 0.25, 0.5, 0.75, 1, null] }]
     const p = parseProject(old), d = mustParam('arp.mode')
@@ -142,7 +143,7 @@ describe('files from before 2.1', () => {
   })
 })
 it('a pad that points at something unknown opens with the usual two controls', () => {
-  const p = JSON.parse(JSON.stringify(newProject('P')))
+  const p = JSON.parse(JSON.stringify(four('P')))
   p.parts[0].xy = ['nope', 'filter.res']
   p.parts[1].xy = ['macro:3', 'filter.res']
   const q = parseProject(p)

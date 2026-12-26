@@ -4,11 +4,13 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { host } from '../audio/host.ts'
 import { type AudioState, isIos } from '../audio/life.ts'
 import { TELE } from '../audio/protocol.ts'
-import { PARTS } from '../dsp/score.ts'
+import { DEMOS } from '../content/demos.ts'
+import { LETTERS } from '../dsp/score.ts'
+import { legends, useLearned } from '../input/layout.ts'
 import { panic, play, power, soundingNotes } from '../state/engine.ts'
-import { edit, say, useStore } from '../state/store.ts'
-import { Dialog, Slide } from './parts.tsx'
-import { landOn, openDialog, setUi, useNarrow, useUi } from './ui.ts'
+import { edit, openProject, say, useStore } from '../state/store.ts'
+import { Dialog, Pop, Slide } from './parts.tsx'
+import { landOn, openDialog, setUi, useCoarse, useNarrow, useUi } from './ui.ts'
 import { version } from '../../package.json'
 
 export const useAudio = () => useSyncExternalStore(host.watch, () => host.state)
@@ -26,15 +28,41 @@ const MEANS: Record<AudioState, string> = {
 const db = (x: number) => (x > 1e-5 ? `${(20 * Math.log10(x)).toFixed(1)} dB` : 'silent')
 
 /** Only there when something is wrong with the sound, with the one thing that helps. */
+/**
+ * Whether the engine is really late, from its own figure for the last second. One bad second is the machine, not the song, so it takes three
+ * of them; and it stays said until there is room again, so that it does not come and go.
+ */
+export function lateness() {
+  let since = -1, calm = -1, late = false
+  return (load: number, now: number): boolean => {
+    since = load < 0.9 ? -1 : since < 0 ? now : since
+    calm = load > 0.75 ? -1 : calm < 0 ? now : calm
+    if (since >= 0 && now - since >= 2500) late = true
+    if (calm >= 0 && now - calm >= 4000) late = false
+    return late
+  }
+}
+const useLate = () => {
+  const [late, setLate] = useState(false)
+  useEffect(() => { const watch = lateness(); return host.onTele(() => setLate(watch(host.tele[TELE.load], performance.now()))) }, [])
+  return late
+}
 export function SoundTrouble() {
-  const s = useAudio()
+  const s = useAudio(), late = useLate()
   if (s === 'suspended' || s === 'interrupted') return <button type="button" className="snd" title={MEANS[s]} onClick={() => void power()}><SpeakerSlash size={20} /><span>Bring the sound back</span></button>
   if (s === 'error' || s === 'unsupported') return <button type="button" className="snd" onClick={() => openDialog('sound')}><SpeakerX size={20} /><span>{NAME[s]}</span></button>
+  if (s === 'running' && late) return <Pop label="Sound may crackle" text="Sound may crackle" icon={<SpeakerX size={20} />}>
+    <p role="alert">This device can hardly keep up with so much sound at once.</p>
+    <p>What helps most, first things first:</p>
+    <ul className="advice"><li>Fewer notes at a time, and shorter releases.</li><li>Fewer voices for each note: Stack in the Control section costs the most.</li><li>Switch off a reverb or a chorus you can do without.</li><li>Delete instruments you do not use, in the Mixer. One that is silent costs nearly nothing.</li><li>Close other busy tabs and programs.</li></ul>
+    <p className="help">A file from Export is never affected: it is worked out without hurry.</p>
+  </Pop>
   return null
 }
 /** First thing a new visitor meets: one button that turns the sound on. It plays nothing. */
 export function SoundGate() {
-  const s = useAudio(), narrow = useNarrow(), byKey = useRef(false), [asked, setAsked] = useState(false), [done, setDone] = useState(false), demo = useStore((x) => x.project.name)
+  const layout = useUi((u) => u.layout), learned = useLearned((x) => x.names), letters = legends(layout, learned, navigator.language), touch = useCoarse()
+  const s = useAudio(), narrow = useNarrow(), byKey = useRef(false), [asked, setAsked] = useState(false), [done, setDone] = useState(false), name = useStore((x) => x.project.name), empty = useStore((x) => x.project.parts.every((p) => p.patterns.every((q) => !q.notes.length)))
   useEffect(() => {
     if (!asked || s !== 'running') return
     if (byKey.current) landOn({ detail: 0 }, '.gate button')
@@ -48,16 +76,17 @@ export function SoundGate() {
     <button type="button" onClick={() => openDialog('sound')}>I hear nothing</button><button type="button" onClick={(e) => { setDone(true); landOn(e, '.go') }}>Done</button></section>
   if (s !== 'off' && s !== 'starting') return null
   return <section className="gate" aria-label="Sound">
-    <p>{s === 'starting' ? 'Starting the sound engine' : narrow ? 'Turn on the sound, then play the keys.' : 'Turn on the sound, then play: the letters A to K are keys too.'}</p>
+    <p>{s === 'starting' ? 'Starting the sound engine' : narrow ? 'Turn on the sound, then play the keys.' : `Turn on the sound, then play${touch ? '.' : `: the letters ${letters.KeyA} to ${letters.KeyK} are keys too.`}`}</p>
     <button type="button" className="primary" disabled={s === 'starting'} onClick={(e) => { byKey.current = !e.detail; setAsked(true); void power() }}>Turn on sound</button>
-    <button type="button" disabled={s === 'starting'} onClick={(e) => { void play(); landOn(e, '.go') }}>Play “{demo}”</button>
+    {/* An empty project has nothing to play, so a song is offered, and only this button opens it. */}
+    <button type="button" disabled={s === 'starting'} onClick={(e) => { if (empty) openProject(DEMOS[0].build(), null); void play(); landOn(e, '.go') }}>{empty ? 'Hear a demo song' : `Play “${name}”`}</button>
   </section>
 }
 
 type Row = [string, string]
 function report(): Row[] {
   const c = host.ctx, l = host.life, nav = navigator as Navigator & { audioSession?: { type: string; state?: string } }
-  const t = host.tele, s = useStore.getState(), u = useUi.getState(), down = soundingNotes().size, voices = t[TELE.allVoices], parts = Array.from({ length: PARTS }, (_, i) => t[TELE.parts + i])
+  const t = host.tele, s = useStore.getState(), u = useUi.getState(), down = soundingNotes().size, voices = t[TELE.allVoices], parts = s.project.parts.map((_, i) => t[TELE.parts + i])
   return [
     ['Version', version],
     ['State', `${host.state}${host.error ? `, ${host.error}` : ''}`],
@@ -68,8 +97,8 @@ function report(): Row[] {
     ['Song', t[TELE.playing] ? `playing at step ${Math.floor(t[TELE.pos]) + 1}${s.recording ? ', recording' : ''}` : s.paused ? 'paused' : 'stopped'],
     ['Voices sounding', String(voices)],
     ['Notes held', `${t[TELE.held]} in the engine, ${down} by keys, MIDI or Hold`],
-    ['Arpeggiators on', s.project.parts.flatMap((p, i) => (p.params['arp.on'] ? 'ABCD'[i] : [])).join(', ') || 'none'],
-    ['Level of each part', parts.map((x, i) => `${'ABCD'[i]} ${db(x)}`).join(', ')],
+    ['Arpeggiators on', s.project.parts.flatMap((p, i) => (p.params['arp.on'] ? LETTERS[i] : [])).join(', ') || 'none'],
+    ['Level of each instrument', parts.map((x, i) => `${LETTERS[i]} ${db(x)}`).join(', ')],
     ['Echoes and reverb', voices || Math.max(...parts) < 1e-5 ? 'none by themselves' : 'still fading, no voice sounds'],
     ['Metronome', u.click.on ? `on, ${u.clickWhen === 'recording' ? 'while recording' : 'while playing'}` : 'off'],
     ['Preview', t[TELE.preview] ? 'playing' : 'none'],

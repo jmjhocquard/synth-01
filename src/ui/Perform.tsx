@@ -3,27 +3,31 @@ import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { Cube } from '@phosphor-icons/react/dist/csr/Cube'
 import { FloppyDisk } from '@phosphor-icons/react/dist/csr/FloppyDisk'
+import { ArrowsOutSimple } from '@phosphor-icons/react/dist/csr/ArrowsOutSimple'
 import { Info } from '@phosphor-icons/react/dist/csr/Info'
+import { Keyboard } from '@phosphor-icons/react/dist/csr/Keyboard'
 import { Star } from '@phosphor-icons/react/dist/csr/Star'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
-import { TELE } from '../audio/protocol.ts'
-import { shiftOctave } from '../input/keyboard.ts'
+import { LETTERS } from '../dsp/score.ts'
+import { OCTAVES, shiftOctave, typedBase } from '../input/keyboard.ts'
 import { CHORDS, type ChordId, SCALES, VOICINGS, type VoicingId, noteName } from '../music/theory.ts'
 import { moduleById, mustParam } from '../spec/instrument.ts'
 import { formatValue } from '../spec/values.ts'
-import { bend, onWheels, rememberChord, setHold, wheel, wheels } from '../state/engine.ts'
-import { edit, endGesture, loadPatch, part, say, setFocus, setParam, setState, state, useStore } from '../state/store.ts'
+import { bend, rememberChord, setHold, wheel } from '../state/engine.ts'
+import { edit, endGesture, loadPatch, part, say, setParam, setState, state, useStore } from '../state/store.ts'
 import { Glyph } from './Glyph.tsx'
 import { classic } from './graphs.ts'
 import { Keys, Pads, useShown } from './Keys.tsx'
+import { chooseSound } from './Instruments.tsx'
 import { LiveChoice } from './Live.tsx'
 import { compare, everything, favour, step, useOrigin, useOwn } from './library.ts'
 import { Field, Pop, Slide } from './parts.tsx'
 import { drawSpectrum, drawWave } from './scope.ts'
 import { SoundInfo } from './SoundInfo.tsx'
 import { Slot, Transport } from './Transport.tsx'
-import { landOn, openDialog, setUi, useLow, useNarrow, useShort, useTablet, useUi } from './ui.ts'
+import { bendText, home, StandingWheels, useWheels } from './Wheels.tsx'
+import { landOn, openDialog, setUi, useCoarse, useLow, useNarrow, useShort, useTablet, useUi } from './ui.ts'
 
 /** What is heard, as a wave and as a spectrum. While nothing sounds it shows the shape oscillator A is set to. */
 function Scope() {
@@ -90,10 +94,10 @@ export function Screen() {
     {entry && <Pop label={`About ${entry.name}`} icon={<Info size={20} />} wide><SoundInfo e={entry} /></Pop>}
     <button type="button" className={changed ? 'icon unsaved' : 'icon'} aria-label="Save sound" title={changed ? 'Save your changes as a sound' : 'Save sound'} onClick={() => openDialog('save')}><FloppyDisk size={20} /></button>
   </>
-  return <section className="screen" aria-label={`Part ${'ABCD'[focus]}, sound`}>
+  return <section className="screen" aria-label={`Instrument ${LETTERS[focus]}, sound`}>
     <div className="screen-top">
       <button type="button" className="icon" aria-label="Previous sound" title="Previous sound" onClick={() => step(-1, list)}><CaretLeft size={20} /></button>
-      <button type="button" className="screen-name" title="Choose a sound" onClick={() => (narrow ? openDialog('presets') : document.getElementById('find')?.focus())}><Glyph name={entry?.category ?? 'sampler'} size={24} /><span><span className="sr">Choose a sound. Now: </span><b key={name}>{name}</b><small>{comparing ? 'As it was' : changed ? 'Changed' : !entry || entry.category === 'Yours' ? 'Your own' : entry.category}</small></span>{narrow && <CaretDown size={16} aria-hidden="true" />}</button>
+      <button type="button" className="screen-name" title="Choose a sound" onClick={chooseSound}><Glyph name={entry?.category ?? 'sampler'} size={24} /><span><span className="sr">Choose a sound. Now: </span><b key={name}>{name}</b><small>{comparing ? 'As it was' : changed ? 'Changed' : !entry || entry.category === 'Yours' ? 'Your own' : entry.category}</small></span>{narrow && <CaretDown size={16} aria-hidden="true" />}</button>
       <button type="button" className="icon" aria-label="Next sound" title="Next sound" onClick={() => step(1, list)}><CaretRight size={20} /></button>
       {!narrow && keep}
     </div>
@@ -109,14 +113,12 @@ export function Screen() {
       <LiveChoice /></div>}
   </section>
 }
-/** The same two wheels as on the instrument, for keyboards, screen readers and the flat drawing. */
-function Wheels() {
-  const [w, set] = useState({ bend: 0, mod: 0 }), focus = useStore((s) => s.focus)
-  useEffect(() => { const read = () => set({ bend: wheels.bend, mod: wheels.mod[focus] }); read(); return onWheels(read) }, [focus])
-  const home = () => { if (wheels.bend) bend(0) }
+/** The same two wheels lying down, where there is no room beside the keys. */
+export function Wheels() {
+  const w = useWheels()
   // biome-ignore lint/a11y/noStaticElementInteractions: only listens for the end of a drag on the sliders inside
   return <div className="wheels" onPointerUp={home} onPointerCancel={home} onKeyUp={home} onBlur={home}>
-    <Slide label="Bend" value={w.bend} min={-1} max={1} step={0.05} text={w.bend ? `${w.bend > 0 ? '+' : '−'}${Math.round(Math.abs(w.bend) * 100)}%` : 'Centre'} onChange={bend} />
+    <Slide label="Bend" value={w.bend} min={-1} max={1} step={0.05} text={bendText(w.bend)} onChange={bend} />
     <Slide label="Mod wheel" value={w.mod} min={0} max={1} step={0.01} text={`${Math.round(w.mod * 100)}%`} def={0} onChange={wheel} />
   </div>
 }
@@ -134,9 +136,10 @@ function Arp() {
 }
 /** Everything the hands need: wheels, what a key plays, and the keys or pads themselves. */
 export function Deck({ keys }: { keys: boolean }) {
-  const octave = useStore((s) => s.octave), chord = useStore((s) => s.chord), voicing = useStore((s) => s.voicing), own = useStore((s) => s.own), lock = useStore((s) => s.lock), surface = useUi((u) => u.surface), hold = useStore((s) => s.hold), flat = useUi((u) => u.flat || u.stage === 'failed'), arp = useStore((s) => s.project.parts[s.focus].params['arp.on'] > 0.5), phoneLike = useNarrow(), narrow = useTablet() || phoneLike, low = useLow(), perform = useStore((s) => s.mode === 'perform'), shown = useShown(), [more, setMore] = useState(false)
+  const octave = useStore((s) => s.octave), chord = useStore((s) => s.chord), voicing = useStore((s) => s.voicing), own = useStore((s) => s.own), lock = useStore((s) => s.lock), surface = useUi((u) => u.surface), hold = useStore((s) => s.hold), flat = useUi((u) => u.flat || u.stage === 'failed'), arp = useStore((s) => s.project.parts[s.focus].params['arp.on'] > 0.5), phoneLike = useNarrow(), narrow = useTablet() || phoneLike, low = useLow(), perform = useStore((s) => s.mode === 'perform'), shown = useShown(), coarse = useCoarse(), typing = useUi((u) => u.typing), [more, setMore] = useState(false)
   // A tablet on its side has the bar of a phone, so that keys as wide as a finger fit below the instrument.
-  const from = 48 + octave * 12, short = useShort(), aside = useRef<HTMLDivElement>(null)
+  const from = Math.max(0, Math.min(108, 48 + octave * 12)), short = useShort(), aside = useRef<HTMLDivElement>(null)
+  const standing = keys && !phoneLike
   // What More shows opens upwards over the display, and goes no higher than the view does.
   useLayoutEffect(() => {
     const el = aside.current
@@ -146,7 +149,7 @@ export function Deck({ keys }: { keys: boolean }) {
     addEventListener('resize', cap)
     return () => removeEventListener('resize', cap)
   })
-  const surfaces = surface === 'pads' ? <Pads from={from} /> : <Keys />, shift = (by: number) => <button type="button" aria-label={by < 0 ? 'Octave down' : 'Octave up'} title={by < 0 ? 'Octave down' : 'Octave up'} disabled={by < 0 ? octave <= -3 : octave >= 3} onClick={() => shiftOctave(by)}>{by < 0 ? '−' : '+'}</button>
+  const surfaces = surface === 'pads' ? <Pads from={from} /> : <Keys />, shift = (by: number) => <button type="button" aria-label={by < 0 ? 'Octave down' : 'Octave up'} title={by < 0 ? 'Octave down' : 'Octave up'} disabled={by < 0 ? octave <= OCTAVES.min : octave >= OCTAVES.max} onClick={() => shiftOctave(by)}>{by < 0 ? '−' : '+'}</button>
   // Beside the controls of Shape and Patch a phone has room for the keys and their octave alone. The rest is chosen in Perform.
   if (phoneLike && !perform) return <section className="deck" aria-label="Playing">{keys && <div className="ends">{shift(-1)}{surfaces}{shift(1)}</div>}</section>
   const help = <>
@@ -162,22 +165,17 @@ export function Deck({ keys }: { keys: boolean }) {
   </>
   return <section className={narrow && !phoneLike ? 'deck compact' : 'deck'} aria-label="Playing">
     <div className="deck-bar">
-      <div className="oct" role="group" aria-label="Octave" title={keys || flat ? 'Moves the letter keys and the keys on the screen' : 'Moves the letter keys'}><button type="button" className="icon" aria-label="Octave down" disabled={octave <= -3} onClick={() => shiftOctave(-1)}>−</button>{narrow ? <span><span className="sr">Keys from </span>{surface === 'pads' ? noteName(from) : `${noteName(shown.from)}–${noteName(shown.from + shown.count - 1)}`}</span> : <span>Octave {octave > 0 ? `+${octave}` : octave}</span>}<button type="button" className="icon" aria-label="Octave up" disabled={octave >= 3} onClick={() => shiftOctave(1)}>+</button></div>
+      <div className="oct" role="group" aria-label="Octave" title={keys || flat ? 'Moves the letter keys and the keys on the screen' : 'Moves the letter keys'}><button type="button" className="icon" aria-label="Octave down" disabled={octave <= OCTAVES.min} onClick={() => shiftOctave(-1)}>−</button><button type="button" className="range" title="All keys, on the whole screen" onClick={() => setUi({ allKeys: true })}><span className="sr">All keys. Now </span>{!keys ? `${noteName(typedBase(octave))}–${noteName(Math.min(127, typedBase(octave) + 16))}` : surface === 'pads' ? noteName(from) : `${noteName(shown.from)}–${noteName(shown.from + shown.count - 1)}`}<ArrowsOutSimple size={14} /></button><button type="button" className="icon" aria-label="Octave up" disabled={octave >= OCTAVES.max} onClick={() => shiftOctave(1)}>+</button></div>
+      {!coarse && !phoneLike && <button type="button" className="icon" aria-pressed={typing} aria-label="Play with the letter keys" title="Play with the letters of the computer keyboard" onClick={() => setUi({ typing: !typing })}><Keyboard size={20} /></button>}
       {narrow ? <button type="button" aria-expanded={more} aria-pressed={chord !== 'off' || lock || arp} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button> : help}
       {!narrow && <Arp />}
       <button type="button" aria-pressed={hold} title="Notes stay down until the next press" onClick={() => setHold(!hold)}>Hold</button>
       {keys && narrow && <button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: surface === 'pads' ? 'keys' : 'pads' })}>Pads</button>}
       {keys && !narrow && <div className="seg" role="group" aria-label="Play with"><button type="button" aria-pressed={surface === 'keys'} onClick={() => setUi({ surface: 'keys' })}>Keys</button><button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: 'pads' })}>Pads</button></div>}
-      {!narrow && <Wheels />}
+      {!narrow && !standing && <Wheels />}
       {low && perform && <Slot />}
     </div>
-    {narrow && more && <div className="deck-help" ref={aside}>{short && <Transport />}{help}<Wheels /></div>}
-    {keys && surfaces}
+    {narrow && more && <div className="deck-help" ref={aside}>{short && <Transport />}<button type="button" onClick={() => { setMore(false); setUi({ allKeys: true }) }}>All keys</button>{help}{!standing && <Wheels />}</div>}
+    {keys && (standing ? <div className="played"><StandingWheels />{surfaces}</div> : surfaces)}
   </section>
-}
-/** Which of the four sounds is being played and edited, with a light for each one that sounds. */
-export function Parts() {
-  const parts = useStore((s) => s.project.parts), focus = useStore((s) => s.focus), box = useRef<HTMLDivElement>(null)
-  useEffect(() => host.onTele(() => { box.current?.querySelectorAll<HTMLElement>('.part').forEach((b, i) => { b.style.setProperty('--v', String(Math.min(1, Math.sqrt(host.tele[TELE.parts + i]) * 1.4))) }) }), [])
-  return <div className="parts" ref={box} role="group" aria-label="Part">{parts.map((p, i) => <button key={i} type="button" className={`part${p.mute ? ' muted' : ''}`} aria-pressed={i === focus} title={`Part ${'ABCD'[i]}, one of the four sounds that play together. The keys play the part chosen here`} onClick={() => setFocus(i)}><b><span className="sr">Part </span>{'ABCD'[i]}<span className="sr">, </span></b><span className="part-name">{p.name}</span>{p.mute && <span className="sr">, muted</span>}<i /></button>)}</div>
 }

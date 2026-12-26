@@ -9,14 +9,14 @@ vi.stubGlobal('window', globalThis)
 vi.stubGlobal('addEventListener', () => {})
 vi.stubGlobal('document', { addEventListener() {}, visibilityState: 'visible' })
 const { boot, keepSnap, launch, noteOff, noteOn, panic, play, recall, record, stop } = await import('../../src/state/engine.ts')
-const { newProject } = await import('../../src/project/schema.ts')
+const { four } = await import('../four.ts')
 const { choosePattern, edit, openProject, part, plug, redo, setFocus, setParam, state, turn, undo } = await import('../../src/state/store.ts')
 
-boot(() => newProject('L'))
+boot(() => four('L'))
 /** The song has come to this step. */
 const at = (pos: number) => { tele[TELE.playing] = 1; tele[TELE.pos] = pos; for (const f of hear) f() }
 const active = () => state().project.parts.map((p) => p.active), cues = () => sent.filter((m) => m.t === 'cue').map((m) => m.cue)
-beforeEach(async () => { stop(); openProject(newProject('L'), null); edit('', (p) => ({ ...p, mode: 'pattern' })); choosePattern(4); choosePattern(0); sent.length = 0 })
+beforeEach(async () => { stop(); openProject(four('L'), null); edit('', (p) => ({ ...p, mode: 'pattern' })); choosePattern(4); choosePattern(0); sent.length = 0 })
 
 it('changes at once while nothing plays, and waits for the bar while something does', async () => {
   launch(1, 'bar')
@@ -68,7 +68,7 @@ it('changes every part in one step of Undo, and lets another press or another wa
   expect(state().past.length).toBeGreaterThan(0)
 })
 it('is forgotten by Stop, by another project and when the song takes over', async () => {
-  for (const end of [stop, () => openProject(newProject('M'), null), () => edit('', (p) => ({ ...p, mode: 'song' }))]) {
+  for (const end of [stop, () => openProject(four('M'), null), () => edit('', (p) => ({ ...p, mode: 'song' }))]) {
     edit('', (p) => ({ ...p, mode: 'pattern' }))
     await play(0)
     at(1)
@@ -113,7 +113,7 @@ it('leaves Redo alone when nothing changes', () => {
 describe('recording while a pattern waits', () => {
   it('writes a key pressed a little early into the pattern that takes over, new or not', async () => {
     for (const to of [1, 6]) {
-      openProject(newProject('R'), null)
+      openProject(four('R'), null)
       choosePattern(1)
       choosePattern(0)
       await record()
@@ -145,7 +145,7 @@ describe('recording while a pattern waits', () => {
     await record()
     at(1)
     noteOn('midi:1', 60, 0.8)
-    const other = newProject('Other')
+    const other = four('Other')
     other.parts[0].patterns[0].notes = [{ id: 1, start: 0, length: 8, pitch: 60, velocity: 0.8, accent: false, probability: 1 }]
     openProject(other, null)
     noteOff('midi:1')

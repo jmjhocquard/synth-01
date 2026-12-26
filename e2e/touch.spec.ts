@@ -22,7 +22,7 @@ test('targets are big enough for a finger', async ({ page }) => {
   expect(small).toEqual([])
 })
 test('the 3D instrument loads on a phone and its keys answer a finger', async ({ page }) => {
-  await page.goto('./')
+  await page.goto('./#demo')
   await look(page)
   await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
   await page.evaluate(() => {
@@ -237,8 +237,7 @@ test('sideways, the 3D instrument is in the menu', async ({ page }) => {
 })
 test('a lesson about a cable shows where it starts, then where it goes', async ({ page }) => {
   await openFlat(page)
-  await menu(page, 'Songs, phrases and lessons')
-  await page.getByRole('dialog').getByRole('button', { name: 'Lessons' }).tap()
+  await menu(page, 'Lessons')
   await page.getByRole('dialog').getByRole('button', { name: /^Something that moves/ }).tap()
   await page.getByRole('region', { name: /^Lesson/ }).getByRole('button', { name: 'Next' }).tap()
   const mark = page.locator('.pointed')
