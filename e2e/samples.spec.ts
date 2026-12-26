@@ -272,9 +272,11 @@ test('an import that takes longer shows how far it is and can be cancelled half 
   await work.getByRole('button', { name: 'Cancel' }).last().click()
   await expect(work).toHaveCount(0)
   await expect(box(page).getByText(/^Stopped\. \d+ of 150 (is|are) in your samples\.$/)).toBeVisible()
-  const n = await box(page).locator('.recs li').count()
+  // The list is read again a moment after the message, and then holds as many as that says.
+  const n = Number((await box(page).getByText(/^Stopped\. \d+ of 150/).textContent())!.match(/\d+/)![0])
   expect(n).toBeGreaterThan(0)
   expect(n).toBeLessThan(150)
+  await expect(box(page).locator('.recs li')).toHaveCount(n)
 })
 test('from a recording to the editor and back: one that plays already, one of a kit, and one that has to be put in first', async ({ page }) => {
   await openFlat(page, './')
