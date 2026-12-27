@@ -32,6 +32,13 @@ const tap = (page: Page) => page.addInitScript(() => {
 })
 const out = (page: Page) => page.evaluate(() => (window as unknown as { taps: AnalyserNode[] }).taps.reduce((m, a) => { const d = new Float32Array(a.fftSize); a.getFloatTimeDomainData(d); return Math.max(m, ...d.map(Math.abs)) }, 0))
 const heard = (page: Page) => expect.poll(() => out(page), { intervals: [50] }).toBeGreaterThan(0.02)
+/** For what lasts half a second: the page itself notes the highest level from now on, because looking in from outside can come too late on a slow machine. */
+const listening = (page: Page) => page.evaluate(() => {
+  const w = window as unknown as { taps: AnalyserNode[]; peak: number }, d = new Float32Array(8192)
+  w.peak = 0
+  setInterval(() => { for (const a of w.taps) { a.getFloatTimeDomainData(d); for (const v of d) w.peak = Math.max(w.peak, Math.abs(v)) } }, 50)
+})
+const wasHeard = (page: Page) => expect.poll(() => page.evaluate(() => (window as unknown as { peak: number }).peak)).toBeGreaterThan(0.02)
 const silent = (page: Page) => expect.poll(() => out(page), { intervals: [100] }).toBeLessThan(0.001)
 
 /** Imports a recording, puts it into the first instrument and opens the editor from Shape. */
@@ -114,8 +121,9 @@ test('a selected stretch is heard by its button, once or round and round', async
   await button(page, 'Stop').click()
   await silent(page)
   await button(page, 'Hear it round and round').click()
+  await listening(page)
   await button(page, 'Hear selection').click()
-  await heard(page)
+  await wasHeard(page)
   // Once: it ends by itself.
   await expect(button(page, 'Hear selection')).toBeVisible()
   await silent(page)
