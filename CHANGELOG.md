@@ -2,7 +2,7 @@
 
 ## 2.3.2, 2026-12-27
 
-49 defects of the interface, found by a critique of 2.3.1. The sound, projects and files are unchanged.
+49 defects of the interface, found by a critique of 2.3.1: 48 mended, and one in part, as a step on a phone is still 37 points wide. The sound, projects and files are unchanged.
 
 ### What happens says so
 - **Play** in a project without notes explains why nothing is heard, and offers a rhythm or a demo song. Your project is never replaced unasked.
