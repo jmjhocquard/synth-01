@@ -191,17 +191,20 @@ test('Play pressed while the last project is still being opened plays that proje
 test('a song that the sound came too late for says so, and the next press plays it', async ({ page }) => {
   await page.addInitScript(() => {
     const real = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state')!.get!, Real = AudioContext
+    let came = false
     window.AudioContext = class extends Real {
-      until = performance.now() + 2500
-      constructor(o?: AudioContextOptions) { super(o); setTimeout(() => this.dispatchEvent(new Event('statechange')), 2505) }
-      override get state() { return performance.now() < this.until ? 'suspended' : real.call(this) as AudioContextState }
+      constructor(o?: AudioContextOptions) { super(o); addEventListener('comes', () => { came = true; this.dispatchEvent(new Event('statechange')) }) }
+      override get state() { return came ? real.call(this) as AudioContextState : 'suspended' }
     }
   })
   await page.reload()
   await go(page).click()
   await expect(page.getByText('The sound took too long to start. Press Play again.')).toBeVisible()
   await expect(go(page)).toHaveText('Play')
+  await page.evaluate(() => dispatchEvent(new Event('comes')))
+  // The sound is there now, and the press that was given up does not come back.
   await page.waitForTimeout(1500)
+  await expect(go(page)).toHaveText('Play')
   await go(page).click()
   await sounds(page, 'the song after the second press')
   await expect(go(page)).toHaveText('Pause')
