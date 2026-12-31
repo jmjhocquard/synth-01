@@ -1,7 +1,7 @@
 /**
  * Takes the loading picture and the README screenshots from the built app. Run `pnpm preview` first, then `node scripts/shoot.mjs <folder>`.
  * Writes PNGs; the README uses them as WebP. No graphics card is needed: the page is told that it has one and that every frame came on time, so the 3D view
- * keeps its full sharpness however long a frame takes. SYNTH_BROWSER=bundled uses Playwright's own Chromium. Name `wide`, `phone`, `flat` or `hero` to take only those.
+ * keeps its full sharpness however long a frame takes. SYNTH_BROWSER=bundled uses Playwright's own Chromium. Name `wide`, `work`, `phone`, `flat` or `hero` to take only those.
  */
 import { mkdirSync } from 'node:fs'
 import { SITE, chrome, gpu } from './lib-browser.mjs'
@@ -90,6 +90,44 @@ const phone = async () => {
   for (const name of ['Shape', 'Patch', 'Sequence']) { await go(page, name); await save(page, `phone-${name.toLowerCase()}`) }
   await save(await open(844, 390, 2, { isMobile: true, hasTouch: true }), 'phone-sideways')
 }
+/** Every panel side by side, and the editor for recordings with a drum loop about to be cut. */
+const work = async () => {
+  const page = await open(1440, 900, 1.5)
+  await go(page, 'Studio')
+  await still(page)
+  await sounding(page, 'studio')
+  const button = (name) => page.getByRole('button', { name, exact: true }).first()
+  await page.goto(`${SITE}#demo`)
+  await button('Menu').click()
+  await button('Samples').click()
+  await page.locator('input[type=file][aria-label="Import audio"]').last().setInputFiles({ name: 'Drum loop.wav', mimeType: 'audio/wav', buffer: loop() })
+  await button('Play it in instrument A').click({ timeout: 30000 })
+  await button('Close').click()
+  await go(page, 'Shape')
+  await button('Edit the recording').click()
+  await button('Slices').or(page.getByRole('tab', { name: 'Slices' })).first().click()
+  await page.waitForTimeout(1500)
+  for (const b of await page.locator('.notices button[aria-label]').all()) await b.click()
+  await page.locator('.notices > *').first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
+  await save(page, 'editor')
+}
+/** Two bars at 120 BPM: kick, snare and hats made of a falling sine and noise, as a 16-bit WAV file. */
+function loop() {
+  const rate = 44100, n = rate * 4, x = new Float32Array(n), sixteenth = rate / 8
+  let r = 7
+  const noise = () => { r = (r * 16807) % 2147483647; return r / 1073741823.5 - 1 }
+  const hit = (step, loud, sound) => { for (let i = 0, at = Math.round(step * sixteenth); i < rate / 2 && at + i < n; i++) x[at + i] += loud * sound(i / rate) }
+  const kick = (t) => Math.sin(2 * Math.PI * (45 * t + 9 * (1 - Math.exp(-t * 28)))) * Math.exp(-t * 9)
+  const snare = (t) => (0.6 * noise() + 0.5 * Math.sin(2 * Math.PI * 185 * t)) * Math.exp(-t * 17), hat = (t) => noise() * Math.exp(-t * 55)
+  for (const s of [0, 6, 10, 16, 22, 26, 29]) hit(s, 0.85, kick)
+  for (const s of [4, 12, 20, 28, 31]) hit(s, s === 31 ? 0.35 : 0.7, snare)
+  for (const s of [2, 8, 14, 18, 24, 30]) hit(s, 0.3, hat)
+  const b = Buffer.alloc(44 + n * 2)
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40)
+  x.forEach((v, i) => { b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32000), 44 + i * 2) })
+  return b
+}
 /** The instrument alone, large, on its own ground: for the top of the README and for links shared elsewhere. */
 const hero = async () => {
   const page = await open(1200, 630, 2)
@@ -109,7 +147,7 @@ const flat = async () => {
   await sounding(page, 'flat-panel')
 }
 try {
-  for (const [name, take] of Object.entries({ wide, phone, flat, hero })) if (!only || only === name) await take()
+  for (const [name, take] of Object.entries({ wide, work, phone, flat, hero })) if (!only || only === name) await take()
 } finally {
   await browser.close()
 }

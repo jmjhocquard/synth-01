@@ -6,12 +6,14 @@ import type { Watch } from '../files/files.ts'
 import { cleanMarks } from '../files/marks.ts'
 import { FileProblem } from '../files/problem.ts'
 import { Packer, unzip } from '../files/zip.ts'
-import { MAX_FILE, type Patch, ProjectError, parseProject } from '../project/schema.ts'
+import { MAX_FILE, type Patch, type Project, ProjectError, parseProject } from '../project/schema.ts'
 import { type Trouble, absent, bringRecordings, fillRecording, readSound, safe, whole } from './bundle.ts'
 import { addSounds, db, incoming } from './db.ts'
 import { type Recording, recordings } from './recordings.ts'
 
 const FORMAT = 'synth-01-backup'
+/** What a sound takes once it is stored, about, in bytes. */
+const SOUND = 4000
 interface About { format: string; version: number; made: string; projects: { file: string; updated: number }[]; sounds: unknown[]; recordings: Partial<Recording>[] }
 export interface Backup { data: Blob; name: string; missing: string[]; /** Projects and sounds that could not be read here. */ damaged: string[]; projects: number; sounds: number; recordings: number }
 
@@ -45,6 +47,13 @@ export async function restoreBackup(file: Blob, presets: readonly string[], watc
   if (typeof raw.version === 'number' && raw.version > 1) throw new ProjectError('This backup was made by a newer version of SYNTH-01. Load the page again to get the latest one.')
   const base = main.name.slice(0, -'backup.json'.length), many = <T>(x: T[] | undefined): T[] => (Array.isArray(x) ? x : [])
   const inside = list.flatMap((e) => { const m = e.name.startsWith(base) && /^(recordings|imported)\/(?:([^/]*)\.)?([0-9a-f]{64})\.wav$/.exec(e.name.slice(base.length)); return m ? [{ key: m[3], name: m[2] || 'Recording', old: m[1] === 'imported' }] : [] })
+  // Projects and sounds pack to about a tenth. What swells far beyond that, on opening or once what it leaves out is filled in, was made to fill the disk.
+  let stored = 0
+  const spend = (size: number) => { stored += size; if (stored > 64e6 && stored > file.size * 50) throw new FileProblem('large', 'There is too much in this file.') }
+  const named = new Set(many(raw.projects).map((p) => `${base}${p?.file}`))
+  for (const e of list) if (named.has(e.name)) spend(e.size)
+  spend(many(raw.sounds).length * SOUND)
+  stored = 0
   const need = await absent(inside), trouble = await bringRecordings(file, list, base, need, watch)
   // Names, words and stars of what has just come in. A recording that was here keeps its own.
   const fresh = new Set(need.map((w) => w.key))
@@ -64,15 +73,18 @@ export async function restoreBackup(file: Blob, presets: readonly string[], watc
     watch.signal?.throwIfAborted()
     const at = `${base}${p?.file}`, e = left.get(at)
     left.delete(at)
+    let project: Project | undefined
     try {
       if (!e) throw new ProjectError('')
       const data = JSON.parse(new TextDecoder().decode(await e.bytes()))
-      if (await take(parseProject(data), data, typeof p.updated === 'number' && p.updated > 0 && p.updated < 1e14 ? p.updated : 0)) out.projects++; else out.here++
+      project = parseProject(data)
+      if (await take(project, data, typeof p.updated === 'number' && p.updated > 0 && p.updated < 1e14 ? p.updated : 0)) out.projects++; else out.here++
     } catch (x) {
       // No room is not the same as a damaged project.
       if (!(x instanceof ProjectError || x instanceof SyntaxError || x instanceof FileProblem)) throw new FileProblem('large', `The browser stored ${out.projects} projects and then refused. Free some space and open the backup again: what is here already is not added twice.`)
       out.bad++
     }
+    if (project) spend(JSON.stringify(project).length)
   }
   const sounds: Patch[] = many(raw.sounds).flatMap((x) => { watch.signal?.throwIfAborted(); try { return [readSound(x)] } catch { out.bad++; return [] } })
   out.sounds = sounds.length ? await addSounds(sounds, presets, watch.signal) : 0

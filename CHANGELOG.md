@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.4.0, not released yet
+## 2.4.0, 2027-01-01
 
 ### Before you go back to 2.3.2
 Projects from every earlier version open here and sound as they did. The other way there are two losses that 2.3.2 does not announce: a project with a tuning of its own or with the new DRIVE loses them for good once it is changed and saved there, and 2.3.2 deletes audio imported before 2.3 that no project uses at that moment, also when an earlier version of a project needs it. Save a backup here first.

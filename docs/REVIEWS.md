@@ -49,7 +49,7 @@ Eight findings, all reproduced; none lets a file run code or loses a project in 
 | Bringing back a hundred projects took 20 s | Each is compared once |
 | Going back to 2.3.2 loses tuning and the new DRIVE of a project that is changed there | 2.3.2 cannot be changed; the changelog says so |
 
-An automatic check of these mends found one more: a project that the list of a prepared file names many times was stored as many times. Each file counts once now.
+An automatic check of these mends found one more: a project that the list of a prepared file names many times was stored as many times. Each file counts once now, and a ZIP whose entries share their bytes is refused.
 
 ### Look and use
 Every step from the first sound to the exported WAV was gone through at 1440 x 900 and on a phone of 390 x 844; none was blocked. Fifteen findings. Tests: `e2e/review.spec.ts`.

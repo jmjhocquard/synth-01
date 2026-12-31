@@ -171,6 +171,24 @@ describe('what an independent review found before 2.4', () => {
     expect(await restoreBackup(await zip([{ name: 'backup.json', bytes: bytes(list) }, { name: 'projects/a.json', bytes: bytes(row.data) }]), [])).toMatchObject({ projects: 1, bad: 49 })
     expect(await db.projects.count()).toBe(1)
   })
+  it('a file whose entries share their bytes, or whose projects swell beyond reason, is refused before anything is stored', async () => {
+    const enc = (x: string) => new TextEncoder().encode(x), file = await zip([{ name: 'a.json', bytes: enc('{"a":1}') }, { name: 'b.json', bytes: enc('{"a":1}') }])
+    const raw = new Uint8Array(await file.arrayBuffer()), v = new DataView(raw.buffer), at = v.getUint32(raw.length - 6, true), second = at + 46 + v.getUint16(at + 28, true) + v.getUint16(at + 30, true)
+    expect((await unzip(new Blob([raw]), 1e6)).length).toBe(2)
+    v.setUint32(second + 42, 0, true)
+    await expect(unzip(new Blob([raw]), 1e6)).rejects.toMatchObject({ why: 'damaged' })
+    // The size an entry claims is enough: nothing of it is unpacked.
+    const list = { format: 'synth-01-backup', version: 1, made: '', recordings: [], sounds: [], projects: [{ file: 'p.json', updated: 5 }] }
+    const big = new Uint8Array(await (await zip([{ name: 'backup.json', bytes: enc(JSON.stringify(list)) }, { name: 'p.json', bytes: enc('{}') }])).arrayBuffer()), w = new DataView(big.buffer), first = w.getUint32(big.length - 6, true)
+    w.setUint32(first + 46 + w.getUint16(first + 28, true) + w.getUint16(first + 30, true) + 24, 65e6, true)
+    await expect(restoreBackup(new Blob([big]), [])).rejects.toMatchObject({ why: 'large' })
+    expect(await db.projects.count()).toBe(0)
+  })
+  it('projects and sounds that are tiny in the file and large once stored come to an end', async () => {
+    const enc = (x: unknown) => new TextEncoder().encode(JSON.stringify(x)), list = { format: 'synth-01-backup', version: 1, made: '', recordings: [], projects: [], sounds: new Array(20000).fill(0) }
+    await expect(restoreBackup(await zip([{ name: 'backup.json', bytes: enc(list) }]), [])).rejects.toMatchObject({ why: 'large' })
+    expect(await db.patches.count()).toBe(0)
+  })
   it('thousands of sounds of one name take seconds, and Stop ends it with nothing half done', async () => {
     const many = { format: 'synth-01-backup', version: 1, made: '', projects: [], recordings: [], sounds: Array.from({ length: 3000 }, (_, i) => ({ format: 'synth-01-patch', version: 2, name: 'Pad', params: { 'filter.cutoff': 100 + i }, cables: [] })) }
     const file = await zip([{ name: 'backup.json', bytes: new TextEncoder().encode(JSON.stringify(many)) }])
