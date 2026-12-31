@@ -175,10 +175,13 @@ async function sendSample(i: number) {
 }
 const sendAllSamples = () => { for (const i of state().project.parts.keys()) void sendSample(seat(i)) }
 
+/** The project of the last visit is still being opened. The page can be used by then, so what is asked for waits for the project it is meant for. */
+let opening: Promise<unknown> | null = null
 /** Turns the sound on. False when the browser did not let it out in time: what was asked for is then dropped, not played later. */
 export async function power(again = ''): Promise<boolean> {
   const asked = epoch
   if (!(await host.start())) return false
+  if (opening) await opening
   if (await host.heard()) return true
   if (again && asked === epoch) notify('info', `The sound took too long to start. Press ${again} again.`)
   return false
@@ -460,7 +463,7 @@ export function noteOn(source: string, note: number, velocity: number, to = -1, 
   const notes = voicing(note, s.chord, s.lock, p.key, isScale(p.scale) ? p.scale : 'chromatic', s.voicing, s.own ?? [0])
   const held: Held = { slot: to < 0 ? seat() : to, notes, over: false, velocity, ...(to < 0 ? {} : { fixed: true }) }
   heldBy.set(source, held)
-  if (host.state !== 'running') {
+  if (host.state !== 'running' || opening) {
     const pressed = performance.now(), asked = epoch
     void power().then(async (ok) => {
       // Too late for a tap, but not for a key that a finger is still on.
@@ -895,12 +898,14 @@ export function boot(fallback: () => Project) {
   useStore.subscribe((s) => s.project, (b, a) => {
     if (state().loads === loads) followTake(a, b)
     if (state().loads !== loads) {
+      const first = !loads
       loads = state().loads
       if (!state().projectId) void forgetLast().catch(() => {})
       songAt = 0
       clearTimeout(timer)
       sent.fill(null)
-      forget()
+      // The first project ends nothing: a press made while it was being opened is meant for it.
+      if (!first) forget()
       // A key still down belongs to the take that is gone.
       open.clear()
       turned = false
@@ -962,13 +967,17 @@ export function boot(fallback: () => Project) {
       if (state().saved === 'pending' && !left) void saveNow()
     }
   })
-  return restoreUnsaved().catch(() => {}).then(present).then(lastProject)
+  const opened = restoreUnsaved().catch(() => {}).then(present).then(lastProject)
     .catch((e) => {
       notify('error', e instanceof ProjectError ? `Your last project could not be opened. ${e.message} It is still listed under Projects.` : 'This browser is blocking storage, so projects cannot be kept here.')
       return null
     })
     .then((last) => {
+      // Something was opened by hand in the meantime: that is what is wanted.
+      if (state().loads) return
       if (last) openProject(last.project, last.id)
       else openProject(fallback(), null)
     })
+  opening = opened.catch(() => {}).then(() => { opening = null })
+  return opened
 }

@@ -46,6 +46,7 @@ Projects from every earlier version open here and sound as they did. The other w
 - With a split keyboard, step input writes only what the open instrument plays. Escape in the large piano roll first lets the selection go.
 
 ### Reliability
+- **Play, Record or a key pressed while the last project is still being opened** now wait for it. The press was lost, with the message that there was nothing to play. A project opened by hand in that moment is no longer replaced.
 - MIDI that comes back through a cable or another program is recognised and dropped, so no note goes round for ever.
 - MIDI settings from another computer find the same keyboard here, and say so when they cannot.
 - Leaving the page, or a failure of the sound engine, ends notes and song on a connected instrument. Stop never overtakes Start.
