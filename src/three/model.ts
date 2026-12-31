@@ -203,17 +203,7 @@ export class InstrumentModel {
     return busy
   }
   private place(it: Item, v: number) {
-    q.identity()
-    t.set(0, 0, 0)
-    switch (it.kind) {
-      case 'turn': q.setFromAxisAngle(Z, SWEEP - v * 2 * SWEEP); break
-      case 'fader': t.y = (v - 0.5) * 2 * FADER; break
-      case 'tilt': q.setFromAxisAngle(X, (0.5 - v) * 2 * ((14 * Math.PI) / 180)); break
-      case 'press': t.z = -PRESS * v; break
-      case 'key': q.setFromAxisAngle(X, (3 * Math.PI * v) / 180); break
-      case 'wheel': q.setFromAxisAngle(X, -v * 0.5); break
-    }
-    pose.compose(t, q, one)
+    posed(it.kind, v)
     full.multiplyMatrices(it.rest, pose)
     for (const s of it.slots) { s.mesh.setMatrixAt(s.index, full); this.dirty.add(s.mesh) }
   }
@@ -244,8 +234,23 @@ export class InstrumentModel {
   }
 }
 
+/** How a part of this kind stands at `v`, seen from where it rests. The same matrix every time: use it before the next call. */
+export function posed(kind: Item['kind'], v: number): Matrix4 {
+  q.identity()
+  t.set(0, 0, 0)
+  switch (kind) {
+    case 'turn': q.setFromAxisAngle(Z, SWEEP - v * 2 * SWEEP); break
+    case 'fader': t.y = (v - 0.5) * 2 * FADER; break
+    case 'tilt': q.setFromAxisAngle(X, (0.5 - v) * 2 * ((14 * Math.PI) / 180)); break
+    case 'press': t.z = -PRESS * v; break
+    case 'key': q.setFromAxisAngle(X, (3 * Math.PI * v) / 180); break
+    case 'wheel': q.setFromAxisAngle(X, -v * 0.5); break
+  }
+  return pose.compose(t, q, one)
+}
+
 const KIND = new Map(PARAMS.map((p) => [`ctl:${p.id}`, p.kind]))
-function kindOf(id: string): Item['kind'] {
+export function kindOf(id: string): Item['kind'] {
   if (id.startsWith('key:')) return 'key'
   if (id.startsWith('wheel:')) return 'wheel'
   if (id.startsWith('step:')) return 'press'

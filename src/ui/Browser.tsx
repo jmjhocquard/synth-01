@@ -45,7 +45,7 @@ function Sound({ e, on, changed, i, tab, removed }: { e: Entry; on: boolean; cha
   return <li className={on ? 'on' : ''}>
     <button type="button" tabIndex={tab} className={playing ? 'icon hear on' : 'icon hear'} aria-pressed={playing} aria-label={playing ? `Stop the preview of ${e.name}` : `Preview ${e.name}`} title={playing ? 'Stop preview' : 'Preview'} onClick={() => audition(e)}>{playing ? <Stop size={16} weight="fill" /> : <Play size={16} weight="fill" />}</button>
     <button type="button" tabIndex={tab} className="sound" aria-pressed={on} onKeyDown={unfold} onClick={() => choose(e)}>
-      <Glyph name={e.category} size={22} /><b>{e.name}</b><small className={plainKind ? 'sr' : undefined}>{on && changed ? 'Changed' : e.own && e.category !== 'Yours' ? `Yours, ${e.category.toLowerCase()}` : e.category}</small><span>{e.tags.length > 0 ? sentence(e.tags) : e.about}</span>
+      <Glyph name={e.category} size={22} /><b>{e.name}</b><small className={plainKind ? 'sr' : undefined}>{on && changed ? 'Changed' : e.own && e.category !== 'Yours' ? `Yours, ${e.category.toLowerCase()}` : e.category}</small>{/* The first words; About has them all. */}<span>{e.tags.length > 0 ? sentence(e.tags.slice(0, 2)) : e.about}</span>
     </button>
     <button type="button" tabIndex={tab} className="icon" aria-expanded={more} aria-controls={id} aria-label={`About ${e.name}`} title="About this sound" onClick={() => setMore(!more)}><Info size={18} /></button>
     <button type="button" tabIndex={tab} className="icon star" aria-pressed={fav} aria-label={`${e.name}, favourite`} onClick={() => favour(e.id)}><Star size={18} weight={fav ? 'fill' : 'regular'} /></button>
@@ -125,6 +125,7 @@ export function SaveSound() {
     const title = (name.trim() || part().name).slice(0, 40), tags = words.split(',').map((w) => w.trim().slice(0, 40)).filter(Boolean).slice(0, 12)
     try {
       const was = row?.name, got = row ? await setDetails(row.own!, title, kind, tags) : await keepSound(title, kind, tags, over ? mine!.own : undefined)
+      if (got === null) { openDialog(null); return notify('error', `${was} is no longer here. It was deleted in another tab.`) }
       // The part keeps showing which sound it holds.
       if (!row || state().project.parts.some((p) => p.name === was)) state().project.parts.forEach((p, i) => { if (row ? p.name === was : i === state().focus) editPart('', (x) => ({ ...x, name: got }), i) })
       openDialog(null)

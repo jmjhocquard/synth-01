@@ -147,3 +147,15 @@ describe('comparing with the original', () => {
     expect([state().compare, heard()]).toEqual([null, state().project])
   })
 })
+
+it('new words for a sound keep what another tab has saved under it, and one deleted there is not brought back', async () => {
+  editPart('', (p) => ({ ...p, name: 'Pad' }))
+  await keepSound('Pad', 'Pad', [])
+  const row = useOwn.getState().rows[0].own!, other = (await db.patches.get(row.id))!
+  await db.patches.put({ ...other, data: { ...other.data, params: { ...other.data.params, 'filter.cutoff': 9000 } } })
+  expect(await setDetails(row, 'Soft pad', 'Pad', ['warm'])).toBe('Soft pad')
+  expect((await db.patches.get(row.id))!.data).toMatchObject({ name: 'Soft pad', tags: ['warm'], params: { 'filter.cutoff': 9000 } })
+  await db.patches.delete(row.id)
+  expect(await setDetails(row, 'Again', 'Pad', [])).toBeNull()
+  expect(await db.patches.count()).toBe(0)
+})

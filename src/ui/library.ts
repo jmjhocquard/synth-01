@@ -117,12 +117,17 @@ export async function keepSound(name: string, category: string, tags: string[], 
   await refreshOwn()
   return title
 }
-/** Changes what a saved sound is called and where it is found, not how it sounds. */
-export async function setDetails(row: PatchRow, name: string, category: string, tags: string[]): Promise<string> {
+/** Changes what a saved sound is called and where it is found, not how it sounds. Null when it is gone. */
+export async function setDetails(row: PatchRow, name: string, category: string, tags: string[]): Promise<string | null> {
   const title = freshName(name, [...FACTORY_NAMES, ...useOwn.getState().rows.filter((e) => e.own!.id !== row.id).map((e) => e.name)])
-  await db.patches.put({ ...row, name: title, data: { ...row.data, name: title, category, tags } })
+  // From what is stored now: another tab may have saved the sound again since this list was read.
+  const there = await db.transaction('rw', db.patches, async () => {
+    const now = await db.patches.get(row.id)
+    if (now) await db.patches.put({ ...now, name: title, data: { ...now.data, name: title, category, tags } })
+    return !!now
+  })
   await refreshOwn()
-  return title
+  return there ? title : null
 }
 export async function duplicate(e: Entry): Promise<string> {
   const title = freshName(e.name, [...FACTORY_NAMES, ...everything().map((x) => x.name)])

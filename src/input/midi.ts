@@ -2,8 +2,8 @@ import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
 import { PRESETS } from '../content/presets.ts'
 import { songSteps } from '../dsp/score.ts'
-import { bend, cut, follow, launch, noteOff, noteOn, onPlayed, panic, placeSong, play, program, record, releaseSources, rest, resume, setHold, stop, toggle, touch, wheel } from '../state/engine.ts'
-import { loadPatch, notify, part, say, setFocus, setParam, setSpot, setState, spotName, spotOf, state, useStore } from '../state/store.ts'
+import { bend, cut, follow, launch, noteOff, noteOn, onLeap, onPlayed, panic, placeSong, play, program, record, releaseKept, releaseSources, rest, resume, setHold, stop, toggle, touch, wheel } from '../state/engine.ts'
+import { loadPatch, notify, part, placeOf, say, setFocus, setParam, setSpot, setState, spotName, spotOf, state, useStore } from '../state/store.ts'
 import { tapTempo, useUi } from '../ui/ui.ts'
 import { ClockIn, ClockOut, steer } from './midi/clock.ts'
 import { type Deed, type MidiConfig, type Source, adopt, deedOf, withLearned } from './midi/config.ts'
@@ -35,10 +35,17 @@ function sound(by: number) {
 /** What an assignment moves, in words. */
 export const targetName = (to: string) => deedName(to) ?? spotName(part(), to)
 
+/** The place in the list of the instrument on a seat, or of the open one. */
+const place = (seat: number) => (seat < 0 ? state().focus : placeOf(seat))
+/** A song that is not repeated has an end, and another machine may run on beyond it. */
+const over = (at: number) => { const p = state().project; return p.mode === 'song' && !p.loopSong && at >= songSteps(p) }
+
 const clockIn = new ClockIn()
 const interpreter = new Interpreter({
-  on: noteOn, off: noteOff, rest, cut, touch, bend, wheel, program,
-  range: (semitones) => { if (part().params['control.bend'] !== semitones) setParam('control.bend', semitones) },
+  on: noteOn, off: noteOff, rest, cut, touch, bend, wheel, drop: releaseKept,
+  range: (semitones, to) => { const at = place(to), p = state().project.parts[at]; if (p && p.params['control.bend'] !== semitones) setParam('control.bend', semitones, at) },
+  // Of several instruments on one line the open one gets the sound, or the first: two on one keyboard are not meant to become the same.
+  program: (n, to) => { const at = to.map(place).filter((i) => i >= 0), { focus } = state(); if (at.length) program(n, at.includes(focus) ? focus : at[0]) },
   set: (to, v) => setSpot([[to, v]], `midi:${to}`),
   read: (to) => spotOf(part(), to),
   deed: (d) => deeds[d](),
@@ -47,7 +54,7 @@ const interpreter = new Interpreter({
     if (from) {
       if (device !== from) return
       if (kind === 'start') { clockIn.start(); void play(0) }
-      else if (kind === 'continue') { clockIn.go(); void play(clockIn.position(performance.now())) }
+      else if (kind === 'continue') { clockIn.go(); const at = clockIn.position(performance.now()); if (!over(at)) void play(at) }
       else if (kind === 'stop') { clockIn.stop(); stop() }
       else clockIn.place(at)
       return lead()
@@ -79,7 +86,7 @@ export function receive(device: string, bytes: ArrayLike<number>, time = perform
   if (c.device && c.device !== device && !(device === c.clock.from && bytes[0] >= 0xf0)) return
   interpreter.receive(device, bytes, time)
 }
-function letGo(device?: string) { interpreter.release(device); releaseSources(device === undefined ? 'midi:' : `midi:${device}:`) }
+function letGo(device?: string, stays = false) { interpreter.release(device, stays); releaseSources(device === undefined ? 'midi:' : `midi:${device}:`) }
 
 // ---- a clock from outside ----------------------------------------------------------------
 
@@ -100,7 +107,7 @@ function lead() {
     let off = want - have
     if (all > 0) off -= Math.round(off / all) * all
     // Too far to be caught up with unheard: a slow start of the sound, or a place that was jumped to.
-    if (Math.abs(off) > 2) { if (now - jumped > 1000) { jumped = now; const to = want + (host.latency * shown) / 15; void play(all > 0 ? to % all : to) } }
+    if (Math.abs(off) > 2) { if (now - jumped > 1000) { jumped = now; const to = want + (host.latency * shown) / 15; if (!over(to)) void play(all > 0 ? to % all : to) } }
     else speed = steer(off, 0, clockIn.tempo)
   }
   if (host.lead?.tempo !== shown || Math.abs((host.lead?.speed ?? 0) - speed) > 0.01) follow({ tempo: shown, speed })
@@ -134,13 +141,20 @@ onPlayed((what, source, notes, velocity) => {
   if (what === 'off') { for (const n of out.get(source) ?? []) if (![...out].some(([k, l]) => k !== source && l.includes(n))) tell([0x80 | ch, n, 0]); out.delete(source); return }
   // Never back to the device it came from: that would go round for ever.
   if (!c.notes || !port() || (source.startsWith('midi:') && [...(access?.inputs.keys() ?? [])].some((id) => source.startsWith(`midi:${id}:`) && twin(id)))) return
+  // Several presses may play one note, as two instruments in a layer do. There it is one note: begun by the first and ended by the last.
+  const before = out.get(source) ?? [], others = new Set([...out].flatMap(([k, l]) => (k === source ? [] : l)))
+  for (const n of before) if (!others.has(n)) tell([0x80 | ch, n, 0])
   out.set(source, notes)
-  for (const n of notes) tell([0x90 | ch, n, Math.max(1, Math.round(velocity * 127))], undefined, source)
+  for (const n of notes) if (!others.has(n)) tell([0x90 | ch, n, Math.max(1, Math.round(velocity * 127))], undefined, source)
 })
+/** Where the song has been sent to, until it is heard there. The other machine is stopped for that long, and then told the new place. */
+let leap: { to: number; until: number } | null = null
+onLeap((to) => { if (config().out.clock && port()) { stopClock(); leap = { to, until: performance.now() + 1000 } } })
 host.onTele(() => {
   const c = config()
+  if (leap) { const off = host.position(state().project.tempo) - leap.to; if ((off > -2 && off < 4) || performance.now() > leap.until) leap = null }
   if (c.clock.from && clockIn.state !== 'none') lead()
-  const s = state(), playing = !leaving && s.playing && c.out.clock && !!host.tele[TELE.playing] && !(host.tele[TELE.countIn] > 0) && !(c.clock.from && twin(c.clock.from))
+  const s = state(), playing = !leaving && !leap && s.playing && c.out.clock && !!host.tele[TELE.playing] && !(host.tele[TELE.countIn] > 0) && !(c.clock.from && twin(c.clock.from))
   clockOut.tick(performance.now(), host.position(s.project.tempo), (host.lead?.speed ?? s.project.tempo) / 15000, playing)
 })
 
@@ -165,7 +179,7 @@ function list(ports: Iterable<MIDIPort>): PortInfo[] {
 function attach() {
   if (!access) return
   // Some browsers drop an unplugged device from the list instead of marking it.
-  for (const id of known) if (access.inputs.get(id)?.state !== 'connected') { known.delete(id); letGo(id); if (id === config().clock.from) { clockIn.stop(); noLead() } }
+  for (const id of known) if (access.inputs.get(id)?.state !== 'connected') { known.delete(id); letGo(id); if (id === config().clock.from) { clockIn.lose(); lead() } }
   for (const i of access.inputs.values()) {
     if (i.state !== 'connected') continue
     known.add(i.id)
@@ -178,12 +192,13 @@ function attach() {
 /** Changes how MIDI is understood. Whatever is held ends first where the change would lose track of it. */
 export function setMidi(change: Partial<MidiConfig>) {
   const was = config(), now = { ...was, ...change }
-  if (now.device !== was.device || now.channel !== was.channel || now.mpe !== was.mpe) letGo()
+  if (now.device !== was.device || now.channel !== was.channel || now.mpe !== was.mpe) letGo(undefined, true)
   if (now.out.device !== was.out.device || now.out.channel !== was.out.channel || (was.out.notes && !now.out.notes)) quiet()
   if (now.out.device !== was.out.device || (was.out.clock && !now.out.clock)) stopClock()
   if (now.out.device !== was.out.device) echo.forget()
   setState({ midi: now })
   if (now.mappings !== was.mappings) interpreter.home()
+  if (now.routes !== was.routes) interpreter.rerouted(was.routes)
   if (now.clock.from !== was.clock.from) noLead()
 }
 /** `quietly`: at the start of the page, where the browser has allowed it before and nobody asked for a message. */

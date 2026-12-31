@@ -127,7 +127,8 @@ const alike = (a: Device, b: Device) => a.name === b.name && (a.maker === b.make
 const moved = (c: MidiConfig, now: ReadonlyMap<string, string>): MidiConfig => {
   const id = (x: string) => now.get(x) ?? x
   return {
-    ...c, device: id(c.device), routes: c.routes.map((r) => ({ ...r, device: id(r.device) })), mappings: c.mappings.map((m) => ({ ...m, device: id(m.device) })),
+    ...c, device: id(c.device), routes: c.routes.map((r) => ({ ...r, device: id(r.device) })), // The same object where nothing changes: a button that is held is known by it.
+    mappings: c.mappings.map((m) => (id(m.device) === m.device ? m : { ...m, device: id(m.device) })),
     clock: { ...c.clock, from: id(c.clock.from) }, out: { ...c.out, device: id(c.out.device) },
   }
 }

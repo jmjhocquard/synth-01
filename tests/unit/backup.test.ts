@@ -126,3 +126,59 @@ it('a stereo recording whose channels cancel each other is heard, and every othe
   expect(mono([a, b])).toEqual(a.map((x, i) => x / 2 + b[i] / 2))
   expect(mono([a, not.map((x) => x * 0.9)])).toEqual(a.map((x, i) => x / 2 + Math.fround(not[i] * 0.9) / 2))
 })
+
+describe('what an independent review found before 2.4', () => {
+  const params = newProject('x').parts[0].params, sound = (name: string, more = {}) => ({ id: name, name, updated: 5, data: { name, params, cables: [], ...more } })
+  const names = async () => (await db.patches.toArray()).map((r) => r.name).sort()
+  it('brings back a deleted sound that differs from another only in its macros, its words or its number', async () => {
+    const macros = Array.from({ length: 4 }, (_, i) => ({ name: `M${i}`, value: 0.5, to: [{ param: 'filter.cutoff', from: 0, to: 1 }] })) as never
+    await db.patches.bulkPut([sound('Pad'), sound('Pad 2', { macros }), sound('Pad 3', { tags: ['wide'], category: 'Pad' })])
+    const b = await backupFile()
+    await db.patches.bulkDelete(['Pad 2', 'Pad 3'])
+    expect(await restoreBackup(b.data, [])).toMatchObject({ sounds: 2, here: 1 })
+    expect(await names()).toEqual(['Pad', 'Pad 2', 'Pad 3'])
+    expect(await restoreBackup(b.data, [])).toMatchObject({ sounds: 0, here: 3 })
+    // Other words on a sound that is here do not make it another one.
+    await db.patches.update('Pad', { data: { ...sound('Pad').data, tags: ['soft'], category: 'Pad' } })
+    expect(await restoreBackup(b.data, [])).toMatchObject({ sounds: 0, here: 3 })
+  })
+  it('a damaged row is left out and named, and the rest is kept', async () => {
+    await fill()
+    await db.patches.put({ id: 'bad', name: 'Broken', updated: 1, data: { name: 'Broken' } } as never)
+    await db.projects.put({ id: 'bad', name: 'Lost', updated: 1 } as never)
+    await db.projects.put({ id: 'nameless', updated: 2, data: { ...newProject('Q') } } as never)
+    const b = await backupFile()
+    expect([b.projects, b.sounds, b.damaged.sort()]).toEqual([3, 1, ['Broken', 'Lost']])
+    // Bringing it back beside the damaged rows works as well.
+    expect(await restoreBackup(b.data, [])).toMatchObject({ projects: 0, sounds: 0, here: 4, bad: 0 })
+    await elsewhere()
+    expect(await restoreBackup(b.data, [])).toMatchObject({ projects: 3, sounds: 1, bad: 0 })
+  })
+  it('two projects that differ only in their name both come back', async () => {
+    const p = newProject('Song')
+    await saveProject(null, p); await saveProject(null, { ...p, name: 'Song copy' })
+    const b = await backupFile()
+    await elsewhere()
+    expect(await restoreBackup(b.data, [])).toMatchObject({ projects: 2, here: 0 })
+    expect((await db.projects.toArray()).map((r) => r.name).sort()).toEqual(['Song', 'Song copy'])
+    expect(await restoreBackup(b.data, [])).toMatchObject({ projects: 0, here: 2 })
+  })
+  it('a project the list names many times is stored once', async () => {
+    const list = { format: 'synth-01-backup', version: 1, made: '', recordings: [], sounds: [], projects: Array.from({ length: 50 }, () => ({ file: 'projects/a.json', updated: 5 })) }, bytes = (x: unknown) => new TextEncoder().encode(JSON.stringify(x))
+    await saveProject(null, newProject('Song'))
+    const row = (await db.projects.toArray())[0]
+    await elsewhere()
+    expect(await restoreBackup(await zip([{ name: 'backup.json', bytes: bytes(list) }, { name: 'projects/a.json', bytes: bytes(row.data) }]), [])).toMatchObject({ projects: 1, bad: 49 })
+    expect(await db.projects.count()).toBe(1)
+  })
+  it('thousands of sounds of one name take seconds, and Stop ends it with nothing half done', async () => {
+    const many = { format: 'synth-01-backup', version: 1, made: '', projects: [], recordings: [], sounds: Array.from({ length: 3000 }, (_, i) => ({ format: 'synth-01-patch', version: 2, name: 'Pad', params: { 'filter.cutoff': 100 + i }, cables: [] })) }
+    const file = await zip([{ name: 'backup.json', bytes: new TextEncoder().encode(JSON.stringify(many)) }])
+    const stop = new AbortController(), run = restoreBackup(file, [], { signal: stop.signal })
+    setTimeout(() => stop.abort(), 100)
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' })
+    expect(await db.patches.count()).toBe(0)
+    expect(await restoreBackup(file, [])).toMatchObject({ sounds: 3000 })
+    expect(new Set(await names()).size).toBe(3000)
+  }, 20000)
+})

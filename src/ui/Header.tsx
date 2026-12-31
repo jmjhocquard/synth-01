@@ -28,13 +28,13 @@ export function Modes() {
 /** Bottom bar on small screens: Play, Stop and the views. */
 export const Dock = () => <div className="dock"><Go /><Modes /></div>
 export function Header() {
-  const name = useStore((s) => s.project.name), saved = useStore((s) => s.saved), stored = useStore((s) => !!s.projectId), past = useStore((s) => s.past.length > 0), future = useStore((s) => s.future.length > 0), narrow = useNarrow()
+  const name = useStore((s) => s.project.name), saved = useStore((s) => s.saved), told = useStore((s) => s.told && s.saved === 'clean'), stored = useStore((s) => !!s.projectId), past = useStore((s) => s.past.length > 0), future = useStore((s) => s.future.length > 0), narrow = useNarrow()
   return (
     <header className="top">
       <div className="top-row">
         <Menu />
         <h1>SYNTH-01 <small>MK II</small></h1>
-        <button type="button" className="proj" onClick={() => openDialog('projects')}><FolderOpen size={20} /><span><span className="sr">Project: </span>{name.trim() || 'Untitled'}</span><small className={saved === 'failed' ? 'bad' : undefined}>{saved === 'failed' ? 'Not saved' : saved !== 'clean' ? 'Saving' : stored ? 'Saved' : ''}</small>{!narrow && <i className="kept" title={saved === 'failed' ? 'Not saved' : saved !== 'clean' ? 'Saving' : stored ? 'Saved' : undefined}>{saved === 'clean' && stored ? <Check size={16} weight="bold" /> : saved === 'saving' || saved === 'pending' ? <CircleDashed size={16} weight="bold" /> : null}</i>}</button>
+        <button type="button" className="proj" onClick={() => openDialog('projects')}><FolderOpen size={20} /><span><span className="sr">Project: </span>{name.trim() || 'Untitled'}</span><small className={saved === 'failed' ? 'bad' : told ? 'told' : undefined}>{saved === 'failed' ? 'Not saved' : saved !== 'clean' ? 'Saving' : stored ? 'Saved' : ''}</small>{!narrow && <i className="kept" title={saved === 'failed' ? 'Not saved' : saved !== 'clean' ? 'Saving' : stored ? 'Saved' : undefined}>{saved === 'clean' && stored ? <Check size={16} weight="bold" /> : saved === 'saving' || saved === 'pending' ? <CircleDashed size={16} weight="bold" /> : null}</i>}</button>
         {!narrow && <Transport />}
         <div className="tools">
           <button type="button" className="icon" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!past} onClick={(e) => { undo(); if (!state().past.length) landOn(e, '[aria-label="Redo"]', '.proj') }}><ArrowCounterClockwise size={20} /></button>

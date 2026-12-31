@@ -2,8 +2,15 @@
 
 ## 2.4.0, not released yet
 
+### Before you go back to 2.3.2
+Projects from every earlier version open here and sound as they did. The other way there are two losses that 2.3.2 does not announce: a project with a tuning of its own or with the new DRIVE loses them for good once it is changed and saved there, and 2.3.2 deletes audio imported before 2.3 that no project uses at that moment, also when an earlier version of a project needs it. Save a backup here first.
+
+### A page about the instrument
+- [about.html](https://jmjhocquard.github.io/synth-01/about.html) shows what SYNTH-01 is and what it can do. The studio links to it in the menu and keeps its address.
+
 ### Look
 - The controls of the page are the parts of the 3D instrument: fluted knobs for what turns freely and bar grips for what has positions, each on an engraved scale; ridged fader caps in slots; slide switches; keys that stand on the plate and go down when pressed.
+- Your own cables lie over the modules of the diagram, so that each can be followed from end to end.
 - Level meters are rows of lamps with marks at -36, -24, -12 and -6 dB.
 - The name of the project is readable from 1280 pixels up. Large screens get larger knobs. On a phone on its side, and at 320 pixels, no button of the sound bar or transport leaves the screen.
 
@@ -32,6 +39,8 @@
 - One recording is one step of Undo, however long it was, and so is a drag that pauses.
 - Patterns and scenes can be whole bars of any time signature, and the bar lines follow it.
 - **Mute and solo** stand beside the patterns in Perform. Patterns launched one after another while the song plays are one step of Undo, so that a set played by hand does not push your work out of it.
+- The place shown after Stop is where Play will begin. Recording with a coarse grid into a pattern of odd length stays on the grid.
+- An instrument that enters late, after more than six silent seconds, sounds the same now as in an export.
 - Quick strokes across automation and velocities leave no step out.
 - Quantize puts a note played just before the end on the first step, and keeps notes on the grid in patterns of odd lengths. Duplicate after Tie lands on the right step. A first note a little early in the count-in is kept. A note played a little early is shown in the step it belongs to.
 - With a split keyboard, step input writes only what the open instrument plays. Escape in the large piano roll first lets the selection go.

@@ -48,6 +48,18 @@ describe('a clock that comes in', () => {
     t = run(c, 120, 13, t)
     expect(c.position(again + 250)).toBeCloseTo(34, 2)
   })
+  it('is where the other machine is when a silent cable speaks again', () => {
+    const c = new ClockIn()
+    c.start()
+    let t = run(c, 120, 48, 0)
+    t = run(c, 120, 12, t + 2000)
+    expect(c.position(t)).toBeCloseTo(t / 125, 1)
+  })
+  it('keeps the tempo of a machine that has gone, and says that it has', () => {
+    const c = new ClockIn()
+    run(c, 140, 48, 0); c.lose()
+    expect([c.state, Math.round(c.tempo), c.running]).toEqual(['lost', 140, false])
+  })
   it('refuses tempos nobody plays, and times that stand still or run back', () => {
     const c = new ClockIn()
     for (let i = 0; i < 50; i++) c.pulse(i * 0.1)
@@ -89,6 +101,16 @@ describe('a clock that goes out', () => {
     const { sent } = play(120, 1, 25, 17.5)
     expect(sent.slice(0, 2).map((x) => x.b)).toEqual([[0xf2, 18, 0], [0xfb]])
     expect(sent[2].at).toBeCloseTo(62.5, 6)
+  })
+  it('gives a plain Start and the pulses that were missed when the page hears of the song within its first sixteenth', () => {
+    for (const from of [0.02, 0.4, 0.5, 0.99]) {
+      const { sent } = play(120, 1, 25, from), p = sent.filter((x) => x.b[0] === 0xf8)
+      expect(sent[0]).toEqual({ b: [0xfa], at: 0 })
+      expect(sent.some((x) => x.b[0] === 0xf2)).toBe(false)
+      // Whoever counts pulses is where the song is: pulse 24 on the second beat.
+      expect(p[24].at, `from ${from}`).toBeCloseTo((4 - from) * 125, 5)
+      p.forEach((x, i) => { if (i) expect(x.at).toBeGreaterThanOrEqual(p[i - 1].at) })
+    }
   })
   it('never sends Stop before the Start or the pulses that are on their way, and a new start waits for it', () => {
     const { sent, o, speed } = play(120, 0.01, 25, 17.5)

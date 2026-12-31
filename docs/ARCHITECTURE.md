@@ -76,6 +76,8 @@ Measured on 26 December 2026 on a PC that other work was using at the same time 
 | 8 with chords | 19 to 32% | 64 to 71% (85%), 50 voices |
 | 8 silent | 2 to 4% | 1% (3%) |
 
+The engine stays in TypeScript by measurement (31 December 2026). The work is spread evenly: the largest function takes 7.7 % of the time. The filter, written again line for line in WebAssembly, took 0.78 of the time with drive and 1.08 to 1.12 without, with the same sound. That is about 3 % of the whole engine at best.
+
 | Topic | Method |
 |---|---|
 | Oscillators | Band-limited wave tables; pulse as a difference of two saws; hard sync with a 16-sample band-limited corner |

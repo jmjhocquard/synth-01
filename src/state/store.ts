@@ -26,6 +26,8 @@ interface State {
   /** Counts the changes after which the same number may mean another pattern. */
   turns: number
   saved: 'clean' | 'pending' | 'saving' | 'failed'
+  /** It was saved by hand a moment ago, so the header says it in a word. */
+  told: boolean
   past: Project[]
   future: Project[]
   focus: number
@@ -70,7 +72,7 @@ interface State {
 export type { State }
 export const useStore = create<State>()(
   subscribeWithSelector((): State => ({
-    project: newProject(), projectId: null, loads: 0, turns: 0, saved: 'clean', past: [], future: [], focus: 0, mode: 'perform', module: 'filter',
+    project: newProject(), projectId: null, loads: 0, turns: 0, saved: 'clean', told: false, past: [], future: [], focus: 0, mode: 'perform', module: 'filter',
     hover: null, pending: null, cable: null, probe: null, page: 0, playing: false, paused: false, previewing: null, cue: [], compare: null, recording: false, take: null, chord: 'off', voicing: 'root', own: null, stepIn: false, lock: false,
     octave: 0, hold: false, touchVelocity: 0.8, notices: [], announce: '', learn: null, midi: newConfig(),
   })),

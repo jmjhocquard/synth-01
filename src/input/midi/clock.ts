@@ -20,6 +20,8 @@ export class ClockIn {
 
   pulse(time: number) {
     const { times } = this, last = times.at(-1)
+    // The other machine has played on while its cable was silent, so its place is worked out from the time that has passed.
+    if (this.running && this.count >= 0 && this.gap && last !== undefined && time - last > LOST) this.count += Math.max(0, Math.round((time - last) / this.gap) - 1)
     if (last !== undefined && (time - last > LOST || time < last)) times.length = 0
     times.push(time)
     if (times.length > MOST) times.shift()
@@ -43,6 +45,8 @@ export class ClockIn {
     if (last !== undefined && this.state === 'locked' && now - last > LOST) this.state = 'lost'
     return this.state
   }
+  /** The machine has gone. What it said last about the tempo still holds. */
+  lose() { this.stop(); this.times.length = 0; if (this.state !== 'none') this.state = this.tempo ? 'lost' : 'waiting' }
   /** Forgets everything, for another machine. */
   reset() { this.times.length = 0; this.tempo = this.at = this.gap = 0; this.running = false; this.state = 'none'; this.place(0) }
   start() { this.place(0); this.go() }
@@ -85,8 +89,16 @@ export class ClockOut {
       if (this.on) { this.on = false; this.until = Math.max(now, this.from, this.last || 0); this.send([0xfc], this.until) }
       return
     }
-    const gap = 1 / (speed * PER_STEP)
-    if (!this.on) {
+    const gap = 1 / (speed * PER_STEP), pulses = position * PER_STEP, first = Math.ceil(pulses - 1e-6)
+    // The page can hear of a song a moment after its first note. The other machine still gets a plain Start, as not every one knows places in a song,
+    // and the pulses it has missed at once.
+    if (!this.on && position > 0 && position < 1 && this.until <= now) {
+      this.on = true
+      this.from = now
+      this.send([0xfa], now)
+      for (let k = 0; k < first; k++) this.send([0xf8], now)
+      this.last = now + (first - 1 - pulses) * gap
+    } else if (!this.on) {
       const step = Math.ceil(position + Math.max(0, this.until - now) * speed - 1e-6)
       this.on = true
       this.last = Number.NaN
@@ -94,7 +106,6 @@ export class ClockOut {
       if (step <= 0) this.send([0xfa], this.from)
       else { this.send([0xf2, step & 127, (step >> 7) & 127], now); this.send([0xfb], this.from) }
     }
-    const pulses = position * PER_STEP, first = Math.ceil(pulses - 1e-6)
     for (let k = first; ; k++) {
       const at = now + (k - pulses) * gap
       if (at > now + AHEAD) break

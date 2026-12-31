@@ -53,3 +53,13 @@ it('what is turned while recording is written where it was turned, and the rest 
   setParam('filter.res', 0.6)
   expect(pattern().lanes).toHaveLength(n)
 })
+it.each([[4, 7, 6.5], [4, 11, 10.5], [4, 15, 14.5], [8 / 3, 5, 4.6]])('a note near the end belongs to the first step where the grid (%f) is coarser than what is left of %i steps', async (grid, length, at) => {
+  setQuantize(grid)
+  edit('', (p) => ({ ...p, parts: p.parts.map((x) => ({ ...x, patterns: x.patterns.map((q) => ({ ...q, length })) })) }))
+  await record()
+  press(at, length + 0.4)
+  const [n] = pattern().notes
+  expect(n.start).toBe(0)
+  expect(sent.filter((m) => m.t === 'skip')).toEqual([{ t: 'skip', part: 0, pattern: 0, id: n.id, at: length }])
+  stop()
+})

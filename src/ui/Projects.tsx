@@ -118,11 +118,11 @@ const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle:
 const about = (data: Version['data']) => { try { return brief(parseProject(data)) } catch { return 'It cannot be read.' } }
 async function backup() {
   if (state().saved !== 'clean' && !(await saveNow())) return
-  const got = await busy('Saving a backup of everything', (w) => backupFile(w)).catch((e) => { if (!stopped(e)) notify('error', e instanceof FileProblem && e.why === 'large' ? 'All of it is more than the 4 GB that fit into one file. Save large projects one by one with Export.' : reason(e)); return null })
+  const got = await busy('Saving a backup of everything', (w) => backupFile(w)).catch((e) => { if (!stopped(e)) notify('error', e instanceof FileProblem && e.why === 'large' ? 'All of it is more than fits into one file, which is 4 GB. Save large projects one by one with Export.' : reason(e)); return null })
   if (!got) return
   download(got.data, got.name, got.data.type)
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
-  notify(got.missing.length ? 'error' : 'info', `The backup holds ${n(got.projects, 'project')}, ${n(got.sounds, 'sound')} and ${n(got.recordings, 'sample')}.${got.missing.length ? ` It is without ${listed(got.missing)}, whose sound is not stored in this browser.` : ''}`)
+  notify(got.missing.length || got.damaged.length ? 'error' : 'info', `The backup holds ${n(got.projects, 'project')}, ${n(got.sounds, 'sound')} and ${n(got.recordings, 'sample')}.${got.missing.length ? ` It is without ${listed(got.missing)}, whose sound is not stored in this browser.` : ''}${got.damaged.length ? ` Damaged here and left out: ${listed(got.damaged)}.` : ''}`)
 }
 /** What is stored may be damaged or from another version, so it is read as carefully as a file. */
 function Glance({ row }: { row: ProjectRow }) {

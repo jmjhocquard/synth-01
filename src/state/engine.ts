@@ -200,9 +200,12 @@ export async function play(from = state().paused ? songAt : 0) {
   flushArrange()
   songAt = from
   setCue([])
+  if (state().playing) for (const f of leaps) f(from)
   host.send({ t: 'play', from, countIn: 0 })
   setState({ playing: true, paused: false })
 }
+/** Where Play begins while the song stands still: where it was paused, or the start. */
+export const standsAt = () => (state().paused ? songAt : 0)
 /** Where Continue goes on from, in sixteenths. */
 export function placeSong(at: number) { if (!state().playing) { songAt = at; setState({ paused: at > 0 }) } }
 /** Another machine leads the song, or none does. */
@@ -212,6 +215,12 @@ export function follow(lead: { tempo: number; speed: number } | null) {
 }
 /** On from where the song last stood, as a MIDI clock's Continue asks. */
 export const resume = () => play(songAt)
+const leaps = new Set<(to: number) => void>()
+/** Tells when a song that plays is sent to another place, in sixteenths. */
+export function onLeap(f: (to: number) => void) {
+  leaps.add(f)
+  return () => void leaps.delete(f)
+}
 /** Ends the song, keys left down by Hold, and a preview. Echoes ring out. */
 export function stop() {
   epoch++
@@ -309,7 +318,7 @@ export function launch(pattern: number, when: Launch, parts: readonly number[] =
     return choosePattern(pattern, new Map(parts.map((k) => [k, pattern])), playing)
   }
   // Time for the message to arrive before the place does.
-  const soon = songAt + (p.tempo / 15) * 0.06
+  const soon = songAt + ((host.lead?.speed ?? p.tempo) / 15) * 0.06
   setCue(Array.from({ length: Math.max(...p.parts.map((_, i) => seat(i))) + 1 }, (_, k) => {
     const i = placeOf(k), x = p.parts[i]
     if (!parts.includes(i)) return state().cue[k] ?? null
@@ -512,6 +521,10 @@ function drop(source: string) {
   if (state().recording) recordOff(h)
   tellKeys()
 }
+/** Ends what only Hold keeps, among the presses whose names begin like this. */
+export function releaseKept(prefix: string, without = false) {
+  for (const k of [...kept]) if (k.startsWith(prefix)) { if (without) cut(k); else drop(k) }
+}
 export function releaseSources(prefix: string) {
   for (const k of [...heldBy.keys()]) if (k.startsWith(prefix)) drop(k)
 }
@@ -527,13 +540,15 @@ function recordOn(by: Held, velocity: number) {
   // Swing is added on playback, so it is taken out here. A note may belong to the step it was a little early for.
   const pass = Math.floor(Math.max(0, at) / len) * len, raw = Math.min(len, unswung(Math.max(0, at) - pass, p.swing))
   const spot = quantize ? Math.round(raw / quantize) * quantize : raw
-  let start = spot % len, when = pass + (spot < len ? swung(spot, p.swing) : len)
-  if (cue && n !== cue.pattern && pass + spot >= cue.at - 1e-6) {
+  // The grid may be coarser than what is left of the pattern: the next place is its first step then, not one beyond it.
+  const next = pass + Math.min(spot, len)
+  let start = spot < len ? spot : 0, when = pass + (spot < len ? swung(spot, p.swing) : len)
+  if (cue && n !== cue.pattern && next >= cue.at - 1e-6) {
     // A little early for the pattern that is about to take over.
     n = cue.pattern
     len = upTo(x, n)[n].length
-    start = (pass + spot) % len
-    when = pass + spot - start + swung(start, p.swing)
+    start = next % len
+    when = next - start + swung(start, p.swing)
   }
   if (replaces) {
     // Only now, so that a recording without a note loses nothing.
@@ -745,10 +760,10 @@ export async function openFile(file: File, watch?: Watch) {
 
 // ---- MIDI control ------------------------------------------------------------------------
 
-/** Program change: the built-in sounds in the order of the library. */
-export function program(n: number) {
+/** Program change: the built-in sounds in the order of the library. `at`: the place of the instrument that gets it. */
+export function program(n: number, at = state().focus) {
   const p = PRESETS[n]
-  if (p) loadPatch(p)
+  if (p) loadPatch(p, at)
 }
 
 // ---- start-up ----------------------------------------------------------------------------
@@ -786,7 +801,14 @@ function save(): Promise<boolean> {
 /** Gives the project another name, also in the steps Undo goes back to: they belong to the renamed project now. */
 const rename = (name: string) => setState((s) => ({ project: { ...s.project, name }, past: s.past.map((p) => ({ ...p, name })), future: s.future.map((p) => ({ ...p, name })) }))
 export const saveNow = () => { clearTimeout(timer); return save() }
-export const saveByHand = () => saveNow().then(() => { if (state().saved !== 'clean') return; say('Saved'); void askToKeep(true).catch(() => {}) })
+let shown: ReturnType<typeof setTimeout> | undefined
+/** Autosave shows a small mark. Whoever asks for a save reads the word for two seconds. */
+function showSaved() {
+  clearTimeout(shown)
+  setState({ told: true })
+  shown = setTimeout(() => setState({ told: false }), 2000)
+}
+export const saveByHand = () => saveNow().then(() => { if (state().saved !== 'clean') return; say('Saved'); showSaved(); void askToKeep(true).catch(() => {}) })
 /** Whether the open project may be left: it is safe on this device, or the player accepts losing the latest changes. */
 export async function mayLeave(): Promise<boolean> {
   // Someone may play on while it is being saved.

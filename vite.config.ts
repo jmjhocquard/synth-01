@@ -14,6 +14,6 @@ export default defineConfig({
   server: { port: 4340, strictPort: true, host: '127.0.0.1' },
   preview: { port: 4340, strictPort: true, host: '127.0.0.1' },
   worker: { format: 'es' },
-  build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 900 },
+  build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 900, rolldownOptions: { input: ['index.html', 'about.html'] } },
   test: { include: ['tests/**/*.test.ts'], environment: 'node', testTimeout: 60000, maxWorkers: 2 },
 })

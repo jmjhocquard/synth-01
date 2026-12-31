@@ -17,7 +17,7 @@ const PI = {
   mode: P('control.mode'), glide: P('control.glide'), detune: P('control.detune'), bend: P('control.bend'),
   vLevel: P('vca.level'), vVel: P('vca.velocity'), vSpread: P('vca.spread'), volume: P('master.volume'),
   ua: P('util.a'), ub: P('util.b'), uo: P('util.offset'),
-  release: P('env2.release'), arpOn: P('arp.on'), arpMode: P('arp.mode'), arpRate: P('arp.rate'), arpOct: P('arp.octaves'), arpGate: P('arp.gate'),
+  release: P('env2.release'), arpOn: P('arp.on'), arpMode: P('arp.mode'), arpRate: P('arp.rate'), arpOct: P('arp.octaves'), arpGate: P('arp.gate'), driveOn: P('drive.on'), driveMix: P('drive.mix'),
   mix: ['a', 'b', 'sub', 'noise', 'sampler', 'grains'].map((k) => P(`mixer.${k}`)),
   lfo: [1, 2].map((n) => ({ shape: P(`lfo${n}.shape`), rate: P(`lfo${n}.rate`), depth: P(`lfo${n}.depth`), sync: P(`lfo${n}.sync`) })),
 }
@@ -108,6 +108,8 @@ export class Part {
   private gR = blocks(INPUTS.length)
 
   private fine = false
+  /** The project asks for the other DRIVE, which takes over with the next fade. */
+  private nextFine = false
   private concert = 0
   private oscA!: OscA
   private oscB!: OscB
@@ -138,6 +140,9 @@ export class Part {
   private late = new Uint8Array(MAX_VOICES)
 
   private note = new Int16Array(MAX_VOICES).fill(-1)
+  /** The key each voice came from. In the arpeggio it lies `arpUp` semitones below the note. */
+  private root = new Int16Array(MAX_VOICES).fill(-1)
+  private arpUp = 0
   private gateOn = new Uint8Array(MAX_VOICES)
   private age = new Float64Array(MAX_VOICES)
   private clockAge = 0
@@ -255,11 +260,16 @@ export class Part {
     this.chorus = new Chorus(rate)
     this.delay = new Delay(rate)
     this.reverb = new Reverb(rate)
+    this.drive.fine = this.fine
     this.follow(this.fine, this.concert)
   }
   /** What the project says of all its instruments: which DRIVE they have, and how many octaves off 440 Hz they are tuned. */
   follow(fine: boolean, concert: number) {
-    this.fine = this.drive.fine = fine
+    this.fine = fine
+    // The other DRIVE begins with empty filters. Under a sound that would be a click, so it waits until the part has been faded out for it.
+    const b = this.params?.b
+    this.nextFine = fine !== this.drive.fine && this.audible && b[PI.driveOn] * b[PI.driveMix] > 0
+    if (!this.nextFine) this.drive.fine = fine
     this.concert = concert
     for (const m of [this.oscA, this.oscB, this.sampler, this.grains, this.zoned, this.cloud]) m.concert = concert
   }
@@ -378,7 +388,8 @@ export class Part {
     }
     this.late[v] = 0
     this.cutting[v] = 0
-    if (this.touched) this.takeTouch(v, note, retrigger)
+    this.root[v] = this.arping ? note - this.arpUp : note
+    if (this.touched) this.takeTouch(v, this.root[v], retrigger)
     // Tied notes stay in the zone that sounds, if it answers to the new key as well.
     if (this.zones && (retrigger || z !== this.zoneAt[v])) { this.zoneAt[v] = z; this.zoned.expect(v, !!z, retrigger ? -1 : off) }
     this.side[v] = side * (0.35 + 0.65 * (((v >> 1) + 1) / 4))
@@ -405,13 +416,15 @@ export class Part {
     if (t.pressure !== undefined) this.touches[at + 1] = t.pressure
     if (t.slide !== undefined) this.touches[at + 2] = t.slide
     if (this.touches[at] || this.touches[at + 1] || this.touches[at + 2]) this.touched = true
-    if (!anew && this.touched) for (let v = 0; v < MAX_VOICES; v++) if (this.active[v] && this.note[v] === note) for (let k = 0; k < 3; k++) this.touchTo[v * 3 + k] = this.touches[at + k]
+    // Once only the song holds the key, no finger moves it.
+    if (!anew && this.touched && (this.holds(note, 0) || !this.holds(note, 1))) for (let v = 0; v < MAX_VOICES; v++) if (this.active[v] && this.root[v] === note) for (let k = 0; k < 3; k++) this.touchTo[v * 3 + k] = this.touches[at + k]
   }
+  private holds(note: number, src: number) { return this.held.some((h) => h.note === note && h.src === src) }
   /** Ends a key without its release, within a few milliseconds. */
   cutNote(note: number, src: number) {
     this.held = this.held.filter((h) => h.note !== note || h.src !== src)
     if (this.held.some((h) => h.note === note)) return
-    for (let v = 0; v < MAX_VOICES; v++) if (this.active[v] && this.note[v] === note) { this.stop(v, 0); this.late[v] = 0; this.push(v, 0, 0, 0, 0); this.cutting[v] = 1 }
+    for (let v = 0; v < MAX_VOICES; v++) if (this.active[v] && this.root[v] === note) { this.stop(v, 0); this.late[v] = 0; this.push(v, 0, 0, 0, 0); this.cutting[v] = 1 }
   }
   private stop(v: number, off: number) {
     if (!this.gateOn[v]) return
@@ -494,6 +507,8 @@ export class Part {
     // A key tapped between two steps of the arpeggio still gets its turn.
     if (this.arping && src === 0 && !this.held[i].used) { this.held[i].gone = true; return }
     this.held.splice(i, 1)
+    // The note is the song's alone again, and stands where it was written.
+    if (src === 0 && this.touched && this.holds(note, 1)) for (let v = 0; v < MAX_VOICES; v++) if (this.root[v] === note) this.touchTo.fill(0, v * 3, v * 3 + 3)
     if (this.arping || this.held.some((h) => h.note === note)) return
     this.lift(note, off)
   }
@@ -539,6 +554,9 @@ export class Part {
     this.reseed(this.seed)
     this.lfoPh.fill(0)
     this.lfoVal.fill(0)
+    // An export begins here. However long it has been silent before, the part has to stay awake as long as it does there, or its free LFOs would stand still earlier.
+    this.idleBlocks = 0
+    if (!this.active.some(Boolean)) { this.lfoRaw.fill(0); this.lfoStep.fill(0) }
     // A note that begins inside a block glides for some milliseconds from what its voice had last. In an export that is nothing, so here as well.
     for (let v = 0; v < MAX_VOICES; v++) if (!this.active[v]) this.pitchTo[v] = this.vel[v] = this.velNow[v] = this.rnd[v] = this.panA[v] = this.panB[v] = 0
   }
@@ -639,6 +657,7 @@ export class Part {
     const root = notes[k % n]
     const note = Math.min(127, root + 12 * Math.floor(k / n))
     const vel = this.held.find((h) => h.note === root)?.vel ?? 0.8
+    this.arpUp = note - root
     this.arpIdx++
     this.play(note, vel, at(next))
     this.arpRest.length = 0
@@ -1024,6 +1043,7 @@ export class Part {
     }
     if (swap && this.duck === 0) {
       const wiped = this.wiping
+      if (this.nextFine) { this.nextFine = false; this.drive.fine = this.fine }
       if (wiped) this.wipe()
       if (this.nextParams) {
         for (const x of [this.base, this.target, a, b]) x.set(this.nextParams)
@@ -1126,7 +1146,7 @@ export class Part {
   }
   /** The old sound is still fading, so nothing new is heard yet. */
   get changing() {
-    return this.wiping || this.nextGraph !== null || this.nextSample !== undefined || this.nextZones !== undefined
+    return this.wiping || this.nextFine || this.nextGraph !== null || this.nextSample !== undefined || this.nextZones !== undefined
   }
   /** The signal at any output jack, for the scope. */
   tap(output: number): Buf {

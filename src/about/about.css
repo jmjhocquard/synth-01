@@ -1,0 +1,106 @@
+/* The page about the instrument walks round it: front, panel, keys, inside, back. Pictures run to the edge of the window, and words lie on
+   plates in the colours of the studio. There is no script here and nothing moves by itself. */
+@import '../ui/skins.css';
+@font-face { font-family: Mattone; src: url('../ui/fonts/mattone-bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: Ronzino; src: url('../ui/fonts/ronzino-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Ronzino; src: url('../ui/fonts/ronzino-bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+:root {
+  --side: clamp(20px, 5vw, 88px); --gap: clamp(20px, 3vw, 48px);
+  font: 400 clamp(17px, 15.5px + .3vw, 20px)/1.5 Ronzino, 'Helvetica Neue', Arial, sans-serif;
+  color: var(--ink); background: var(--surface);
+  -webkit-text-size-adjust: 100%;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+img { display: block; width: 100%; height: auto; }
+a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+main:focus { outline: none; }
+.skip { position: absolute; left: 12px; top: -80px; z-index: 2; padding: 12px 16px; background: var(--raised); }
+.skip:focus { top: 12px; }
+h1, h2, h3 { font-family: Mattone, 'Arial Black', sans-serif; font-weight: 700; line-height: 1.04; }
+h2 { font-size: clamp(1.9rem, 1.1rem + 2.7vw, 3.6rem); text-wrap: balance; }
+h3 { font-size: 1.15rem; line-height: 1.2; }
+p { text-wrap: pretty; }
+.words { max-width: 34em; }
+.words p { margin-top: 1em; }
+
+/* Front: the name on the orange of the case, as wide as the window. */
+header { background: var(--head); color: var(--on-head); padding: 0 var(--side) clamp(20px, 2.4vw, 36px); }
+header :focus-visible { outline-color: var(--head-focus); }
+nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 clamp(16px, 2.4vw, 36px); margin-inline: -6px; }
+nav a { display: inline-flex; align-items: center; min-height: 52px; padding: 0 6px; }
+h1 { font-size: clamp(2rem, 11vw, 13rem); line-height: .86; letter-spacing: -.02em; white-space: nowrap; }
+h1 span { font-size: .3em; letter-spacing: 0; }
+.lead { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px var(--gap); margin-top: clamp(16px, 2.2vw, 32px); }
+.lead > p:first-child { max-width: 27em; font-size: 1.2em; line-height: 1.35; }
+.keys { display: flex; flex-wrap: wrap; gap: 12px; }
+/* The buttons are the keys of the studio: they stand on the plate and go down when pressed. */
+.key { display: inline-flex; align-items: center; justify-content: center; min-height: 54px; padding: 0 24px; border: 1px solid var(--on-head); border-bottom-width: 4px; border-radius: 3px; text-decoration: none; }
+.key.main { background: var(--on-head); color: #fff; font-weight: 700; border-bottom-color: #000; }
+.key:active { border-bottom-width: 1px; translate: 0 3px; margin-bottom: 3px; }
+@media (hover: hover) { .key:hover { background: #ff7a3a; } .key.main:hover { background: #33241a; } nav a:not(:hover), .out a:not(.key, :hover) { text-decoration-color: transparent; } }
+.hero { aspect-ratio: 16 / 9; object-fit: cover; }
+
+/* The panel, close. */
+.panel { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: end; }
+.panel > img, .hands > img { height: 100%; object-fit: cover; min-height: 26rem; }
+.panel .words, .hands .words { padding: clamp(40px, 6vw, 104px) var(--side) clamp(40px, 6vw, 104px) var(--gap); }
+/* Four plates screwed together, in the order and the colours the studio gives the stages of the sound. */
+.path { grid-column: 1 / -1; display: grid; grid-template-columns: 1.35fr 1fr 1.1fr .8fr; }
+.path li { padding: 24px var(--gap) 32px; }
+.path li:first-child { padding-left: var(--side); } .path li:last-child { padding-right: var(--side); }
+.path p { margin-top: .5em; }
+.source { background: var(--source); } .tone { background: var(--tone); } .motion { background: var(--motion); } .effects { background: var(--effects); }
+
+/* The studio, on black glass. */
+.studio { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(32px, 4.4vw, 72px) var(--gap); padding: clamp(56px, 8vw, 136px) var(--side); background: var(--frame); color: var(--on-frame); }
+.studio :is(h2, .big, .phones) { grid-column: 1 / -1; }
+figcaption { max-width: 34em; margin-top: 12px; }
+.phones { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: var(--gap); align-items: end; }
+.phones p { font-size: 1.2em; line-height: 1.35; }
+
+/* Keys: the other way round. */
+.hands { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; }
+.hands > img { order: 1; }
+.hands .words { padding: clamp(40px, 6vw, 104px) var(--gap) clamp(40px, 6vw, 104px) var(--side); }
+
+/* Inside: the words on the green of the circuit boards. */
+.inside { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); background: #24402f; color: #eef3ec; }
+.inside > img { height: 100%; object-fit: cover; object-position: 48% 50%; }
+.inside .words { align-self: center; padding: clamp(40px, 6vw, 104px) var(--side) clamp(40px, 6vw, 104px) var(--gap); }
+
+.sheet { padding: clamp(56px, 7vw, 120px) var(--side); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px var(--gap); }
+.sheet dl > div { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 4px 20px; padding: 13px 0; border-top: 1px solid var(--ink); }
+dt { font-weight: 700; }
+
+/* The back, where the sockets are: here the ways out. */
+footer { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); background: var(--head); color: var(--on-head); }
+footer :focus-visible { outline-color: var(--head-focus); }
+footer img { height: 100%; object-fit: cover; }
+.out { align-self: center; padding: 40px var(--side) 40px var(--gap); }
+.out ul { margin-top: 24px; }
+.out li a { display: inline-flex; align-items: center; min-height: 44px; }
+
+@media (max-width: 1000px) {
+  .path { grid-template-columns: 1fr 1fr; }
+  .path li { padding-inline: var(--gap); } .path li:nth-child(odd) { padding-left: var(--side); } .path li:nth-child(even) { padding-right: var(--side); }
+  .sheet { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .panel, .hands, .inside, .studio, footer { grid-template-columns: minmax(0, 1fr); }
+  .panel > img, .hands > img, .inside > img, footer img { min-height: 0; height: auto; }
+  .hands > img { order: 0; } .panel .words { order: -1; }
+  .panel .words, .hands .words, .inside .words, .out { padding: 40px var(--side); }
+  .hero { aspect-ratio: 5 / 4; }
+  .phones { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .phones p { grid-column: 1 / -1; }
+  .lead .keys, .out .keys { width: 100%; } .key { flex: 1 1 auto; padding: 0 16px; }
+}
+@media (max-width: 520px) {
+  .path { grid-template-columns: minmax(0, 1fr); }
+  .path li, .path li:nth-child(n) { padding: 18px var(--side) 22px; }
+  .sheet dl > div { grid-template-columns: minmax(0, 1fr); }
+}
+@media print { nav, .keys { display: none; } }

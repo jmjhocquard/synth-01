@@ -173,8 +173,8 @@ jobs:
           find . -type f -printf '%P\n' > ../released.txt
           while IFS= read -r f; do curl -fsSL --compressed "$SITE$f" | cmp - "$f"; done < ../released.txt
           mv ../dist mk2
-          sed -i 's#<head>#<head><meta name="robots" content="noindex">#' mk2/index.html
-          grep -q noindex mk2/index.html
+          sed -i 's#<head>#<head><meta name="robots" content="noindex">#' mk2/*.html
+          grep -q noindex mk2/index.html && grep -q noindex mk2/about.html
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

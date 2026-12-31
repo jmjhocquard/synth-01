@@ -9,8 +9,9 @@ vi.mock('../../src/audio/host.ts', () => ({
   host: { state: 'running', tele: wire.tele, position: () => wire.tele[0], configure() {}, sample: async () => null, onTele: (f: () => void) => { wire.hear.push(f); return () => {} }, start: async () => true, heard: async () => true, send: (m: { t: string }) => void wire.sent.push(m) },
 }))
 vi.stubGlobal('addEventListener', (t: string, f: () => void) => { wire.page[t] = f })
-const M = await import('../../src/input/midi.ts'), { bringIn, configFromFile, configToFile, mapping, newConfig } = await import('../../src/input/midi/config.ts')
+const M = await import('../../src/input/midi.ts'), { bringIn, configFromFile, configToFile, mapping, newConfig, route } = await import('../../src/input/midi/config.ts')
 const E = await import('../../src/state/engine.ts'), S = await import('../../src/state/store.ts'), { newProject } = await import('../../src/project/schema.ts')
+const { useMidi } = await import('../../src/input/midi/state.ts')
 const { Echo } = await import('../../src/input/midi/echo.ts')
 
 type Port = { id: string; name: string; manufacturer: string; state: string; onmidimessage?: ((e: { data: Uint8Array }) => void) | null; send?: (b: number[]) => void }
@@ -19,11 +20,12 @@ let out: number[][] = []
 async function plug(ins: Record<string, string>, outName: string, back: string[] = [], delay = 2) {
   const inputs = new Map<string, Port>(Object.entries(ins).map(([id, name]) => [id, { id, name, manufacturer: '', state: 'connected' }]))
   const outputs = new Map<string, Port>([['o', { id: 'o', name: outName, manufacturer: '', state: 'connected', send: (b) => { out.push([...b]); for (const id of back) setTimeout(() => play(id, ...b), delay) } }]])
+  const access = { inputs, outputs, onstatechange: null as (() => void) | null }
   const play = (id: string, ...b: number[]) => inputs.get(id)!.onmidimessage?.({ data: Uint8Array.from(b) })
-  vi.stubGlobal('navigator', { requestMIDIAccess: async () => ({ inputs, outputs, onstatechange: null }) })
+  vi.stubGlobal('navigator', { requestMIDIAccess: async () => access })
   await M.connectMidi()
   M.setMidi({ out: { device: 'o', channel: 1, notes: true, clock: true } })
-  return { play, inputs, outputs }
+  return { play, inputs, outputs, access }
 }
 const struck = () => wire.sent.filter((m) => m.t === 'on').length, rest = (ms: number) => new Promise((r) => setTimeout(r, ms))
 beforeEach(() => { M.disconnectMidi(); S.openProject(newProject('T'), null); S.setState({ midi: newConfig(), chord: 'off', hold: false } as never); E.stop(); wire.tele.fill(0); wire.sent.length = 0; out = [] })
@@ -69,6 +71,54 @@ describe('messages that come back', () => {
     e.told(on, 'midi:k:0:60', 2000)
     e.told(on, 'midi:k:0:60', 3000)
     expect(e.is('k', on, 3150)).toBe(false)
+  })
+  it('takes an equal note from another keyboard for a real one where nothing ever came back, and still ends a loop', () => {
+    const e = new Echo(() => false), on = [0x90, 60, 127]
+    for (let t = 0; t < 4; t++) e.told(on, 'midi:a:0:60', t * 1000)
+    expect(e.is('b', on, 3100)).toBe(false)
+    e.told(on, 'midi:b:0:60', 3100)
+    expect(e.is('b', on, 3105)).toBe(true)
+  })
+  it('a layer is one note at the other end, begun once and ended once', async () => {
+    const d = await plug({ k: 'Keys' }, 'Sound box')
+    S.addInstrument()
+    M.setMidi({ routes: [route({ id: 1, to: 0 }), route({ id: 2, to: 1 })] })
+    d.play('k', 0x90, 60, 100); d.play('k', 0x80, 60, 0)
+    expect(out).toEqual([[0x90, 60, 100], [0x80, 60, 0]])
+  })
+  it('all notes off also ends what Hold keeps, on that channel only', async () => {
+    const d = await plug({ k: 'Keys' }, 'Sound box')
+    E.setHold(true)
+    d.play('k', 0x90, 60, 100); d.play('k', 0x91, 62, 100); d.play('k', 0x80, 60, 0); d.play('k', 0x81, 62, 0)
+    expect([...E.soundingNotes()]).toEqual([60, 62])
+    d.play('k', 0xb0, 123, 0)
+    expect([...E.soundingNotes()]).toEqual([62])
+    d.play('k', 0xb1, 120, 0)
+    expect([...E.soundingNotes()]).toEqual([])
+  })
+  it('a song sent elsewhere while it plays takes the other machine along', async () => {
+    await plug({ k: 'Keys' }, 'Sound box')
+    await E.play(); wire.tele[TELE.playing] = 1; for (const f of wire.hear) f()
+    out = []
+    await E.play(32)
+    for (const f of wire.hear) f()
+    expect(out.at(-1)).toEqual([0xfc])
+    wire.tele[0] = 32; for (const f of wire.hear) f()
+    const said = out.filter((b) => b[0] !== 0xf8)
+    expect(said.map((b) => b[0])).toEqual([0xfc, 0xf2, 0xfb])
+    expect(said[1][1]).toBeGreaterThanOrEqual(32)
+  })
+  it('a song goes on at the tempo of the machine whose clock has been pulled out', async () => {
+    const d = await plug({ k: 'Box' }, 'Sound box'), t0 = performance.now() - 2000
+    M.setMidi({ clock: { from: 'k', transport: true } })
+    for (let i = 0; i < 96; i++) d.inputs.get('k')!.onmidimessage!({ data: Uint8Array.of(0xf8), timeStamp: t0 + (i * 2500) / 140 } as never)
+    expect(useMidi.getState().clock).toMatchObject({ state: 'locked', tempo: 140 })
+    d.inputs.get('k')!.state = 'disconnected'
+    wire.sent.length = 0
+    d.access.onstatechange!()
+    for (const f of wire.hear) f()
+    expect(useMidi.getState().clock).toMatchObject({ state: 'lost', tempo: 140 })
+    expect(wire.sent.filter((m) => m.t === 'follow').every((m) => (m as unknown as { lead: { tempo: number } | null }).lead?.tempo === 140)).toBe(true)
   })
   it('two devices of one model are told apart: the second hears what the first plays', async () => {
     const d = await plug({ a: 'Box', b: 'Box' }, 'Box')

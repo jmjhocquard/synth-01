@@ -98,3 +98,37 @@ describe('a song led by another machine', () => {
     expect(placeAfter({ tempo: 120, speed: 126 }, 2)).toBeCloseTo(16.8, 1)
   })
 })
+
+describe('a finger and the song on one key', () => {
+  it('leaves the note of the song straight once the finger is gone', () => {
+    const r = rig(undefined, SINE), p = r.parts[0]
+    p.noteOn(60, 1, 1); run(r, 0.1)
+    r.liveOn(0, 60, 1); r.touch(0, 60, { bend: 7 }); run(r, 0.2)
+    expect(Math.abs(cents(freq(run(r, 0.3).l), hz(67)))).toBeLessThan(1)
+    r.liveOff(0, 60); run(r, 0.2)
+    expect(Math.abs(cents(freq(run(r, 0.3).l), hz(60)))).toBeLessThan(1)
+    // What the cable still sends for that key is nobody's any more.
+    r.touch(0, 60, { bend: 5 }); run(r, 0.2)
+    expect(Math.abs(cents(freq(run(r, 0.3).l), hz(60)))).toBeLessThan(1)
+  })
+})
+describe('an arpeggio over octaves', () => {
+  const ARP = { ...SINE, 'arp.on': 1, 'arp.octaves': 2, 'arp.rate': 4, 'arp.gate': 0.9 }
+  it('bends every octave of a bent key', () => {
+    const r = rig(undefined, ARP), heard = new Set<number>()
+    r.liveOn(0, 60, 1, { bend: 2 })
+    for (let i = 0; i < 60; i++) { const x = run(r, 0.05).l; if (rms(x) > 0.02) heard.add(Math.round(69 + 12 * Math.log2(freq(x) / 440))) }
+    expect(heard).toContain(62)
+    expect(heard).toContain(74)
+    expect(heard).not.toContain(72)
+  })
+  it('is cut in the upper octave as well', () => {
+    const r = rig(undefined, { ...ARP, 'env2.release': 4 }), p = r.parts[0]
+    r.liveOn(0, 60, 1)
+    let up = false
+    for (let i = 0; i < 200 && !up; i++) { const x = run(r, 0.02).l; up = rms(x) > 0.02 && freq(x) > 450 }
+    expect(up).toBe(true)
+    p.cutNote(60, 0); run(r, 0.1)
+    expect(peak(run(r, 0.3).l)).toBeLessThan(1e-4)
+  })
+})

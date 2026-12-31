@@ -14,11 +14,14 @@ export interface Hands {
   bend(value: number, to: number): void
   wheel(value: number, to: number): void
   /** The bend range, in semitones. */
-  range(semitones: number): void
+  range(semitones: number, to: number): void
+  /** Lets go of what was kept without a finger or a pedal, among the presses whose names begin like this. `cut`: without their release. */
+  drop(prefix: string, cut: boolean): void
   set(to: string, value: number): void
   read(to: string): number
   deed(deed: Deed): void
-  program(n: number): void
+  /** `to`: every instrument the line plays. */
+  program(n: number, to: readonly number[]): void
   /** `at`: a place in the song, in sixteenths. */
   transport(kind: 'start' | 'continue' | 'stop' | 'position', device: string, at?: number): void
   clock(device: string, time: number): void
@@ -29,9 +32,9 @@ export interface Hands {
 
 interface Key { channel: number; note: number; sources: string[]; down: boolean; sostenuto: boolean }
 interface Line {
-  sustain: boolean; soft: boolean; bend: number; wheel: number; pressure: number; slide: number
+  sustain: boolean; sostenuto: boolean; soft: boolean; bend: number; wheel: number; pressure: number; slide: number
   /** The parameter that data entry sets: registered, not registered, or none. */
-  kind: '' | 'rpn' | 'nrpn'; msb: number; lsb: number; data: number; range: number
+  kind: '' | 'rpn' | 'nrpn'; msb: number; lsb: number; /** Its value, once a message has said it. */ data: number; range: number
   /** Coarse halves of the controllers of 14 bits, and which of them have sent a fine half. */
   coarse: number[]; fine: boolean[]
 }
@@ -40,7 +43,7 @@ interface Port { lines: Line[]; keys: Map<number, Key>; lower: number; upper: nu
 interface Way { last: number; place: number; seen: number; caught: boolean; down: boolean }
 
 const NONE = 127
-const line = (): Line => ({ sustain: false, soft: false, bend: 0, wheel: 0, pressure: 0, slide: 0, kind: '', msb: NONE, lsb: NONE, data: 0, range: 0, coarse: Array(32).fill(0), fine: Array(32).fill(false) })
+const line = (): Line => ({ sustain: false, sostenuto: false, soft: false, bend: 0, wheel: 0, pressure: 0, slide: 0, kind: '', msb: NONE, lsb: NONE, data: Number.NaN, range: 0, coarse: Array(32).fill(0), fine: Array(32).fill(false) })
 const SOFT = 0.7
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 /** Never learned by moving them: the wheel, the pedals and the halves of a parameter number. */
@@ -85,7 +88,7 @@ export class Interpreter {
       case 0xd0:
         if (speaker !== channel) { x.pressure = a / 127; this.touch(port, channel, { pressure: x.pressure }) } else this.move(device, channel, 'pressure', 0, a / 127)
         break
-      case 0xc0: hands.program(a); break
+      case 0xc0: { const to: number[] = []; this.toAll(device, speaker, (n) => to.push(n)); hands.program(a, to); break }
       case 0xe0: {
         const v = ((b << 7) | a) - 8192
         if (speaker !== channel) { x.bend = v < 0 ? v / 8192 : v / 8191; this.touch(port, channel, { bend: x.bend * this.range(port, channel) }); break }
@@ -97,17 +100,28 @@ export class Interpreter {
       case 0xb0: this.controller(device, port, channel, a, b)
     }
   }
-  /** Lets go of everything a device holds, or of everything. */
-  release(device?: string) {
+  /** Lets go of everything a device holds, or of everything. A device that `stays` keeps the zones and ranges it has set up. */
+  release(device?: string, stays = false) {
     for (const [id, port] of this.ports) if (device === undefined || id === device) {
       for (const k of port.keys.values()) for (const s of k.sources) this.hands.off(s)
       port.lines.forEach((x, n) => { if (x.bend && this.speaker(port, n) === n) this.toAll(id, n, (to) => this.hands.bend(0, to)) })
-      this.ports.delete(id)
+      if (!stays) { this.ports.delete(id); continue }
+      port.keys.clear(); port.pads.clear()
+      for (const x of port.lines) Object.assign(x, { sustain: false, sostenuto: false, soft: false, bend: 0, pressure: 0, slide: 0 })
     }
     for (const [m, by] of this.pressed) if (device === undefined || by === device) this.let(m)
   }
   /** Lets go of buttons whose assignment has been changed or removed while they were held. */
   home() { const { mappings } = this.config(); for (const m of [...this.pressed.keys()]) if (!mappings.includes(m)) this.let(m) }
+  /** After a change of the rows: an instrument that a line no longer plays gets its wheels back in the middle. */
+  rerouted(was: readonly Route[]) {
+    const reach = (routes: readonly Route[], id: string, n: number) => (routes.length ? routes.filter((r) => this.fits(r, id, n)).map((r) => r.to) : [-1])
+    for (const [id, port] of this.ports) port.lines.forEach((x, n) => {
+      if ((!x.bend && !x.wheel) || this.speaker(port, n) !== n) return
+      const now = new Set(reach(this.config().routes, id, n))
+      for (const to of new Set(reach(was, id, n))) if (!now.has(to)) { if (x.bend) this.hands.bend(0, to); if (x.wheel) this.hands.wheel(0, to) }
+    })
+  }
   private let(m: Mapping) {
     const w = this.ways.get(m)
     this.pressed.delete(m)
@@ -157,7 +171,7 @@ export class Interpreter {
       if (this.fits(r, device, speaker) && note >= r.lo && note <= r.hi && raw >= r.soft && raw <= r.hard && n >= 0 && n < 128) strike(`${name}:${r.id}`, n, r.to)
     }
     for (const s of before?.sources ?? []) if (!sources.includes(s)) this.hands.off(s)
-    if (sources.length) p.keys.set(id, { channel, note, sources, down: true, sostenuto: false }); else p.keys.delete(id)
+    if (sources.length) p.keys.set(id, { channel, note, sources, down: true, sostenuto: !!before?.sostenuto }); else p.keys.delete(id)
   }
   private up(device: string, p: Port, channel: number, note: number) {
     const id = (channel << 7) | note, k = p.keys.get(id)
@@ -178,20 +192,25 @@ export class Interpreter {
     const mine = () => [...p.keys].filter(([, k]) => k.channel === channel || this.speaker(p, k.channel) === channel)
     switch (cc) {
       case 64: x.sustain = on; return this.settle(p)
-      case 66: for (const [, k] of mine()) k.sostenuto = on && (k.down || k.sostenuto); return this.settle(p)
+      case 66:
+        // Only the moment it goes down counts: a pedal that sends its whole way says so again and again.
+        if (on === x.sostenuto) return
+        x.sostenuto = on
+        for (const [, k] of mine()) k.sostenuto = on && k.down
+        return this.settle(p)
       case 67: x.soft = on; return
-      case 98: case 99: x.kind = 'nrpn'; if (cc === 99) x.msb = v; else x.lsb = v; x.data = 0; return
-      case 100: case 101: x.kind = 'rpn'; if (cc === 101) x.msb = v; else x.lsb = v; x.data = 0; return
-      case 120: for (const [id, k] of mine()) { p.keys.delete(id); for (const s of k.sources) hands.cut(s) } return
+      case 98: case 99: x.kind = 'nrpn'; if (cc === 99) x.msb = v; else x.lsb = v; x.data = Number.NaN; return
+      case 100: case 101: x.kind = 'rpn'; if (cc === 101) x.msb = v; else x.lsb = v; x.data = Number.NaN; return
+      case 120: for (const [id, k] of mine()) { p.keys.delete(id); for (const s of k.sources) hands.cut(s) } return this.unhold(device, p, channel, true)
       case 121:
-        Object.assign(x, { sustain: false, soft: false, pressure: 0, slide: 0, bend: 0, wheel: 0, kind: '', msb: NONE, lsb: NONE })
+        Object.assign(x, { sustain: false, sostenuto: false, soft: false, pressure: 0, slide: 0, bend: 0, wheel: 0, kind: '', msb: NONE, lsb: NONE })
         for (const [, k] of mine()) k.sostenuto = false
         this.settle(p)
         if (speaker !== channel) return this.touch(p, channel, { bend: 0, pressure: 0, slide: 0 })
         return this.toAll(device, channel, (to) => { hands.bend(0, to); hands.wheel(0, to) })
     }
     // From 123 on every message also asks for all notes off.
-    if (cc >= 123) { for (const [, k] of mine()) this.up(device, p, k.channel, k.note); return }
+    if (cc >= 123) { for (const [, k] of mine()) this.up(device, p, k.channel, k.note); return this.unhold(device, p, channel, false) }
     if (cc === 122) return
     if (cc === 6 || cc === 38 || cc === 96 || cc === 97) { if (x.kind) return this.entry(device, p, channel, cc, v) }
     if (speaker !== channel && cc === 74) { x.slide = v < 64 ? (v - 64) / 64 : (v - 64) / 63; return this.touch(p, channel, { slide: x.slide }) }
@@ -207,6 +226,8 @@ export class Interpreter {
     if (this.move(device, speaker, 'cc', cc, v / 127, false, false, v) || used) return
     if (cc === 1) { x.wheel = v / 127; this.toAll(device, speaker, (to) => hands.wheel(x.wheel, to)) }
   }
+  /** What Hold keeps has no key any more, but came from a channel all the same. */
+  private unhold(device: string, p: Port, channel: number, cut: boolean) { for (let n = 0; n < 16; n++) if (n === channel || this.speaker(p, n) === channel) this.hands.drop(`midi:${device}:${n}:`, cut) }
   /** Data entry: sets the parameter whose number came before. */
   private entry(device: string, p: Port, channel: number, cc: number, v: number) {
     const x = p.lines[channel], number = (x.msb << 7) | x.lsb
@@ -214,14 +235,18 @@ export class Interpreter {
     const step = cc === 96 ? 128 : cc === 97 ? -128 : 0
     if (x.kind === 'nrpn') {
       if (this.hands.learning()) return this.hands.learned({ source: 'nrpn', number })
-      x.data = step ? clamp(x.data + Math.sign(step), 0, 16383) : cc === 6 ? v << 7 : (x.data & ~127) | v
+      // One step more or less begins where the control stands.
+      const from = () => { const m = this.config().mappings.find((q) => q.source === 'nrpn' && q.number === number && this.fits(q, device, this.speaker(p, channel))); return m && !deedOf(m.to) ? Math.round(clamp(this.back(m), 0, 1) * 16383) : 0 }
+      x.data = step ? clamp((x.data >= 0 ? x.data : from()) + Math.sign(step), 0, 16383) : cc === 6 ? v << 7 : (x.data & ~127) | v
       this.move(device, this.speaker(p, channel), 'nrpn', number, x.data / 16383)
       return
     }
     if (cc === 38) return
-    x.data = clamp(step ? x.data + step : v << 7, 0, 16383)
+    const own = this.speaker(p, channel) !== channel
+    const now = () => (number === 0 ? (own ? this.range(p, channel) : Math.round(this.hands.read('control.bend') * 12)) : number === 6 ? (channel ? p.upper : p.lower) : 0)
+    x.data = clamp(step ? (x.data >= 0 ? x.data : now() << 7) + step : v << 7, 0, 16383)
     const n = x.data >> 7
-    if (number === 0) { if (this.speaker(p, channel) === channel) this.hands.range(Math.min(12, n)); else for (let k = 0; k < 16; k++) if (this.speaker(p, k) === this.speaker(p, channel)) p.lines[k].range = Math.min(96, n) }
+    if (number === 0) { if (!own) this.toAll(device, channel, (to) => this.hands.range(Math.min(12, n), to)); else for (let k = 0; k < 16; k++) if (this.speaker(p, k) === this.speaker(p, channel)) p.lines[k].range = Math.min(96, n) }
     // A device that gives every finger a channel says so itself, and how many.
     if (number === 6 && channel === 0) { p.lower = Math.min(15, n); p.upper = Math.min(p.upper, 14 - p.lower) }
     if (number === 6 && channel === 15) { p.upper = Math.min(15, n); p.lower = Math.min(p.lower, 14 - p.upper) }
@@ -231,12 +256,15 @@ export class Interpreter {
   private wanted(device: string, channel: number, source: Source, number: number) { return this.config().mappings.some((m) => m.source === source && m.number === number && this.fits(m, device, channel)) }
   /** Moves whatever a controller is assigned to. False when it is assigned to nothing. `middle`: exactly halfway, which no number of 7 or 14 bits says. */
   private move(device: string, channel: number, source: Source, number: number, value: number, middle = false, struck = false, raw = 0): boolean {
-    if (source === 'pressure' && this.hands.learning()) { this.hands.learned({ source, number }); return true }
+    // A key that is struck presses a little by itself. That is not what the player means.
+    if (source === 'pressure' && this.hands.learning()) { if (value > 0.3) this.hands.learned({ source, number }); return true }
     const { mappings } = this.config()
     let any = false
     for (const m of mappings) if (m.source === source && m.number === number && this.fits(m, device, channel)) { any = true; this.go(m, device, middle ? 0.5 : value, struck, raw) }
     return any
   }
+  /** Where a controller would have to be for its control to stand where it does. */
+  private back(m: Mapping) { const x = m.till === m.from ? 0 : (this.hands.read(m.to) - m.from) / (m.till - m.from); return m.curve === 'soft' ? x * x : m.curve === 'hard' ? Math.sqrt(Math.max(0, x)) : x }
   private go(m: Mapping, device: string, value: number, struck: boolean, raw: number) {
     const hands = this.hands
     let w = this.ways.get(m)
@@ -263,8 +291,10 @@ export class Interpreter {
     const v = m.from + (m.till - m.from) * (m.curve === 'soft' ? Math.sqrt(value) : m.curve === 'hard' ? value * value : value), last = w.last
     w.last = v
     if (m.pickup) {
+      // A control beyond the range of this controller is met at the end of the range.
+      const aim = clamp(at, Math.min(m.from, m.till), Math.max(m.from, m.till))
       if (w.caught && Math.abs(at - w.seen) > 1e-6) w.caught = false
-      if (!w.caught && !(Math.abs(v - at) < 0.02 || (last <= at && v >= at) || (last >= at && v <= at))) return
+      if (!w.caught && !(Math.abs(v - aim) < 0.02 || (last <= aim && v >= aim) || (last >= aim && v <= aim))) return
       w.caught = true
     }
     hands.set(m.to, v)

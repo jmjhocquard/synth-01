@@ -78,6 +78,7 @@ export function Menu() {
       {item(PlugsConnected, 'MIDI', () => openDialog('midi'), undefined, false, midi)}
       {item(Question, 'How to play', () => openDialog('help'))}
       {item(Ear, 'I hear nothing', () => openDialog('sound'))}
+      {link('About SYNTH-01', './about.html')}
       {link('User guide', `${REPO}/blob/main/docs/USER_GUIDE.md`)}
       {link('Report a problem', `${REPO}/issues`)}
       {link('Licences', './third-party-notices.txt')}

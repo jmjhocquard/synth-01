@@ -13,7 +13,7 @@ import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
 import { CLICKS } from '../dsp/monitor.ts'
 import { METERS, type MeterId } from '../dsp/score.ts'
-import { type Into, panic, pause, play, record, stop } from '../state/engine.ts'
+import { type Into, panic, pause, play, record, standsAt, stop } from '../state/engine.ts'
 import { type Hear, edit, endGesture, state, useStore } from '../state/store.ts'
 import { SoundGate, useAudio } from './Sound.tsx'
 import { Field, Pop, Slide, useFinger } from './parts.tsx'
@@ -38,7 +38,7 @@ function Tempo() {
 }
 /** Bar and beat, level and limiting, drawn straight from the audio thread's report. */
 function Meter() {
-  const skin = useUi((u) => u.skin), recording = useStore((s) => s.recording), cv = useRef<HTMLCanvasElement>(null), pos = useRef<HTMLSpanElement>(null), lamp = useRef<HTMLElement>(null)
+  const skin = useUi((u) => u.skin), recording = useStore((s) => s.recording), paused = useStore((s) => s.paused), cv = useRef<HTMLCanvasElement>(null), pos = useRef<HTMLSpanElement>(null), lamp = useRef<HTMLElement>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: another skin has other colours
   useEffect(() => {
     const hold = [0, 0]
@@ -46,7 +46,7 @@ function Meter() {
     const draw = () => {
       const f = host.tele, g = cv.current?.getContext('2d')
       if (pos.current) {
-        const p = f[TELE.countIn] > 0 ? -1 : Math.max(0, f[TELE.pos])
+        const p = f[TELE.countIn] > 0 ? -1 : f[TELE.playing] > 0 ? Math.max(0, f[TELE.pos]) : standsAt()
         const { bar, beat } = METERS[state().project.meter ?? '4/4']
         const t = p < 0 ? `Count ${Math.ceil(f[TELE.countIn] / beat)}` : `${Math.floor(p / bar) + 1}.${Math.floor((p % bar) / beat) + 1}`
         if (pos.current.textContent !== t) pos.current.textContent = t
@@ -72,7 +72,7 @@ function Meter() {
     }
     draw()
     return host.onTele(draw)
-  }, [skin])
+  }, [skin, paused])
   return <div className={recording ? 'meter taking' : 'meter'}><i ref={lamp} className="lamp" />{recording && <span className="taking-word" aria-hidden="true">Rec<span>ording</span></span>}<span ref={pos} className="pos" /><canvas ref={cv} width={168} height={24} role="img" aria-label="Output level" /></div>
 }
 /** Silences the speakers and nothing else: the song goes on and recordings keep their sound. */

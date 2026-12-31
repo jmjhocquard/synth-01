@@ -16,12 +16,13 @@ beforeEach(() => {
     touch: (source, t) => said.push(`touch ${source} ${JSON.stringify(t, (_, v) => (typeof v === 'number' ? r(v) : v))}`),
     bend: (v, to) => said.push(`bend ${r(v)}${to < 0 ? '' : ` to ${to}`}`),
     wheel: (v, to) => said.push(`wheel ${r(v)}${to < 0 ? '' : ` to ${to}`}`),
-    range: (st) => said.push(`range ${st}`),
+    range: (st, to) => said.push(`range ${st}${to < 0 ? '' : ` to ${to}`}`),
+    drop: (prefix, cut) => said.push(`drop ${prefix}${cut ? ' at once' : ''}`),
     // Some controls have a few places only, and read back as one of them.
     set: (to, v) => { place[to] = steps ? Math.round(v * steps) / steps : v; said.push(`set ${to} ${r(place[to])}`) },
     read: (to) => place[to] ?? 0,
     deed: (d) => said.push(`deed ${d}`),
-    program: (n) => said.push(`program ${n}`),
+    program: (n, to) => said.push(`program ${n}${to[0] === -1 ? '' : ` to ${to}`}`),
     transport: (kind, _, at) => said.push(at === undefined ? kind : `${kind} ${at}`),
     clock: () => said.push('clock'),
     learning: () => (learning ? aim : null),
@@ -59,9 +60,9 @@ describe('notes and pedals', () => {
   it('all notes off honours the pedal, all sound off does not, and both leave other lines alone', () => {
     send(ON, 60, 127); send(ON | 1, 61, 127); send(CC, 64, 127); take()
     send(CC, 123, 0)
-    expect(take()).toEqual(['rest midi:k:0:60'])
+    expect(take()).toEqual(['rest midi:k:0:60', 'drop midi:k:0:'])
     send(CC, 120, 0)
-    expect(take()).toEqual(['cut midi:k:0:60'])
+    expect(take()).toEqual(['cut midi:k:0:60', 'drop midi:k:0: at once'])
     send(OFF | 1, 61, 0)
     expect(take()).toEqual(['off midi:k:1:61'])
   })
@@ -289,5 +290,60 @@ describe('what is kept of it', () => {
     const two = adopt(c, [{ id: 'n1', name: 'Keys', maker: 'M' }, { id: 'n2', name: 'Keys', maker: 'M' }])
     expect(two.routes[0].device).toBe('old')
     expect(adopt(c, [{ id: 'old', name: 'Keys', maker: 'M' }]).routes[0].device).toBe('old')
+  })
+})
+
+describe('what an independent review found before 2.4', () => {
+  it('sostenuto takes the keys of the moment it goes down, however the pedal wavers, and a key struck again stays', () => {
+    send(ON, 60, 127); send(CC, 66, 127); send(ON, 62, 127); send(CC, 66, 126); send(OFF, 62, 0); take()
+    send(OFF, 60, 0); send(ON, 60, 127); send(OFF, 60, 0)
+    expect(take().filter((x) => x.startsWith('off'))).toEqual([])
+    send(CC, 66, 0)
+    expect(take()).toEqual(['off midi:k:0:60'])
+  })
+  it('pickup finds a control that stands beyond the range of its knob', () => {
+    map({ number: 21, to: 'a', from: 0.3, till: 0.7, pickup: true }); place.a = 0.9
+    send(CC, 21, 10); send(CC, 21, 90)
+    expect(take()).toEqual([])
+    send(CC, 21, 127); send(CC, 21, 64)
+    expect(take()).toEqual(['set a 0.7', 'set a 0.502'])
+  })
+  it('one step more or less begins where the control stands', () => {
+    map({ source: 'nrpn', number: 130, to: 'a' }); place.a = 0.5; place['control.bend'] = 0.5
+    send(CC, 99, 1); send(CC, 98, 2); send(CC, 96, 0)
+    expect(place.a).toBeCloseTo(0.5, 3)
+    take(); send(CC, 101, 0); send(CC, 100, 0); send(CC, 96, 0)
+    expect(take()).toEqual(['range 7'])
+  })
+  it('a sound and a bend range go to the instruments the line plays', () => {
+    config = { ...config, routes: [route({ id: 1, channel: 1, to: 0 }), route({ id: 2, channel: 2, to: 1 }), route({ id: 3, channel: 2, to: 4 })] }
+    send(0xc0 | 1, 5); send(CC | 1, 101, 0); send(CC | 1, 100, 0); send(CC | 1, 6, 3)
+    expect(take()).toEqual(['program 5 to 1,4', 'range 3 to 1', 'range 3 to 4'])
+  })
+  it('an instrument whose row goes while the wheels are turned gets them back in the middle', () => {
+    const was = config.routes = [route({ id: 1, to: 0 }), route({ id: 2, to: 1 })]
+    send(BEND, 127, 127); send(CC, 1, 127); take()
+    config = { ...config, routes: [was[1]] }
+    midi.rerouted(was)
+    expect(take()).toEqual(['bend 0 to 0', 'wheel 0 to 0'])
+  })
+  it('zones a device has set up outlive another choice of device or channel', () => {
+    send(CC, 101, 0); send(CC, 100, 6); send(CC, 6, 5); send(ON | 1, 60, 127); take()
+    midi.release(undefined, true)
+    expect(take()).toEqual(['off midi:k:1:60'])
+    send(ON | 1, 60, 127); send(BEND | 1, 127, 127)
+    expect(take().at(-1)).toMatch(/^touch midi:k:1:60/)
+    midi.release('k'); send(ON | 1, 60, 127); send(BEND | 1, 127, 127)
+    expect(take().at(-1)).toBe('bend 1')
+  })
+  it('does not learn the little pressure of a key that is struck', () => {
+    learning = true
+    send(PRESS, 3)
+    expect([learned, take()]).toEqual([[], []])
+  })
+  it('a mapping stays the same object when another device appears', () => {
+    map({ number: 21, to: 'a' }); config = { ...config, device: 'old', devices: [{ id: 'old', name: 'Keys', maker: '' }] }
+    const now = adopt(config, [{ id: 'new', name: 'Keys', maker: '' }])
+    expect([now.device, now.mappings[0] === config.mappings[0]]).toEqual(['new', true])
   })
 })

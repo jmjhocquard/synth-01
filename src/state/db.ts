@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import type { SampleData } from '../dsp/voice.ts'
-import { type Patch, type Project, ProjectError, type Stored, parseProject, toFile } from '../project/schema.ts'
+import { type Patch, type Project, ProjectError, type Stored, parsePatch, parseProject, patchJson, toFile } from '../project/schema.ts'
 
 export interface ProjectRow { id: string; name: string; updated: number; data: Stored }
 export interface PatchRow { id: string; name: string; updated: number; data: Patch }
@@ -86,18 +86,25 @@ async function keepVersion(row: ProjectRow): Promise<void> {
     await db.settings.put({ key: VERSIONS + row.id, value: all })
   })
 }
-/** Adds a project from a backup under a name of its own. False when the same one is here, whatever it is called. `raw`: as it stands in the file, where reading it may have changed the order. */
-export async function addProject(p: Project, raw: Stored, updated: number): Promise<boolean> {
-  const bare = ({ name: _, ...x }: Stored) => JSON.stringify(x), same = [bare(toFile(p)), bare(raw)]
-  return db.transaction('rw', db.projects, async () => {
-    const names: string[] = []
-    let here = false
-    await db.projects.each((r) => { names.push(r.name); here ||= !!r.data && same.includes(bare(r.data)) })
-    if (here) return false
-    const name = freshName(p.name, names)
+const digest = async (x: string) => (crypto.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x)))].join() : x)
+/**
+ * Takes in the projects of a backup one after another, each under a name of its own. False when the same one was here before the first of them,
+ * whatever it is called. `raw`: as it stands in the file, where reading it may have changed the order.
+ */
+export async function incoming(): Promise<(p: Project, raw: Stored, updated: number) => Promise<boolean>> {
+  const bare = ({ name: _, ...x }: Stored) => digest(JSON.stringify(x)), names: string[] = [], had = new Set<string>()
+  for (const id of await db.projects.toCollection().primaryKeys()) {
+    const r = await db.projects.get(id)
+    if (r?.name) names.push(r.name)
+    if (r?.data) had.add(await bare(r.data))
+  }
+  const own = namer(names)
+  return async (p, raw, updated) => {
+    if (had.has(await bare(toFile(p))) || had.has(await bare(raw))) return false
+    const name = own(p.name)
     await db.projects.put({ id: crypto.randomUUID(), name, updated: updated || stamp(), data: { ...toFile(p), name } })
     return true
-  })
+  }
 }
 /** Stores a second copy of a project under a name of its own. */
 export async function duplicateProject(id: string): Promise<string | null> {
@@ -113,23 +120,40 @@ export function copyName(name: string, taken: readonly string[]): string {
   for (let n = 1; ; n++) { const x = `${base} copy${n > 1 ? ` ${n}` : ''}`; if (!taken.includes(x)) return x }
 }
 /** "Late stage", then "Late stage 2": the library finds a sound by its name, so no two have the same. */
-export function freshName(name: string, taken: readonly string[]): string {
-  if (!taken.includes(name)) return name
-  const base = name.replace(/ \d+$/, '').slice(0, 36)
-  for (let n = 2; ; n++) if (!taken.includes(`${base} ${n}`)) return `${base} ${n}`
+export const freshName = (name: string, taken: readonly string[]): string => namer(taken)(name)
+/** Gives out names one after another, each of them once. It remembers how far it has counted, so that thousands of the same name take no time. */
+export function namer(taken: Iterable<string>): (name: string) => string {
+  const all = new Set(taken), next = new Map<string, number>()
+  return (name) => {
+    let x = name
+    if (all.has(x)) {
+      const base = name.replace(/ \d+$/, '').slice(0, 36)
+      let n = next.get(base) ?? 2
+      while (all.has(`${base} ${n}`)) n++
+      next.set(base, n + 1)
+      x = `${base} ${n}`
+    }
+    all.add(x)
+    return x
+  }
 }
-/** Adds sounds to the ones on this device. One that is there already, by name and content, is left out; another of the same name gets a number. */
-export async function addSounds(sounds: readonly Patch[], taken: readonly string[] = []): Promise<number> {
+/**
+ * Adds sounds to the ones on this device. Left out is one that was here before: the same under the very name, whatever words it was given since, or
+ * the same with its words under the number it got when it came in earlier. Another of the same name gets a number.
+ */
+export async function addSounds(sounds: readonly Patch[], taken: readonly string[] = [], signal?: AbortSignal): Promise<number> {
   return db.transaction('rw', db.patches, async () => {
-    const rows = await db.patches.toArray(), names = [...taken, ...rows.map((r) => r.name)], print = (p: Patch) => JSON.stringify([Object.entries(p.params).sort(), p.cables.map((c) => [c.from, c.to, c.amount]), ...(p.sampling ? [p.sampling.pick, p.sampling.zones.map((z) => Object.entries(z).sort())] : p.sampleKey ? [p.sampleKey] : [])])
-    const own = (p: Patch, name: string) => `${name.replace(/ \d+$/, '').slice(0, 36)}${print(p)}`
-    // Also under the number it was given when it came in before.
-    const have = new Set(rows.map((r) => own(r.data, r.name)))
+    const sound = (p: Patch) => JSON.stringify([p.quick, p.macros, Object.entries(p.params).sort(), p.cables.map((c) => [c.from, c.to, c.amount]), ...(p.sampling ? [p.sampling.pick, p.sampling.zones.map((z) => Object.entries(z).sort())] : p.sampleKey ? [p.sampleKey] : [])])
+    const under = (p: Patch, name: string) => `=${name}\n${sound(p)}`, numbered = (p: Patch, name: string) => `~${name.replace(/ \d+$/, '').slice(0, 36)}\n${JSON.stringify([p.category, p.tags])}${sound(p)}`
+    const have = new Set<string>(), names = [...taken]
+    // Read as a file is, so that the two can be compared. A damaged one is like nothing that comes in.
+    await db.patches.each((r) => { names.push(r.name); try { const p = parsePatch(JSON.parse(patchJson(r.data))), x = { ...r.data, ...p }; have.add(under(x, r.name)).add(numbered(x, r.name)) } catch { /* Damaged. */ } })
+    const own = namer(names)
     let n = 0
     for (const s of sounds) {
-      if (have.has(own(s, s.name))) continue
-      const name = freshName(s.name.slice(0, 40) || 'Untitled', names)
-      names.push(name)
+      signal?.throwIfAborted()
+      if (have.has(under(s, s.name)) || have.has(numbered(s, s.name))) continue
+      const name = own(s.name.slice(0, 40) || 'Untitled')
       await db.patches.put({ id: crypto.randomUUID(), name, updated: stamp(), data: { ...s, name } })
       n++
     }
