@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto'
+import Dexie from 'dexie'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'off', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, heard: async () => true, send() {} } }))
-const { copyName, db, dropUnsaved, duplicateProject, keepUnsaved, lastProject, openStored, restoreUnsaved, tidySamples } = await import('../../src/state/db.ts')
+const { copyName, db, dropUnsaved, duplicateProject, keepUnsaved, lastProject, openStored, present, restoreUnsaved } = await import('../../src/state/db.ts')
 const { saveCopy, saveNow } = await import('../../src/state/engine.ts')
 const { newProject } = await import('../../src/project/schema.ts')
 const { edit, openProject, setState, state, undo } = await import('../../src/state/store.ts')
@@ -62,19 +63,25 @@ it('a failed save says so, keeps the work and succeeds later', async () => {
   expect(await saveNow()).toBe(true)
   expect([state().saved, await names()]).toEqual(['clean', ['Precious']])
 })
-it('imported audio that nothing uses is cleared at the next start, but not while another tab is open', async () => {
-  const row = (key: string) => ({ key, name: key, rate: 44100, root: 0, data: new ArrayBuffer(8) })
-  await db.samples.bulkPut([row('used'), row('replaced')])
-  edit('s', (p) => ({ ...p, parts: p.parts.map((x, i) => (i ? x : { ...x, sampleKey: 'used', sampleName: 'used.wav' })) }))
+it('a save that falls through at the very end is not taken for done', async () => {
+  rename('Before')
   await saveNow()
-  let alone = false
-  vi.stubGlobal('navigator', { locks: { request: async (_: string, o: { ifAvailable?: boolean }, run: (l: unknown) => unknown) => (o.ifAvailable ? run(alone ? {} : null) : undefined) } })
-  await tidySamples()
+  rename('Precious')
+  // Every write has succeeded, and then the browser gives the whole transaction up, as a full disk makes it do.
+  const put = vi.spyOn(db.settings, 'put').mockImplementationOnce(((x: never) => db.settings.toCollection().first().then(() => { Dexie.currentTransaction.abort(); return x })) as never)
+  expect(await saveNow()).toBe(false)
+  put.mockRestore()
+  expect(await names()).toEqual(['Before'])
+  expect(await saveNow()).toBe(true)
+  expect([state().saved, await names()]).toEqual(['clean', ['Precious']])
+})
+it('imported audio that nothing uses stays at the next start: only the player deletes anything', async () => {
+  await db.samples.bulkPut(['used', 'replaced'].map((key) => ({ key, name: key, rate: 44100, root: 0, data: new ArrayBuffer(8) })))
+  await saveNow()
+  present()
+  await restoreUnsaved()
+  await lastProject()
   expect(await db.samples.count()).toBe(2)
-  alone = true
-  await tidySamples()
-  expect((await db.samples.toArray()).map((r) => r.key)).toEqual(['used'])
-  vi.unstubAllGlobals()
 })
 it('saving a copy keeps the original as it was and goes on in the copy', async () => {
   rename('Song')

@@ -1,5 +1,6 @@
 /** What the worker for audio files can be asked to do. Apart from the worker itself, so that tests can do the same without one. */
 import { type Kept, pack, refuseSilence, unpack } from './exact.ts'
+import { readMarks } from './marks.ts'
 import { FileProblem, type Why } from './problem.ts'
 import { look, scan, stretch } from './read.ts'
 import type { Look, Stretch } from './shape.ts'
@@ -33,7 +34,7 @@ export type Answer =
 const make = async (data: readonly Float32Array[], rate: number) => { refuseSilence(data); return pack(data, rate) }
 async function run(m: Task, post: (a: Answer, tr?: Transferable[]) => void): Promise<void> {
   const progress = (f: number) => post({ t: 'progress', f })
-  if (m.t === 'look') post({ t: 'look', look: await look(m.file) })
+  if (m.t === 'look') { const x = await look(m.file), marks = x.container === 'wav' ? await readMarks(m.file).catch(() => undefined) : undefined; post({ t: 'look', look: marks ? { ...x, marks } : x }) }
   else if (m.t === 'read') { const s = await stretch(m.file, m.from, m.to, progress); post({ t: 'read', stretch: s }, s.data.map((d) => d.buffer)) }
   else if (m.t === 'take') { const s = await stretch(m.file, m.from, m.to, progress), kept = await make(s.data, s.rate); post({ t: 'take', kept, missing: s.missing }, [kept.bytes.buffer]) }
   else if (m.t === 'pack') { const kept = await (m.any ? pack : make)(m.channels, m.rate); post({ t: 'pack', kept }, [kept.bytes.buffer]) }

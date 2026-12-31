@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { keep, nameOfSound } from '../../src/files/exact.ts'
 import { newProject } from '../../src/project/schema.ts'
-import { db, saveProject, tidySamples } from '../../src/state/db.ts'
+import { bringBack, db, deleteProject, saveProject } from '../../src/state/db.ts'
 import { SHAPE, addRecording, allRecordings, bytesOf, change, keysIn, recordings, removeRecordings, shapeOf, soundOf, takeIn, usersOf } from '../../src/state/recordings.ts'
 
 const tone = (n: number, by = 5) => Float32Array.from({ length: n }, (_, i) => Math.round(Math.sin(i / by) * 20000) / 32768 + 0)
@@ -36,11 +36,12 @@ describe('recordings on this device', () => {
     await expect(takeIn(bytes.slice(0, 60), 'Cut')).rejects.toMatchObject({ why: 'damaged' })
     expect(await allRecordings()).toHaveLength(1)
   })
-  it('stay when nothing uses them, also when the samples of version 2.2 are tidied', async () => {
-    await addRecording([tone(50)], 44100, 'Unused')
-    await tidySamples()
-    expect(await allRecordings()).toHaveLength(1)
-    expect(recordings.name).not.toBe(db.name)
+  it('stay in use while the project that plays them can still be brought back', async () => {
+    const { recording: { key } } = await addRecording([tone(50)], 44100, 'Rain'), p = newProject('Song')
+    const { id } = await saveProject(null, { ...p, parts: p.parts.map((x) => ({ ...x, sampleKey: key })) }), row = await deleteProject(id, newProject())
+    expect(await usersOf(key)).toEqual({ projects: ['Song (deleted)'], sounds: [] })
+    await bringBack(row!)
+    expect(await usersOf(key)).toEqual({ projects: ['Song'], sounds: [] })
   })
   it('name what uses them, and go only when told to', async () => {
     const { recording: { key } } = await addRecording([tone(50)], 44100, 'Used'), p = newProject('Song with rain')

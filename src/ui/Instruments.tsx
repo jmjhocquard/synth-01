@@ -27,7 +27,7 @@ export function chooseSound() {
 }
 
 /** Why an instrument is not heard, or an empty string. */
-const quietBy = (parts: readonly { mute: boolean; solo: boolean }[], i: number) => (parts[i].mute ? 'Muted' : parts.some((p) => p.solo) && !parts[i].solo ? 'Quiet: another is on solo' : '')
+export const quietBy = (parts: readonly { mute: boolean; solo: boolean }[], i: number) => (parts[i].mute ? 'Muted' : parts.some((p) => p.solo) && !parts[i].solo ? 'Quiet: another is on solo' : '')
 
 /** A new instrument, with a sound of a family or the plainest one there is. */
 function Add({ text }: { text?: string }) {

@@ -1,5 +1,64 @@
 # Changelog
 
+## 2.4.0, not released yet
+
+### Look
+- The controls of the page are the parts of the 3D instrument: fluted knobs for what turns freely and bar grips for what has positions, each on an engraved scale; ridged fader caps in slots; slide switches; keys that stand on the plate and go down when pressed.
+- Level meters are rows of lamps with marks at -36, -24, -12 and -6 dB.
+- The name of the project is readable from 1280 pixels up. Large screens get larger knobs. On a phone on its side, and at 320 pixels, no button of the sound bar or transport leaves the screen.
+
+### MIDI hardware
+- A panel of its own, with a light in the header that shows whether MIDI is on and blinks with what arrives.
+- **Split and layer**: one keyboard plays several instruments, by keys, touch, device and channel, each with its own transposition.
+- **Controllers** can be endless knobs, buttons, pads, 14-bit controllers and NRPN, with range, curve, device, channel and pickup. They can also press Play, Stop, Record, Hold and Tap, or change pattern, sound and instrument.
+- **MPE**: bend, pressure and slide for each note.
+- The song can **follow the MIDI clock** of another machine, and send notes and clock to one.
+- Touch curves, and a way to measure what a keyboard really sends. Sostenuto and soft pedals. Bend range by RPN.
+- A monitor of all messages, and MIDI settings as a file.
+- Once allowed, MIDI connects by itself at the next visit.
+- Changed: *all sound off* and *all notes off* from a device now end the notes of that device and channel. Before, they stopped the whole song.
+- Changed: pressure on a single key (polyphonic aftertouch) that is not assigned now reaches the WHEEL jack of its own note.
+
+### Sound
+- Far less garbage on the audio thread: 7.5 kB instead of 138 kB in every 2.7 ms with 64 voices. The sound is the same to the bit.
+- **DRIVE** is cleaner: 11 to 36 dB less of what high notes used to fold back below 18 kHz, and up to 2 dB more real treble. Projects from earlier versions keep the DRIVE they had, to the bit; **Use the new DRIVE** in Shape changes that.
+- **Tuning** of a project: A4 from 415 to 466 Hz, under Projects. Synthesizers and recordings follow it; drums and slices with a key of their own stay as they are. Version 2.3.2 plays such a project at 440.
+- The sound engine no longer stops in a browser that asks for blocks of a size it did not expect.
+
+### Sequencer
+- **Play from any scene** of a song, and **Play song** starts at its top. Recording says when it turns the song off.
+- **Follow**: Steps and the piano roll go along with the music, and wait while you work in them.
+- Changed: **Record** pressed a second time ends the recording and the music goes on. **Stop** ends both, as before.
+- One recording is one step of Undo, however long it was, and so is a drag that pauses.
+- Patterns and scenes can be whole bars of any time signature, and the bar lines follow it.
+- **Mute and solo** stand beside the patterns in Perform. Patterns launched one after another while the song plays are one step of Undo, so that a set played by hand does not push your work out of it.
+- Quick strokes across automation and velocities leave no step out.
+- Quantize puts a note played just before the end on the first step, and keeps notes on the grid in patterns of odd lengths. Duplicate after Tie lands on the right step. A first note a little early in the count-in is kept. A note played a little early is shown in the step it belongs to.
+- With a split keyboard, step input writes only what the open instrument plays. Escape in the large piano roll first lets the selection go.
+
+### Reliability
+- MIDI that comes back through a cable or another program is recognised and dropped, so no note goes round for ever.
+- MIDI settings from another computer find the same keyboard here, and say so when they cannot.
+- Leaving the page, or a failure of the sound engine, ends notes and song on a connected instrument. Stop never overtakes Start.
+- A button held while its device is unplugged no longer stays pressed.
+- A part that cannot be loaded, for instance after a new version came out, says what to do.
+- The browser is asked to keep your projects for good, not only your recordings. Firefox asks you once, when you save or import.
+
+### Your work
+- **Save a backup** puts all projects, your own sounds and all samples into one file. Opening it, here or on another device, adds what is missing and replaces nothing.
+- **Earlier versions** of a project: its state at the start of each visit and about every ten minutes of work, ten at most. Each opens as a project of its own.
+- Samples can be **saved as WAV files**, several in one ZIP, and several can be given the same words at once.
+- The root note and loop that a WAV file brings are used when it plays over the keyboard, and are written into the files you save.
+- A stereo recording whose two channels cancel each other is heard now instead of being silent.
+- A project too large for the note that is written when the page closes asks before leaving, instead of losing its last second.
+- 16-bit files are no longer refused for lack of room that they do not need.
+- A save that the browser gives up at the last moment, for instance on a full disk, is no longer taken for done. Before, the next save said "Saved" and wrote nothing.
+- Leaving the page while a recording or a microphone take is not saved yet asks first.
+- Microphone takes keep their last few hundredths of a second, and a long take is kept even when its picture cannot be drawn.
+- Imported audio from before 2.3 that no project uses is no longer deleted at the start. Only you delete anything.
+- Recordings of a deleted project count as used for as long as it can be brought back.
+- MIDI files keep the time signature both ways, and the message after opening one also names changes of tempo, pitch bends, pedal and controllers that were left out.
+
 ## 2.3.2, 2026-12-27
 
 49 defects of the interface, found by a critique of 2.3.1: 48 mended, and one in part, as a step on a phone is still 37 points wide. The sound, projects and files are unchanged.

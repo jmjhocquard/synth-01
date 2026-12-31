@@ -175,7 +175,7 @@ for (const how of ['marked', 'gone'] as const) {
     })
     await openFlat(page)
     await turnOn(page)
-    await menu(page, 'Settings and MIDI')
+    await menu(page, 'MIDI')
     await page.getByRole('button', { name: 'Connect MIDI' }).click()
     await expect(page.getByRole('dialog')).toContainText('Test keys')
     await page.keyboard.press('Escape')

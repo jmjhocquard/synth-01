@@ -1,5 +1,5 @@
 import { hash01 } from '../dsp/math.ts'
-import { type Note, type PartScore, type Pattern, type Score, type Scene, placed, slotOf, strikeGap, swung } from '../dsp/score.ts'
+import { METERS, type Note, type PartScore, type Pattern, type Score, type Scene, placed, slotOf, strikeGap, swung } from '../dsp/score.ts'
 
 const PPQ = 480
 const STEP = PPQ / 4
@@ -27,12 +27,12 @@ export function toMidi(s: Omit<Score, 'parts'> & { name: string; parts: (PartSco
   const song = s.mode === 'song' && s.scenes.length > 0
   const scenes: Scene[] = song ? s.scenes : [{ steps: longest, patterns: s.parts.map((p) => p.active) }]
   const end = Math.round(scenes.reduce((n, x) => n + x.steps, 0) * STEP)
-  const us = Math.round(60000000 / s.tempo)
+  const us = Math.round(60000000 / s.tempo), [top, under] = (s.meter ?? '4/4').split('/').map(Number)
   // Files are limited to a size any sequencer opens; no project made in the app comes near it.
   let left = 200000
   const chunks = [track(s.name, [
     { at: 0, order: 0, data: [0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255] },
-    { at: 0, order: 1, data: [0xff, 0x58, 4, 4, 2, 24, 8] },
+    { at: 0, order: 1, data: [0xff, 0x58, 4, top, Math.log2(under), METERS[s.meter ?? '4/4'].beat * 6, 8] },
   ], end)]
   const solo = s.parts.some((p) => p.solo)
   s.parts.forEach((p, ch) => {

@@ -1,4 +1,5 @@
 /** Audio files in and out, for the page. Everything heavy happens in a worker that is started for one task and ends with it, so nothing is loaded before it is needed and a task can always be stopped. */
+import { LATE } from '../late.ts'
 import type { Kept } from './exact.ts'
 import { decoded, limits } from './limits.ts'
 import { FileProblem } from './problem.ts'
@@ -33,7 +34,7 @@ function run<K extends Task['t']>(task: Extract<Task, { t: K }>, { progress, sig
       if (a.t === 'problem') reject(new FileProblem(a.why, a.message))
       else resolve(a as Extract<Answer, { t: K }>)
     }
-    w.onerror = () => { end(); reject(new FileProblem('refused', 'The part of SYNTH-01 that reads and writes audio files could not be loaded.')) }
+    w.onerror = () => { end(); reject(new FileProblem('refused', LATE)) }
     wait()
     w.postMessage(task, transfer)
   })

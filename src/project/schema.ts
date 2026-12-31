@@ -51,12 +51,18 @@ const part = z.object({
   /** From 2.1. Version 2.0 ignores them. */
   macros: z.optional(macros), xy: z.optional(z.tuple([text(40), text(40)])), snaps: z.optional(z.array(snap).check(z.maxLength(SNAPS))),
 })
+/** Lowest and highest tuning, a semitone to either side of 440 Hz. */
+export const A4 = [415, 466] as const
 const project = z.object({
   format: z.literal(FORMAT), version: z.literal(VERSION), name: text(80), notes: text(2000),
   tempo: num(40, 240), swing: num(0.5, 0.75), seed: int(0, 2 ** 31 - 1), volume: num(0, 1),
   metronome: z.boolean(), mode: z.enum(['pattern', 'song']), loopSong: z.boolean(),
   /** Which version wrote it, from 2.1 on. */
   made: z.optional(text(20)),
+  /** From 2.4: see `Score.fine`. Earlier versions ignore it. */
+  fine: z.optional(z.boolean()),
+  /** From 2.4: see `Score.a4`. Earlier versions ignore it and play at 440 Hz. */
+  a4: z.optional(num(A4[0], A4[1])),
   key: int(0, 11), scale: text(24), meter: z.optional(z.enum(Object.keys(METERS) as MeterId[])),
   scenes: z.array(z.object({ steps: int(1, 1024), patterns: z.array(int(-1, MAX_PATTERNS - 1)).check(z.minLength(1), z.maxLength(MAX_PARTS)) })).check(z.maxLength(64)),
   parts: z.array(part).check(z.minLength(1), z.maxLength(MAX_PARTS)),
@@ -126,7 +132,7 @@ export const newPart = (slot: number, name = 'Plain sound'): ProjectPart => ({
   level: 0.8, pan: 0, mute: false, solo: false, sampleKey: null, sampleName: null,
 })
 export const newProject = (name = 'Untitled'): Project => ({
-  format: FORMAT, version: VERSION, name, made: '2.1', notes: '', tempo: 112, swing: 0.5, seed: 1, volume: 0.8, metronome: false,
+  format: FORMAT, version: VERSION, name, made: '2.1', fine: true, notes: '', tempo: 112, swing: 0.5, seed: 1, volume: 0.8, metronome: false,
   mode: 'pattern', loopSong: true, key: 0, scale: 'minor', scenes: [], parts: [newPart(0)],
 })
 /** Gives every instrument a seat of its own, written down, so that it keeps it when the order changes. */

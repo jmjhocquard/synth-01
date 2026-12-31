@@ -22,7 +22,7 @@ test('the flat panel carries the live display and names what moves', async ({ pa
 })
 test('Space works a focused switch instead of the transport', async ({ page }) => {
   await openFlat(page)
-  await menu(page, 'Settings and MIDI')
+  await menu(page, 'Settings')
   const sw = page.getByRole('switch', { name: /^Use the flat drawing/ }), was = await sw.isChecked()
   await sw.focus()
   await page.keyboard.press('Space')

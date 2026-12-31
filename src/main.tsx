@@ -2,6 +2,7 @@ import '@fontsource/departure-mono/latin-400.css'
 import { createRoot } from 'react-dom/client'
 import { host } from './audio/host.ts'
 import { DEMOS, starter } from './content/demos.ts'
+import { resumeMidi } from './input/midi.ts'
 import { listenKeyboard } from './input/keyboard.ts'
 import { boot } from './state/engine.ts'
 import { App } from './ui/App.tsx'
@@ -20,7 +21,7 @@ addEventListener('unhandledrejection', (e) => host.life.note(`error: ${e.reason}
 restoreSkin()
 // Without a project to go on with: an empty one. Only a link that ends in #demo opens a song by itself, and it never plays by itself.
 void boot(() => (location.hash === '#demo' ? DEMOS[0].build() : starter()))
-void restoreSettings()
+void restoreSettings().then(resumeMidi)
 void restorePanels()
 listenKeyboard()
 holdFocus()

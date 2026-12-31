@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'off', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, heard: async () => true, send() {} } }))
 const { ANY, browse, choices, choose, compare, duplicate, everything, keepSound, refreshOwn, setDetails, useOwn } = await import('../../src/ui/library.ts')
-const { HOME, addSounds, db, deleteProject, freshName, storeSample, tidySamples } = await import('../../src/state/db.ts')
+const { HOME, addSounds, db, deleteProject, freshName, storeSample } = await import('../../src/state/db.ts')
 const { USER_SAMPLE } = await import('../../src/dsp/samples.ts')
 const { four } = await import('../four.ts')
 const { parseSounds, soundsJson } = await import('../../src/project/schema.ts')
@@ -91,8 +91,6 @@ describe('sounds of one’s own', () => {
     p.parts[0].sampleKey = key
     await db.projects.put({ id: 'x', name: 'Used it', updated: 1, data: p })
     await deleteProject('x', four('Open'))
-    expect(await db.samples.count()).toBe(1)
-    await tidySamples()
     expect(await db.samples.count()).toBe(1)
     // The file of a sound says nothing about audio that stays behind.
     expect(soundsJson(useOwn.getState().rows.map((e) => e.own!.data))).not.toContain(key)

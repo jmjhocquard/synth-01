@@ -2,6 +2,7 @@
  * Writes finished sound into a file. The container always holds what its name says. Runs in a worker.
  * Only formats that come out the same in every browser are here. Opus is not: its encoder is the browser's own, and WebKit's loses 13 ms.
  */
+import { LATE } from '../late.ts'
 import { AudioSample, AudioSampleSource, BufferTarget, FlacOutputFormat, Mp3OutputFormat, Output, Quality } from 'mediabunny'
 import { type Extras, TELL, encodeWav, rounder, titleBytes } from '../audio/wav.ts'
 import { type Format, type Goal, KINDS, RATES, holds } from './formats.ts'
@@ -28,8 +29,9 @@ const ready = new Set<string>()
 /** The encoders that come with the app are used even where the browser says it has one: some lose the end of the sound, others fail. */
 async function prepare(format: 'mp3' | 'flac') {
   if (ready.has(format)) return
-  if (format === 'mp3') (await import('@mediabunny/mp3-encoder')).registerMp3Encoder()
-  else (await import('@mediabunny/flac-encoder')).registerFlacEncoder()
+  const late = () => { throw new Error(LATE) }
+  if (format === 'mp3') (await import('@mediabunny/mp3-encoder').catch(late)).registerMp3Encoder()
+  else (await import('@mediabunny/flac-encoder').catch(late)).registerFlacEncoder()
   ready.add(format)
 }
 /**

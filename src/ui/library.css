@@ -56,7 +56,7 @@
 .lessons .card { grid-template-columns: 168px minmax(0, 1fr) auto; align-content: center; column-gap: 18px; min-height: 92px; padding: 12px 16px 12px 12px; } .lessons .note-pic { grid-row: 1 / 3; width: 168px; height: 68px; } .lessons .card b { align-self: end; font-size: 17px; } .lessons .card > span { grid-column: 2 / -1; font-size: 15px; }
 /* Projects. */
 .this-one > :is(.song-pic, .note-pic, .no-pic) { grid-column: 1 / -1; width: 100%; height: clamp(72px, 16dvh, 132px); margin-bottom: 12px; } .this-one > .no-pic { display: grid; place-items: center; border-radius: 3px; background: var(--glass); color: var(--trace-2); }
-.this-one { display: grid; grid-template-columns: 1fr 1.4fr; gap: 0 22px; align-items: start; } .this-one textarea { min-height: 0; }
+.this-one { display: grid; grid-template-columns: 1fr 1.4fr; gap: 0 22px; align-items: start; } .this-one textarea { min-height: 0; } .this-one > .field:has(textarea) { grid-column: 2; grid-row: 2 / span 2; } .tuned { display: flex; align-items: end; gap: 8px; } .tuned input { width: 8.5em; } .tuned > button { margin-bottom: 14px; }
 .kept-projects { gap: 4px; } .kept-projects .card { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-items: center; } .kept-projects .card > :is(b, span) { grid-column: 1; } .kept-projects .card > :is(svg, .no-pic) { grid-column: 2; grid-row: 1 / 4; width: 150px; height: 46px; } .kept-projects .no-pic { display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 3px; }
 
 /* Above the list of sounds in its panel: the rest of the library. Outlined, because each opens a window. */
@@ -79,7 +79,7 @@
   .target { display: flex; } .target button { flex: 1 1 auto; flex-direction: column; justify-content: center; gap: 1px; min-height: 46px; padding: 0 5px; font-size: 13px; } .target span { max-width: 100%; } .lib-page:has(.browser) > .lib-line { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .sift .seg { display: flex; width: 100%; } .sift .seg button { flex: 1 1 auto; padding: 0 5px; }
   .lessons .card { grid-template-columns: 96px minmax(0, 1fr); min-height: 76px; column-gap: 12px; padding: 8px 12px 8px 8px; } .lessons .note-pic { grid-row: 1 / 4; width: 96px; height: 60px; } .lessons .card small { grid-column: 2; } .lessons .card > span { grid-column: 2; font-size: 14px; } .this-one > :is(.song-pic, .note-pic, .no-pic) { height: 56px; }
-  .this-one { grid-template-columns: 1fr; } .dialog.wide:has(.lib) { height: calc(100dvh - max(20px, env(safe-area-inset-top))); }
+  .this-one { grid-template-columns: 1fr; } .this-one > .field:has(textarea) { grid-column: 1; grid-row: auto; } .dialog.wide:has(.lib) { height: calc(100dvh - max(20px, env(safe-area-inset-top))); }
   .pick-more { padding-left: 0; } .note-pic, .curve-pic { width: 104px; } .pick { gap: 11px; } .kept-projects .card > :is(svg, .no-pic) { width: 96px; }
   .pick-more .row button { flex: 1 1 100%; } .open .note-pic, .open .curve-pic { width: 104px; height: 50px; }
 }
@@ -96,3 +96,6 @@
 @media (min-width: 901px) and (min-height: 481px) { .dialog .families { display: flex; flex-wrap: wrap; } .dialog .families button { padding: 0 9px 0 6px; } }
 /* On a small screen the number of sounds is told only once it says something: after a search or a choice. */
 @media (max-width: 900px), (max-height: 480px) { .lib .count.all { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); } }
+.kept-projects > li { flex-wrap: wrap; } .kept-projects > li > .card { flex: 1 1 0; width: auto; height: auto; }
+.earlier { flex: 1 0 100%; display: grid; margin: 0 0 8px; padding: 0 0 0 16px; border-left: 3px solid var(--line); list-style: none; }
+.earlier li { display: flex; align-items: center; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--line); } .earlier li:last-child { border: 0; } .earlier span { flex: 1; } .earlier small { margin-left: 12px; color: var(--ink-2); }

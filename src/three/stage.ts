@@ -10,6 +10,7 @@ import { TELE } from '../audio/protocol.ts'
 import { type Cable, checkConnection } from '../patch/rules.ts'
 import { BODY, DECK, INPUTS, OUTPUTS, PARAMS, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
 import { clamp, formatValue, fromNorm, isStepped, toNorm } from '../spec/values.ts'
+import { cellOf } from '../music/phrase.ts'
 import * as engine from '../state/engine.ts'
 import { LETTERS } from '../dsp/score.ts'
 import { edit, endGesture, notify, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
@@ -645,7 +646,7 @@ export class Stage {
       led(`led:page${i}`, LED.sage, s.page === i ? 1 : i * 16 < len ? (Math.floor(now / 16) === i ? 0.45 : 0.14) : 0)
     }
     const filled = new Uint8Array(16)
-    for (const n of pat.notes) { const k = Math.floor(n.start) - s.page * 16; if (k >= 0 && k < 16) filled[k] = Math.max(filled[k], n.accent ? 2 : 1) }
+    for (const n of pat.notes) { const k = cellOf(n.start, pat.length) - s.page * 16; if (k >= 0 && k < 16) filled[k] = Math.max(filled[k], n.accent ? 2 : 1) }
     for (let i = 0; i < 16; i++) {
       const at = s.page * 16 + i
       if (at === now) led(`led:step:${i}`, LED.white, 1)

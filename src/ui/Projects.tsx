@@ -1,18 +1,22 @@
+import { ClockCounterClockwise } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise'
 import { Copy } from '@phosphor-icons/react/dist/csr/Copy'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { DEMOS, DEMO_LICENCE, songFacts, starter } from '../content/demos.ts'
 import { TEMPLATES } from '../content/templates.ts'
-import { type Project, parseProject } from '../project/schema.ts'
-import { type ProjectRow, bringBack, db, deleteProject, duplicateProject, freeName, openStored } from '../state/db.ts'
-import { saveCopy, saveNow } from '../state/engine.ts'
+import { A4, type Project, parseProject } from '../project/schema.ts'
+import { FileProblem } from '../files/problem.ts'
+import { backupFile } from '../state/backup.ts'
+import { listed } from '../state/bundle.ts'
+import { type ProjectRow, type Version, bringBack, db, deleteProject, duplicateProject, freeName, openStored, versionsOf } from '../state/db.ts'
+import { download, saveCopy, saveNow } from '../state/engine.ts'
 import { edit, endGesture, notify, openProject, say, state, useStore } from '../state/store.ts'
 import { ProjectPicture, SongPicture } from './Drawing.tsx'
 import { refuse } from './library.ts'
 import { away } from './Menu.tsx'
-import { Field, Import } from './parts.tsx'
-import { openWith } from './samples/import.ts'
+import { Count, Field, Import } from './parts.tsx'
+import { busy, openWith, reason, stopped } from './samples/import.ts'
 import { openDialog, refocus } from './ui.ts'
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -47,7 +51,18 @@ const OpenPicture = () => <ProjectPicture project={useStore((s) => s.project)} /
 /** The open project, and those kept on this device. */
 export function Projects() {
   const [rows, setRows] = useState<ProjectRow[] | null>(null), id = useStore((s) => s.projectId), name = useStore((s) => s.project.name), notes = useStore((s) => s.project.notes), list = useRef<HTMLUListElement>(null)
-  const refresh = () => db.projects.orderBy('updated').reverse().toArray().then((all) => flushSync(() => setRows(all)), refuse)
+  const [old, setOld] = useState<ReadonlyMap<string, Version[]>>(new Map()), [shown, setShown] = useState('')
+  const refresh = async () => {
+    try {
+      const all = await db.projects.orderBy('updated').reverse().toArray(), before = new Map<string, Version[]>()
+      for (const r of all) { const v = await versionsOf(r.id); if (v.length) before.set(r.id, v) }
+      flushSync(() => { setRows(all); setOld(before) })
+    } catch { refuse() }
+  }
+  const open = (v: Version, r: ProjectRow) => leave(() => {
+    try { openProject({ ...parseProject(v.data), name: `${r.name.slice(0, 50)} (${when(v.at)})` }, null) } catch (e) { notify('error', e instanceof Error ? e.message : 'That version could not be opened.'); return }
+    notify('info', 'The earlier version is open as a project of its own. The later one is as it was.')
+  })
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once on open
   useEffect(() => { void (state().saved === 'clean' ? refresh() : saveNow().then(refresh)) }, [])
   const remove = async (r: ProjectRow, i: number) => {
@@ -69,7 +84,8 @@ export function Projects() {
     <div className="this-one">
       <OpenPicture />
       <Field label="Name">{(x) => <input id={x} value={name} maxLength={80} onChange={(e) => edit('name', (p) => ({ ...p, name: e.target.value }))} onBlur={endGesture} />}</Field>
-      <Field label="Notes">{(x) => <textarea id={x} rows={2} value={notes} maxLength={2000} onChange={(e) => edit('notes', (p) => ({ ...p, notes: e.target.value }))} onBlur={endGesture} />}</Field>
+      <Tuning />
+      <Field label="Notes">{(x) => <textarea id={x} rows={3} value={notes} maxLength={2000} onChange={(e) => edit('notes', (p) => ({ ...p, notes: e.target.value }))} onBlur={endGesture} />}</Field>
     </div>
     <div className="row"><button type="button" onClick={() => void saveCopy().then((ok) => (ok ? refresh() : undefined))}>Save a copy</button>
       <button type="button" onClick={() => void openNew(starter)}>New project</button>
@@ -80,10 +96,33 @@ export function Projects() {
         try { const p = await openStored(r.id); if (p) openProject(p, r.id) } catch (e) { notify('error', e instanceof Error ? e.message : 'That project could not be opened.') }
       })}><b>{r.name || 'Untitled'}</b><span>{new Date(r.updated).toLocaleString()}</span><Glance row={r} /></button>
       <button type="button" className="icon" aria-label={`Duplicate ${r.name}`} title="Duplicate" onClick={() => void duplicateProject(r.id).then(async (n) => { await refresh(); if (n) say(`${n} added`) }, refuse)}><Copy size={18} /></button>
+      {old.has(r.id) && <button type="button" className="icon" aria-label={`Earlier versions of ${r.name}`} title="Earlier versions" aria-expanded={shown === r.id} onClick={() => setShown(shown === r.id ? '' : r.id)}><ClockCounterClockwise size={18} /></button>}
       {r.id !== id && <button type="button" className="icon" aria-label={`Delete ${r.name}`} title="Delete" onClick={() => void remove(r, i)}><Trash size={18} /></button>}
+      {shown === r.id && <ul className="earlier" aria-label={`Earlier versions of ${r.name}`}>{[...(old.get(r.id) ?? [])].reverse().map((v) => <li key={v.at}><span>{when(v.at)}<small>{about(v.data)}</small></span><button type="button" aria-label={`Open the version of ${when(v.at)}`} onClick={() => void open(v, r)}>Open</button></li>)}</ul>}
     </li>)}</ul> : rows && <p>Projects save themselves here as you work.</p>}
     <p className="help">Everything stays in this browser. Clearing site data removes it, so export anything you want to keep. The file of a project brings its recordings along.</p>
+    <h3>Everything in one file</h3>
+    <div className="row"><button type="button" onClick={() => void backup()}>Save a backup</button></div>
+    <p className="help">All projects, your own sounds and all samples. To bring them back, here or on another device, open the file with the button above. It adds what is missing and replaces nothing.</p>
   </>
+}
+/** A day and a time, short. */
+/** What the project is tuned to. 440 is the same as saying nothing, so that a project nobody tuned stays as it was written. */
+function Tuning() {
+  const a4 = useStore((s) => s.project.a4 ?? 440)
+  return <div className="tuned" title="The pitch of the A above middle C. Synthesizers and recordings follow it; drums and slices with a key of their own stay as they are."><Count label="Tuning of A4, Hz" value={a4} min={A4[0]} max={A4[1]} step={0.1} onLeave={endGesture}
+    onChange={(v) => edit('a4', ({ a4: _, ...p }) => (v === 440 ? p : { ...p, a4: Math.round(v * 10) / 10 }))} />
+    {a4 !== 440 && <button type="button" className="small" onClick={() => { endGesture(); edit('', ({ a4: _, ...p }) => p) }}>440</button>}</div>
+}
+const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const about = (data: Version['data']) => { try { return brief(parseProject(data)) } catch { return 'It cannot be read.' } }
+async function backup() {
+  if (state().saved !== 'clean' && !(await saveNow())) return
+  const got = await busy('Saving a backup of everything', (w) => backupFile(w)).catch((e) => { if (!stopped(e)) notify('error', e instanceof FileProblem && e.why === 'large' ? 'All of it is more than the 4 GB that fit into one file. Save large projects one by one with Export.' : reason(e)); return null })
+  if (!got) return
+  download(got.data, got.name, got.data.type)
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`
+  notify(got.missing.length ? 'error' : 'info', `The backup holds ${n(got.projects, 'project')}, ${n(got.sounds, 'sound')} and ${n(got.recordings, 'sample')}.${got.missing.length ? ` It is without ${listed(got.missing)}, whose sound is not stored in this browser.` : ''}`)
 }
 /** What is stored may be damaged or from another version, so it is read as carefully as a file. */
 function Glance({ row }: { row: ProjectRow }) {

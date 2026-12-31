@@ -34,7 +34,8 @@ const stamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1))
  * here since the last time is not written again, as long as the project is still there.
  */
 export async function saveProject(id: string | null, data: Project): Promise<{ id: string; name: string; forked: boolean }> {
-  return db.transaction('rw', db.projects, db.settings, async () => {
+  let done = () => {}, before: ProjectRow | undefined
+  const r = await db.transaction('rw', db.projects, db.settings, async () => {
     const row = id ? await db.projects.get(id) : undefined
     if (row && stored.get(row.id) === data) {
       // It is still the one to open at the next start.
@@ -47,9 +48,55 @@ export async function saveProject(id: string | null, data: Project): Promise<{ i
     const next = forked ? { ...data, name: `${data.name} (this tab)`.slice(0, 80) } : data
     await db.projects.put({ id: use, name: next.name, updated, data: toFile(next) })
     await db.settings.put({ key: 'last', value: use })
-    seen.set(use, updated)
-    stored.set(use, data)
+    done = () => { seen.set(use, updated); stored.set(use, data) }
+    before = forked ? undefined : row
     return { id: use, name: next.name, forked }
+  })
+  // Only now: a transaction can still fall through after its last write.
+  done()
+  // By itself: when there is no room for it, the project is saved all the same.
+  if (before) void keepVersion(before).catch(() => {})
+  return r
+}
+/** Earlier states of a project, oldest first, beside it in the settings, where version 2.3 leaves them alone. */
+export interface Version { at: number; data: Stored }
+export const VERSIONS = 'versions.'
+const EVERY = 10 * 60e3, KEEP = 10, WEIGHT = 8e6
+/** When each project was last given an earlier state, in this page. */
+const aged = new Map<string, number>()
+export const versionsOf = async (id: string): Promise<Version[]> => { const x = (await db.settings.get(VERSIONS + id))?.value; return Array.isArray(x) ? x : [] }
+/**
+ * Keeps what a save has just written over: the state at the start of a visit, and then one for every ten minutes of work. Of more than ten, one
+ * goes that others stand close to, so that some of them stay old.
+ */
+async function keepVersion(row: ProjectRow): Promise<void> {
+  if (Date.now() - (aged.get(row.id) ?? Number.NEGATIVE_INFINITY) < EVERY) return
+  aged.set(row.id, Date.now())
+  await db.transaction('rw', db.settings, async () => {
+    const all = await versionsOf(row.id)
+    if (all.some((v) => v.at === row.updated)) return
+    all.push({ at: row.updated, data: row.data })
+    while (all.length > KEEP) {
+      let least = 1
+      for (let i = 1; i < all.length - 3; i++) if (all[i + 1].at - all[i - 1].at < all[least + 1].at - all[least - 1].at) least = i
+      all.splice(least, 1)
+    }
+    // Projects are kilobytes. One of megabytes must not fill the disk ten times over.
+    for (let size = JSON.stringify(all).length; size > WEIGHT && all.length > 1;) size -= JSON.stringify(all.shift()).length
+    await db.settings.put({ key: VERSIONS + row.id, value: all })
+  })
+}
+/** Adds a project from a backup under a name of its own. False when the same one is here, whatever it is called. `raw`: as it stands in the file, where reading it may have changed the order. */
+export async function addProject(p: Project, raw: Stored, updated: number): Promise<boolean> {
+  const bare = ({ name: _, ...x }: Stored) => JSON.stringify(x), same = [bare(toFile(p)), bare(raw)]
+  return db.transaction('rw', db.projects, async () => {
+    const names: string[] = []
+    let here = false
+    await db.projects.each((r) => { names.push(r.name); here ||= !!r.data && same.includes(bare(r.data)) })
+    if (here) return false
+    const name = freshName(p.name, names)
+    await db.projects.put({ id: crypto.randomUUID(), name, updated: updated || stamp(), data: { ...toFile(p), name } })
+    return true
   })
 }
 /** Stores a second copy of a project under a name of its own. */
@@ -96,57 +143,54 @@ async function company(): Promise<boolean> {
 }
 /**
  * Deletes a project and any imported audio that no other project and no saved sound uses. `open` is the one on screen, which may not be saved yet.
- * Another tab may have the deleted project open and save it again, so the audio then stays until tidySamples finds this tab alone.
+ * Another tab may have the deleted project open and save it again, so the audio then stays.
  */
 export async function deleteProject(id: string, open: Project): Promise<ProjectRow | null> {
   const shared = await company()
   let row: ProjectRow | undefined, samples: SampleRow[] = []
-  await db.transaction('rw', db.projects, db.samples, db.patches, async () => {
+  const versions = await versionsOf(id)
+  await db.transaction('rw', db.projects, db.samples, db.patches, db.settings, async () => {
     row = await db.projects.get(id)
     const mine = new Set(keys(row?.data))
     await db.projects.delete(id)
+    await db.settings.delete(VERSIONS + id)
     if (!mine.size || shared) return
     await db.projects.each((r) => { for (const k of keys(r.data)) mine.delete(k) })
     await db.patches.each((r) => { if (r.data?.sampleKey) mine.delete(r.data.sampleKey) })
+    await db.settings.where('key').startsWith(VERSIONS).each((r) => { for (const v of (r.value as Version[]) ?? []) for (const k of keys(v.data)) mine.delete(k) })
     for (const k of keys(open)) mine.delete(k)
     samples = (await db.samples.bulkGet([...mine])).filter((x) => !!x)
     await db.samples.bulkDelete([...mine])
   })
   for (const x of samples) removed.set(x.key, x)
+  if (row) { deleted.set(row.id, row); if (versions.length) earlier.set(row.id, versions) }
   return row ?? null
 }
 /** The imported audio a project uses. What is stored may be damaged. */
 const keys = (p?: Pick<Project, 'parts'>) => (p?.parts ?? []).flatMap((x) => [x.sampleKey, ...(x.snaps ?? []).map((s) => s.sampleKey)].flatMap((k) => k ?? []))
+/** Projects deleted since the page was opened. They can still be brought back, so what they use is not free. */
+export const deleted = new Map<string, ProjectRow>()
+/** Their earlier states. */
+const earlier = new Map<string, Version[]>()
 /** Audio deleted since the page was opened. It is kept for all deleted projects together: two of them may share a sound, and only the second one to go takes it along. */
 const removed = new Map<string, SampleRow>()
 /** Puts a deleted project back, with its audio. When another tab has saved it again meanwhile, the newer one stays and the old one comes back as a project of its own. Returns its name. */
-export const bringBack = (row: ProjectRow): Promise<string> => db.transaction('rw', db.projects, db.samples, async () => {
+export const bringBack = (row: ProjectRow): Promise<string> => db.transaction('rw', db.projects, db.samples, db.settings, async () => {
   await db.samples.bulkPut(keys(row.data).flatMap((k) => removed.get(k) ?? []))
-  if (!(await db.projects.get(row.id))) { await db.projects.put(row); return row.name }
+  if (!(await db.projects.get(row.id))) {
+    await db.projects.put(row)
+    if (earlier.has(row.id)) await db.settings.put({ key: VERSIONS + row.id, value: earlier.get(row.id) })
+    return row.name
+  }
   const name = freshName(row.name, (await db.projects.toArray()).map((r) => r.name))
   await db.projects.put({ ...row, id: crypto.randomUUID(), name, data: { ...row.data, name } })
   return name
-})
+}).then((name) => { deleted.delete(row.id); return name })
 /** A name no project on this device has yet: "Untitled", then "Untitled 2". */
 export const freeName = async (name: string) => freshName(name, (await db.projects.toArray()).map((r) => r.name))
-/**
- * Deletes imported audio that no stored project or sound uses, for instance after it was replaced. Runs at start-up, and only when
- * no other tab is open, because another tab may still bring a sound back with Undo.
- */
-export async function tidySamples(): Promise<void> {
-  const locks = globalThis.navigator?.locks
-  if (!locks) return
-  await locks.request(HOME, { ifAvailable: true }, async (alone) => {
-    if (alone) await db.transaction('rw', db.projects, db.samples, db.patches, async () => {
-      const used = new Set<string>()
-      await db.projects.each((r) => { for (const x of r.data?.parts ?? []) for (const k of [x.sampleKey, ...(x.snaps ?? []).map((s) => s.sampleKey)]) if (k) used.add(k) })
-      await db.patches.each((r) => { if (r.data?.sampleKey) used.add(r.data.sampleKey) })
-      const spare = (await db.samples.toCollection().primaryKeys()).filter((k) => !used.has(k))
-      if (spare.length) await db.samples.bulkDelete(spare)
-    })
-  }).catch(() => {})
-  // Held for as long as this tab is open.
-  void locks.request(HOME, { mode: 'shared' }, () => new Promise(() => {})).catch(() => {})
+/** Tells other tabs, for as long as this one is open, that it is. Audio nobody uses stays where it is: only the player deletes anything. */
+export function present(): void {
+  void globalThis.navigator?.locks?.request(HOME, { mode: 'shared' }, () => new Promise(() => {})).catch(() => {})
 }
 /**
  * A page that is being closed or reloaded is stopped before the database has answered. Work not stored yet is therefore written down in

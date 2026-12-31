@@ -4,9 +4,10 @@
  */
 import Dexie, { type Table } from 'dexie'
 import { type Kept, kept, pack, unpack } from '../files/exact.ts'
+import type { Marks } from '../files/marks.ts'
 import { readPlain } from '../files/pcm.ts'
 import { FileProblem } from '../files/problem.ts'
-import { HOME, db } from './db.ts'
+import { HOME, VERSIONS, type Version, db, deleted } from './db.ts'
 
 export { SHAPE, shapeOf } from '../files/shape.ts'
 /** What is known of a recording without loading its sound. */
@@ -24,6 +25,8 @@ export interface Recording {
   star: boolean
   /** Lowest and highest value of each of 256 stretches, from -127 to 127, to draw it small. */
   shape: Int8Array<ArrayBuffer>
+  /** What its file said of the note it was recorded at and of a loop. */
+  marks?: Marks
 }
 class Db extends Dexie {
   list!: Table<Recording, string>
@@ -44,8 +47,8 @@ const refused = (e: unknown): never => {
   throw e
 }
 /** Stores a recording that is ready. The same sound again is found, not stored twice: `known` says so. */
-export async function putRecording(k: Kept, name: string, tags: string[] = []): Promise<{ recording: Recording; known: boolean }> {
-  const { bytes, ...about } = k, recording: Recording = { ...about, name: clean(name), added: Date.now(), size: bytes.length, tags, star: false }
+export async function putRecording(k: Kept, name: string, tags: string[] = [], marks?: Marks): Promise<{ recording: Recording; known: boolean }> {
+  const { bytes, ...about } = k, recording: Recording = { ...about, name: clean(name), added: Date.now(), size: bytes.length, tags, star: false, ...(marks ? { marks } : {}) }
   return recordings.transaction('rw', recordings.list, recordings.sound, async () => {
     const was = await recordings.list.get(k.key)
     // A recording that is here keeps the name, tags and star it was given.
@@ -85,7 +88,10 @@ export async function users(open: string | null = null): Promise<Map<string, Use
     for (const k of keysIn(x)) { let u = all.get(k); if (!u) all.set(k, u = { projects: [], sounds: [] }); u[where].push(name) }
   }
   await db.projects.each((r) => { if (r.id !== open) add(r.data, r.name, 'projects') })
+  for (const r of deleted.values()) if (r.id !== open) add(r.data, `${r.name} (deleted)`, 'projects')
   await db.patches.each((r) => add(r.data, r.name, 'sounds'))
+  await db.settings.where('key').startsWith(VERSIONS).each((r) => { for (const v of (r.value as Version[]) ?? []) add(v.data, `${v.data?.name} (earlier version)`, 'projects') })
+  for (const [k, u] of all) all.set(k, { projects: [...new Set(u.projects)], sounds: u.sounds })
   return all
 }
 /** The projects and sounds on this device that use a recording. */

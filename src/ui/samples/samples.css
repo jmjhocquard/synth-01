@@ -68,3 +68,4 @@
 @media (prefers-reduced-motion: reduce) { .rec-more { animation: none; } }
 /* The open row of the one that is chosen has its own Delete. */
 :has(> .recs .chosen .rec-more) > .picked.one .bin { display: none; }
+.tag-all { flex: 1 0 100%; display: flex; align-items: end; gap: 8px; } .tag-all .field { flex: 1; min-width: 0; margin: 0; }

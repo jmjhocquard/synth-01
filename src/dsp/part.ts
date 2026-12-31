@@ -50,6 +50,10 @@ const ZERO: Buf = new Float32Array(BLOCK)
 const blocks = (n: number) => { const all = new ArrayBuffer(n * BLOCK * 4); return Array.from({ length: n }, (_, i) => new Float32Array(all, i * BLOCK * 4, BLOCK)) }
 
 /** One step of an 8 ms glide that ends exactly on its target. */
+/** Octaves that a whole slide moves the cutoff of its voice. */
+const SLIDE = 2
+/** What one finger does to its own note: bend in semitones, pressure 0 to 1, slide -1 to 1. */
+export interface Touch { bend?: number; pressure?: number; slide?: number }
 const settle = (now: number, to: number, c: number) => (Math.abs(to - now) < 1e-4 ? to : now + (to - now) * c)
 
 /** Echoes repeat freely for this long after the last voice while the song is stopped, then fade out over as long again and a half. */
@@ -70,6 +74,15 @@ export class Part {
   lead = 0
   bend = 0
   wheel = 0
+  /** What fingers do to single notes: for every key its bend in octaves, pressure and slide. The voices glide there. */
+  private touches = new Float64Array(128 * 3)
+  private touchTo = new Float64Array(MAX_VOICES * 3)
+  private touchA = new Float64Array(MAX_VOICES * 3)
+  private touchB = new Float64Array(MAX_VOICES * 3)
+  /** False as long as no finger has done anything to a note, which spares the work. */
+  private touched = false
+  /** Voices that are being cut off. */
+  private cutting = new Uint8Array(MAX_VOICES)
   /** Peak level per output since last read. */
   readonly peaks = new Float32Array(OUTPUTS.length)
   /** False while the part makes no sound and could be skipped. */
@@ -94,6 +107,8 @@ export class Part {
   private gL = blocks(INPUTS.length)
   private gR = blocks(INPUTS.length)
 
+  private fine = false
+  private concert = 0
   private oscA!: OscA
   private oscB!: OscB
   private noise!: Noise
@@ -102,7 +117,7 @@ export class Part {
   private filter!: Filter
   private env1!: Env
   private env2!: Env
-  private drive!: Drive
+  drive!: Drive
   private phaser!: Phaser
   private chorus!: Chorus
   private delay!: Delay
@@ -240,6 +255,13 @@ export class Part {
     this.chorus = new Chorus(rate)
     this.delay = new Delay(rate)
     this.reverb = new Reverb(rate)
+    this.follow(this.fine, this.concert)
+  }
+  /** What the project says of all its instruments: which DRIVE they have, and how many octaves off 440 Hz they are tuned. */
+  follow(fine: boolean, concert: number) {
+    this.fine = this.drive.fine = fine
+    this.concert = concert
+    for (const m of [this.oscA, this.oscB, this.sampler, this.grains, this.zoned, this.cloud]) m.concert = concert
   }
 
   /** `instant` jumps straight to the values, used when loading rather than turning. */
@@ -355,6 +377,8 @@ export class Part {
       this.dcX[v] = this.dcY[v] = 0
     }
     this.late[v] = 0
+    this.cutting[v] = 0
+    if (this.touched) this.takeTouch(v, note, retrigger)
     // Tied notes stay in the zone that sounds, if it answers to the new key as well.
     if (this.zones && (retrigger || z !== this.zoneAt[v])) { this.zoneAt[v] = z; this.zoned.expect(v, !!z, retrigger ? -1 : off) }
     this.side[v] = side * (0.35 + 0.65 * (((v >> 1) + 1) / 4))
@@ -363,6 +387,31 @@ export class Part {
     this.age[v] = ++this.clockAge
     this.lead = v
     this.push(v, off, retrigger ? 1 : 3, pitch, vel, from)
+  }
+  /** A voice begins with what the finger on its key does already. Notes of the song have no finger. */
+  private takeTouch(v: number, note: number, at: boolean) {
+    let live = false
+    for (const h of this.held) if (h.note === note && h.src === 0) live = true
+    for (let k = 0; k < 3; k++) {
+      const t = this.touchTo[v * 3 + k] = live ? this.touches[note * 3 + k] : 0
+      if (at) this.touchA[v * 3 + k] = this.touchB[v * 3 + k] = t
+    }
+  }
+  /** Bend in semitones, pressure 0 to 1, slide -1 to 1. A note that begins anew begins straight. */
+  touch(note: number, t: Touch, anew = false) {
+    const at = note * 3
+    if (anew) this.touches.fill(0, at, at + 3)
+    if (t.bend !== undefined) this.touches[at] = t.bend / 12
+    if (t.pressure !== undefined) this.touches[at + 1] = t.pressure
+    if (t.slide !== undefined) this.touches[at + 2] = t.slide
+    if (this.touches[at] || this.touches[at + 1] || this.touches[at + 2]) this.touched = true
+    if (!anew && this.touched) for (let v = 0; v < MAX_VOICES; v++) if (this.active[v] && this.note[v] === note) for (let k = 0; k < 3; k++) this.touchTo[v * 3 + k] = this.touches[at + k]
+  }
+  /** Ends a key without its release, within a few milliseconds. */
+  cutNote(note: number, src: number) {
+    this.held = this.held.filter((h) => h.note !== note || h.src !== src)
+    if (this.held.some((h) => h.note === note)) return
+    for (let v = 0; v < MAX_VOICES; v++) if (this.active[v] && this.note[v] === note) { this.stop(v, 0); this.late[v] = 0; this.push(v, 0, 0, 0, 0); this.cutting[v] = 1 }
   }
   private stop(v: number, off: number) {
     if (!this.gateOn[v]) return
@@ -496,6 +545,8 @@ export class Part {
   /** Silence within a few milliseconds: voices, echoes and reverb. Keys pressed from now on play. */
   panic() {
     this.bend = 0
+    this.touches.fill(0)
+    this.touchTo.fill(0)
     this.held.length = 0
     this.wiping = true
   }
@@ -689,7 +740,7 @@ export class Part {
     const g = p[PI.glide]
     // The dial shows the time to cover 99% of the way.
     const c = g <= 0 ? 1 : onePole(g / 4.6, this.rate)
-    const bend = (this.bend * p[PI.bend]) / 12
+    const bend = (this.bend * p[PI.bend]) / 12, own0 = this.touchA[v * 3], own = (this.touchB[v * 3] - own0) / BLOCK
     const was = gate[BLOCK - 1]
     let k = 0, now = this.pitchNow[v], to = this.pitchTo[v], fresh = false
     for (let i = 0; i < BLOCK; i++) {
@@ -710,7 +761,7 @@ export class Part {
             fresh = true
             this.velNow[v] = this.vel[v]
             // What came before in this block belongs to nobody: start from the new note's values.
-            pitch.fill(now + bend, 0, i)
+            pitch.fill(now + bend + own0, 0, i)
             velo.fill(this.vel[v], 0, i)
             rand.fill(this.rnd[v], 0, i)
           }
@@ -724,7 +775,7 @@ export class Part {
         now += (to - now) * c
         if (Math.abs(to - now) < 1e-6) now = to
       }
-      pitch[i] = (Number.isNaN(now) ? to : now) + bend
+      pitch[i] = (Number.isNaN(now) ? to : now) + bend + (own0 + own * i)
       gate[i] = this.gateNow[v]
       velo[i] = this.vel[v]
       rand[i] = this.rnd[v]
@@ -732,11 +783,14 @@ export class Part {
     this.evN[v] = 0
     this.pitchNow[v] = now
     this.pitchTo[v] = to
-    const own = this.zoneAt[v]?.pan ?? 0, spread = p[PI.vSpread] * this.side[v], at = own ? Math.max(-1, Math.min(1, spread + own)) : spread
+    const lean = this.zoneAt[v]?.pan ?? 0, spread = p[PI.vSpread] * this.side[v], at = lean ? Math.max(-1, Math.min(1, spread + lean)) : spread
     this.panA[v] = fresh ? at : this.panB[v]
     this.panB[v] = fresh ? at : this.panB[v] + (at - this.panB[v]) * 0.2
     const w0 = this.wheelA, dw = (this.wheelB - w0) / BLOCK, md = o[OI.mod]
     for (let i = 0; i < BLOCK; i++) md[i] = w0 + dw * i
+    // Pressure takes what is left of the way of the wheel.
+    const pr0 = this.touchA[v * 3 + 1], dp = (this.touchB[v * 3 + 1] - pr0) / BLOCK
+    if (pr0 || dp) for (let i = 0; i < BLOCK; i++) md[i] += (1 - md[i]) * (pr0 + dp * i)
     const ck = o[OI.clock]
     for (let i = 0; i < BLOCK; i++) {
       const t = from + inc * i
@@ -765,7 +819,7 @@ export class Part {
         }
         break
       }
-      case 'filter': this.filter.process(v, p, this.forVoice(II.fIn, v), this.forVoice(II.fEnv, v), this.forVoice(II.fCv, v), o[OI.pitch], o[OI.filter]); break
+      case 'filter': this.filter.process(v, p, this.forVoice(II.fIn, v), this.forVoice(II.fEnv, v), this.forVoice(II.fCv, v), o[OI.pitch], o[OI.filter], this.touchA[v * 3 + 2] * SLIDE, this.touchB[v * 3 + 2] * SLIDE); break
       case 'env1': this.env1.process(v, p, this.forVoice(II.e1, v), o[OI.e1]); break
       case 'env2': this.env2.process(v, p, this.forVoice(II.e2, v), o[OI.e2]); break
       case 'vca': {
@@ -854,7 +908,8 @@ export class Part {
       this.fadeA[v] = f
       if (!this.active[v]) continue
       any = true
-      if (!this.graph.open || this.gateOn[v] || this.gateNow[v]) this.fadeB[v] = settle(f, 1, this.smooth)
+      if (this.cutting[v]) this.fadeB[v] = f < 1e-5 ? 0 : f * 0.5
+      else if (!this.graph.open || this.gateOn[v] || this.gateNow[v]) this.fadeB[v] = settle(f, 1, this.smooth)
       else this.fadeB[v] = f * down < 1e-5 ? 0 : f * down
     }
     return any
@@ -882,6 +937,7 @@ export class Part {
     }
     this.wheelA = this.wheelB
     this.wheelB = settle(this.wheelB, this.wheel, this.smooth)
+    if (this.touched) for (let i = 0; i < this.touchB.length; i++) { this.touchA[i] = this.touchB[i]; this.touchB[i] = settle(this.touchB[i], this.touchTo[i], this.smooth) }
     for (let i = 0; i < INPUTS.length; i++) {
       this.amtA[i] = this.amtB[i]
       this.amtB[i] = settle(this.amtB[i], this.graph.edges[i].amount, this.smooth)

@@ -2,11 +2,14 @@ import type { Note } from '../dsp/score.ts'
 
 export class MidiError extends Error {}
 export interface MidiTrack { name: string; channel: number; notes: Omit<Note, 'id'>[] }
-export interface MidiSong { tempo: number; tracks: MidiTrack[] }
+/** `meter` is the first one, such as 3/4. `passed` names what the file holds beyond notes and is not read. */
+export interface MidiSong { tempo: number; tracks: MidiTrack[]; meter?: string; passed?: string[] }
+/** Controllers that only set up an instrument: bank, volume, place, sends, parameter numbers and the resets. */
+const SETUP = new Set([0, 6, 7, 10, 32, 38, 91, 93, 98, 99, 100, 101])
 /** Anything larger is not music for this instrument. */
 const MOST = 40000
 
-/** Reads a Standard MIDI File of type 0 or 1: notes per track and channel, in sixteenth steps, and the first tempo. */
+/** Reads a Standard MIDI File of type 0 or 1: notes per track and channel, in sixteenth steps, the first tempo and the first time signature. */
 export function readMidi(b: Uint8Array): MidiSong {
   let at = 0
   const need = (n: number) => { if (at + n > b.length) throw new MidiError('This MIDI file ends too early.') }
@@ -21,7 +24,9 @@ export function readMidi(b: Uint8Array): MidiSong {
   if (division & 0x8000 || !division) throw new MidiError('This MIDI file counts in film frames instead of beats.')
   at = 8 + head
   const tracks: MidiTrack[] = []
-  let tempo = 0, first = Infinity, total = 0
+  let tempo = 0, first = Infinity, total = 0, meter = '', metered = Infinity
+  const tempos = new Set<number>(), meters = new Set<string>()
+  let bent = false, pedal = false, turned = false
   for (let k = 0; k < count && at + 8 <= b.length; k++) {
     const tag = text(4), size = u32(), end = Math.min(b.length, at + size)
     if (tag !== 'MTrk') { at = end; k--; continue }
@@ -43,7 +48,16 @@ export function readMidi(b: Uint8Array): MidiSong {
       if (s === 0xff) {
         const kind = u8(), n = vary()
         need(n)
-        if (kind === 0x51 && n === 3 && tick < first) { first = tick; tempo = 60000000 / Math.max(1, (b[at] << 16) | (b[at + 1] << 8) | b[at + 2]) }
+        if (kind === 0x51 && n === 3) {
+          const us = Math.max(1, (b[at] << 16) | (b[at + 1] << 8) | b[at + 2])
+          tempos.add(us)
+          if (tick < first) { first = tick; tempo = 60000000 / us }
+        }
+        if (kind === 0x58 && n >= 2 && b[at] && b[at + 1] < 7) {
+          const m = `${b[at]}/${2 ** b[at + 1]}`
+          meters.add(m)
+          if (tick < metered) { metered = tick; meter = m }
+        }
         if (kind === 3 && !name) { name = text(n); continue }
         at += n
         if (kind === 0x2f) break
@@ -57,7 +71,8 @@ export function readMidi(b: Uint8Array): MidiSong {
           const list = open.get(key) ?? { done: 0, all: [] }
           open.set(key, list)
           list.all.push({ at: tick, vel: v })
-        } else if (kind === 0x80 || kind === 0x90) close(key, tick)
+        } else if (kind === 0xe0) { if (a || v !== 64) bent = true }
+        else if (kind === 0xb0) { if (a === 64) pedal ||= v >= 64; else if (!SETUP.has(a) && a < 120) turned = true } else if (kind === 0x80 || kind === 0x90) close(key, tick)
       }
     }
     for (const key of [...open.keys()]) while (open.has(key)) close(key, tick)
@@ -65,5 +80,6 @@ export function readMidi(b: Uint8Array): MidiSong {
     for (const t of mine.values()) tracks.push({ ...t, name: name.replace(/\p{Cc}/gu, '').trim().slice(0, 40), notes: t.notes.sort((x, y) => x.start - y.start || x.pitch - y.pitch) })
   }
   if (!tracks.length) throw new MidiError('There are no notes in this MIDI file.')
-  return { tempo: tempo || 120, tracks }
+  const passed = [...(tempos.size > 1 ? ['later changes of tempo'] : []), ...(meters.size > 1 ? ['later time signatures'] : []), ...(bent ? ['pitch bends'] : []), ...(pedal ? ['the sustain pedal'] : []), ...(turned ? ['controllers'] : [])]
+  return { tempo: tempo || 120, tracks, ...(meter ? { meter } : {}), ...(passed.length ? { passed } : {}) }
 }

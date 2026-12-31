@@ -149,7 +149,7 @@ test('a MIDI keyboard plays, and its knobs can be assigned', async ({ page }) =>
     Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async () => ({ inputs: new Map([['k', input]]), onstatechange: null }) })
   })
   await openFlat(page)
-  await menu(page, 'Settings and MIDI')
+  await menu(page, 'MIDI')
   await page.getByRole('button', { name: 'Connect MIDI' }).click()
   await expect(page.getByRole('dialog')).toContainText('Test keys')
   await page.keyboard.press('Escape')
@@ -163,7 +163,7 @@ test('a MIDI keyboard plays, and its knobs can be assigned', async ({ page }) =>
 test('says so when MIDI is refused or missing', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: () => Promise.reject(new DOMException('no', 'NotAllowedError')) }))
   await openFlat(page)
-  await menu(page, 'Settings and MIDI')
+  await menu(page, 'MIDI')
   await page.getByRole('button', { name: 'Connect MIDI' }).click()
   await expect(page.getByRole('dialog')).toContainText(/refused|denied|blocked|not allowed/i)
 })

@@ -1,33 +1,24 @@
 import { useMemo } from 'react'
-import { chooseMidi, connectMidi, disconnectMidi } from '../input/midi.ts'
 import { LAYOUTS, type LayoutId } from '../input/layout.ts'
-import { ccName } from '../state/engine.ts'
-import { edit, part, setState, spotName, useStore } from '../state/store.ts'
+import { edit, setState, useStore } from '../state/store.ts'
 import { Skins } from './Menu.tsx'
 import { Dialog, Field, Slide } from './parts.tsx'
 import { SaveSound } from './Browser.tsx'
 import { Exports } from './Exports.tsx'
 import { SamplingDialog } from './editor/Editor.tsx'
 import { MacroDialog, SnapDialog } from './Live.tsx'
+import { useMidiWords } from './midi/Light.tsx'
+import { MidiDialog } from './midi/Midi.tsx'
 import { Library } from './Explore.tsx'
 import { playDemo } from './notices.tsx'
 import { SoundDialog } from './Sound.tsx'
-import { landOn, openDialog, setUi, useCoarse, useNarrow, useUi } from './ui.ts'
+import { openDialog, setUi, useCoarse, useNarrow, useUi } from './ui.ts'
 
 function Settings() {
-  const u = useUi(), cc = useStore((s) => s.ccMap), vel = useStore((s) => s.touchVelocity), volume = useStore((s) => s.project.volume)
-  const midi = { off: 'Not connected.', asking: 'Waiting for permission.', on: u.midiInputs.length ? `Listening to ${u.midiInputs.join(', ')}.` : 'On, but no device is plugged in.', denied: 'The browser refused access. Allow MIDI for this page in the site settings, then try again.', unsupported: 'This browser has no Web MIDI. Chrome, Edge, Opera and Firefox do; Safari does not.' }[u.midi]
-  return <Dialog title="Settings and MIDI">
-    <h3>MIDI keyboard</h3>
-    <p role="status">{midi}</p>
-    {u.midi === 'on' ? <button type="button" onClick={disconnectMidi}>Disconnect MIDI</button> : u.midi !== 'unsupported' && <button type="button" onClick={() => void connectMidi()}>Connect MIDI</button>}
-    {u.midi === 'on' && <div className="grid2">
-      <Field label="Device">{(id) => <select id={id} value={u.midiDevice} onChange={(e) => chooseMidi({ midiDevice: e.target.value })}><option value="">All devices</option>{[...new Set([...u.midiInputs, u.midiDevice].filter(Boolean))].map((n) => <option key={n}>{n}</option>)}</select>}</Field>
-      <Field label="Channel">{(id) => <select id={id} value={u.midiChannel} onChange={(e) => chooseMidi({ midiChannel: Number(e.target.value) })}><option value={0}>All channels</option>{Array.from({ length: 16 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select>}</Field>
-    </div>}
-    {u.midi === 'on' && <p className="help">{u.midiHeard ? `Last received: ${u.midiHeard}.` : 'Nothing received yet. Press a key on your keyboard.'}</p>}
-    {u.midi === 'on' && <p className="help">Close this and press Assign under a knob or a macro in Perform or Shape, then move something on your keyboard: a knob, a slider, or the keys themselves if they feel pressure. Program changes choose the built-in sounds in their order. MIDI clock and MPE are not followed.</p>}
-    {Object.keys(cc).length > 0 && <ul className="list" id="controllers">{Object.entries(cc).map(([k, id]) => <li key={k}><span>{ccName(Number(k))} moves {spotName(part(), id)}</span><button type="button" aria-label={`Remove ${ccName(Number(k))} from ${spotName(part(), id)}`} onClick={(e) => { setState({ ccMap: Object.fromEntries(Object.entries(cc).filter(([q]) => q !== k)) }); landOn(e, '#controllers button', 'dialog[open] header button') }}>Remove</button></li>)}</ul>}
+  const u = useUi(), vel = useStore((s) => s.touchVelocity), volume = useStore((s) => s.project.volume), midi = useMidiWords()
+  return <Dialog title="Settings">
+    <h3>MIDI</h3>
+    <div className="row"><span>MIDI is {midi.on}{midi.clock && `, ${midi.clock}`}.</span><button type="button" onClick={() => openDialog('midi')}>MIDI settings</button></div>
     <h3>Playing</h3>
     <div className="toggle"><label htmlFor="typing">Letter and number keys play notes and choose instruments</label><input id="typing" type="checkbox" role="switch" checked={u.typing} onChange={(e) => setUi({ typing: e.target.checked })} /></div>
     <Field label="Letters on the keys">{(id) => <select id={id} value={u.layout} onChange={(e) => setUi({ layout: e.target.value as LayoutId })}>{Object.entries(LAYOUTS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>}</Field>
@@ -80,5 +71,5 @@ function Help() {
 }
 export function Dialogs() {
   const d = useUi((u) => u.dialog)
-  return d === 'presets' || d === 'projects' || d === 'explore' ? <Library /> : d === 'export' ? <Exports /> : d === 'settings' ? <Settings /> : d === 'help' ? <Help /> : d === 'sound' ? <SoundDialog /> : d === 'save' ? <SaveSound /> : d === 'macros' ? <MacroDialog /> : d === 'snaps' ? <SnapDialog /> : d === 'sampling' ? <SamplingDialog /> : null
+  return d === 'presets' || d === 'projects' || d === 'explore' ? <Library /> : d === 'export' ? <Exports /> : d === 'settings' ? <Settings /> : d === 'midi' ? <MidiDialog /> : d === 'help' ? <Help /> : d === 'sound' ? <SoundDialog /> : d === 'save' ? <SaveSound /> : d === 'macros' ? <MacroDialog /> : d === 'snaps' ? <SnapDialog /> : d === 'sampling' ? <SamplingDialog /> : null
 }

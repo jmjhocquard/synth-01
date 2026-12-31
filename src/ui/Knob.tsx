@@ -4,11 +4,12 @@ import { host } from '../audio/host.ts'
 import { DIVISIONS } from '../spec/instrument.ts'
 import type { ParamDef } from '../spec/types.ts'
 import { divisionFromNorm, formatValue, fromNorm, isStepped, parseValue, toNorm } from '../spec/values.ts'
-import { endGesture, say, setParam, setState, useStore } from '../state/store.ts'
+import { endGesture, say, setParam, useStore } from '../state/store.ts'
 import { rangeOf, showReading, useReading } from './Adjust.tsx'
 import { SWEEP, Turn, hub, kind, useSolid } from './gesture.ts'
+import { Learn } from './midi/Learn.tsx'
 import { useParam, useSynced } from './parts.tsx'
-import { setUi, useUi } from './ui.ts'
+import { setUi } from './ui.ts'
 
 // The pointer travels SWEEP degrees, from lower left to lower right.
 const at = (n: number, r: number) => { const a = ((n - 0.5) * SWEEP * Math.PI) / 180; return [32 + r * Math.sin(a), 32 - r * Math.cos(a)] as const }
@@ -17,8 +18,19 @@ const arc = (a: number, b: number, r: number) => {
   return `M${x0} ${y0}A${r} ${r} 0 ${(hi - lo) * SWEEP > 180 ? 1 : 0} 1 ${x1} ${y1}`
 }
 
+/*
+ * The parts are those of the 3D instrument (docs/INDUSTRIAL_DESIGN.md): a round fluted knob for what goes on without steps, a bar grip on a round
+ * skirt for what has positions. Light falls from above and stays there while the knob turns.
+ */
+const ARC = 25.6
+/** The scale is engraved into the plate: eleven lines, or one for each position. The ends and the zero are longer. */
+const scale = (steps: number, zero: number) => {
+  const n = steps > 1 && steps <= 13 ? steps - 1 : 10
+  const line = (k: number, r: number) => { const [a, b] = at(k, 28.6), [c, d] = at(k, r); return `M${a.toFixed(2)} ${b.toFixed(2)}L${c.toFixed(2)} ${d.toFixed(2)}` }
+  return Array.from({ length: n + 1 }, (_, i) => line(i / n, i === 0 || i === n || Math.abs(i / n - zero) < 0.001 ? 32.4 : 30.8)).join('')
+}
 /** The rim of the knob, with grooves for the fingers. They make it plain to see that it turns. */
-const RIM = `M${Array.from({ length: 144 }, (_, i) => { const a = (i * Math.PI) / 72, r = 20.4 + 0.9 * Math.min(1, 1.6 * Math.abs(Math.cos(8 * a)) - 0.4); return `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}` }).join('L')}Z`
+const RIM = `M${Array.from({ length: 144 }, (_, i) => { const a = (i * Math.PI) / 72, r = 19.4 + 0.9 * Math.min(1, 1.6 * Math.abs(Math.cos(8 * a)) - 0.4); return `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}` }).join('L')}Z`
 
 export interface DialProps {
   name: string
@@ -71,7 +83,7 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
       const c = dot.current, v = liveRef.current?.() ?? null
       if (!c) return
       c.style.opacity = v === null ? '0' : '1'
-      if (v !== null) { const [x, y] = at(Math.max(0, Math.min(1, v)), 27); c.setAttribute('cx', String(x)); c.setAttribute('cy', String(y)) }
+      if (v !== null) { const [x, y] = at(Math.max(0, Math.min(1, v)), ARC); c.setAttribute('cx', String(x)); c.setAttribute('cy', String(y)) }
     })
   }, [watching])
   // The view, the part or the control itself can change under a hand that is still turning. The turn then ends: it belongs to what was there.
@@ -117,10 +129,18 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
         }}
         onPointerCancel={(e) => { if (drag.current?.id === e.pointerId) done() }} onLostPointerCapture={(e) => { if (drag.current?.id === e.pointerId) done() }}>
         <svg viewBox="0 0 64 64" aria-hidden="true">
-          <path className="dial-track" d={arc(0, 1, 27)} />
-          {Math.abs(norm - zero) > 0.002 && <path className="dial-fill" d={arc(zero, norm, 27)} />}
-          {steps > 1 && steps <= 13 && Array.from({ length: steps }, (_, i) => { const [x, y] = at(i / (steps - 1), 27); return <circle key={i} className="dial-stop" cx={x} cy={y} r={1.6} /> })}
-          <g transform={`translate(32 32) rotate(${((norm - 0.5) * SWEEP).toFixed(2)})`}><path className="dial-cap" d={RIM} /><circle className="dial-top" r={14.6} /><path className="dial-mark" d="M0 -8V-19" /></g>
+          <path className="dial-scale" d={scale(steps, zero)} />
+          <path className="dial-track" d={arc(0, 1, ARC)} />
+          {Math.abs(norm - zero) > 0.002 && <path className="dial-fill" d={arc(zero, norm, ARC)} />}
+          <circle className="dial-cast" cx={32} cy={34.2} r={20.6} /><circle className="dial-cast" cx={32} cy={33.2} r={20.4} />
+          {steps > 1 ? <>
+            <circle className="dial-cap" cx={32} cy={32} r={19.6} /><path className="dial-lit" d={arc(0.22, 0.78, 19)} />
+            <g transform={`rotate(${((norm - 0.5) * SWEEP).toFixed(2)} 32 32)`}><rect className="dial-top" x={26.2} y={13} width={11.6} height={38} rx={3.4} /><path className="dial-mark" d="M32 30V15.2" /></g>
+          </> : <>
+            <g transform={`translate(32 32) rotate(${((norm - 0.5) * SWEEP).toFixed(2)})`}><path className="dial-cap" d={RIM} /></g>
+            <circle className="dial-top" cx={32} cy={32} r={14.6} /><path className="dial-lit" d={arc(0.16, 0.84, 14.2)} /><path className="dial-dim" d={arc(0.16, 0.84, 14.2)} transform="rotate(180 32 32)" />
+            <path className="dial-mark" d="M32 24V13.4" transform={`rotate(${((norm - 0.5) * SWEEP).toFixed(2)} 32 32)`} />
+          </>}
           {watching && <circle ref={dot} className="dial-live" r={3.4} style={{ opacity: 0 }} />}
         </svg>
         <input id={id} type="range" min={0} max={1} step={steps > 1 ? jump : 0.001} value={norm} aria-label={name} aria-valuetext={text} aria-describedby={help ? `${id}h` : undefined}
@@ -153,18 +173,17 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
 
 /** One control of the instrument as a dial, tied to the part being edited. */
 export function ParamDial({ p, size, label }: { p: ParamDef; size?: 'l' | 'm' | 's'; label?: string }) {
-  const v = useParam(p.id), synced = useSynced(p.id), learning = useStore((s) => s.learn === p.id), midi = useUi((u) => u.midi === 'on')
-  const cc = useStore((s) => Object.keys(s.ccMap).find((k) => s.ccMap[Number(k)] === p.id))
+  const v = useParam(p.id), synced = useSynced(p.id)
   const steps = synced ? DIVISIONS.length : isStepped(p) ? p.max - p.min + 1 : 0
   const norm = synced ? divisionFromNorm(toNorm(p, v)) / (DIVISIONS.length - 1) : toNorm(p, v)
   const lane = useStore((s) => { const x = s.project.parts[s.focus]; return x.patterns[x.active].lanes.some((l) => l.param === p.id) })
   // Spoken as it is written: away from its module a knob says whose it is.
-  const name = label && !p.name.toLowerCase().includes(label.toLowerCase()) ? label : p.name, shown = learning ? 'Move it' : cc ? `CC ${cc}` : 'Assign'
+  const name = label && !p.name.toLowerCase().includes(label.toLowerCase()) ? label : p.name
   return <Dial name={name} id={p.id} label={label} norm={norm} text={formatValue(p, v, synced)} steps={steps} zero={p.min < 0 ? -p.min / (p.max - p.min) : 0} size={size} help={p.help} range={rangeOf(p, synced)}
     onNorm={(n) => setParam(p.id, fromNorm(p, n))}
     onReset={() => { endGesture(); setParam(p.id, p.def); endGesture(); say(`${p.name} back to ${formatValue(p, p.def)}`) }}
     onType={(t) => { const x = parseValue(p, t, v, synced); if (x === null) return false; endGesture(); setParam(p.id, x); endGesture(); return true }}
     live={lane ? () => { const x = host.param(p.index); return x === undefined ? null : toNorm(p, x) } : undefined}>
-    {midi && <button type="button" className="learn" aria-pressed={learning} aria-label={`${shown === 'Assign' ? '' : `${shown}. `}Assign a MIDI controller to ${name}`} onClick={() => setState({ learn: learning ? null : p.id })}>{shown}</button>}
+    <Learn id={p.id} name={name} />
   </Dial>
 }

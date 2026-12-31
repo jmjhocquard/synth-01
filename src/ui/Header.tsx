@@ -14,6 +14,7 @@ import { SoundTrouble } from './Sound.tsx'
 import { Parts } from './Instruments.tsx'
 import { Go, Panic, Transport } from './Transport.tsx'
 import { Panels } from './Workspace.tsx'
+import { MidiLight } from './midi/Light.tsx'
 import { landOn, openDialog, useNarrow } from './ui.ts'
 
 export const MODES: { id: Mode; name: string; icon: typeof Plugs }[] = [{ id: 'perform', name: 'Perform', icon: PianoKeys }, { id: 'shape', name: 'Shape', icon: SlidersHorizontal }, { id: 'patch', name: 'Patch', icon: Plugs }, { id: 'sequence', name: 'Sequence', icon: GridFour }, { id: 'studio', name: 'Studio', icon: LayoutIcon }]
@@ -38,6 +39,7 @@ export function Header() {
         <div className="tools">
           <button type="button" className="icon" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!past} onClick={(e) => { undo(); if (!state().past.length) landOn(e, '[aria-label="Redo"]', '.proj') }}><ArrowCounterClockwise size={20} /></button>
           <button type="button" className="icon redo" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!future} onClick={(e) => { redo(); if (!state().future.length) landOn(e, '[aria-label="Undo"]') }}><ArrowClockwise size={20} /></button>
+          {!narrow && <MidiLight />}
           <Panic />
           <SoundTrouble />
         </div>

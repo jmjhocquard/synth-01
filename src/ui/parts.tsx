@@ -1,5 +1,5 @@
 import type * as React from 'react'
-import { type ReactNode, useEffect, useId, useRef } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { X } from '@phosphor-icons/react/dist/csr/X'
 import { endGesture, useStore } from '../state/store.ts'
@@ -81,6 +81,11 @@ export function Import({ label, accept, onFile }: { label: string; accept: strin
 export function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
   const id = useId()
   return <div className="field"><label htmlFor={id}>{label}</label>{children(id)}</div>
+}
+/** A number that is typed. It counts as soon as it makes sense, and what does not is put right when the field is left. */
+export function Count({ label, value, min, max, step = 1, onChange, onLeave }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; onLeave?: () => void }) {
+  const [text, setText] = useState<string | null>(null), near = (v: number) => Math.max(min, Math.min(max, step === 1 ? Math.round(v) : v))
+  return <Field label={label}>{(id) => <input id={id} type="number" inputMode={step === 1 ? 'numeric' : 'decimal'} min={min} max={max} step={step} value={text ?? value} onChange={(e) => { setText(e.target.value); const v = e.target.valueAsNumber; if (Number.isFinite(v)) onChange(near(v)) }} onBlur={() => { setText(null); onLeave?.() }} />}</Field>
 }
 /** A labelled plain slider for values that are not panel parameters. `def` is what Delete returns to. */
 export function Slide({ label, value, min, max, step, text, def, onChange }: { label: string; value: number; min: number; max: number; step: number; text: string; def?: number; onChange: (v: number) => void }) {

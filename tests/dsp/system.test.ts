@@ -327,6 +327,19 @@ describe('effects and output', () => {
     expect(db(mag(x, 3 * f, 9600) / a)).toBeGreaterThan(-22)
     expect(db(mag(x, 48000 - 15 * 3 * 440 - 440, 9600) / a)).toBeLessThan(-45)
   })
+  it('drive folds far less back in a new project, and sounds as it did in one from before 2.4', () => {
+    // C6 at a middle setting. Harmonics from the 23rd on fold back between the real ones.
+    const f = 440 * 2 ** ((84 - 69) / 12), folded = (fine: boolean) => {
+      const r = rig((p) => { p.fine = fine }, { ...PLAIN, 'drive.on': 1, 'drive.amount': 0.6, 'drive.tone': 1, 'drive.mix': 1 })
+      r.parts[0].noteOn(84, 1, 0)
+      const x = run(r, 0.6).l, a = mag(x, f, 9600)
+      let worst = 0
+      for (let h = 24; h < 60; h++) { const at = Math.abs(((h * f + 24000) % 48000) - 24000); if (at < 18000 && Math.abs(at / f - Math.round(at / f)) > 0.05) worst = Math.max(worst, mag(x, at, 9600)) }
+      return db(worst / a)
+    }
+    expect(folded(false)).toBeGreaterThan(-50)
+    expect(folded(true)).toBeLessThan(-58)
+  })
   it('chorus and phaser move, and stay near unity', () => {
     for (const fx of ['chorus', 'phaser']) {
       const level = [0, 1].map((on) => {

@@ -7,7 +7,7 @@ import { quickFor } from '../project/schema.ts'
 import { MODULES, mustParam } from '../spec/instrument.ts'
 import { formatValue, fromNorm } from '../spec/values.ts'
 import { keepSnap, recall } from '../state/engine.ts'
-import { editMacro, editPart, endGesture, gone, letterOf, macroOf, part, partMacros, say, setMacro, setSpot, setState, spotName, spotOf, turn, useStore } from '../state/store.ts'
+import { editMacro, editPart, endGesture, gone, letterOf, macroOf, part, partMacros, say, setMacro, setSpot, spotName, spotOf, turn, useStore } from '../state/store.ts'
 import { useSolid } from './gesture.ts'
 import { Dial, ParamDial } from './Knob.tsx'
 import { Launcher } from './Patterns.tsx'
@@ -15,6 +15,7 @@ import { Dialog, Field, Pop, Slide } from './parts.tsx'
 import { GROUPS, landOn, openDialog, refocus, setUi, useNarrow, useUi, useTight } from './ui.ts'
 
 /** What lies under the hands beside the display. */
+import { Learn } from './midi/Learn.tsx'
 const PAGES = { knobs: 'Knobs', macros: 'Macros', pad: 'Pad', snaps: 'Snapshots', patterns: 'Patterns' } as const
 export type LivePage = keyof typeof PAGES
 const OWNER: Record<string, string> = { env1: 'Filter', lfo1: 'LFO 1', lfo2: 'LFO 2', drive: 'Drive', phaser: 'Phaser', chorus: 'Chorus', delay: 'Delay', reverb: 'Reverb', arp: 'Arp', oscA: 'A', oscB: 'B', grains: 'Grain', sampler: 'Sample' }
@@ -35,10 +36,6 @@ function Knobs() {
 
 const Controls = ({ macros }: { macros?: Macro[] }) => <>{macros && <optgroup label="Macros">{macros.map((m, i) => <option key={i} value={`macro:${i}`}>{m.name}</option>)}</optgroup>}{MODULES.filter((m) => m.id !== 'master').map((m) => <optgroup key={m.id} label={m.name}>{m.params.filter((x) => !macros || !x.options).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}</>
 const reach = (m: Macro) => m.to.map((d) => mustParam(d.param)).filter((p) => !p.id.endsWith('.on')).map((p) => p.name).join(', ')
-function Learn({ id, name }: { id: string; name: string }) {
-  const on = useStore((s) => s.learn === id), midi = useUi((u) => u.midi === 'on'), cc = useStore((s) => Object.keys(s.ccMap).find((k) => s.ccMap[Number(k)] === id)), shown = on ? 'Move it' : cc ? (cc === '128' ? 'Aftertouch' : `CC ${cc}`) : 'Assign'
-  return midi && <button type="button" className="learn" aria-pressed={on} aria-label={`${shown === 'Assign' ? '' : `${shown}. `}Assign a MIDI controller to ${name}`} onClick={() => setState({ learn: on ? null : id })}>{shown}</button>
-}
 function Macros() {
   const p = useStore((s) => s.project.parts[s.focus]), all = partMacros(p)
   return <div className="quick-dials">{all.map((m, i) => <div key={i} className="quick-one">

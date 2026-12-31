@@ -2,6 +2,7 @@
 import { USER_SAMPLE } from '../dsp/samples.ts'
 import { type Patch, defaultParams } from '../project/schema.ts'
 import { roomHere } from '../files/limits.ts'
+import type { Marks } from '../files/marks.ts'
 import { type Sampling, type Source, keysOf, kitOf, roomFor, wholeZone } from '../sampling/zone.ts'
 import { loadSample } from './db.ts'
 import { addRecording, recordings, soundOf } from './recordings.ts'
@@ -22,7 +23,9 @@ export function mono(data: readonly Float32Array[]): Float32Array {
   if (data.length < 2) return data[0] ?? new Float32Array(0)
   const out = new Float32Array(data[0].length)
   for (const d of data) for (let i = 0; i < out.length; i++) out[i] += d[i] / data.length
-  return out
+  // Two channels that cancel each other leave nothing, 40 dB under what was recorded: then one of them is the sound.
+  const power = (x: Float32Array) => { let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i]; return s }, all = data.map(power), most = Math.max(...all)
+  return most > 0 && power(out) < most * 1e-4 ? data[all.indexOf(most)] : out
 }
 /** What a playing sampler needs besides its zones: the control on User, and its channel open. */
 const opened = (params: Record<string, number>) => ({ ...params, 'sampler.sample': USER_SAMPLE, 'mixer.sampler': params['mixer.sampler'] || 0.75 })
@@ -51,10 +54,15 @@ export function takeOver(sampling: Sampling, name: string, at = state().focus): 
   else editPart('', (x) => ({ ...x, name: name.slice(0, 40), params: alone(), cables: [], quick: undefined, macros: undefined, sampleKey: null, sampleName: null, sampling }), at)
   return !keep
 }
+/** All of a recording, at the note and with the loop its file spoke of. */
+function asMarked(s: Source & { marks?: Marks }) {
+  const { root = 60, cents = 0, loop } = s.marks ?? {}
+  return wholeZone(s, { root, tune: -cents, ...(loop ? { loop: { ...loop, fade: 0 } } : {}) })
+}
 /** Puts recordings into an instrument: one over the whole keyboard, or each on a key of its own. Silent. */
-export function playWith(all: readonly Source[], how: 'keyboard' | 'kit', at = state().focus) {
+export function playWith(all: readonly (Source & { marks?: Marks })[], how: 'keyboard' | 'kit', at = state().focus) {
   if (!all.length) return false
-  return takeOver(how === 'kit' ? kitOf(all) : { pick: 'turn', zones: [wholeZone(all[0])] }, how === 'kit' && all.length > 1 ? `Kit with ${all[0].name}` : all[0].name, at)
+  return takeOver(how === 'kit' ? kitOf(all) : { pick: 'turn', zones: [asMarked(all[0])] }, how === 'kit' && all.length > 1 ? `Kit with ${all[0].name}` : all[0].name, at)
 }
 /**
  * The zones of an instrument, to be edited. One with an audio file from before 2.3 gets a zone that plays all of it, and the file goes into

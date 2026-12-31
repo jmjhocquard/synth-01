@@ -117,7 +117,7 @@ export function Transport({ covered = false }: { /** Something lies over it, so 
   const recording = useStore((s) => s.recording), narrow = useNarrow()
   return <div className="transport" inert={covered} role="group" aria-label="Transport">
     {!narrow && <Go />}
-    <button type="button" className={recording ? 'icon rec on' : 'icon rec'} aria-pressed={recording} aria-label="Record notes" title={recording ? 'Stop recording (Shift R)' : 'Record notes (Shift R)'} onClick={() => void record()}><Record size={20} weight="fill" /></button>
+    <button type="button" className={recording ? 'icon rec on' : 'icon rec'} aria-pressed={recording} aria-label="Record notes" title={recording ? 'End the recording, the music goes on (Shift R)' : 'Record notes (Shift R)'} onClick={() => void record()}><Record size={20} weight="fill" /></button>
     {!narrow && <Pop label="Recording"><Takes /></Pop>}
     <Click />
     <Tempo />

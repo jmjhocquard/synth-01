@@ -80,6 +80,13 @@ export function clip(notes: readonly Note[]): Clip | null {
 /** The notes of a copy that fit when it is put down at a step. */
 export const placed = (c: Clip, at: number, len: number) => c.notes.map((n) => ({ ...n, start: n.start + at })).filter((n) => n.start < len)
 
+/** The nearest place on a grid. What belongs to the end of the pattern begins it anew, as in a recording. */
+export function onGrid(start: number, unit: number, len: number): number {
+  const at = Math.round(start / unit) * unit
+  return at >= len - 1e-6 ? 0 : at
+}
+/** The step a note is shown in: played up to a quarter step early, it belongs to the next one. */
+export const cellOf = (start: number, len: number) => Math.min(Math.ceil(len) - 1, Math.floor(start + 0.25))
 /** The last place on a grid that is still inside the pattern. */
 export const lastPlace = (len: number, unit: number) => Math.max(0, (Math.ceil(len / unit - 1e-6) - 1) * unit)
 

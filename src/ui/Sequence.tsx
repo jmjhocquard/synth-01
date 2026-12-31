@@ -4,23 +4,26 @@ import { ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { Copy } from '@phosphor-icons/react/dist/csr/Copy'
+import { Play } from '@phosphor-icons/react/dist/csr/Play'
 import { Plus } from '@phosphor-icons/react/dist/csr/Plus'
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
-import { LETTERS, type Scene } from '../dsp/score.ts'
+import { LETTERS, METERS, type Scene } from '../dsp/score.ts'
 import { DRUMS, isKit } from '../music/kit.ts'
+import { cellOf } from '../music/phrase.ts'
 import { inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
 import { moduleById, mustParam } from '../spec/instrument.ts'
 import { formatValue, fromNorm, toNorm } from '../spec/values.ts'
 import { AUTOMATABLE as PARAMS, addNote, called, changeNotes, edit, editPattern, endGesture, gone, openPlace, patternName, removeNotes, say, setLane, setPatternLength, setState, state, useStore } from '../state/store.ts'
+import { play } from '../state/engine.ts'
 import { toTop } from './Header.tsx'
 import { Mixer } from './Instruments.tsx'
 import { Now, PatternChoice } from './Patterns.tsx'
 import { Field, Slide } from './parts.tsx'
 import { KeyAndScale } from './Perform.tsx'
-import { Ideas, NoteEdit, PhraseTools, PianoRoll, hear, patternHead, select, useHead, usePart, useSel } from './Roll.tsx'
+import { FollowButton, Ideas, NoteEdit, PhraseTools, PianoRoll, hear, patternHead, select, useFollow, useHead, usePart, useSel } from './Roll.tsx'
 import { refocus, setUi, useNarrow, usePhone, useFewSteps, useUi } from './ui.ts'
 
 function PatternBar({ slim }: { /** On a phone the rest of it comes after the notes, which are what the view is for. */ slim?: boolean }) {
@@ -33,9 +36,10 @@ function PatternBar({ slim }: { /** On a phone the rest of it comes after the no
 /** How long the open pattern is, how it swings, and what empties it. */
 function PatternRest() {
   const p = usePart(), cur = p.patterns[p.active], swing = useStore((s) => s.project.swing)
+  const { bar } = METERS[useStore((s) => s.project.meter ?? '4/4')]
   return <>
     <Field label="Steps">{(id) => <select id={id} value={cur.length} onChange={(e) => { endGesture(); setPatternLength(Number(e.target.value)) }}>
-      {[...new Set([4, 6, 8, 12, 16, 24, 32, 48, 64, cur.length])].sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}
+      {[...new Set([4, 6, 8, 12, 16, 24, 32, 48, 64, bar, bar * 2, bar * 3, bar * 4, cur.length])].filter((n) => n <= 64).sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}
     </select>}</Field>
     <button type="button" disabled={!cur.notes.length && !cur.lanes.length} title={cur.lanes.length ? 'Takes away the notes and the automation of this pattern' : 'Takes away the notes of this pattern'} onClick={(e) => { for (const n of cur.notes) keepOf(p).add(n.pitch); endGesture(); editPattern('', (x) => ({ ...x, notes: [], lanes: [] })); gone(`${patternName(p, p.active)} cleared${!cur.lanes.length ? '.' : cur.notes.length ? ', notes and automation.' : ', automation.'}`); refocus(e.currentTarget.closest('.plate'), '.pats [aria-pressed="true"]', 0) }}>Clear</button>
     <Slide label="Swing" value={swing} min={0.5} max={0.75} step={0.01} def={0.5} text={`${Math.round(swing * 100)}%`} onChange={(v) => edit('swing', (x) => ({ ...x, swing: v }))} />
@@ -53,7 +57,7 @@ function keepOf(p: ReturnType<typeof usePart>) {
 /** Sixteen steps a page. A press adds a note, a second accents it, a third clears it. */
 function Steps() {
   const p = usePart(), pat = p.patterns[p.active], sel = useSel((x) => x.ids), page = useStore((s) => s.page), kit = isKit(p), phone = useFewSteps(), wide = phone ? 8 : 16, [half, setHalf] = useState(0)
-  const key = useStore((s) => s.project.key), scale = useStore((s) => s.project.scale)
+  const key = useStore((s) => s.project.key), scale = useStore((s) => s.project.scale), { beat } = METERS[useStore((s) => s.project.meter ?? '4/4')]
   const [added, setAdded] = useState(0), [choice, setChoice] = useState(''), [cell, setCell] = useState('0:0'), keep = keepOf(p)
   // biome-ignore lint/correctness/useExhaustiveDependencies: `added` stands for changes inside the set
   const rows = useMemo(() => [...new Set([...pat.notes.map((n) => n.pitch), ...keep])].sort((a, b) => b - a), [pat.notes, keep, added])
@@ -64,6 +68,7 @@ function Steps() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `which` is what changes
   useLayoutEffect(() => setHalf(0), [which])
   const turnTo = (n: number) => { setState({ page: Math.floor(n / 16) }); setHalf((n % 16) / 8) }
+  useFollow(grid, (at) => { const n = Math.floor(at / wide) * wide; if (n !== first && (n === 0 || n < pat.length)) turnTo(n) })
   useEffect(() => { let was = -1; return host.onTele(() => {
     const el = head.current
     if (!el) return
@@ -89,7 +94,7 @@ function Steps() {
   }, [rows.length])
   const here = Number(cell.split(':')[0]) < rows.length && Number(cell.split(':')[1]) < wide && first + Number(cell.split(':')[1]) < pat.length
   const press = (step: number, pitch: number) => {
-    const n = pat.notes.find((x) => Math.floor(x.start) === step && x.pitch === pitch)
+    const n = pat.notes.find((x) => cellOf(x.start, pat.length) === step && x.pitch === pitch)
     endGesture()
     keep.add(pitch)
     useSel.setState({ at: step })
@@ -121,15 +126,16 @@ function Steps() {
       {pages > 1 && phone && <div className="pager" role="group" aria-label="Step page"><button type="button" className="icon" aria-label="Steps before" disabled={first === 0} onClick={() => turnTo(first - 8)}><CaretLeft size={18} /></button><span role="status">{first + 1}–{last}<span> of {pat.length}</span></span><button type="button" className="icon" aria-label="Steps after" disabled={last >= pat.length} onClick={() => turnTo(first + 8)}><CaretRight size={18} /></button></div>}
       {pages > 1 && !phone && <div className="seg" role="group" aria-label="Step page">{Array.from({ length: pages }, (_, i) => <button key={i} type="button" aria-pressed={i === page} onClick={() => setState({ page: i })}>{i * 16 + 1}–{Math.min(pat.length, i * 16 + 16)}</button>)}</div>}
       {!narrow && adding}
+      {pages > 1 && <FollowButton />}
     </div>
     <div className="scroll-x"><div className={phone ? 'steps eight' : 'steps'} ref={grid} role="group" aria-label="Step grid. Press once for a note, again for an accent, again to clear.">
       <div className="steps-head" ref={head} aria-hidden="true" />
       {rows.map((pitch, r) => <div className="steps-row" key={pitch}>
         <button type="button" className="steps-name" onClick={() => hear(pitch)} aria-label={`Hear ${kit ? DRUMS[pitch % 12] : noteName(pitch)}`}>{kit ? DRUMS[pitch % 12] : noteName(pitch)}</button>
         {Array.from({ length: wide }, (_, c) => {
-          const step = first + c, n = pat.notes.find((x) => Math.floor(x.start) === step && x.pitch === pitch), off = step >= pat.length
-          const held = !n && !off && pat.notes.some((x) => x.pitch === pitch && x.start < step && x.start + x.length > step + 0.3)
-          return <button key={c} type="button" data-cell={`${r}:${c}`} disabled={off} className={`step${c % 4 === 0 ? ' beat' : ''}${n && sel.has(n.id) ? ' sel' : ''}`} aria-pressed={!!n} data-on={n ? (n.accent ? 2 : 1) : 0} data-held={held || undefined}
+          const step = first + c, n = pat.notes.find((x) => cellOf(x.start, pat.length) === step && x.pitch === pitch), off = step >= pat.length
+          const held = !n && !off && pat.notes.some((x) => x.pitch === pitch && cellOf(x.start, pat.length) < step && x.start + x.length > step + 0.3)
+          return <button key={c} type="button" data-cell={`${r}:${c}`} disabled={off} className={`step${step % beat === 0 ? ' beat' : ''}${n && sel.has(n.id) ? ' sel' : ''}`} aria-pressed={!!n} data-on={n ? (n.accent ? 2 : 1) : 0} data-held={held || undefined}
             tabIndex={`${r}:${c}` === cell || (r + c === 0 && !here) ? 0 : -1} onFocus={() => setCell(`${r}:${c}`)} onKeyDown={(e) => move(e, r, c)} onClick={() => press(step, pitch)}
             style={n ? { '--v': n.velocity } as React.CSSProperties : undefined}
             aria-label={`${kit ? DRUMS[pitch % 12] : noteSpoken(pitch)}, step ${step + 1}${n ? (n.accent ? ', accented' : ', on') : held ? ', held' : ''}${(n?.repeat ?? 1) > 1 ? `, ${n!.repeat} times` : ''}`}>{(n?.repeat ?? 1) > 1 ? n!.repeat : null}</button>
@@ -142,7 +148,7 @@ function Steps() {
 
 function Automation() {
   const p = usePart(), pat = p.patterns[p.active], param = useUi((u) => u.lane), d = mustParam(param)
-  const lane = pat.lanes.find((l) => l.param === param), row = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), drawing = useRef(false), finger = useRef<{ x: number; y: number } | null>(null), [at, setAt] = useState(0)
+  const lane = pat.lanes.find((l) => l.param === param), row = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), drawing = useRef(false), last = useRef<{ step: number; value: number } | undefined>(undefined), finger = useRef<{ x: number; y: number } | null>(null), [at, setAt] = useState(0)
   // On a slender screen one bar at a time, so that a finger meets one step and not three. Steps turns the same pages.
   const paged = useNarrow() && pat.length > 16, page = useStore((s) => s.page), from = paged ? Math.min(page * 16, Math.floor((pat.length - 1) / 16) * 16) : 0, count = paged ? Math.min(16, pat.length - from) : pat.length
   useHead(head, pat.length)
@@ -151,7 +157,11 @@ function Automation() {
   const goTo = (i: number) => { if (i < 0 || i >= pat.length) return; if (paged) setState({ page: Math.floor(i / 16) }); requestAnimationFrame(() => row.current?.querySelector<HTMLElement>(`[data-step="${i}"]`)?.focus()) }
   const draw = (e: React.PointerEvent) => {
     const r = row.current!.getBoundingClientRect(), i = from + Math.floor(((e.clientX - r.left) / r.width) * count)
-    if (i >= from && i < from + count) { setAt(i); setLane(param, i, Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height))) }
+    if (i < from || i >= from + count) return
+    const value = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height))
+    setAt(i)
+    setLane(param, i, value, last.current)
+    last.current = { step: i, value }
   }
   const text = (i: number) => { const v = lane?.values[i]; return v == null ? 'follows the knob' : formatValue(d, fromNorm(d, v)) }
   return <section aria-labelledby="auto-h">
@@ -167,6 +177,7 @@ function Automation() {
     <div className="lane-wrap"><div className="lane" ref={row} style={{ '--n': count } as React.CSSProperties}
       onPointerDown={(e) => {
         endGesture()
+        last.current = undefined
         // A finger may only want to scroll, so it draws once it moves sideways or is lifted.
         if (e.pointerType === 'touch') { finger.current = { x: e.clientX, y: e.clientY }; return }
         e.currentTarget.setPointerCapture(e.pointerId)
@@ -202,7 +213,7 @@ function Automation() {
 }
 
 function Song() {
-  const { mode, scenes, parts, loopSong } = useStore((s) => s.project), now = useRef<HTMLOListElement>(null)
+  const { mode, scenes, parts, loopSong, meter } = useStore((s) => s.project), { bar } = METERS[meter ?? '4/4'], now = useRef<HTMLOListElement>(null)
   useEffect(() => host.onTele(() => {
     const i = host.tele[TELE.playing] ? host.tele[TELE.scene] : -1
     now.current?.querySelectorAll('li').forEach((li, k) => { li.classList.toggle('now', k === i) })
@@ -226,15 +237,16 @@ function Song() {
     <div className="bar"><h2 id="song-h">Song</h2>
       <div className="seg" role="group" aria-label="What plays">
         <button type="button" aria-pressed={mode === 'pattern'} onClick={() => edit('', (p) => ({ ...p, mode: 'pattern' }))}>Loop patterns</button>
-        <button type="button" aria-pressed={mode === 'song'} disabled={!scenes.length} onClick={() => edit('', (p) => ({ ...p, mode: 'song' }))}>Play song</button>
+        <button type="button" aria-pressed={mode === 'song'} disabled={!scenes.length} onClick={() => { edit('', (p) => ({ ...p, mode: 'song' })); if (state().playing) void play(0) }}>Play song</button>
       </div>
       <button type="button" aria-pressed={loopSong} onClick={() => edit('', (p) => ({ ...p, loopSong: !p.loopSong }))}>Repeat song</button>
     </div>
     <ol className="scenes" ref={now} tabIndex={-1} aria-label="Scenes">{scenes.map((sc, i) => <li key={i}>
       <b>{i + 1}</b>
-      <label><span>Steps</span><select value={sc.steps} onChange={(e) => set((s) => s.map((x, k) => (k === i ? { ...x, steps: Number(e.target.value) } : x)))}>{[...new Set([8, 16, 32, 48, 64, 96, 128, sc.steps])].sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}</select></label>
+      <label><span>Steps</span><select value={sc.steps} onChange={(e) => set((s) => s.map((x, k) => (k === i ? { ...x, steps: Number(e.target.value) } : x)))}>{[...new Set([8, 16, 32, 48, 64, 96, 128, bar, bar * 2, bar * 4, bar * 8, sc.steps])].sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}</select></label>
       <span className="scene-picks">{parts.map((p, k) => <label key={k}><span title={called(p)}>{LETTERS[k]} {called(p)}</span><select value={sc.patterns[k]} onChange={(e) => set((s) => s.map((x, n) => (n === i ? { ...x, patterns: x.patterns.map((q, m) => (m === k ? Number(e.target.value) : q)) } : x)))}><option value={-1}>Rest</option>{p.patterns.map((q, n) => <option key={n} value={n}>{q.name ? `${n + 1} ${q.name}` : `Pattern ${n + 1}`}</option>)}</select></label>)}</span>
       <span className="row">
+        <button type="button" className="icon" aria-label={`Play from scene ${i + 1}`} title="Plays the song from here" onClick={() => { edit('', (p) => (p.mode === 'song' ? p : { ...p, mode: 'song' })); void play(scenes.slice(0, i).reduce((n, x) => n + x.steps, 0)) }}><Play size={16} weight="fill" /></button>
         <button type="button" className="icon" aria-label={`Move scene ${i + 1} earlier`} data-by={-1} disabled={i === 0} onClick={() => swap(i, -1)}><ArrowUp size={16} /></button>
         <button type="button" className="icon" aria-label={`Move scene ${i + 1} later`} data-by={1} disabled={i === scenes.length - 1} onClick={() => swap(i, 1)}><ArrowDown size={16} /></button>
         <button type="button" className="icon" aria-label={`Duplicate scene ${i + 1}`} disabled={scenes.length >= 64} onClick={() => set((s) => [...s.slice(0, i + 1), structuredClone(s[i]), ...s.slice(i + 1)])}><Copy size={16} /></button>

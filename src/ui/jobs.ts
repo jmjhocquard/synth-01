@@ -113,6 +113,8 @@ export async function saveTake(as?: Partial<Out>) {
   }
   setUi({ keeping: false })
 }
+// Not on this device yet, so leaving would lose it: the browser asks.
+globalThis.addEventListener?.('beforeunload', (e) => { const u = useUi.getState(); if (taken || u.taping || u.keeping) e.preventDefault() })
 export function dropTake() {
   taken = null
   setUi({ stranded: null })

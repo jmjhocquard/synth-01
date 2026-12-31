@@ -1,4 +1,5 @@
 import type { ClickSettings, PreviewJob } from '../dsp/monitor.ts'
+import type { Touch } from '../dsp/part.ts'
 import type { Cue } from '../dsp/rack.ts'
 import type { Sound, Zones } from '../dsp/zones.ts'
 import { MAX_PARTS, type Pattern, type Score } from '../dsp/score.ts'
@@ -40,7 +41,12 @@ export type ToKernel =
   | { t: 'sounds'; add?: Sound[]; drop?: number[] }
   /** The zones of one instrument, which name recordings sent before. Small enough to be sent at every step of a drag. Null: it plays a sample again, or nothing. */
   | { t: 'zones'; part: number; zones: Zones | null }
-  | { t: 'on'; part: number; note: number; vel: number }
+  | { t: 'on'; part: number; note: number; vel: number; touch?: Touch }
+  /** What the finger on a key does while it is down. */
+  | { t: 'touch'; part: number; note: number; touch: Touch }
+  /** Ends a key without its release. */
+  | { t: 'cut'; part: number; note: number }
+  | { t: 'follow'; lead: { tempo: number; speed: number } | null }
   | { t: 'off'; part: number; note: number }
   /** The note just recorded is sounding already, so the sequencer leaves it out at this one position. */
   | { t: 'skip'; part: number; pattern: number; id: number; at: number }

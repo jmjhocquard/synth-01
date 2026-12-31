@@ -20,6 +20,8 @@ class Synth01 extends AudioWorkletProcessor {
   private capL: Float32Array | null = null
   private capR: Float32Array | null = null
   private capN = 0
+  /** Frames of the engine's present block that the browser has had. */
+  private given = BLOCK
   /** The preview last reported to be in progress. */
   private previewed = 0
   private now: () => number
@@ -55,7 +57,10 @@ class Synth01 extends AudioWorkletProcessor {
         break
       case 'zones': r.setZones(m.part, m.zones); break
       case 'swap': r.swap(m.part, m); break
-      case 'on': r.liveOn(m.part, m.note, m.vel); break
+      case 'on': r.liveOn(m.part, m.note, m.vel, m.touch); break
+      case 'touch': r.touch(m.part, m.note, m.touch); break
+      case 'cut': r.liveCut(m.part, m.note); break
+      case 'follow': r.follow = m.lead; break
       case 'off': r.liveOff(m.part, m.note); break
       case 'skip': r.skip(m.part, m.pattern, m.id, m.at); break
       case 'bend': r.parts[m.part].bend = m.value; break
@@ -89,22 +94,35 @@ class Synth01 extends AudioWorkletProcessor {
     this.capR = last ? null : new Float32Array(CAPTURE)
     this.capN = 0
   }
+  /** Makes one block, and puts it on the tape while a recording runs. */
+  private next() {
+    const r = this.rack
+    r.render(true)
+    if (!this.capL || !this.capR) return
+    this.capL.set(r.L, this.capN)
+    this.capR.set(r.R, this.capN)
+    this.capN += BLOCK
+    if (this.capN >= CAPTURE) this.flush(false)
+  }
   process(_in: Float32Array[][], outputs: Float32Array[][]): boolean {
     const t0 = this.now()
     const [main, probe] = outputs
     const n = main[0].length, r = this.rack
-    for (let at = 0; at < n; at += BLOCK) {
-      r.render(true)
-      main[0].set(r.outL, at)
-      ;(main[1] ?? main[0]).set(r.outR, at)
-      const tap = r.tap()
-      if (tap && probe) probe[0].set(tap, at)
-      if (this.capL && this.capR) {
-        this.capL.set(r.L, this.capN)
-        this.capR.set(r.R, this.capN)
-        this.capN += BLOCK
-        if (this.capN >= CAPTURE) this.flush(false)
+    // The engine makes blocks of its own size. What the browser did not ask for yet waits in them for the next time.
+    for (let at = 0; at < n;) {
+      if (this.given === BLOCK) { this.next(); this.given = 0 }
+      const from = this.given, many = Math.min(BLOCK - from, n - at), right = main[1] ?? main[0], tap = probe && r.tap()
+      if (many === BLOCK) {
+        main[0].set(r.outL, at)
+        right.set(r.outR, at)
+        if (tap) probe[0].set(tap, at)
+      } else for (let i = 0; i < many; i++) {
+        main[0][at + i] = r.outL[from + i]
+        right[at + i] = r.outR[from + i]
+        if (tap) probe[0][at + i] = tap[from + i]
       }
+      this.given += many
+      at += many
     }
     if (r.ended) { r.ended = false; this.send({ t: 'ended' }) }
     if (r.preview.id !== this.previewed) {

@@ -80,7 +80,7 @@ Measured on 26 December 2026 on a PC that other work was using at the same time 
 |---|---|
 | Oscillators | Band-limited wave tables; pulse as a difference of two saws; hard sync with a 16-sample band-limited corner |
 | Filter | Two trapezoidal state-variable stages with saturating integrators |
-| Drive | Antiderivative anti-aliasing |
+| Drive | Antiderivative anti-aliasing at twice the rate (`fine` in the project; without it at the plain rate, as before 2.4) |
 | Reverb | Eight modulated delay lines through a Householder matrix, four diffusers |
 | Built-in samples | Synthesized from scratch in `src/dsp/samples.ts` |
 
@@ -103,6 +103,11 @@ An instrument that plays recordings has a list of **zones** (`src/sampling/zone.
 `src/music/phrase.ts` changes groups of notes without touching the rest of a pattern. A note may strike up to eight times (`repeat`); the strikes divide the grid
 space the note stands in, in the sound engine and in MIDI files alike. `midifile.ts` reads Standard MIDI Files, and `src/project/frommidi.ts` turns one into a new project.
 Every press has a source name, so a note ends when the last key holding it does. Hold lives there too, and so works for screen keys, letter keys and MIDI.
+
+MIDI is read in three layers. `input/midi/interpret.ts` and `clock.ts` turn bytes and times into actions; they know neither the browser nor the instrument, and are tested by themselves. `input/midi/config.ts` holds the
+settings of a device, with a reader that drops what is broken and keeps the rest. `input/midi.ts` joins them to the browser's ports and to the engine. The settings are in the table `settings` under `midi2`; `ccMap` is still written for version 2.3.2.
+A song that follows a clock keeps its own tempo in the project. The engine gets two numbers: the tempo, for echoes, and a speed that is a little higher or lower until the song is on the beat, output latency included.
+Bend, pressure and slide of single notes live in `Part` for each voice. As long as nobody uses them, they change nothing, to the bit.
 
 ## Patching
 `src/patch/rules.ts` decides which connections make sense. An input takes signals of a fitting type; one input takes one cable. A module is already wired inside

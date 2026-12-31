@@ -1,4 +1,4 @@
-import { noteOff, noteOn, panic, pause, play, record, releaseSources, saveNow, toggle } from '../state/engine.ts'
+import { noteOff, noteOn, panic, pause, play, record, releaseSources, saveByHand, toggle } from '../state/engine.ts'
 import { LETTERS } from '../dsp/score.ts'
 import { aloud, called, type Mode, redo, say, setFocus, setState, state, undo, unplug } from '../state/store.ts'
 import { isNarrow, setUi, tapTempo, useUi, view } from '../ui/ui.ts'
@@ -64,7 +64,7 @@ export function listenKeyboard() {
       if (writing && k !== 's') return
       if (k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo() }
       if (k === 'y') { e.preventDefault(); return redo() }
-      if (k === 's') { e.preventDefault(); if (!e.repeat) void saveNow().then(() => { if (state().saved === 'clean') say('Saved') }) }
+      if (k === 's') { e.preventDefault(); if (!e.repeat) void saveByHand() }
       return
     }
     if (e.altKey || document.querySelector('dialog[open]:not(.over)')) return
