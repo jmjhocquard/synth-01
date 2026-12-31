@@ -166,17 +166,19 @@ test('Mute silences the speakers while the song goes on, and lets go again', asy
 test('Play pressed while the last project is still being opened plays that project', async ({ page }) => {
   await page.getByRole('spinbutton', { name: 'Tempo' }).fill('101')
   await page.keyboard.press('Enter')
-  await expect.poll(() => page.evaluate(async () => (await indexedDB.databases()).some((d) => d.name === 'synth-01'))).toBe(true)
+  // A preview beside the release keeps its work apart, under a name of its own.
+  const home = () => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name ?? '').find((n) => /^synth-01(-preview)?$/.test(n)) ?? '')
+  await expect.poll(home).not.toBe('')
   await page.waitForTimeout(1500)
   // Another tab at work, say: the database answers, but only after a while.
-  await page.addInitScript(() => {
-    const q = indexedDB.open('synth-01'), until = performance.now() + 2500
+  await page.addInitScript((name) => {
+    const q = indexedDB.open(name), until = performance.now() + 2500
     q.onsuccess = () => {
       const s = q.result.transaction([...q.result.objectStoreNames], 'readwrite').objectStore('projects')
       const again = () => { if (performance.now() < until) s.count().onsuccess = again; else q.result.close() }
       again()
     }
-  })
+  }, await home())
   await page.goto('./?again')
   await expect(page.getByText('Opening your last project')).toBeVisible()
   await go(page).click()
