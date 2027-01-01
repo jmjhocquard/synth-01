@@ -18,6 +18,7 @@
 
   .midi-main { display: flex; flex-direction: column; min-width: 0; padding: 0 var(--win); } .midi-pages { position: sticky; top: 52px; z-index: 2; margin: 0 calc(var(--win) * -1); padding: var(--s8) var(--win); border-radius: 0; background: var(--plate); box-shadow: inset 0 -1px 0 var(--line); } .midi-pages button { min-height: 36px; padding-inline: var(--s8); border-color: var(--edge); font-size: 14px; }
   .midi-page { flex: 1; display: flex; flex-direction: column; min-width: 0; padding-bottom: var(--win); } .midi-page > * { flex: none; } .midi-page > .win-part { grid-template-columns: 76px minmax(0, 1fr); } .midi-page > .win-part:first-child { border-top: 0; } .midi-page > .help { margin: var(--s12) 0; }
+  .midi-page > .row:has(+ .win-part) { padding-bottom: var(--s16); }
   .midi-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); padding-top: var(--s16); } .midi-tools select { width: auto; max-width: 190px; } .midi-tools .seg + * { margin-left: auto; }
   .midi-measure p { margin: 0 0 var(--s8); font-size: 14px; font-weight: 560; }
 
@@ -47,7 +48,7 @@
   @media (min-width: 901px) and (max-width: 1700px) { .midi-light:has(small) > span, .midi-light small > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .midi-light:has(small) { padding-inline: var(--s8); } }
 
   /* ---- under a knob: what moves it, or that something may */
-  .learn { min-height: 26px; padding: 0 var(--s8); border-color: transparent; background: transparent; box-shadow: none; font: 12.5px/1 var(--print); color: var(--ink-2); } @media (hover: hover) { .learn:hover:not(:disabled) { background: var(--face); } } .learn[data-by] { color: var(--green); } .learn[aria-pressed='true'], .learn[aria-pressed='true']:hover:not(:disabled) { background: var(--on); color: var(--green-lit); } .learn::after { content: none !important; } @media (pointer: coarse) { .learn { position: relative; } .learn::before { content: ''; position: absolute; inset: -9px -2px; } }
+  .learn { min-width: 0; min-height: 26px; padding: 0 var(--s2); letter-spacing: 0; border-color: transparent; background: transparent; box-shadow: none; font: 12.5px/1 var(--print); color: var(--ink-2); } @media (hover: hover) { .learn:hover:not(:disabled) { background: var(--face); } } .learn[data-by] { color: var(--green); } .learn[aria-pressed='true'], .learn[aria-pressed='true']:hover:not(:disabled) { background: var(--on); color: var(--green-lit); } .learn::after { content: none !important; } @media (pointer: coarse) { .learn { position: relative; } .learn::before { content: ''; position: absolute; inset: -9px -2px; } }
 
   @media (max-width: 900px) {
     .midi-back { grid-template-columns: minmax(0, 1fr); align-content: start; } .midi-main { min-height: 0; } .midi-rig { padding-bottom: var(--s4); } .midi-rig h3 { padding-top: var(--s8); } .rig li { padding-bottom: var(--s12); }

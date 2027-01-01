@@ -1,7 +1,7 @@
 import { targetName } from '../../input/midi.ts'
 import { useMidi } from '../../input/midi/state.ts'
 import { sourceName } from '../../input/midi/words.ts'
-import { setState, useStore } from '../../state/store.ts'
+import { setState, state, useStore } from '../../state/store.ts'
 import { landOn, setUi, useUi } from '../ui.ts'
 
 /** Waits for a knob or button of a MIDI device, which from then on moves `id`. Seen while controls are being assigned; what moves `id` already is always named. */
@@ -10,7 +10,7 @@ export function Learn({ id, name }: { id: string; name: string }) {
   const shown = on ? 'Move it' : by || 'Assign'
   return midi && (mode || on || by) && <button type="button" className="learn" data-by={by || undefined} aria-pressed={on} aria-label={`${shown === 'Assign' ? '' : `${shown}. `}Assign a MIDI controller to ${name}`} onClick={() => setState({ learn: on ? null : id })}>{shown}</button>
 }
-export const assign = (on: boolean) => { setUi({ assigning: on }); if (!on) setState({ learn: null }) }
+export const assign = (on: boolean) => { setUi({ assigning: on }); setState(on ? { notices: state().notices.filter((n) => n.kind === 'error') } : { learn: null }) }
 /** What to do while every control offers to be assigned, and the way out. */
 export function AssignBar() {
   const on = useUi((u) => u.assigning), midi = useMidi((s) => s.status === 'on'), to = useStore((s) => s.learn)

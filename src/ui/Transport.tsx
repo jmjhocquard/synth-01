@@ -98,7 +98,7 @@ function Click() {
   const set = (to: Partial<typeof click>) => setUi({ click: { ...click, ...to } })
   return <div className="click">
     <button type="button" className="icon" aria-pressed={click.on} aria-label="Metronome" title="Metronome (Shift C)" onClick={() => set({ on: !click.on })}><Metronome size={20} /></button>
-    <Pop label="Metronome and time signature">
+    <Pop label="Metronome and time signature" head="Metronome">
       <Field label="Time signature">{(id) => <select id={id} value={meter} onChange={(e) => edit('', (p) => ({ ...p, meter: e.target.value as MeterId }))}>{Object.keys(METERS).map((m) => <option key={m}>{m}</option>)}</select>}</Field>
       <button type="button" className="tap-here" onClick={tapTempo}>Tap the tempo</button>
       <Field label="Click sound">{(id) => <select id={id} value={click.sound} onChange={(e) => set({ sound: Number(e.target.value) })}>{CLICKS.map((c, i) => <option key={c} value={i}>{c}</option>)}</select>}</Field>

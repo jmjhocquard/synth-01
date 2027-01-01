@@ -1,6 +1,6 @@
 /* The editor of recordings and the microphone. The sound lies behind one glass: yellow is what is heard, white what is taken by the hand, blue what goes round. */
 @layer surfaces {
-  @media (min-width: 901px) and (min-height: 481px) { .dialog.wide:has(.ed) { width: min(1200px, calc(100vw - 24px)); height: min(900px, calc(100dvh - 24px)); } }
+  @media (min-width: 901px) and (min-height: 481px) { .dialog.wide:has(.ed) { width: min(1200px, calc(100vw - 24px)); } .dialog.wide:has(.ed-body) { height: min(900px, calc(100dvh - 24px)); } .dialog.wide:has(.ed-pick, .ed-meter) { width: min(760px, calc(100vw - 24px)); } }
   :is(.ed, .ed-mic) { --wave: clamp(210px, 36dvh, 330px); --foot: 20px; } .ed { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s12); } .ed > *, .ed :is(.field, .ctl, .help) { margin: 0; } .ed .field { display: grid; gap: var(--s4); }
   .ed-top { display: grid; grid-template-columns: 250px minmax(0, 1fr) auto; gap: var(--s4) var(--s16); align-items: end; } .ed-top .help { display: flex; align-items: center; min-height: 36px; } .ed-undo { display: flex; gap: var(--s4); }
   .ed-rest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s8) var(--s16); padding-block: var(--s8); } .ed-rest p + button { margin: 0; } .ed-ask { display: grid; gap: var(--s8); } .said .primary { background: var(--on-glass); color: var(--on-yellow); } @media (hover: hover) { .said .primary:hover:not(:disabled) { background: #fff; } }

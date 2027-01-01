@@ -124,7 +124,7 @@ export function portName(name: string): string {
   return !b || a.toLowerCase().startsWith(b.toLowerCase()) ? `${a}, output` : `${a}, ${b}`
 }
 /** A button that opens a small panel beside it. The browser closes it on Escape or a press elsewhere, and gives the focus back. */
-export function Pop({ label, text, icon, wide, onOpen, children }: { label: string; text?: string; icon?: ReactNode; wide?: boolean; /** Told just before it opens and once it is closed. */ onOpen?: (open: boolean) => void; children: ReactNode }) {
+export function Pop({ label, head = label, text, icon, wide, onOpen, children }: { label: string; /** What stands at its top, where the whole name would take two lines. */ head?: string; text?: string; icon?: ReactNode; wide?: boolean; /** Told just before it opens and once it is closed. */ onOpen?: (open: boolean) => void; children: ReactNode }) {
   const id = useId(), by = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null)
   return <>
     <button ref={by} type="button" className={text ? undefined : icon ? 'icon' : 'more'} aria-label={text ? undefined : label} title={label} popoverTarget={id}>{icon}{text}{!icon && <CaretDown size={14} weight="bold" />}</button>
@@ -137,6 +137,6 @@ export function Pop({ label, text, icon, wide, onOpen, children }: { label: stri
       // It grows out of its key.
       p.style.transformOrigin = `${b.left + b.width / 2 - left}px ${below ? '0' : '100%'}`
       p.style.top = `${below ? b.bottom + 6 : Math.max(8, b.top - 6 - p.offsetHeight)}px`
-    }}><div className="pop-top"><b>{label}</b><button type="button" className="icon" aria-label="Close" onClick={() => { box.current?.hidePopover(); by.current?.focus() }}><X size={20} /></button></div>{children}</div>
+    }}><div className="pop-top"><b>{head}</b><button type="button" className="icon" aria-label="Close" onClick={() => { box.current?.hidePopover(); by.current?.focus() }}><X size={20} /></button></div>{children}</div>
   </>
 }

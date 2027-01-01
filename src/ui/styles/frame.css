@@ -81,7 +81,7 @@
   /* Between tablet and desktop: what the hands do above, what the notes do below, the wheels beside both. Nothing stands in a row alone. */
   @media (min-width: 901px) and (max-width: 1199px) and (min-height: 721px) {
     /* With keys below it the bar stays one row: the two lists say what they are by what they show. */
-    .deck:has(.played) .deck-bar { flex-wrap: nowrap; justify-content: space-between; } /* Firefox makes a list as wide as its longest word. */ .deck:has(.played) .deck-notes .field select { max-width: 104px; } @media (max-width: 1100px) { .deck:has(.played) .deck-notes .field + .field select { max-width: 78px; } } .deck:has(.played) .deck-bar .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .deck:has(.played) .deck-bar { flex-wrap: nowrap; justify-content: space-between; } /* Firefox makes a list as wide as its longest word. */ @media (max-width: 1100px) { .deck:has(.played) .deck-notes .field + .field select { max-width: 78px; } } .deck:has(.played) .deck-bar .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .deck:not(:has(.played)) .deck-bar { display: grid; grid-template-columns: minmax(0, 1fr) 244px; align-items: center; } .deck:not(:has(.played)) :is(.deck-hands, .deck-notes) { grid-column: 1; display: flex; align-items: center; gap: var(--s8); } .deck:not(:has(.played)) .wheels { grid-area: 1 / 2 / 3; }
   }
   .wheels { display: flex; gap: var(--s12); margin-left: auto; flex: 1 1 200px; max-width: 244px; } .wheels .ctl { flex: 1 1 0; min-width: 0; white-space: nowrap; }

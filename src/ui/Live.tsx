@@ -144,7 +144,7 @@ export function Vary() {
     setSeed(next)
   }
   const go = (next: number) => { endGesture(); make(next, much, scope, 'vary'); endGesture(); say(`Variation ${next}`) }
-  return <Pop label="Make a variation of this sound" text="Vary">
+  return <Pop label="Make a variation of this sound" head="Vary this sound" text="Vary">
     <Field label="What may change">{(id) => <select id={id} value={scope} onChange={(e) => { setScope(e.target.value); if (live) make(seed, much, e.target.value, 'vary') }}><option value="">Everything</option>{GROUPS.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>}</Field>
     <Slide label="How far" value={much} min={0.05} max={1} step={0.05} text={`${Math.round(much * 100)}%`} def={0.3} onChange={(v) => { setMuch(v); if (live) make(seed, v, scope, 'vary') }} />
     <p className="help">Loudness and tuning stay as they are.{live ? ` This is number ${seed}.` : ''}</p>

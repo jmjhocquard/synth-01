@@ -87,7 +87,7 @@ function put(el: HTMLElement) {
       const under = new Set<Element>()
       for (let i = 0; i <= 8; i++) for (let k = 0; k <= 3; k++) { const hit = document.elementFromPoint(x + (w * i) / 8, y + (h * k) / 3)?.closest(BUSY); if (hit) under.add(hit) }
       // The keys are played while a message shows.
-      const cost = under.size + ([...under].some((e) => e.closest('.keys, .pads')) ? 20 : 0)
+      const cost = under.size + ([...under].some((e) => e.closest('.keys, .pads, .lesson')) ? 20 : 0)
       if (cost < best.cost) best = { x, y, cost }
     }
     Object.assign(el.style, { visibility: '', left: `${best.x}px`, top: `${best.y}px`, right: 'auto', bottom: 'auto', margin: '0', width: `${w}px` })

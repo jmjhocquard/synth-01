@@ -53,6 +53,9 @@ test('playing notes with the letters does not count as working with keys', async
   expect(await page.evaluate(() => document.documentElement.dataset.by)).toBe('keys')
 })
 
+/** Without `overlay` (Firefox 162) a closed panel leaves the top layer at once: it is gone in the same frame instead of fading. */
+const fades = (page: Page) => page.evaluate(() => CSS.supports('overlay', 'auto'))
+
 test('a small panel grows out of its key, and turns round where it is when it is opened again', async ({ page }) => {
   await open(page)
   await click(page, 'Shape')
@@ -61,6 +64,13 @@ test('a small panel grows out of its key, and turns round where it is when it is
   await expect(pop).toBeVisible()
   const k = (await key.boundingBox())!, { x, at } = await pop.evaluate((e) => ({ x: (e as HTMLElement).offsetLeft, at: Number.parseFloat((e as HTMLElement).style.transformOrigin) }))
   expect(Math.abs(x + at - (k.x + k.width / 2))).toBeLessThan(2)
+  if (!await fades(page)) {
+    await pop.evaluate((e) => (e as HTMLElement).hidePopover())
+    expect(await page.locator('.pop:popover-open').count()).toBe(0)
+    await key.click()
+    await expect(pop).toHaveCSS('opacity', '1')
+    return
+  }
   const turned = await pop.evaluate(async (e) => {
     const p = e as HTMLElement, frame = () => new Promise((r) => requestAnimationFrame(r)), show = () => Number(getComputedStyle(p).opacity)
     await Promise.all(p.getAnimations().map((a) => a.finished))
@@ -94,6 +104,8 @@ test('the drawer keeps its columns while it goes, and another view is there at o
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page)
   await click(page, 'Menu')
+  if (!await fades(page)) expect(await page.locator('.menu').evaluate((e) => { (e as HTMLElement).hidePopover(); return getComputedStyle(e).display })).toBe('none')
+  else {
   const places = await page.locator('.menu').evaluate(async (e) => {
     const m = e as HTMLElement, at = () => [...m.querySelectorAll('section')].map((s) => [s.offsetLeft, s.offsetTop].join())
     await Promise.all(m.getAnimations().map((a) => a.finished))
@@ -106,6 +118,7 @@ test('the drawer keeps its columns while it goes, and another view is there at o
     return { before, during }
   })
   expect(places.during).toEqual(places.before)
+  }
   await click(page, 'Shape')
   expect(await page.locator('.shape').evaluate((e) => getComputedStyle(e).opacity)).toBe('1')
   expect(await moves(page, '.panel *:not(button):not(input)')).toEqual([])
