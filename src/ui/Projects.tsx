@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { DEMOS, DEMO_LICENCE, songFacts, starter } from '../content/demos.ts'
 import { TEMPLATES } from '../content/templates.ts'
+import { sizeText } from '../audio/plan.ts'
 import { A4, type Project, parseProject } from '../project/schema.ts'
 import { FileProblem } from '../files/problem.ts'
 import { backupFile } from '../state/backup.ts'
@@ -12,10 +13,10 @@ import { edit, endGesture, notify, openProject, say, state, useStore } from '../
 import { ProjectPicture, SongPicture } from './Drawing.tsx'
 import { refuse } from './library.ts'
 import { away } from './Menu.tsx'
-import { Count, Field, Import } from './parts.tsx'
+import { Act, Count, Field, Import } from './parts.tsx'
 import { busy, openWith, reason, stopped } from './samples/import.ts'
 import { openDialog, refocus } from './ui.ts'
-import { ClockCounterClockwise, Copy, DownloadSimple, Plus, Trash } from './signs.tsx'
+import { ArrowCounterClockwise, ClockCounterClockwise, Copy, DownloadSimple, FilePlus, FolderOpen, Plus, Trash } from './signs.tsx'
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 /** Leaves the open project once it is safe, then closes the library. */
@@ -80,38 +81,43 @@ export function Projects() {
   const all = [...(rows ?? []).map((r) => ({ r, d: undefined as ProjectRow | undefined })), ...[...bin.values()].filter((d) => !rows?.some((r) => r.id === d.id)).map((d) => ({ r: d, d }))].sort((a, b) => b.r.updated - a.r.updated)
   return <div className="desk">
     <section className="this-one" aria-label="The open project">
-      <OpenPicture />
-      <Field label="Name">{(x) => <input id={x} value={name} maxLength={80} onChange={(e) => edit('name', (p) => ({ ...p, name: e.target.value }))} onBlur={endGesture} />}</Field>
+      <div className="open-glass glass"><OpenPicture /><input className="open-name" aria-label="Name" value={name} maxLength={80} placeholder="Untitled" onChange={(e) => edit('name', (p) => ({ ...p, name: e.target.value }))} onBlur={endGesture} /></div>
+      <Field label="Notes">{(x) => <textarea id={x} rows={3} value={notes} maxLength={2000} placeholder="Whatever you want to remember about it" onChange={(e) => edit('notes', (p) => ({ ...p, notes: e.target.value }))} onBlur={endGesture} />}</Field>
       <Tuning />
-      <Field label="Notes">{(x) => <textarea id={x} rows={3} value={notes} maxLength={2000} onChange={(e) => edit('notes', (p) => ({ ...p, notes: e.target.value }))} onBlur={endGesture} />}</Field>
-      <button type="button" onClick={() => void saveCopy().then((ok) => (ok ? refresh() : undefined))}><Copy size={18} />Save a copy</button>
+      <Act icon={<Copy size={18} />} onClick={() => void saveCopy().then((ok) => (ok ? refresh() : undefined))}>Save a copy</Act>
     </section>
     <section className="stock" aria-label="Kept projects">
-      <div className="stock-top"><h3>On this device</h3>
-        <button type="button" onClick={() => void openNew(starter)}>New project</button>
-        <Import label="Open a project or MIDI file" accept=".json,application/json,.zip,application/zip,.mid,.midi,audio/midi" onFile={(f) => void openWith(f).then(() => openDialog(null))} /></div>
-      {rows && all.length ? <ul className="lines kept-projects" ref={list} tabIndex={-1} aria-label="Projects on this device">{all.map(({ r, d }, i) => d ? <li key={r.id} className="gone"><span><b>{r.name || 'Untitled'}</b> deleted. It can come back until you close this page.</span><button type="button" className="back" aria-label={`Bring back ${r.name}`} onClick={() => void back(d, i)}>Bring it back</button></li> : <li key={r.id} className={r.id === id ? 'on graphite' : undefined}>
+      <div className="acts">
+        <Act icon={<FilePlus size={20} />} onClick={() => void openNew(starter)}>New project</Act>
+        <Import label="Open a project or MIDI file" icon={<FolderOpen size={20} />} accept=".json,application/json,.zip,application/zip,.mid,.midi,audio/midi" onFile={(f) => void openWith(f).then(() => openDialog(null))} /></div>
+      <h3>On this device</h3>
+      {rows && all.length ? <ul className="lines kept-projects" ref={list} tabIndex={-1} aria-label="Projects on this device">{all.map(({ r, d }, i) => d ? <li key={r.id} className="gone"><span><b>{r.name || 'Untitled'}</b> deleted. It can come back until you close this page.</span><Act className="back" icon={<ArrowCounterClockwise size={18} />} aria-label={`Bring back ${r.name}`} onClick={() => void back(d, i)}>Bring it back</Act></li> : <li key={r.id} className={r.id === id ? 'on' : undefined}>
         <button type="button" className="line" aria-pressed={r.id === id} onClick={() => void leave(async () => {
           try { const p = await openStored(r.id); if (p) openProject(p, r.id) } catch (e) { notify('error', e instanceof Error ? e.message : 'That project could not be opened.') }
         })}><Glance row={r} /></button>
         <button type="button" className="icon" aria-label={`Duplicate ${r.name}`} title="Duplicate" onClick={() => void duplicateProject(r.id).then(async (n) => { await refresh(); if (n) say(`${n} added`) }, refuse)}><Copy size={18} /></button>
         {old.has(r.id) && <button type="button" className="icon" aria-label={`Earlier versions of ${r.name}`} title="Earlier versions" aria-expanded={shown === r.id} onClick={() => setShown(shown === r.id ? '' : r.id)}><ClockCounterClockwise size={18} /></button>}
         {r.id !== id && <button type="button" className="icon" aria-label={`Delete ${r.name}`} title="Delete" onClick={() => void remove(r, i)}><Trash size={18} /></button>}
-        {shown === r.id && <ul className="earlier" aria-label={`Earlier versions of ${r.name}`}>{[...(old.get(r.id) ?? [])].reverse().map((v) => <li key={v.at}><span>{when(v.at)}<small>{about(v.data)}</small></span><button type="button" aria-label={`Open the version of ${when(v.at)}`} onClick={() => void open(v, r)}>Open</button></li>)}</ul>}
-      </li>)}</ul> : <p className="none-kept" role="status">{rows ? 'Projects save themselves here as you work.' : 'Reading your projects'}</p>}
-      <p className="help">Everything stays in this browser. Clearing site data removes it, so export anything you want to keep. The file of a project brings its recordings along.</p>
-      <div className="backup"><div><h3>Everything in one file</h3>
-        <p className="help">All projects, your own sounds and all samples. To bring them back, here or on another device, open the file with the button above. It adds what is missing and replaces nothing.</p></div>
-        <button type="button" onClick={() => void backup()}><DownloadSimple size={18} />Save a backup</button></div>
+        {shown === r.id && <ul className="earlier" aria-label={`Earlier versions of ${r.name}`}>{[...(old.get(r.id) ?? [])].reverse().map((v) => <li key={v.at}><span>{when(v.at)}<small>{about(v.data)}</small></span><button type="button" className="word-key" aria-label={`Open the version of ${when(v.at)}`} onClick={() => void open(v, r)}>Open</button></li>)}</ul>}
+      </li>)}</ul> : <p className="none-kept" role="status">{rows ? 'Projects save themselves here as you work. New project, above, makes the first one.' : 'Reading your projects'}</p>}
+      <div className="backup"><Act icon={<DownloadSimple size={20} />} onClick={() => void backup()}>Save a backup</Act><Room rows={rows} />
+        <p className="help">Everything stays in this browser, and clearing site data removes it. A backup is one file with all projects, your own sounds and all samples. Open it here or on another device, as you open a project: it adds what is missing and replaces nothing.</p></div>
     </section>
   </div>
+}
+/** How much of this device the instrument takes for projects, sounds and recordings. */
+function Room({ rows }: { rows: unknown }) {
+  const [used, setUsed] = useState(0)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what is kept changes with the list
+  useEffect(() => { let here = true; void navigator.storage?.estimate?.().then((e) => { if (here) setUsed(e.usage ?? 0) }, () => {}); return () => { here = false } }, [rows])
+  return used > 0 ? <p className="room">{sizeText(used)} used on this device</p> : null
 }
 /** What the project is tuned to. 440 is the same as saying nothing, so that a project nobody tuned stays as it was written. */
 function Tuning() {
   const a4 = useStore((s) => s.project.a4 ?? 440)
-  return <div className="tuned" title="The pitch of the A above middle C. Synthesizers and recordings follow it; drums and slices with a key of their own stay as they are."><Count label="Tuning of A4, Hz" value={a4} min={A4[0]} max={A4[1]} step={0.1} onLeave={endGesture}
+  return <div className="tuned" title="The pitch of the A above middle C. Synthesizers and recordings follow it; drums and slices with a key of their own stay as they are."><Count row label="Tuning of A4, Hz" value={a4} min={A4[0]} max={A4[1]} step={0.1} onLeave={endGesture}
     onChange={(v) => edit('a4', ({ a4: _, ...p }) => (v === 440 ? p : { ...p, a4: Math.round(v * 10) / 10 }))} />
-    {a4 !== 440 && <button type="button" className="small" onClick={() => { endGesture(); edit('', ({ a4: _, ...p }) => p) }}>440</button>}</div>
+    {a4 !== 440 && <button type="button" className="word-key" title="Back to 440" onClick={() => { endGesture(); edit('', ({ a4: _, ...p }) => p) }}>440</button>}</div>
 }
 /** A day and a time, short. */
 const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })

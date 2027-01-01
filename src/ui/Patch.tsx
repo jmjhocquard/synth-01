@@ -69,12 +69,12 @@ function Port({ p, dir, onDrag }: { p: PortDef; dir: 'in' | 'out'; onDrag?: (e: 
   const pending = useStore((s) => s.pending), cables = useCables(), cable = dir === 'in' ? cables.find((c) => c.to === p.id) : undefined
   const verdict = useMemo(() => (dir === 'in' && pending ? checkConnection(pending, p.id, cables) : null), [dir, pending, p.id, cables])
   const fed = cable ? `from ${portName(outputById.get(cable.from)!.name)}` : p.normal ? `built in, from ${portName(outputById.get(p.normal)!.name)}` : 'free'
-  return <button type="button" className={`port ${dir} sig-${p.type}${pending === p.id ? ' held' : ''}${verdict ? (verdict.ok ? ' fits' : ' no') : ''}${cable ? ' wired' : ''}`} data-port={`${dir}:${p.id}`}
+  return <button type="button" className={`port ${dir} sig-${p.type}${pending === p.id ? ' held' : ''}${verdict ? (verdict.ok ? ' fits' : ' no') : ''}${(dir === 'in' ? cable : cables.some((c) => c.from === p.id)) ? ' wired' : ''}`} data-port={`${dir}:${p.id}`}
     title={verdict && !verdict.ok ? verdict.reason : undefined} aria-pressed={dir === 'out' ? pending === p.id : undefined} aria-label={`${spoken(p)}, ${dir === 'out' ? 'take a cable from here' : fed}`}
     onPointerDown={dir === 'out' ? (e) => onDrag?.(e, p.id) : undefined} onClick={() => touchJack(dir, p.id)}><i /><span>{tiny(p)}</span></button>
 }
-/** How small the diagram is drawn before it scrolls instead. */
-const LEAST = 0.78
+/** How small the diagram is drawn so that the whole of it is seen, and how small where it scrolls all the same. */
+const WHOLE = 0.74, LEAST = 0.78
 /** The whole patch as a flow diagram. Built-in connections are thin lines; cables are thick, coloured, and brighten with the signal in them. */
 export function Diagram() {
   const cables = useCables(), pending = useStore((s) => s.pending), chosen = useStore((s) => s.cable), module = useStore((s) => s.module), focus = useStore((s) => s.focus)
@@ -88,13 +88,13 @@ export function Diagram() {
       const main = document.getElementById('main')!, r = wrap.getBoundingClientRect()
       // On a small screen the page scrolls and the frame is as high as what is in it, so the room is what the page leaves below its top.
       const room = narrow ? Math.max(180, main.clientHeight - (r.top - main.getBoundingClientRect().top + main.scrollTop)) : wrap.clientHeight
-      // On a wide page it shrinks a little before it is cut; names stay readable down to four fifths.
-      const own = el.offsetWidth, by = fit ? Math.min(1, wrap.clientWidth / own, room / el.offsetHeight) : narrow ? 1 : Math.max(LEAST, Math.min(1, wrap.clientWidth / own))
+      // On a wide page it shrinks a little, to the width and to the height of its room, if that shows the whole. In a room too small for that, only to the width.
+      const own = el.offsetWidth, all = Math.min(1, wrap.clientWidth / own, room / el.offsetHeight), by = fit ? all : narrow ? 1 : all >= WHOLE ? all : Math.max(LEAST, Math.min(1, wrap.clientWidth / own)), broad = fit ? Math.floor(wrap.clientWidth / by) : Math.max(own, Math.floor(wrap.clientWidth / by))
       scale.current = by
       // Where the height decides, the modules spread over the whole width.
-      if (fit || by < 1) el.style.width = `${fit ? Math.floor(wrap.clientWidth / by) : own}px`
+      if (fit || by < 1) el.style.width = `${broad}px`
       // What shrinking leaves free is not scrolled through.
-      el.style.marginRight = !fit && by < 1 ? `${Math.floor(own * (by - 1))}px` : ''
+      el.style.marginRight = !fit && by < 1 ? `${Math.floor(broad * (by - 1))}px` : ''
       el.style.minHeight = !fit && by < 1 ? `${100 / by}%` : ''
       el.style.transform = fit || by < 1 ? `scale(${by})` : ''
       el.style.marginBottom = !fit && by < 1 ? `${Math.floor(el.offsetHeight * (by - 1))}px` : ''
@@ -201,7 +201,7 @@ export function Diagram() {
       </div> })}</div>)}
       {/* Your own cables lie over the modules, as they do on the instrument, so that each can be followed from end to end. Pressing goes through them. */}
       <svg className="wires over" aria-hidden="true">
-        {cables.map((c) => { const a = spots.get(`out:${c.from}`), b = spots.get(`in:${c.to}`), d = a && b && bow(a, b); return d && <g key={`${focus}${c.id}`} className={chosen === c.id ? 'wire on' : 'wire'}><path className="seen" d={d} data-out={OUTPUTS.findIndex((o) => o.id === c.from)} style={{ stroke: cableColor(c), strokeWidth: 2 + Math.abs(c.amount) * 3 }} /></g> })}
+        {cables.map((c) => { const a = spots.get(`out:${c.from}`), b = spots.get(`in:${c.to}`), d = a && b && bow(a, b); return d && <g key={`${focus}${c.id}`} className={chosen === c.id ? 'wire on' : 'wire'}><path className="cast" d={d} style={{ strokeWidth: 3 + Math.abs(c.amount) * 3 }} /><path className="seen" d={d} data-out={OUTPUTS.findIndex((o) => o.id === c.from)} style={{ stroke: cableColor(c), strokeWidth: 3 + Math.abs(c.amount) * 3 }} /><path className="sheen" d={d} /></g> })}
         <path ref={ghost} className="ghost" />
       </svg>
     </div>
@@ -228,8 +228,8 @@ export function PatchHead() {
       {!(narrow && pending) && <div className="bar"><h2>Cables</h2>{narrow && <p>{fit && diagram ? 'Press a module to go to it.' : slim ? 'Tap output, then input.' : 'Press an output, then an input.'}</p>}
         {(narrow || wide || fit) && diagram && <button type="button" className="icon" aria-pressed={fit} aria-label="Fit all" title="The whole patch at once" onClick={() => setUi({ fit: !fit })}><CornersOut size={20} /></button>}
         <div className="seg" role="group" aria-label="Show the patch as"><button type="button" aria-pressed={diagram} onClick={() => setUi({ diagram: true })}>Diagram</button><button type="button" aria-pressed={!diagram} onClick={() => setUi({ diagram: false })}>Panel</button></div>
-        {narrow && <Pop label="How cables work" icon={<Question size={20} />}><p className="help">{diagram ? `${HOW} Press a cable to change or remove it. Slide the diagram sideways to see the rest of it, or press Fit all to see the whole.` : HOW_PANEL}</p></Pop>}</div>}
-      {narrow ? null : pending ? <p className="help">{HOLDING(pending)} Press the output again, or Escape, to put it down.</p> : <p className="help">{fit && diagram ? 'The whole patch at once. Press a module to go to it and work on its jacks.' : `${diagram ? HOW : HOW_PANEL} The bin in the list takes it out.`}</p>}
+        <Pop label="How cables work" icon={<Question size={20} />}><p className="help">{diagram ? `${HOW} Press a cable to change or remove it. Slide the diagram sideways to see the rest of it, or press Fit all to see the whole.` : HOW_PANEL}</p></Pop></div>}
+      {!narrow && <p className="help" role="status">{pending ? `${HOLDING(pending)} Press the output again, or Escape, to put it down.` : fit && diagram ? 'Press a module to go to it.' : 'Press an output, then an input.'}</p>}
   </div>
 }
 /** The cable being made, and every cable with its amount. */
@@ -240,7 +240,7 @@ export function PatchList() {
   return (
     <section className="side" aria-label="Patch cables">
       {!narrow && <PatchHead />}
-      <div className="add">
+      <Pop label="Connect from a list" text="From a list"><div className="add">
         <Field label="From output">{(id) => (
           <select id={id} value={pending ?? ''} onChange={(e) => setState({ pending: e.target.value || null })}>
             <option value="">Choose an output</option>{OUTPUTS.map((o) => <option key={o.id} value={o.id}>{portName(o.name)}</option>)}
@@ -250,7 +250,7 @@ export function PatchList() {
             <option value="">{pending ? 'Choose an input' : 'Output first'}</option>{targets.map((o) => <option key={o.id} value={o.id}>{portName(o.name)}</option>)}
           </select>)}</Field>
         <button type="button" aria-disabled={!pending || !targets.some((t) => t.id === to)} onClick={() => { if (!pending || !targets.some((t) => t.id === to)) return say('Choose an output and an input first'); plug(pending, to); setTo('') }}>Connect</button>
-      </div>
+      </div></Pop>
       <h3>{cables.length === 0 ? 'No cables' : `${cables.length} ${cables.length === 1 ? 'cable' : 'cables'}`}</h3>
       <ul className="cables" ref={list} tabIndex={-1} aria-label="Cables">{cables.map((c, i) => {
         const a = portName(outputById.get(c.from)!.name), b = portName(inputById.get(c.to)!.name)
@@ -258,10 +258,10 @@ export function PatchList() {
           <div className="cable-top"><i style={{ background: cableColor(c) }} /><span>{a}<br />to {b}</span>
             <button type="button" className="icon" aria-label={`Remove cable from ${a} to ${b}`} onClick={() => { unplug(c.id); refocus(list.current, '.cable-top button', i) }}><Trash size={18} /></button></div>
           <Slide label="Amount" value={c.amount} min={-1} max={1} step={0.01} text={`${Math.round(c.amount * 100)}%`} def={1} onChange={(amount) => setCable(c.id, { amount })} />
-          <Field label="Colour">{(id) => <select id={id} value={c.color === BY_SIGNAL ? BY_SIGNAL : c.color % 6} onChange={(e) => setCable(c.id, { color: Number(e.target.value) })}><option value={BY_SIGNAL}>As its signal</option>{CABLE_NAMES.map((n, k) => <option key={n} value={k}>{n}</option>)}</select>}</Field>
+          <Field label="Colour">{(id) => <select id={id} value={c.color === BY_SIGNAL ? BY_SIGNAL : c.color % 6} onChange={(e) => setCable(c.id, { color: Number(e.target.value) })}><option value={BY_SIGNAL}>By signal</option>{CABLE_NAMES.map((n, k) => <option key={n} value={k}>{n}</option>)}</select>}</Field>
         </li>
       })}</ul>
-      {cables.length > 0 && <button type="button" onClick={() => { editPart('', (p) => ({ ...p, cables: [] })); setState({ cable: null, announce: aloud('All cables removed') }); refocus(list.current, '.cable-top button', 0) }}>Remove all cables</button>}
+      {cables.length > 0 && <button type="button" className="word-key" onClick={() => { editPart('', (p) => ({ ...p, cables: [] })); setState({ cable: null, announce: aloud('All cables removed') }); refocus(list.current, '.cable-top button', 0) }}>Remove all cables</button>}
     </section>
   )
 }

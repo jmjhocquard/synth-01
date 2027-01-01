@@ -7,9 +7,9 @@ import { LEAST } from '../../sampling/zone.ts'
 import { stopPreview } from '../../state/engine.ts'
 import { roomLeft } from '../../state/sampling.ts'
 import { notify, say, state, useStore } from '../../state/store.ts'
-import { Field, Slide } from '../parts.tsx'
+import { Field } from '../parts.tsx'
 import { remake, used } from './act.ts'
-import type { At } from './panels.tsx'
+import { type At, Turned } from './panels.tsx'
 import { inBars } from './Slices.tsx'
 
 /** Lengths to stretch to, in sixteenths. */
@@ -49,23 +49,25 @@ export function ChangePanel({ slot, s, z, x, sel, setSel }: At) {
   const full = () => (busy ? undefined : peakOf(x.data, from, to) < 1e-4 ? notify('info', 'There is only silence in this stretch, so there is nothing to make louder.') : void run('Full level', 'full level', all, () => normalised(x.data, from, to)!))
   const fits = LENGTHS.filter((n) => ratio(n) >= FASTEST && ratio(n) <= SLOWEST), guess = guessSteps(seconds, tempo), noFade = several ? 'Only for a recording that a single zone plays' : z.fadeIn || z.fadeOut ? '' : 'Set the fades under Sound first'
   return <div className="ed-cols">
-    <p className="help">Each of these makes a new recording and plays it here in place of the first, which stays in the library.{several ? ` All ${same.length} zones of this recording go along, except when you cut one out.` : ''}</p>
-    <div className="row">
-      <button type="button" aria-disabled={wait} disabled={whole || b - a < LEAST} title={whole ? 'All of the recording plays already' : undefined} onClick={() => void run('Cut out', 'cut', new Set([z.id]), () => cutOut(x.data, a, b))}>{sel ? 'Cut out the selection' : 'Cut out the stretch'}</button>
-      <button type="button" aria-disabled={wait} onClick={full}>Bring to full level</button>
-      <button type="button" aria-disabled={wait} onClick={() => void run('Reverse', 'reversed', all, () => reversed(x.data, from, to))}>Reverse</button>
-      <button type="button" aria-disabled={wait} disabled={!!noFade} title={noFade || undefined} onClick={() => void run('Fades', 'faded', all, () => faded(x.data, from, to, (z.reverse ? z.fadeOut : z.fadeIn) * x.rate, (z.reverse ? z.fadeIn : z.fadeOut) * x.rate))}>Write the fades into it</button>
+    <div className="ed-make">
+      <h3>A new recording</h3>
+      <div className="ed-does">
+        <button type="button" className="word-key" aria-disabled={wait} disabled={whole || b - a < LEAST} title={whole ? 'All of the recording plays already' : undefined} onClick={() => void run('Cut out', 'cut', new Set([z.id]), () => cutOut(x.data, a, b))}>{sel ? 'Cut out the selection' : 'Cut out the stretch'}</button>
+        <button type="button" className="word-key" aria-disabled={wait} onClick={full}>Bring to full level</button>
+        <button type="button" className="word-key" aria-disabled={wait} onClick={() => void run('Reverse', 'reversed', all, () => reversed(x.data, from, to))}>Reverse</button>
+        <button type="button" className="word-key" aria-disabled={wait} disabled={!!noFade} title={noFade || undefined} onClick={() => void run('Fades', 'faded', all, () => faded(x.data, from, to, (z.reverse ? z.fadeOut : z.fadeIn) * x.rate, (z.reverse ? z.fadeIn : z.fadeOut) * x.rate))}>Write the fades into it</button>
+      </div>
+      <p className="help">It plays here in place of the first, which stays in the library.{several ? ` All ${same.length} zones of this recording go along, except when you cut one out.` : ''}</p>
     </div>
     <div className="ed-part">
       <h3>Longer or shorter, at the same pitch</h3>
-      <div className="ed-cols">
-        <Slide label="Length" value={percent} min={FASTEST * 100} max={SLOWEST * 100} step={1} def={100} text={`${round(percent)}%, ${((seconds * percent) / 100).toFixed(2)} s`} onChange={setPercent} />
-        <Field label={`To last, at ${tempo} beats a minute`}>{(id) => <select id={id} value={fits.find((n) => Math.abs(ratio(n) * 100 - percent) < 0.01) ?? ''} onChange={(e) => setPercent(e.target.value ? ratio(Number(e.target.value)) * 100 : 100)}><option value="">As the slider says</option>{fits.map((n) => <option key={n} value={n}>{spoken(n)}{n === guess ? ', the nearest' : ''}</option>)}</select>}</Field>
+      <div className="ed-long">
+        <Turned label="Length" value={percent} min={FASTEST * 100} max={SLOWEST * 100} step={1} def={100} text={`${round(percent)}%, ${((seconds * percent) / 100).toFixed(2)} s`} onChange={setPercent} />
+        <div><Field label={`To last, at ${tempo} beats a minute`}>{(id) => <select id={id} value={fits.find((n) => Math.abs(ratio(n) * 100 - percent) < 0.01) ?? ''} onChange={(e) => setPercent(e.target.value ? ratio(Number(e.target.value)) * 100 : 100)}><option value="">As the knob says</option>{fits.map((n) => <option key={n} value={n}>{spoken(n)}{n === guess ? ', the nearest' : ''}</option>)}</select>}</Field>
+          <p className="help">{far ? `Only up to ${LONGEST_STRETCH / 60} minutes can be stretched. Move Start and End closer together first.` : 'Best for drums, chords and single tones. A fast vibrato gets flatter, and soft beginnings blur a little.'}</p></div>
       </div>
-      <p className="help">{far ? `Only up to ${LONGEST_STRETCH / 60} minutes can be stretched. Move Start and End closer together first.` : 'Best for drums, chords and single tones. A fast vibrato gets flatter, and soft beginnings blur a little.'}</p>
       {/* One button for both, so that the focus stays where it is. */}
-      <div className="row"><button type="button" className={stretching ? '' : 'primary'} aria-disabled={!!busy && !stretching || undefined} disabled={!busy && (Math.abs(percent - 100) < 0.01 || far)} onClick={() => (stretching ? stop.current?.abort() : busy ? undefined : slow())}>{stretching ? 'Cancel' : 'Stretch it'}</button>
-        {stretching && <><progress value={busy.f} aria-label="Stretching" /><span>{Math.round(busy.f * 100)}%</span></>}</div>
+      <div className="ed-act">{stretching && <><progress value={busy.f} aria-label="Stretching" /><span>{Math.round(busy.f * 100)}%</span></>}<button type="button" className={stretching ? '' : 'primary'} aria-disabled={!!busy && !stretching || undefined} disabled={!busy && (Math.abs(percent - 100) < 0.01 || far)} onClick={() => (stretching ? stop.current?.abort() : busy ? undefined : slow())}>{stretching ? 'Cancel' : 'Stretch it'}</button></div>
     </div>
   </div>
 }

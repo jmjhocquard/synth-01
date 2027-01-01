@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { clearLog, log, useMidi } from '../../input/midi/state.ts'
-import { Trash } from '../signs.tsx'
+import { Act } from '../parts.tsx'
+import { Pause, Play, Trash } from '../signs.tsx'
 import { type Kind, said } from './said.ts'
 
 const KINDS = { all: 'All', notes: 'Notes', controls: 'Controls', other: 'Other' } as const
@@ -19,7 +20,7 @@ export function Monitor() {
     <div className="midi-tools">
       <div className="seg" role="group" aria-label="Show">{(Object.keys(KINDS) as (keyof typeof KINDS)[]).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{KINDS[k]}</button>)}</div>
       {inputs.length > 1 && <select aria-label="Messages from" value={only} onChange={(e) => setFrom(e.target.value)}><option value="">All devices</option>{inputs.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>}
-      <button type="button" aria-pressed={held} onClick={() => setHeld(!held)}>{held ? 'Go on' : 'Pause'}</button><button type="button" onClick={() => { clearLog(); setKept([]) }}><Trash size={17} />Clear</button>
+      <Act icon={held ? <Play size={18} /> : <Pause size={18} />} onClick={() => setHeld(!held)}>{held ? 'Go on' : 'Pause'}</Act><Act icon={<Trash size={18} />} onClick={() => { clearLog(); setKept([]) }}>Clear</Act>
     </div>
     {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard has to reach it */}
     <div className="midi-log glass" role="region" aria-label="Messages, newest first" tabIndex={0}><table><thead><tr><th scope="col">Time</th><th scope="col">Device</th><th scope="col">Ch</th><th scope="col">What</th><th scope="col">Value</th><th scope="col">Data</th></tr></thead>

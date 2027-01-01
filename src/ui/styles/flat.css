@@ -1,13 +1,20 @@
 /* The drawing that stands in for the 3D view. Its print comes from the plan of the instrument; here is only how it lies on the page. */
 @layer surfaces {
-  .flat-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--s8); padding: var(--s12) var(--s16) var(--s8); overflow: auto; container-type: size; } .flat-scroll { flex: none; overflow-x: auto; }
-  .flat-note { padding: var(--s8) var(--s12); border: 1px solid var(--line); border-radius: var(--r); background: var(--plate); } .flat-note button { margin-left: var(--s8); }
-  .flat { position: relative; width: 100%; min-width: 760px; max-width: clamp(760px, (100cqh - 194px) * 2.35, 1700px); margin-inline: auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .flat svg { display: block; width: 100%; }
+  .flat-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--s12); padding: var(--s8); overflow: auto; container-type: size; } .flat-scroll { flex: none; margin-block: auto; }
+  /* One line of text on the plate, and a word to act on. */
+  .flat-note { display: flex; align-items: center; justify-content: space-between; gap: var(--s4) var(--s16); font-size: 14px; line-height: 1.35; color: var(--ink-2); } .flat-note button { flex: none; }
+  @media (max-width: 1120px) { .case:has(.by-side) .who .flat-note > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  .who .flat-note { flex: 1; min-width: 0; max-width: 760px; margin: 0 0 0 auto; justify-content: end; text-align: right; font-size: 13px; }
+  .flat { position: relative; width: 100%; max-width: clamp(480px, (100cqh - 24px) * 2.346, 2300px); margin-inline: auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; border-radius: 4px; background: var(--grain), var(--lamp), var(--plate); box-shadow: 0 0 0 1px #00000099, 0 2px 0 1px var(--shade), 0 5px 7px 1px var(--cast); } .flat svg { display: block; width: 100%; } .flat-wrap:has(> .flat-note) .flat { max-width: clamp(480px, (100cqh - 76px) * 2.346, 2300px); }
+  .fp-shell { fill: color-mix(in srgb, var(--shell) 88%, transparent); } .fp-under { stroke: var(--under); } .fp-lip { stroke: var(--lip); }
   .fp-tip { position: absolute; z-index: 2; translate: -50% -100%; margin: 0; padding: var(--s4) var(--s8); border-radius: 4px; background: var(--glass); color: var(--on-glass); font-size: 14px; line-height: 1.2; white-space: nowrap; pointer-events: none; }
   .fp-screen { position: absolute; border-radius: 2px; pointer-events: none; } .fp-screen canvas { display: block; width: 100%; height: 100%; }
   .fp-ctl { cursor: pointer; touch-action: none; } .fp-t { text-anchor: middle; pointer-events: none; }
-  /* A low window shows the drawing whole above its keys, with one line for the note. */
-  @container (max-height: 490px) { .flat { min-width: 520px; max-width: clamp(520px, (100cqh - 158px) * 2.35, 1700px); } .flat-note { padding: var(--s2) var(--s8); font-size: 14px; } .flat-note button { min-height: 28px; font-size: 14px; } }
-  @media (min-width: 901px) and (min-height: 481px) { .flat-wrap:has(> .flat-note) .flat { min-width: 480px; max-width: clamp(480px, (100cqh - 192px) * 2.35, 1700px); } .flat-note { display: flex; align-items: center; justify-content: space-between; gap: var(--s12); padding-block: var(--s4); font-size: 14px; } }
-  @media (max-width: 900px), (max-height: 480px) { .flat-wrap { padding: var(--s12); } }
+}
+@layer adapt {
+  /* A small screen gives the drawing its whole height, and the rest of its width lies to the side. */
+  @media (max-width: 900px), (max-height: 480px) {
+    .flat-scroll { overflow-x: auto; }
+    .flat-wrap .flat, .flat-wrap:has(> .flat-note) .flat { width: clamp(760px, (100cqh - 190px) * 2.346, 1400px); max-width: none; margin: 0; } .flat-note button { min-height: 44px; }
+  }
 }

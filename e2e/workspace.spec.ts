@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, heard, openFlat, tab, test, turnOn, view } from './app.ts'
+import { cap, expect, heard, instruments, lookInside, notes, openFlat, openSounds, ready3d, station, tab, test, turnOn, view } from './app.ts'
 
 const panel = (page: Page, id: string) => page.locator(`.panel.p-${id}`)
 /** Panels that were moved have arrived. */
@@ -12,7 +12,9 @@ const act = async (page: Page, name: string, what: string) => {
   await page.locator(':popover-open').getByRole('button', { name: what, exact: true }).click()
   await expect(page.locator(':popover-open')).toHaveCount(0)
 }
-const arrange = async (page: Page) => { await panels(page).click(); await page.getByLabel('Show a bar on every panel').check(); await page.keyboard.press('Escape') }
+/** Panels stand at the bench. Arranged like Play, they are the instrument, its display and the sounds. */
+const bench = async (page: Page) => { await view(page, 'Studio'); await panels(page).click(); await page.getByRole('group', { name: 'Arrange this view like' }).getByRole('button', { name: 'Play', exact: true }).click(); await page.keyboard.press('Escape'); await expect(panel(page, 'screen')).toBeVisible() }
+const arrange = async (page: Page) => { await bench(page); await panels(page).click(); await page.getByLabel('Show a bar on every panel').check(); await page.keyboard.press('Escape') }
 /** Every panel on the page is inside it, and none lies over another. */
 const tidy = async (page: Page) => { await arrived(page); return page.evaluate(() => {
   const w = document.querySelector('.work')!.getBoundingClientRect(), all = [...document.querySelectorAll<HTMLElement>('.panel:not([hidden], .floating)')].map((e) => ({ id: e.className, r: e.getBoundingClientRect() })), bad: string[] = []
@@ -25,6 +27,7 @@ const tidy = async (page: Page) => { await arrived(page); return page.evaluate((
 
 test('a line between panels is dragged, moved with the arrows, put back, and kept after a reload', async ({ page }) => {
   await openFlat(page)
+  await bench(page)
   const line = page.getByRole('separator', { name: 'Width of Instrument' }), was = await box(page, 'sounds'), at = (await line.boundingBox())!
   await page.mouse.move(at.x + 3, at.y + 200)
   await page.mouse.down()
@@ -37,12 +40,15 @@ test('a line between panels is dragged, moved with the arrows, put back, and kep
   expect(now.width).toBeLessThan(was.width + 130)
   await page.waitForTimeout(500)
   await page.reload()
+  await view(page, 'Studio')
   await expect.poll(async () => Math.round((await box(page, 'sounds')).width)).toBe(Math.round(now.width))
   await line.dblclick()
   await expect.poll(async () => Math.round((await box(page, 'sounds')).width)).toBe(Math.round(was.width))
 })
 test('a panel is closed, found again in Panels, folded, and the view goes back to how it was', async ({ page }) => {
   await openFlat(page)
+  await view(page, 'Studio')
+  const own = await box(page, 'shape')
   await arrange(page)
   const first = await box(page, 'stage')
   await act(page, 'Sounds', 'Close panel')
@@ -57,8 +63,12 @@ test('a panel is closed, found again in Panels, folded, and the view goes back t
   await act(page, 'Display and controls', 'Open')
   await expect(panel(page, 'screen')).toBeVisible()
   await panels(page).click()
+  await page.getByLabel('Show a bar on every panel').uncheck()
   await page.getByRole('button', { name: 'Reset this view' }).click()
   await page.keyboard.press('Escape')
+  await expect.poll(() => box(page, 'shape')).toEqual(own)
+  // And arranged like Play once more, every panel is where it was the first time.
+  await arrange(page)
   await expect.poll(() => box(page, 'stage')).toEqual(first)
   expect(await tidy(page)).toEqual([])
 })
@@ -107,16 +117,16 @@ test('panels move by dragging their bar, by the menu, and float inside the page'
 })
 test('one panel fills the page and Escape puts it back', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Sequence')
+  await view(page, 'Studio')
   // The page has to be laid out before it is measured.
   let was = await box(page, 'roll')
   await expect.poll(async () => { const now = await box(page, 'roll'), same = now.y === was.y && now.height === was.height; was = now; return same }, { intervals: [200] }).toBe(true)
-  await act(page, 'Piano roll', 'Fill the page')
+  await act(page, 'Roll', 'Fill the page')
   expect((await box(page, 'roll')).height).toBeGreaterThan(was.height + 150)
   await page.keyboard.press('Escape')
   await expect.poll(() => box(page, 'roll')).toEqual(was)
 })
-test('a layout of one’s own is saved, used in another view, renamed and deleted', async ({ page }) => {
+test('a layout of one’s own is saved, used again after another one, renamed and deleted', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Studio')
   await panels(page).click()
@@ -126,8 +136,10 @@ test('a layout of one’s own is saved, used in another view, renamed and delete
   await page.keyboard.press('Escape')
   await page.waitForTimeout(500)
   await page.reload()
-  await view(page, 'Shape')
+  await view(page, 'Studio')
   await panels(page).click()
+  await page.getByRole('button', { name: 'Reset this view' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Cables' })).toBeChecked()
   await page.getByRole('button', { name: 'My desk', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Sounds', exact: true })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: 'Cables' })).not.toBeChecked()
@@ -149,7 +161,8 @@ test('damaged layouts give way to the first ones, and every window size keeps al
   // Too small for Studio: the first view takes over, and nothing is lost on the way back.
   await page.setViewportSize({ width: 390, height: 800 })
   await expect(page.locator('.work')).toHaveCount(0)
-  await expect(page.locator('.screen')).toBeVisible()
+  await expect(station(page, 'Play')).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.play-place')).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
   await view(page, 'Studio')
   await expect(panel(page, 'mixer')).toBeVisible()
@@ -173,7 +186,7 @@ test('moving panels while recording neither stops it nor builds the instrument a
   await openFlat(page)
   await turnOn(page)
   await arrange(page)
-  await page.evaluate(() => { (document.querySelector('.p-stage') as HTMLElement).dataset.same = 'yes' })
+  await page.evaluate(() => { (document.querySelector('.stage') as HTMLElement).dataset.same = 'yes' })
   await page.getByRole('button', { name: 'Record notes', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Record notes', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.down('KeyA')
@@ -183,12 +196,12 @@ test('moving panels while recording neither stops it nor builds the instrument a
   await act(page, 'Instrument', 'Float over the page')
   await act(page, 'Instrument', 'Put back among the panels')
   await act(page, 'Sounds', 'Left')
-  await view(page, 'Sequence')
-  await view(page, 'Perform')
+  await view(page, 'Notes')
+  await view(page, 'Studio')
   await heard(page)
   await page.keyboard.up('KeyA')
   await expect(page.getByRole('button', { name: 'Record notes', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  expect(await page.evaluate(() => (document.querySelector('.p-stage') as HTMLElement).dataset.same)).toBe('yes')
+  expect(await page.evaluate(() => (document.querySelector('.stage') as HTMLElement).dataset.same)).toBe('yes')
 })
 test('the 3D scene, the sound engine and a take in progress live through every change of layout', async ({ page }) => {
   test.slow()
@@ -198,7 +211,7 @@ test('the 3D scene, the sound engine and a take in progress live through every c
     w.AudioContext = class extends Real { constructor(...a: ConstructorParameters<typeof AudioContext>) { super(...a); w.made++ } }
   })
   await page.goto('./')
-  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  await ready3d(page)
   // Without a graphics card the picture alone keeps a machine busy, so the sound may take a while to start.
   await page.getByRole('button', { name: 'Turn on sound' }).click()
   await expect(page.locator('.mute').first()).toHaveAttribute('data-sound', 'running', { timeout: 40000 })
@@ -212,36 +225,36 @@ test('the 3D scene, the sound engine and a take in progress live through every c
   await act(page, 'Instrument', 'Float over the page')
   await act(page, 'Instrument', 'Put back among the panels')
   await act(page, 'Sounds', 'Left')
-  for (const v of ['Studio', 'Sequence', 'Perform']) await view(page, v)
+  for (const v of ['Notes', 'Play', 'Studio'] as const) await view(page, v)
   await page.keyboard.press('KeyD')
   await heard(page)
-  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await cap(page, 'Stop').click()
   await expect(page.locator('.stage-gl canvas').first()).toHaveAttribute('data-same', 'yes')
   expect(await page.evaluate(() => (window as unknown as { made: number }).made)).toBe(1)
   // Both notes, played before and after, are in the pattern.
-  await view(page, 'Sequence')
-  await expect(page.locator('.p-steps .step[data-on="1"], .p-steps .step[data-on="2"]')).toHaveCount(2)
+  await notes(page, 'Rows')
+  await expect(page.locator('.step[data-on="1"], .step[data-on="2"]')).toHaveCount(2)
 })
 test('the open instrument has its explanations beside it, also when the sounds are closed or share its place', async ({ page }) => {
   test.slow()
   await page.goto('./#demo')
-  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  await ready3d(page)
   await arrange(page)
   await act(page, 'Sounds', 'Close panel')
-  await page.getByRole('button', { name: 'Look inside' }).click()
+  await lookInside(page)
   await expect(page.getByRole('heading', { name: 'Inside the instrument' })).toBeVisible()
   await expect(page.locator('.stage')).toBeVisible()
   await page.getByRole('button', { name: 'Close it up' }).click()
   await expect(panel(page, 'sounds')).toHaveCount(0)
-  await view(page, 'Patch')
+  await view(page, 'Cables')
   await page.getByRole('button', { name: 'Panel', exact: true }).click()
-  await page.getByRole('button', { name: 'Look inside' }).click()
+  await lookInside(page)
   await expect(page.getByRole('heading', { name: 'Inside the instrument' })).toBeVisible()
 })
 test('the keyboard stays where it was: tabs, a filled page, folding, deleted layouts', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Sequence')
-  const tabs = page.getByRole('group', { name: 'Panels in this place' }), on = page.locator(':focus')
+  await view(page, 'Studio')
+  const tabs = page.getByRole('group', { name: 'Panels in this place' }).filter({ has: page.getByRole('button', { name: 'Mixer' }) }), on = page.locator(':focus')
   await tabs.getByRole('button', { name: 'Mixer' }).focus()
   await page.keyboard.press('Enter')
   await expect(panel(page, 'mixer')).toBeVisible()
@@ -278,19 +291,23 @@ test('two open tabs keep each other’s layouts, and closing the page at once lo
   await openFlat(page)
   const other = await context.newPage()
   await openFlat(other)
+  await view(page, 'Studio')
   await panels(page).click()
   await page.getByLabel('Name for this layout').fill('Desk')
   await page.getByRole('button', { name: 'Save layout' }).click()
   await page.waitForTimeout(500)
+  await bench(other)
   const line = other.getByRole('separator', { name: 'Width of Instrument' })
   await line.focus()
   await other.keyboard.press('ArrowLeft')
   const now = Math.round((await box(other, 'sounds')).width)
   await other.reload()
+  await view(other, 'Studio')
   await expect.poll(async () => Math.round((await box(other, 'sounds')).width)).toBe(now)
   // The note left behind on closing is cleared once it is in the database.
   await expect.poll(() => other.evaluate(() => Object.keys(localStorage).filter((k) => k.includes(':layout:')).length)).toBe(0)
   await other.reload()
+  await view(other, 'Studio')
   await expect.poll(async () => Math.round((await box(other, 'sounds')).width)).toBe(now)
   await panels(other).click()
   await expect(other.getByRole('button', { name: 'Desk', exact: true })).toBeVisible()
@@ -310,4 +327,38 @@ test('a panel that is moved glides to its place, and jumps there when motion is 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await act(page, 'Sounds', 'Right')
   expect(await moves()).toBe(0)
+})
+
+test('sounds stand beside every place with one press, the knobs stay at hand over the notes, and the levels are always there', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openFlat(page)
+  await view(page, 'Tone')
+  const shelf = page.getByRole('complementary', { name: 'Sounds' })
+  await expect(shelf).toHaveCount(0)
+  await openSounds(page)
+  await expect(shelf).toBeVisible()
+  // Beside the place, never over it: what was there is still there.
+  const main = (await page.locator('#main').boundingBox())!, side = (await shelf.boundingBox())!
+  expect(side.x >= main.x + main.width - 1 || side.x + side.width <= main.x + 1).toBe(true)
+  await expect(page.locator('.lead')).toBeVisible()
+  for (const at of ['Mix', 'Song', 'Effects'] as const) { await view(page, at); await expect(shelf).toBeVisible() }
+  await shelf.getByRole('button', { name: 'Close sounds' }).click()
+  await expect(shelf).toHaveCount(0)
+  // The level and the switches of every instrument go along to the notes, and so do the first knobs of the sound.
+  await notes(page, 'Roll')
+  await instruments(page).getByRole('slider', { name: 'Level of B' }).fill('0.3')
+  await instruments(page).getByRole('button', { name: 'Mute B' }).click()
+  await expect(instruments(page).getByRole('button', { name: 'Mute B' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('application')).toBeVisible()
+  const who = page.getByRole('region', { name: 'Sound of instrument A' }), cutoff = who.getByRole('slider', { name: 'Cutoff' }), was = await cutoff.inputValue()
+  await cutoff.focus()
+  await page.keyboard.press('PageDown')
+  expect(await cutoff.inputValue()).not.toBe(was)
+  await expect(page.getByRole('application')).toBeVisible()
+  await expect(who.getByRole('button', { name: 'Compare' })).toBeVisible()
+  const name = await who.locator('.sound-name b').textContent()
+  await who.getByRole('button', { name: 'Next sound' }).click()
+  await expect(who.locator('.sound-name b')).not.toHaveText(name!)
+  await view(page, 'Mix')
+  await expect(page.getByRole('group', { name: /^Instrument B/ }).getByRole('slider', { name: 'Level', exact: true })).toHaveValue('0.3')
 })

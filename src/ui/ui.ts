@@ -16,7 +16,7 @@ import type { KeySize } from './Keys.tsx'
 export type PreviewAs = 'phrase' | 'note' | 'chord'
 export type Sort = 'kind' | 'name' | 'newest'
 export type DialogId = 'presets' | 'projects' | 'export' | 'settings' | 'help' | 'sound' | 'save' | 'explore' | 'macros' | 'snaps' | 'sampling' | 'midi'
-interface Ui {
+export interface Ui {
   dialog: DialogId | null
   /** Letter keys play notes. Can be switched off so they never surprise anyone. */
   typing: boolean
@@ -25,6 +25,8 @@ interface Ui {
   flat: boolean
   stage: 'loading' | 'ready' | 'failed'
   stageError: string
+  /** How often the 3D was asked for. Counting on starts it again. */
+  tries: number
   progress: number
   quantize: number
   /** How far the piano roll is zoomed in, 0 to 4. */
@@ -63,8 +65,13 @@ interface Ui {
   look: boolean
   /** Which half of Patch is shown: the diagram, or the panel with its jacks. */
   diagram: boolean
-  surface: 'keys' | 'pads'
-  /** On a phone Sequence shows one of its sections at a time. */
+  /** What the front edge of the case is. */
+  surface: 'keys' | 'pads' | 'steps'
+  /** Where the keys at the front edge are folded away, place by place. What is not in it is as the screen needs it. */
+  shut: Record<string, boolean>
+  /** The list of sounds stands beside the work. */
+  sounds: boolean
+  /** How the notes are shown, or that the mix or the song is. */
   section: 'steps' | 'roll' | 'mix' | 'lanes' | 'song'
   /** What lies beside the display in Perform, and the beats a snapshot takes to arrive. */
   live: 'knobs' | 'macros' | 'pad' | 'snaps' | 'patterns'
@@ -100,6 +107,8 @@ interface Ui {
   lane: string
   /** On a wide screen, whether the panel with the 3D instrument is in front. */
   stageOn: boolean
+  /** Whether any place has shown the instrument yet. It is loaded only then, and kept. */
+  stageAsked: boolean
   muted: boolean
   /** Ids of favourite sounds, and of those used last, newest first. */
   favourites: string[]
@@ -115,9 +124,9 @@ interface Ui {
   lesson: { id: string; step: number; loads: number } | null
 }
 export const useUi = create<Ui>()(subscribeWithSelector((): Ui => ({
-  turn: 'straight', near: '', lane: 'filter.cutoff', stageOn: true, dialog: null, typing: true, skin: 'signal', flat: false, stage: 'loading', stageError: '', progress: 0, quantize: 1, zoom: 1, follow: true, taping: false, keeping: false, stranded: null, exporting: null, phase: '', fit: false, exported: '', made: '', out: OUT, silent: null, midiAuto: false, explain: false,
+  turn: 'straight', near: '', lane: 'filter.cutoff', stageOn: true, stageAsked: false, dialog: null, typing: true, skin: 'signal', flat: false, stage: 'loading', stageError: '', tries: 0, progress: 0, quantize: 1, zoom: 1, follow: true, taping: false, keeping: false, stranded: null, exporting: null, phase: '', fit: false, exported: '', made: '', out: OUT, silent: null, midiAuto: false, explain: false,
   hushed: false, wide: false,
-  inside: false, swapping: false, assigning: false, look: false, diagram: true, surface: 'keys', section: 'steps', live: 'knobs', glideTo: 0, launch: 'bar', launchAll: false, dynamic: true, autoPreview: false, previewLevel: 0.7, previewAs: 'phrase', click: CLICK, countIn: 0, takeHear: 'all', takeInto: 'add', layout: 'auto', keySize: 'normal', allKeys: false, clickWhen: 'playing', muted: false, favourites: [], recent: [], sort: 'kind', editing: null, adjust: null, explore: 'songs', lesson: null,
+  inside: false, swapping: false, assigning: false, look: false, diagram: true, surface: 'keys', shut: {}, sounds: false, section: 'steps', live: 'knobs', glideTo: 0, launch: 'bar', launchAll: false, dynamic: true, autoPreview: false, previewLevel: 0.7, previewAs: 'phrase', click: CLICK, countIn: 0, takeHear: 'all', takeInto: 'add', layout: 'auto', keySize: 'normal', allKeys: false, clickWhen: 'playing', muted: false, favourites: [], recent: [], sort: 'kind', editing: null, adjust: null, explore: 'songs', lesson: null,
 })))
 export const setUi = useUi.setState
 
@@ -167,6 +176,10 @@ export const isNarrow = () => typeof matchMedia !== 'undefined' && matchMedia(NA
 /** A phone, upright or on its side: one thing at a time. The style sheet uses the same queries. */
 export const usePhone = watch('(max-width: 599px), (max-height: 480px)')
 /** A tablet on its side or a small window: the panels beside the instrument are slender. */
+/** Where the panel in 3D is the front of PLAY itself, and not a picture beside the controls. */
+export const usePlate = watch('(min-width: 1001px) and (min-height: 640px)')
+/** Room in the line of the sound for every key that belongs to it. */
+export const useRoomy = watch('(min-width: 1241px)')
 export const useTight = watch('(max-width: 1120px)')
 /** No room for a volume slider in the header (frame.css), so the menu has one. */
 export const useNoVolume = watch('(max-width: 1140px)')
@@ -179,6 +192,8 @@ export const useUpright = watch('(min-width: 600px) and (max-width: 900px) and (
 /** A phone on its side. */
 export const useLow = watch('(max-height: 480px) and (min-width: 560px)')
 /** A phone so short that the transport gives its room to the keys. It is then under More. */
+/** A phone upright with the bars of its browser in the way: the knobs of a module need the height that the keys would take. */
+export const useBars = watch('(max-width: 599px) and (max-height: 779px)')
 export const useShort = watch('(max-height: 610px) and (min-height: 401px) and (max-width: 559px)')
 /** A tablet. The style sheet uses the same query. */
 export const useTablet = watch('(pointer: coarse) and (max-width: 1400px)')

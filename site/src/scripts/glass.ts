@@ -1,18 +1,20 @@
 import { FINISHES, SIGNALS } from '../../../src/spec/finish.ts'
 
 /** What the page shows on the display of the instrument. */
-export interface Glass { name: string; label: string; value: string; unit: string; /** How far the filter is open, 0 to 1. */ open: number; /** Where the wave stands, in cycles. */ phase: number; level: number }
+export interface Glass { name: string; label: string; value: string; unit: string; /** How far the filter is open, 0 to 1. */ open: number; /** Where the wave stands, in cycles. */ phase: number; level: number; /** Which wave: sine, triangle, sawtooth or pulse. */ shape: number }
 
 const { yellow } = SIGNALS.onDark, INK = FINISHES.signal.onDark, DIM = '#9aa09d', OFF = '#1d2021', LINE = '#3a3f40'
 const HARMONICS = 40
+/** How strong each overtone is in the four waves of an oscillator. */
+const TONES: readonly ((n: number) => number)[] = [(n) => (n === 1 ? 1.4 : 0), (n) => (n % 2 ? (n % 4 === 1 ? 1.27 : -1.27) / (n * n) : 0), (n) => 1 / n, (n) => (n % 2 ? 1.5 / n : 0)]
 /**
- * A sawtooth as the filter lets it through: every overtone above the cutoff grows weaker by 24 dB an octave. So the wave on the glass
- * is the one this knob would really leave.
+ * A wave as the filter lets it through: every overtone above the cutoff grows weaker by 24 dB an octave. So the wave on the glass is the
+ * one this knob would really leave.
  */
-function wave(x: number, open: number): number {
-  const cut = 1.2 * 30 ** open
+function wave(x: number, open: number, shape: number): number {
+  const cut = 1.2 * 30 ** open, tone = TONES[shape] ?? TONES[2]
   let s = 0
-  for (let n = 1; n <= HARMONICS; n++) s += Math.sin(2 * Math.PI * n * x) / n / Math.sqrt(1 + (n / cut) ** 8)
+  for (let n = 1; n <= HARMONICS; n++) { const a = tone(n); if (a) s += (Math.sin(2 * Math.PI * n * x) * a) / Math.sqrt(1 + (n / cut) ** 8) }
   return (s * 2) / Math.PI
 }
 /** Draws the glass. The sizes are parts of its own, so the model decides how fine it is. */
@@ -32,7 +34,7 @@ export function draw(g: CanvasRenderingContext2D, d: Glass) {
   g.lineWidth = 6
   g.lineJoin = 'round'
   g.beginPath()
-  for (let x = x0; x <= x1; x += 3) g.lineTo(x, mid - wave(((x - x0) / (x1 - x0)) * 2.5 + d.phase, d.open) * 66)
+  for (let x = x0; x <= x1; x += 3) g.lineTo(x, mid - wave(((x - x0) / (x1 - x0)) * 2.5 + d.phase, d.open, d.shape) * 66)
   g.stroke()
   const r0 = W * 0.549, r1 = W * 0.845
   text(d.label, r0, 62, "600 30px 'Synth01 Text', sans-serif", DIM)

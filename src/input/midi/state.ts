@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { Rides } from '../../state/engine.ts'
 
 export type MidiStatus = 'off' | 'asking' | 'on' | 'denied' | 'unsupported' | 'failed'
 export interface PortInfo { id: string; name: string; maker: string }
@@ -11,9 +12,11 @@ interface Live {
   clock: { state: 'none' | 'waiting' | 'locked' | 'lost'; tempo: number; running: boolean }
   /** Rises when something arrives, at most every 80 ms, for the light in the header. */
   beat: number
+  /** What faders, pedals and pan knobs of devices do to the mix, by seat. Empty: the mix is heard as it is saved. */
+  rides: Rides
 }
 export const NO_CLOCK: Live['clock'] = { state: 'none', tempo: 0, running: false }
-export const useMidi = create<Live>()(() => ({ status: 'off', inputs: [], outputs: [], clock: NO_CLOCK, beat: 0 }))
+export const useMidi = create<Live>()(() => ({ status: 'off', inputs: [], outputs: [], clock: NO_CLOCK, beat: 0, rides: new Map() }))
 
 export interface Line { at: number; device: string; bytes: readonly number[] }
 const ROOM = 200

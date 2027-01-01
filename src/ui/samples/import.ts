@@ -102,8 +102,13 @@ function remarks(look: Look, missing: number): string[] {
     ...(look.channels > 2 ? [`Its ${look.channels} channels were brought down to two.`] : []),
   ]
 }
+/** Takes what was imported where it was asked for, for instance into an open editor. False when that place is gone by then: the library shows it instead. */
+export type Into = (added: Recording[]) => boolean
+/** The page that asks for a recording at this moment: what is dropped goes there. */
+let asks: Into | undefined
+export function dropInto(f: Into) { asks = f; return () => { if (asks === f) asks = undefined } }
 /** Takes audio files into the library. Short ones go straight in; of a long one the player chooses a stretch, after the others are done. */
-export async function bring(files: readonly File[]) {
+export async function bring(files: readonly File[], into?: Into) {
   if (!files.length) return
   void askToKeep(true).catch(() => {})
   const added: Recording[] = [], problems: Said[] = [], notes: Said[] = [], long: { file: File; look: Look }[] = []
@@ -143,17 +148,18 @@ export async function bring(files: readonly File[]) {
   }).catch((e) => { notify('error', reason(e)); return null })
   if (!went) return
   changed()
-  finish(added, problems, notes, halted, files.length)
+  finish(added, problems, notes, halted, files.length, into)
 }
-function finish(added: Recording[], problems: Said[], notes: Said[], halted: boolean, of: number) {
+function finish(added: Recording[], problems: Said[], notes: Said[], halted: boolean, of: number, into?: Into) {
   const open = useUi.getState().dialog === 'explore' && useUi.getState().explore === 'samples'
   if (halted) notify('info', added.length ? `Stopped. ${added.length} of ${of} ${added.length === 1 ? 'is' : 'are'} in your samples.` : 'Stopped. Nothing was imported.')
-  if (!added.length && !open) {
-    // Not worth a page of its own.
+  const faults = () => {
     for (const p of problems.slice(0, 3)) notify('error', `${p.name}: ${p.text}`)
     if (problems.length > 3) notify('error', `${problems.length - 3} more files could not be imported either.`)
-    return
   }
+  // Not worth a page of its own.
+  if (!added.length && !open) return faults()
+  if (added.length && into?.(added)) { for (const n of notes.slice(0, 2)) notify('info', `${n.name}: ${n.text}`); return faults() }
   if (!added.length && !problems.length) return
   // Chosen, so that the page offers to play them in the instrument. Nothing is put anywhere before the player says so.
   set((s) => ({ report: problems.length || notes.length ? { problems, notes } : null, chosen: added.length ? added.map((r) => r.key) : s.chosen, fresh: added.map((r) => r.key) }))
@@ -169,7 +175,7 @@ export async function receive(files: readonly File[]) {
     ;(known || !(/^(PK|MThd|\s*\{|\xef\xbb\xbf\s*\{)/.test(head) || /\.(json|zip|midi?)$/i.test(f.name)) ? audio : others).push(f)
   }
   for (const f of others) { forgetWay(); setUi({ dialog: null }); await openWith(f) }
-  await bring(audio)
+  await bring(audio, others.length ? undefined : asks)
 }
 
 // ---- hearing ------------------------------------------------------------------------

@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { db, getSetting, putSetting } from '../state/db.ts'
+import { setUi, useUi } from './ui.ts'
 import { type Mode, type State, say, setState, state } from '../state/store.ts'
-import { DEFAULTS, type Kept, type Layout, PANELS, type PanelId, VERSION, type ViewId, isOpen, maximise, readKept, show } from '../workspace/layout.ts'
+import { DEFAULTS, type Kept, type Layout, PANELS, type PanelId, VERSION, type ViewId, isOpen, isShown, latch, maximise, readKept, show } from '../workspace/layout.ts'
 
 /** Where the panels are, for each view, on this device. It belongs to the device and never to a project. */
 interface Work { views: Record<ViewId, Layout>; own: Kept['own']; arrange: boolean; /** What was asked for, the last first: where a small window put several panels behind each other, that decides which is in front. */ recent: PanelId[] }
@@ -21,11 +22,19 @@ export function showPanel(p: PanelId, view?: ViewId) { asked(p); change((l) => s
 /** Opens a view with the panel it is about in front, also when that panel was closed or lies behind another. */
 export function goTo(mode: Mode, more: Partial<State> = {}) {
   setState({ ...more, mode })
-  const about = ({ shape: 'shape', patch: 'diagram', sequence: 'steps' } as Partial<Record<Mode, PanelId>>)[mode]
-  if (about) showPanel(about, mode)
+  const { section } = useUi.getState()
+  if (mode === 'sequence' && (section === 'mix' || section === 'song')) setUi({ section: 'steps' })
+}
+/** What a key adds to any view, each at a place of its own. */
+export const BESIDE = [{ id: 'sounds', name: 'Sounds' }, { id: 'roll', name: 'Notes' }, { id: 'mixer', name: 'Mixer' }] as const satisfies { id: PanelId; name: string }[]
+export function toggleBeside(p: PanelId) {
+  const view = viewNow(), shown = () => isShown(useWork.getState().views[view], p)
+  if (!shown()) asked(p)
+  change((l) => latch(l, p, DEFAULTS[view]), view)
+  say(`${PANELS[p].name} ${shown() ? 'shown beside this view' : 'put away'}`)
 }
 /** After a choice from its menu the bar may be another element, so the focus is put where it was: on the menu of that panel, or on Panels where it has none. */
-export const backTo = (p: PanelId) => requestAnimationFrame(() => (document.querySelector<HTMLElement>(`[data-bar="${p}"] .panel-tools > button.icon`) ?? document.querySelector<HTMLElement>('.top .modes + .icon'))?.focus({ preventScroll: true }))
+export const backTo = (p: PanelId) => requestAnimationFrame(() => (document.querySelector<HTMLElement>(`[data-bar="${p}"] .panel-tools > button.icon`) ?? document.querySelector<HTMLElement>('.who-keep [title="Panels"]'))?.focus({ preventScroll: true }))
 /** Ends the panel that fills the page, if there is one. */
 export function unfill() {
   const { max } = useWork.getState().views[viewNow()]

@@ -13,6 +13,16 @@ EXPLODE = {'panel': [0, -.16, .46], 'board': [0, -.04, .235], 'keys': [0, -.15, 
            'deckboard': [0, -.15, .03], 'power': [0, 0, .10], 'chassis': [0, 0, 0]}
 
 
+def form(name, viewport=False):
+    """One front edge at a time: `keys` or `pads`. Both are in the file; the other one is not drawn."""
+    for o in bpy.data.objects:
+        mine = 'pads' if o.name.startswith(('pad:', 'led:pad:', 'static.pads')) else 'keys' if o.name.startswith(('key:', 'static.keybed')) else None
+        if mine:
+            o.hide_render = mine != name
+            if viewport:
+                o.hide_viewport = mine != name
+
+
 class Scene:
     def __init__(self):
         self.sc = bpy.context.scene
@@ -75,7 +85,7 @@ def build():
     for p in PARAMS:
         k = p['kind']
         if k == 'knob':
-            me = 'knob.mod' if p['id'] in MOD_KNOBS else 'knob'
+            me = 'knobL.plain' if p['id'] in LEADS else 'knob.mod' if p['id'] in MOD_KNOBS else 'knob'
         elif k == 'knobL':
             me = 'knobL'
         else:
@@ -90,10 +100,10 @@ def build():
         if j['dir'] == 'out':
             s.node(f'led:{n}', P, 'panel', M['led.dot'], (j['x'] + LED_OFF[0], j['y'] + LED_OFF[1], 0))
     for b in DECK['buttons']:
-        me = 'btn.record' if b['id'] == 'record' else 'btn.small' if b['id'][:4] in ('part', 'page') else 'btn.stop' if b['id'] == 'stop' else 'btn.deck'
+        me = 'btn.small' if b['id'][:4] in ('part', 'page') else f"btn.{b['id']}"
         s.node(f"deck:{b['id']}", D, 'deck', M[me], (b['x'], b['y'], 0))
         if b['id'] != 'stop':
-            s.node(f"led:{b['id']}", D, 'deck', M['led'], (b['x'], b['y'] - key_size(b)[1] / 2 + LAMP_IN, DECK_BTN_H + LAMP_Z))
+            s.node(f"led:{b['id']}", D, 'deck', M['led'], (b['x'], b['y'] - key_size(b)[1] / 2 + LAMP_IN, key_h(b) + LAMP_Z))
     for b in DECK['knobs']:
         s.node(f"deck:{b['id']}", D, 'deck', M['knob'], (b['x'], b['y'], 0))
     st = DECK['steps']
@@ -104,9 +114,16 @@ def build():
     for w in DECK['wheels']:
         s.node(f"wheel:{w['id']}", D, 'deck', M['wheel'], (w['x'], w['y'], WHEEL_AXLE_Z))
     for k in keys():
-        s.node(f"key:{k['midi']}", K, 'keys', M[f"key.{k['shape']}"], (k['x'], KEY_REAR_Y, KEY_PIVOT_Z))
+        e = s.node(f"key:{k['midi']}", K, 'keys', M[f"key.{k['shape']}"], (k['x'], KEY_REAR_Y, KEY_PIVOT_Z))
+        if k['midi'] % 12 == 0:
+            s.node(f"print_{k['midi']}", e, 'keys', M[f"print.C{k['midi'] // 12 - 1}"])
+    s.node('static.pads', K, 'keys', reg(enclosure.pad_tray()))
+    for i, x, y in pads():
+        s.node(f'pad:{i}', K, 'keys', M['pad'], (x, y, 0))
+        s.node(f'led:pad:{i}', K, 'keys', M['led'], (x, y - PAD[1] / 2 + LAMP_IN, PAD_H + LAMP_Z))
     s.collection('proto', 'SYNTH-01')
     s.node('proto:plug', root, 'proto', M['plug'], (0, PANEL_DY + 215, 14))
     s.root, s.layer, s.pivot, s.M = root, layer, pivot, M
+    form('keys')
     bpy.context.view_layer.update()
     return s

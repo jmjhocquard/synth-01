@@ -1,5 +1,5 @@
 import { type Camera, Matrix4, type Object3D, Ray, Vector3 } from 'three'
-import { BODY, DECK, MODULES, PARAMS } from '../spec/instrument.ts'
+import { BODY, DECK, LEAD, MODULES, PARAMS } from '../spec/instrument.ts'
 import { SOLID } from './solids.ts'
 
 export type Hit =
@@ -20,7 +20,7 @@ const box = (x: number, y: number, rx: number, ry: number, top: number, hit: Hit
 const PANEL: Solid[] = [
   ...PARAMS.map((p): Solid => {
     const hit: Hit = { kind: 'param', id: p.id }
-    if (p.kind === 'knob' || p.kind === 'selector' || p.kind === 'knobL') return round(p.x, p.y, SOLID[p.kind].r, SOLID[p.kind].top, hit)
+    if (p.kind === 'knob' || p.kind === 'selector' || p.kind === 'knobL') { const s = SOLID[LEAD.has(p.id) ? 'knobL' : p.kind]; return round(p.x, p.y, s.r, s.top, hit) }
     const s = SOLID[p.kind as 'fader' | 'switch' | 'button']
     return box(p.x, p.y, s.rx, s.ry, s.top, hit)
   }),
@@ -29,8 +29,8 @@ const PANEL: Solid[] = [
 const DECK_T: Solid[] = [
   ...DECK.knobs.map((k) => round(k.x, k.y, SOLID.knob.r, SOLID.knob.top, { kind: 'deck', id: k.id })),
   ...DECK.wheels.map((w) => box(w.x, w.y, SOLID.wheel.rx, SOLID.wheel.ry, SOLID.wheel.top, { kind: 'wheel', id: w.id })),
-  ...DECK.buttons.map((b) => { const s = /^(part|page)/.test(b.id) ? SOLID.small : SOLID.transport; return box(b.x, b.y, s.rx, s.ry, s.top, { kind: 'deck', id: b.id }) }),
-  ...Array.from({ length: DECK.steps.count }, (_, i) => box(DECK.steps.x + i * DECK.steps.pitch, DECK.steps.y, SOLID.step.rx, SOLID.step.ry, SOLID.step.top, { kind: 'step', index: i })),
+  ...DECK.buttons.map((b) => box(b.x, b.y, b.w / 2, b.h / 2, SOLID[/^(part|page)/.test(b.id) ? 'small' : 'machine'].top, { kind: 'deck', id: b.id })),
+  ...Array.from({ length: DECK.steps.count }, (_, i) => box(DECK.steps.x + i * DECK.steps.pitch, DECK.steps.y, DECK.steps.w / 2, DECK.steps.h / 2, SOLID.step.top, { kind: 'step', index: i })),
 ]
 /** The faces behind them: the glass and the plates. They answer where nothing else does. */
 const FACES: Solid[] = [
@@ -39,15 +39,13 @@ const FACES: Solid[] = [
 ]
 const BLACK = new Set([1, 3, 6, 8, 10])
 const K = DECK.keys
-/** Black keys sit off the line between their neighbours, as on a real keyboard (mm). */
-const SHIFT: Record<number, number> = { 1: -1.6, 3: 1.6, 6: -1.8, 8: 0, 10: 1.8 }
 /** Every key with the middle of its width, mm on the deck. */
 export const KEYS = (() => {
   const out: { note: number; x: number; black: boolean }[] = []
   let w = 0
   for (let i = 0; i < K.count; i++) {
     const note = K.first + i, black = BLACK.has(note % 12)
-    out.push({ note, black, x: black ? K.x + w * K.whitePitch + SHIFT[note % 12]! : K.x + (w++ + 0.5) * K.whitePitch })
+    out.push({ note, black, x: black ? K.x + w * K.whitePitch : K.x + (w++ + 0.5) * K.whitePitch })
   }
   return out
 })()
@@ -109,22 +107,35 @@ function find(list: readonly Solid[], grow: number): { hit: Hit; t: number } | n
   }
   return best
 }
-const FRONT = K.y + K.whiteL - K.blackL, BACK = K.y + K.whiteL
-/** Playing nearer the front edge is louder, as on a real key. */
+/** The sharps reach from here to the back of the bed; the naturals end a little before. */
+const BACK = K.y + K.depth, FRONT = BACK - K.blackL
+/** Playing nearer the front of a cap is louder, as on a real key. */
 const force = (y: number, y0: number, len: number) => Math.max(0.35, Math.min(1, 1.02 - ((y - y0) / len) * 0.6))
 function key(): { hit: Hit; t: number } | null {
   let t = FAR, on: (typeof KEYS)[number] | null = null
+  const meet = (k: (typeof KEYS)[number], half: number, y0: number, y1: number, top: number) => { const at = enterBox(k.x - half, k.x + half, y0, y1, top); if (at < t) { t = at; on = k } }
   for (const k of KEYS) {
-    const at = k.black ? enterBox(k.x - K.blackW / 2 - 0.6, k.x + K.blackW / 2 + 0.6, FRONT, BACK, SOLID.key.black) : enterBox(k.x - K.whitePitch / 2, k.x + K.whitePitch / 2, K.y, BACK, SOLID.key.white)
-    if (at < t) { t = at; on = k }
+    if (k.black) { meet(k, K.blackW / 2, FRONT, BACK, SOLID.key.black); continue }
+    meet(k, K.whitePitch / 2, K.y, K.y + K.whiteL, SOLID.key.white)
+    // The joint and the open bed belong to the natural before them, so that no finger falls between two keys.
+    meet(k, K.whitePitch / 2, K.y + K.whiteL, BACK, SOLID.key.bed)
   }
-  if (!on) return null
+  const hit = on as (typeof KEYS)[number] | null
+  if (!hit) return null
   const y = (ray.origin.y + ray.direction.y * t) * 1000
-  return { t, hit: { kind: 'key', note: on.note, force: on.black ? force(y, FRONT, K.blackL) : force(y, K.y, K.whiteL) } }
+  return { t, hit: { kind: 'key', note: hit.note, force: hit.black ? force(y, FRONT, K.blackL) : force(y, K.y, K.whiteL) } }
 }
-/** The key under a screen point, wherever on its top or front the pointer is. */
-export function pickKey(deck: Object3D, cam: Camera, nx: number, ny: number): Hit | null {
-  return aim(deck, cam, nx, ny) ? (key()?.hit ?? null) : null
+/** The pads that take the place of the keys, as solids on the deck. */
+export const PADS: readonly Solid[] = Array.from({ length: DECK.pads.count }, (_, i) => box(DECK.pads.x + (i % DECK.pads.across) * DECK.pads.pitchX, DECK.pads.y + Math.floor(i / DECK.pads.across) * DECK.pads.pitchY, DECK.pads.w / 2, DECK.pads.h / 2, SOLID.pad.top, { kind: 'step', index: i }))
+/** A pad answers as the key of its note does. */
+function pad(notes: readonly number[]): { hit: Hit; t: number } | null {
+  const h = find(PADS, 0), i = h?.hit.kind === 'step' ? h.hit.index : -1
+  if (!h || !(notes[i] >= 0 && notes[i] < 128)) return null
+  return { t: h.t, hit: { kind: 'key', note: notes[i], force: force((ray.origin.y + ray.direction.y * h.t) * 1000, PADS[i].y - PADS[i].ry, 2 * PADS[i].ry) } }
+}
+/** The key under a screen point, wherever on its top or front the pointer is; or the pad, where `pads` gives the notes of those. */
+export function pickKey(deck: Object3D, cam: Camera, nx: number, ny: number, pads?: readonly number[]): Hit | null {
+  return aim(deck, cam, nx, ny) ? ((pads ? pad(pads) : key())?.hit ?? null) : null
 }
 
 /** The case hides the front from a camera behind the panel. */
@@ -138,13 +149,13 @@ function sheet(w: number, h: number): number {
 const NEAR = 2.4
 
 /** What a screen point touches: the part whose own solid the ray enters first; failing that the nearest one within reach; failing that the plate. */
-export function pick(panel: Object3D, deck: Object3D, cam: Camera, nx: number, ny: number, grow = 0): Hit | null {
+export function pick(panel: Object3D, deck: Object3D, cam: Camera, nx: number, ny: number, grow = 0, pads?: readonly number[]): Hit | null {
   if (behind(panel, cam)) return null
   const near: { hit: Hit; t: number }[] = [], wide: { hit: Hit; t: number }[] = []
   // From behind and above, the panel stands before the keys.
   const wall = aim(panel, cam, nx, ny) ? sheet(BODY.panel.w, BODY.panel.h) : FAR
   const add = (to: typeof near, h: { hit: Hit; t: number } | null, most = FAR) => { if (h && h.t <= most) to.push(h) }
-  if (aim(deck, cam, nx, ny)) { add(near, key(), wall); add(near, find(DECK_T, 0), wall); add(wide, find(DECK_T, NEAR + grow), wall) }
+  if (aim(deck, cam, nx, ny)) { add(near, pads ? pad(pads) : key(), wall); add(near, find(DECK_T, 0), wall); add(wide, find(DECK_T, NEAR + grow), wall) }
   if (aim(panel, cam, nx, ny)) { add(near, find(PANEL, 0)); add(wide, find(PANEL, NEAR + grow)); if (!near.length && !wide.length) add(wide, find(FACES, 0)) }
   return (near.length ? near : wide).reduce<{ hit: Hit | null; t: number }>((a, b) => (b.t < a.t ? b : a), { hit: null, t: FAR }).hit
 }

@@ -17,7 +17,7 @@ export async function open(browser, faults = []) {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !m.text().includes('GPU stall due to ReadPixels') && faults.push(m.text().slice(0, 300)))
   page.on('pageerror', (e) => faults.push(String(e.stack).slice(0, 600)))
   await page.goto(`${SITE}#demo`)
-  await page.locator('.cam').waitFor({ timeout: 60000 })
+  await page.locator('.cam').waitFor({ state: 'attached', timeout: 60000 })
   await page.waitForTimeout(900)
   return page
 }

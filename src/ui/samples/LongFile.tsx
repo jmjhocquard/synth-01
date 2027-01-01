@@ -119,29 +119,30 @@ export function LongFile({ file, look, left, done }: Long) {
   }
   const pos = (s: number) => `${((s - view.from) / (view.to - view.from)) * 100}%`, length = cut.to - cut.from, whole = view.to - view.from > total - 0.001
   const handle = (kind: 'from' | 'to', name: string) => <div role="slider" tabIndex={0} data-end={kind} className={`cut-grip ${kind}`} style={{ left: pos(cut[kind]) }} aria-label={name} aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(cut[kind] * 100) / 100} aria-valuetext={clock(cut[kind])} onKeyDown={keys(kind)} />
-  return <Sheet title={`Choose a stretch of ${file.name}`} wide onClose={() => done('stop')}>
-    <p>{nameOf(look.container)}, {about(file, look)}. A recording can be up to {time(longest(look))} long here, so choose what you need. The file itself stays as it is.</p>
+  return <Sheet title={`Choose a stretch of ${file.name}`} wide onClose={() => done('stop')} foot={<>
+    <button type="button" className="word-key" onClick={() => done('stop')}>{left > 0 ? `Stop, and leave out ${left + 1} files` : 'Cancel'}</button>
+    {left > 0 && <button type="button" className="word-key" onClick={() => done('skip')}>Skip this file</button>}
+    <button type="button" className="primary" onClick={() => done(cut)}>Import this stretch</button>
+  </>}>
+    {/* The picture leads: what is chosen stands in the light, and its two ends are taken by the hand. */}
     <div className="long-wave glass">
       <div ref={box} className="long-in" onPointerDown={down} onPointerMove={slide} onPointerUp={up} onPointerCancel={() => { drag.current = null }}>
         <canvas ref={canvas} />
         <div className="long-cut" data-end="all" style={{ left: pos(cut.from), width: `${(length / (view.to - view.from)) * 100}%` }} />
         {handle('from', 'Start of the stretch')}{handle('to', 'End of the stretch')}
       </div>
+      <div className="long-foot"><span>{clock(view.from)}</span><span role="status">{read < 1 && !trouble ? `Drawing the file, ${Math.floor(read * 10) * 10}%` : ''}</span><span>{clock(view.to)}</span></div>
     </div>
-    <div className="long-foot"><span>{clock(view.from)}</span><span role="status">{read < 1 && !trouble ? `Drawing the file, ${Math.floor(read * 10) * 10}%` : ''}</span><span>{clock(view.to)}</span></div>
-    <div className="row long-tools">
-      <button type="button" className="icon" aria-label="See more of the file" title="See more of the file" disabled={whole} onClick={() => zoom(4)}><MagnifyingGlassMinus size={20} /></button>
-      <button type="button" className="icon" aria-label="See the stretch nearer" title="See the stretch nearer" disabled={view.to - view.from <= NEAR} onClick={() => zoom(0.25)}><MagnifyingGlassPlus size={20} /></button>
-      <button type="button" aria-pressed={playing} onClick={() => void hear(false)}>{playing ? <Stop size={16} weight="fill" /> : <Play size={16} weight="fill" />}{playing ? 'Stop' : reading !== null ? `Reading, ${Math.round(reading * 100)}%` : 'Hear it'}</button>
-      <button type="button" disabled={playing || length < 3} onClick={() => void hear(true)}>Hear its end</button>
+    <div className="long-row">
+      <div className="long-tools">
+        <button type="button" aria-pressed={playing} onClick={() => void hear(false)}>{playing ? <Stop size={16} weight="fill" /> : <Play size={16} weight="fill" />}{playing ? 'Stop' : reading !== null ? `Reading, ${Math.round(reading * 100)}%` : 'Hear it'}</button>
+        <button type="button" className="word-key" disabled={playing || length < 3} onClick={() => void hear(true)}>Hear its end</button>
+        <span className="long-near"><button type="button" className="icon" aria-label="See more of the file" title="See more of the file" disabled={whole} onClick={() => zoom(4)}><MagnifyingGlassMinus size={20} /></button>
+          <button type="button" className="icon" aria-label="See the stretch nearer" title="See the stretch nearer" disabled={view.to - view.from <= NEAR} onClick={() => zoom(0.25)}><MagnifyingGlassPlus size={20} /></button></span>
+      </div>
+      <div className="long-times"><Time label="Start" value={cut.from} onChange={(s) => show(move('from', s).from)} /><Time label="End" value={cut.to} onChange={(s) => show(move('to', s).to)} /><p><span>Length</span><b>{time(length)}</b></p></div>
     </div>
-    <div className="long-times"><Time label="Start" value={cut.from} onChange={(s) => show(move('from', s).from)} /><Time label="End" value={cut.to} onChange={(s) => show(move('to', s).to)} /><p>Length <b>{time(length)}</b></p></div>
     {trouble && <p className="warning said glass" role="alert">{trouble}</p>}
-    <p className="help">{coarse ? 'Drag the two handles, or the stretch between them. Minutes and seconds can also be typed.' : 'Drag the two handles, or the stretch between them. The arrow keys move a handle by a second, with Shift by a twentieth.'}</p>
-    <div className="row">
-      <button type="button" className="primary" onClick={() => done(cut)}>Import this stretch</button>
-      {left > 0 && <button type="button" onClick={() => done('skip')}>Skip this file</button>}
-      <button type="button" onClick={() => done('stop')}>{left > 0 ? `Stop, and leave out ${left + 1} files` : 'Cancel'}</button>
-    </div>
+    <p className="help">{nameOf(look.container)}, {about(file, look)}. A recording can be up to {time(longest(look))} long here. The file itself stays as it is. {coarse ? 'Drag the two ends, or the stretch between them.' : 'The arrow keys move an end by a second, with Shift by a twentieth.'}</p>
   </Sheet>
 }

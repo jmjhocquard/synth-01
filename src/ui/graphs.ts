@@ -1,3 +1,4 @@
+import { arpPlace } from '../dsp/math.ts'
 import { partial } from '../dsp/tables.ts'
 import { DIVISION_STEPS } from '../spec/instrument.ts'
 import { divisionFromNorm, toNorm } from '../spec/values.ts'
@@ -36,11 +37,15 @@ export function response(p: P): string {
     return 14 - (20 * Math.log10(g + 1e-6) * 26) / 48
   })
 }
-/** Attack, decay, sustain and release, on a scale that keeps short times visible. */
+/** Where attack, decay, sustain and release end across the picture, on a scale that keeps short times visible. */
+export function stages(p: P, id: string): [number, number, number, number] {
+  const w = (s: number) => 3 + 25 * Math.min(1, Math.cbrt(s / 10)), a = w(p[`${id}.attack`]), d = w(p[`${id}.decay`]), r = w(p[`${id}.release`]), hold = Math.max(8, W - 4 - a - d - r)
+  return [2 + a, 2 + a + d, 2 + a + d + hold, Math.min(W - 1, 2 + a + d + hold + r)]
+}
+/** Attack, decay, sustain and release. */
 export function envelope(p: P, id: string): string {
-  const w = (s: number) => 3 + 25 * Math.min(1, Math.cbrt(s / 10)), a = w(p[`${id}.attack`]), d = w(p[`${id}.decay`]), r = w(p[`${id}.release`]), top = 4, low = H - 3
-  const s = low - p[`${id}.sustain`] * (low - top), hold = Math.max(8, W - 4 - a - d - r)
-  return `M2 ${low}Q${2 + a * 0.4} ${top + 6} ${2 + a} ${top}Q${2 + a + d * 0.25} ${s} ${2 + a + d} ${s}H${2 + a + d + hold}Q${2 + a + d + hold + r * 0.25} ${low} ${Math.min(W - 1, 2 + a + d + hold + r)} ${low}`
+  const [a, d, h, r] = stages(p, id), top = 4, low = H - 3, s = low - p[`${id}.sustain`] * (low - top)
+  return `M2 ${low}Q${2 + (a - 2) * 0.4} ${top + 6} ${a} ${top}Q${a + (d - a) * 0.25} ${s} ${d} ${s}H${h}Q${h + (r - h) * 0.25} ${low} ${r} ${low}`
 }
 export function lfo(p: P, id: string): string {
   const shape = Math.round(p[`${id}.shape`]), k = p[`${id}.depth`] * 15
@@ -76,3 +81,59 @@ export function glide(values: readonly (number | null | undefined)[], from: numb
   }
   return out
 }
+
+const DB = (x: number) => 20 * Math.log10(Math.max(1e-6, x))
+/** How much of each pitch the noise holds, 20 Hz to 18 kHz, measured from 1 kHz. */
+export function noise(color: number): string {
+  const brown = (hz: number) => 1 / Math.hypot(1, hz / 153)
+  return line((t) => { const hz = 20 * 900 ** t; return MID - 0.66 * (color === 0 ? 0 : color === 1 ? -10 * Math.log10(hz / 1000) : DB(brown(hz) / brown(1000))) })
+}
+export const SOURCES = ['a', 'b', 'sub', 'noise', 'sampler', 'grains'] as const
+/** The blend: each source as a bar. */
+export const blend = (p: P) => SOURCES.map((k, i) => { const x = 8.5 + i * 16.6, v = p[`mixer.${k}`]; return v > 0.004 ? `M${x} ${H - 3}V${(H - 3 - v * 33).toFixed(1)}` : '' }).join('')
+/** How loud a note is for how hard it is struck, as the amplifier works it out. The top is the loudest it can be. */
+export const touch = (p: P) => line((t) => H - 3 - p['vca.level'] ** 2 * (1 - p['vca.velocity'] + p['vca.velocity'] * t * t) * 33)
+/** What one input of the utility makes of a voltage from -1 to +1, and where the sum rests. */
+export const scaled = (k: number) => { const y = (x: number) => (MID - k * x * 16).toFixed(2); return `M0 ${y(-1)}L100 ${y(1)}` }
+export const rest = (p: P) => `M0 ${(MID - p['util.offset'] * 16).toFixed(2)}H100`
+/** Two notes, the second a fifth higher and begun while the first is still down: what the voices do. One second from the second note to the edge. Apart, stacked voices are drawn wider than they sound. */
+export function voices(p: P): string {
+  const mode = Math.round(p['control.mode']), g = p['control.glide'], low = 31, high = 12, at = 34
+  const slide = (from: number, by = 0) => { let d = ''; for (let i = 0; i <= 40; i++) { const x = i / 40, k = g <= 0 ? 1 : 1 - Math.exp((-x * 4.6) / g); d += `${i ? 'L' : 'M'}${(from + x * (98 - from)).toFixed(1)} ${(low + (high - low) * k + by).toFixed(2)}` } return d }
+  if (mode === 1) return `M2 ${low}H${at}${slide(at).replace('M', 'L')}`
+  if (mode === 0) return `M2 ${low}H${at - 3}${slide(at)}`
+  if (mode === 2) return `M2 ${low}H98${slide(at)}`
+  const apart = p['control.detune'] ** 2 * 7
+  return [-1, -1 / 3, 1 / 3, 1].map((k) => `M2 ${(low + k * apart).toFixed(2)}H${at - 3}${slide(at, k * apart)}`).join('')
+}
+/** One bar of the arpeggio with three keys held, in the engine's own order. */
+export function arpeggio(p: P): string {
+  const keys = [0, 4, 7], n = keys.length, oct = Math.round(p['arp.octaves']), mode = Math.round(p['arp.mode']), div = DIVISION_STEPS[Math.round(p['arp.rate'])], top = 12 * (oct - 1) + 7, y = (s: number) => (35 - (s / Math.max(12, top)) * 30).toFixed(1)
+  let d = ''
+  for (let i = 0; i * div < 16 - 1e-6; i++) {
+    const k = arpPlace(mode, i, n, oct, 1), x = (i * div * W) / 16, w = Math.max(0.8, (div * Math.min(0.98, p['arp.gate']) * W) / 16), up = 12 * Math.floor(k / n)
+    for (const s of mode === 6 ? keys : [keys[k % n]]) d += `M${x.toFixed(2)} ${y(s + up)}h${w.toFixed(2)}`
+  }
+  return d
+}
+/** What the phaser lets through, 20 Hz to 18 kHz, at one place of its sweep from -1 to 1. Six all-pass steps in a row with feedback. */
+export function notches(p: P, sweep: number, rate = 48000): string {
+  const w = Math.tan((Math.PI * Math.min(0.4 * rate, 700 * 2 ** (sweep * p['phaser.depth'] * 2.3))) / rate), c = (w - 1) / (w + 1), f = p['phaser.feedback'], m = p['phaser.mix']
+  let d = ''
+  for (let i = 0; i <= 200; i++) {
+    const hz = 20 * 900 ** (i / 200), o = (2 * Math.PI * hz) / rate
+    // The phase of one all-pass step is that of (c + 1/z) / (1 + c/z); its size is one.
+    const a = Math.atan2(-Math.sin(o), c + Math.cos(o)) - Math.atan2(-c * Math.sin(o), 1 + c * Math.cos(o)), six = 6 * a, back = six - o
+    const dr = 1 - f * Math.cos(back), di = -f * Math.sin(back), q = dr * dr + di * di, xr = (Math.cos(six) * dr + Math.sin(six) * di) / q, xi = (Math.sin(six) * dr - Math.cos(six) * di) / q
+    const k = m * 0.5 * (1 + (1 - f) * 0.2), g = Math.hypot(1 - m * 0.5 + xr * k, xi * k)
+    d += `${i ? 'L' : 'M'}${(i / 2).toFixed(1)} ${Math.max(1, Math.min(H - 1, 12 - DB(g) * 0.9)).toFixed(2)}`
+  }
+  return d
+}
+/** How late each of the four copies of the chorus is, over two seconds. 8 ms at the foot, 32 ms at the top. */
+export function copies(p: P): string {
+  const base = 11.5, dep = p['chorus.depth'] ** 2 * 6, y = (ms: number) => (H - 2 - ((ms - 8) / 24) * 36).toFixed(2), n = 160
+  return ([[1, 0, 1], [1.37, 1 / 3, 1], [1.11, 2 / 3, 1], [1.52, 0, -1]] as const).map(([k, ph, s]) => Array.from({ length: n + 1 }, (_, i) => `${i ? 'L' : 'M'}${((i / n) * W).toFixed(1)} ${y(base * k + dep * (1 + s * Math.sin(2 * Math.PI * ((i / n) * 2 * p['chorus.rate'] + ph))))}`).join('')).join('')
+}
+/** Height of a level on the glass of the output: +3 dB at the top, -48 dB at the foot. */
+export const levelAt = (x: number) => Math.max(1, Math.min(H - 1, 1 + ((3 - DB(x)) / 51) * (H - 2)))

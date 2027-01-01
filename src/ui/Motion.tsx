@@ -38,7 +38,7 @@ function One({ m, open, onOpen }: { m: Movement; open: boolean; onOpen: () => vo
       {plan.lane && !p.patterns[p.active].notes.length && <p className="effects">Pattern {at} has no notes yet, so there is nothing to hear until it has some.</p>}
       <div className="row">
         {!there && <button type="button" className="primary" onClick={add}>{plan.over.length ? 'Replace and add' : 'Add'} to {plan.lane ? `pattern ${at}` : `instrument ${letter(focus)}`}</button>}
-        {!plan.lane && <button type="button" aria-pressed={on} onClick={() => hearMovement(m)}>{on ? <Stop size={16} weight="fill" /> : <Play size={16} weight="fill" />} {on ? `Stop ${m.name}` : `Hear ${m.name}`}</button>}
+        {!plan.lane && <button type="button" className="word-key act" aria-pressed={on} onClick={() => hearMovement(m)}>{on ? <Stop size={18} /> : <Play size={18} />}{on ? `Stop ${m.name}` : `Hear ${m.name}`}</button>}
         {plan.lane && <span className="help">A lane moves with its pattern: add it, then press Play.</span>}
       </div>
     </div>}
@@ -51,6 +51,6 @@ export function Motion() {
   return <>
     <Target />
     <ul className={narrow ? 'lines offers motions one-row' : 'lines offers motions'} aria-label="Movements">{MOVEMENTS.map((m) => <One key={m.id} m={m} open={open === m.id} onOpen={() => setOpen(open === m.id ? '' : m.id)} />)}</ul>
-    <p className="help">Macros, the pad and snapshots move a sound by hand. They are beside the display. <button type="button" className="small" onClick={() => { openDialog(null); setUi({ live: 'macros' }); goTo('perform') }}>Show macros</button></p>
+    <p className="help">Macros, the pad and snapshots move a sound by hand. They are under Play. <button type="button" className="word-key" onClick={() => { openDialog(null); setUi({ live: 'macros' }); goTo('perform') }}>Show macros</button></p>
   </>
 }

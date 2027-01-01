@@ -11,19 +11,21 @@ import { listed } from '../../state/bundle.ts'
 import { called, notify, setState, state, useStore } from '../../state/store.ts'
 import { ask } from '../../state/ask.ts'
 import { Part } from '../Part.tsx'
-import { Dialog, Field, Import, Slide } from '../parts.tsx'
+import { Act, Choice, Dialog, Import, Opt, Slide, Switch, Words } from '../parts.tsx'
 import { landOn, openDialog } from '../ui.ts'
 import { goTo } from '../work.ts'
 import { assign } from './Learn.tsx'
 import { useMidiWords } from './Light.tsx'
 import { Monitor } from './Monitor.tsx'
 import { Rig, Socket, useLast } from './Rig.tsx'
-import { ChannelChoice, DeviceChoice, NoteChoice, Switch, Whole, useConfig } from './fields.tsx'
+import { ChannelChoice, DeviceChoice, NoteChoice, Whole, useConfig } from './fields.tsx'
 import { heard } from './said.ts'
-import { Trash } from '../signs.tsx'
+import { ArrowCounterClockwise, DownloadSimple, FolderOpen, Plus, PianoKeys, SlidersHorizontal, Layout, Stack, Trash } from '../signs.tsx'
 
 const PAGES = { devices: 'Devices', routes: 'Split and layer', controllers: 'Controllers', clock: 'Clock and out', monitor: 'Monitor' } as const
 type Page = keyof typeof PAGES
+/** What is printed where five names share the width of a phone. Each is a part of the full name, which is always the one that is spoken. */
+const SHORT: Partial<Record<Page, string>> = { routes: 'Split', controllers: 'Control', clock: 'Clock' }
 
 /** Reads the softest and the hardest touch from what is played while it is open. */
 function Measure({ onDone }: { onDone: (lo: number, hi: number) => void }) {
@@ -34,10 +36,10 @@ function Measure({ onDone }: { onDone: (lo: number, hi: number) => void }) {
     listeners.add(hear)
     return () => void listeners.delete(hear)
   }, [from])
-  if (from === null) return <button type="button" onClick={() => { setSeen([]); setFrom(performance.now()) }}>Measure my keyboard</button>
+  if (from === null) return <Act icon={<PianoKeys size={20} />} onClick={() => { setSeen([]); setFrom(performance.now()) }}>Measure my keyboard</Act>
   const lo = Math.min(...seen), hi = Math.max(...seen), enough = seen.length >= 4 && hi - lo >= 10
   return <div className="midi-measure"><p role="status">{seen.length ? `${seen.length} notes, from ${lo} to ${hi}.` : 'Play a few notes as softly as you can, then a few as hard as you like.'}</p>
-    <div className="row"><button type="button" disabled={!enough} onClick={() => { onDone(lo, hi); setFrom(null) }}>Use this range</button><button type="button" onClick={() => setFrom(null)}>Cancel</button></div></div>
+    <div className="row"><button type="button" disabled={!enough} onClick={() => { onDone(lo, hi); setFrom(null) }}>Use this range</button><button type="button" className="word-key" onClick={() => setFrom(null)}>Cancel</button></div></div>
 }
 
 /** What becomes of each touch, drawn from the rule itself, with the last key that was struck on it. */
@@ -52,28 +54,25 @@ function Touch() {
 function Devices() {
   const c = useConfig(), v = c.velocity, vel = (x: Partial<MidiConfig['velocity']>) => setMidi({ velocity: { ...v, ...x } }), mpe = (x: Partial<MidiConfig['mpe']>) => setMidi({ mpe: { ...c.mpe, ...x } })
   return <>
-    <Part name="Input"><div className="grid2">
+    <Part name="Input">
       <DeviceChoice label="Listen to" value={c.device} none="All devices" onChange={(device) => setMidi({ device })} />
       <ChannelChoice value={c.channel} onChange={(channel) => setMidi({ channel })} />
-    </div></Part>
-    <Part name="Touch"><div className="grid2">
-      <div className="midi-feel">
-        <Field label="Response">{(id) => <select id={id} value={v.curve} onChange={(e) => vel({ curve: e.target.value as typeof v.curve })}><option value="soft">Light: loud with little force</option><option value="linear">As played</option><option value="hard">Heavy: loud only with force</option><option value="own">My own curve</option><option value="fixed">Always the same</option></select>}</Field>
-        {v.curve === 'own' && <Slide label="Curve" value={Math.log2(v.gamma)} min={-2} max={2} step={0.1} def={0} text={v.gamma === 1 ? 'Straight' : v.gamma < 1 ? `Lighter, ${v.gamma.toFixed(2)}` : `Heavier, ${v.gamma.toFixed(2)}`} onChange={(x) => vel({ gamma: 2 ** x })} />}
-        {v.curve === 'fixed' ? <Slide label="Velocity" value={v.fixed} min={1} max={127} step={1} def={100} text={`${v.fixed}`} onChange={(fixed) => vel({ fixed })} />
-          : <><p className="help">{v.lo === 1 && v.hi === 127 ? 'If your loudest touch stays quiet, or your softest is too loud, let SYNTH-01 measure what your keyboard really sends.' : `Your keyboard sends ${v.lo} to ${v.hi}. That is spread over the whole range.`}</p>
-            <div className="row"><Measure onDone={(lo, hi) => vel({ lo, hi })} />{(v.lo !== 1 || v.hi !== 127) && <button type="button" onClick={() => vel({ lo: 1, hi: 127 })}>Forget the range</button>}</div></>}
-      </div>
-      <Touch />
-    </div></Part>
-    <Part name="MPE">
       <Switch id="mpe" label="My controller sends each finger on a channel of its own" on={c.mpe.on} onChange={(on) => mpe({ on })} />
-      {c.mpe.on && <div className="grid2">
-        <Field label="Zone">{(id) => <select id={id} value={c.mpe.zone} onChange={(e) => mpe({ zone: e.target.value === 'upper' ? 'upper' : 'lower' })}><option value="lower">Lower, led by channel 1</option><option value="upper">Upper, led by channel 16</option></select>}</Field>
+      {c.mpe.on && <>
+        <Words label="Zone" value={c.mpe.zone} all={[['lower', 'Lower, channel 1 leads'], ['upper', 'Upper, channel 16 leads']]} onChange={(zone) => mpe({ zone })} />
         <Whole label="Channels for fingers" value={c.mpe.members} min={1} max={15} onChange={(members) => mpe({ members })} />
         <Whole label="Bend of one finger, in semitones" value={c.mpe.range} min={1} max={96} onChange={(range) => mpe({ range })} />
-      </div>}
-      <p className="help">A voice for every finger: bend moves the pitch of that note, pressure comes out of its WHEEL jack, and sliding (CC 74) moves its cutoff. Two fingers on the same key of one instrument share a voice. Most controllers switch this on by themselves.</p>
+        <p className="help">A voice for every finger: bend moves the pitch of that note, pressure comes out of its WHEEL jack, and sliding (CC 74) moves its cutoff. Two fingers on the same key of one instrument share a voice.</p>
+      </>}
+      {!c.mpe.on && <p className="help">This is MPE, for controllers that bend every note by itself. Most of them switch this on when they are plugged in.</p>}
+    </Part>
+    <Part name="Touch">
+      <Touch />
+      <Choice label="Response" value={v.curve} all={[['soft', 'Light: loud with little force'], ['linear', 'As played'], ['hard', 'Heavy: loud only with force'], ['own', 'My own curve'], ['fixed', 'Always the same']]} onChange={(curve) => vel({ curve })} />
+      {v.curve === 'own' && <Slide label="Curve" value={Math.log2(v.gamma)} min={-2} max={2} step={0.1} def={0} text={v.gamma === 1 ? 'Straight' : v.gamma < 1 ? `Lighter, ${v.gamma.toFixed(2)}` : `Heavier, ${v.gamma.toFixed(2)}`} onChange={(x) => vel({ gamma: 2 ** x })} />}
+      {v.curve === 'fixed' ? <Slide label="Velocity" value={v.fixed} min={1} max={127} step={1} def={100} text={`${v.fixed}`} onChange={(fixed) => vel({ fixed })} />
+        : <><div className="acts"><Measure onDone={(lo, hi) => vel({ lo, hi })} />{(v.lo !== 1 || v.hi !== 127) && <Act icon={<ArrowCounterClockwise size={18} />} onClick={() => vel({ lo: 1, hi: 127 })}>Forget the range</Act>}</div>
+          <p className="help">{v.lo === 1 && v.hi === 127 ? 'If your loudest touch stays quiet, or your softest is too loud, measure what your keyboard really sends.' : `Your keyboard sends ${v.lo} to ${v.hi}. That is spread over the whole range.`}</p></>}
     </Part>
   </>
 }
@@ -92,15 +91,15 @@ function Routes() {
   const second = parts.length > 1 ? slot(1) : slot(0), letter = (seat: number) => LETTERS[seat < 0 ? focus : parts.findIndex((_, i) => slot(i) === seat)] ?? '?'
   return <>
     <div className="midi-tools">
-      {!c.routes.length && <button type="button" onClick={() => setMidi({ routes: [route({ id: next, hi: 59, to: slot(0) }), route({ id: next + 1, lo: 60, to: second })] })}>Split at C4</button>}
-      {!c.routes.length && <button type="button" onClick={() => setMidi({ routes: [route({ id: next, to: slot(0) }), route({ id: next + 1, to: second })] })}>Layer two</button>}
-      <button type="button" id="midi-add" disabled={c.routes.length >= 32} onClick={() => setMidi({ routes: [...c.routes, route({ id: next })] })}>Add a row</button>
-      {c.routes.length > 0 && <button type="button" onClick={(e) => { setMidi({ routes: [] }); landOn(e, '#midi-add') }}>Remove all</button>}
+      {!c.routes.length && <Act icon={<Layout size={20} />} onClick={() => setMidi({ routes: [route({ id: next, hi: 59, to: slot(0) }), route({ id: next + 1, lo: 60, to: second })] })}>Split at C4</Act>}
+      {!c.routes.length && <Act icon={<Stack size={20} />} onClick={() => setMidi({ routes: [route({ id: next, to: slot(0) }), route({ id: next + 1, to: second })] })}>Layer two</Act>}
+      <Act icon={<Plus size={20} />} id="midi-add" disabled={c.routes.length >= 32} onClick={() => setMidi({ routes: [...c.routes, route({ id: next })] })}>Add a row</Act>
+      {c.routes.length > 0 && <Act icon={<Trash size={18} />} onClick={(e) => { setMidi({ routes: [] }); landOn(e, '#midi-add') }}>Remove all</Act>}
     </div>
+    <SplitMap routes={c.routes.length ? c.routes : [route({ id: 0 })]} letter={letter} />
     <p className="help">{c.routes.length ? 'Every note goes to each row it fits. Rows beside each other split the keyboard, rows over each other layer it.' : 'Every note goes to the instrument that is chosen. Add rows to play several instruments from one keyboard.'}</p>
-    {c.routes.length > 0 && <SplitMap routes={c.routes} letter={letter} />}
     <ul className="midi-rows">{c.routes.map((r, k) => <li key={r.id}><fieldset><legend>Row {k + 1}</legend>
-      <div className="wide-field"><Field label="Plays">{(id) => <select id={id} value={r.to} onChange={(e) => set(r.id, { to: Number(e.target.value) })}><option value={-1}>The chosen instrument</option>{parts.map((_, i) => <option key={slot(i)} value={slot(i)}>{name(i)}</option>)}{r.to >= 0 && !parts.some((_, i) => slot(i) === r.to) && <option value={r.to}>An instrument this project lacks</option>}</select>}</Field></div>
+      <div className="wide-field"><Opt label="Plays">{(id) => <select id={id} value={r.to} onChange={(e) => set(r.id, { to: Number(e.target.value) })}><option value={-1}>The chosen instrument</option>{parts.map((_, i) => <option key={slot(i)} value={slot(i)}>{name(i)}</option>)}{r.to >= 0 && !parts.some((_, i) => slot(i) === r.to) && <option value={r.to}>An instrument this project lacks</option>}</select>}</Opt></div>
       <NoteChoice label="From key" value={r.lo} onChange={(lo) => set(r.id, { lo, hi: Math.max(lo, r.hi) })} />
       <NoteChoice label="To key" value={r.hi} onChange={(hi) => set(r.id, { hi, lo: Math.min(hi, r.lo) })} />
       <Whole label="Transpose, semitones" value={r.transpose} min={-48} max={48} onChange={(transpose) => set(r.id, { transpose })} />
@@ -130,28 +129,29 @@ function Controllers() {
     catch (e) { notify('error', e instanceof Error ? e.message : 'The file could not be read.') }
   }
   return <>
-    <section className={waits ? 'midi-learn waits' : 'midi-learn'} aria-label="Assign a controller"><div>
-      <Field label="Assign">{(id) => <select id={id} value={to} onChange={(e) => { setTo(e.target.value); setState({ learn: null }) }}>
+    <section className={waits ? 'midi-learn glass waits' : 'midi-learn glass'} aria-label="Assign a controller">
+      <p role="status"><i className="lamp" aria-hidden="true" />{waits ? `Now move a knob or press a button${to.startsWith('do:') ? ' or a pad' : ''} on your device. It will ${to.startsWith('do:') ? 'do' : 'move'}: ${targetName(to)}.` : 'Choose what to control, press Learn, then move something on your device.'}</p>
+      <div><Opt label="Assign">{(id) => <select id={id} value={to} onChange={(e) => { setTo(e.target.value); setState({ learn: null }) }}>
         <optgroup label="Actions">{(Object.keys(DEEDS) as Deed[]).map((d) => <option key={d} value={`do:${d}`}>{DEEDS[d]}</option>)}</optgroup>
         <optgroup label="Macros">{[0, 1, 2, 3].map((n) => <option key={n} value={`macro:${n}`}>{targetName(`macro:${n}`)}</option>)}</optgroup>
-        {MODULES.map((m) => <optgroup key={m.id} label={m.name}>{m.params.map((p) => <option key={p.id} value={p.id}>{m.name}, {p.name}</option>)}</optgroup>)}</select>}</Field>
-      <button type="button" aria-pressed={waits} onClick={() => setState({ learn: waits ? null : to })}>{waits ? 'Cancel' : 'Learn'}</button></div>
-    <p className="glass" role="status"><i className="lamp" aria-hidden="true" />{waits ? `Now move a knob or press a button${to.startsWith('do:') ? ' or a pad' : ''} on your device. It will ${to.startsWith('do:') ? 'do' : 'move'}: ${targetName(to)}.` : 'Choose what to control, press Learn, then move something on your device.'}</p></section>
+        {MODULES.map((m) => <optgroup key={m.id} label={m.name}>{m.params.map((p) => <option key={p.id} value={p.id}>{m.name}, {p.name}</option>)}</optgroup>)}</select>}</Opt>
+      <button type="button" className="primary" aria-pressed={waits} onClick={() => setState({ learn: waits ? null : to })}>{waits ? 'Cancel' : 'Learn'}</button></div>
+    </section>
+    <div className="acts"><Act icon={<SlidersHorizontal size={20} />} onClick={() => { assign(true); openDialog(null); if (state().mode === 'patch' || state().mode === 'sequence') goTo('shape') }}>Assign on the instrument</Act></div>
     <ul className="midi-maps" id="controllers">{c.mappings.map((m, k) => { const deed = m.to.startsWith('do:'), twin = c.mappings.some((q) => same(m, q)); return <li key={`${m.source}${m.number}${m.to} ${c.mappings.slice(0, k).filter((q) => q.source === m.source && q.number === m.number && q.to === m.to).length}`}><details>
       <summary><b>{sourceName(m)}</b><span>{deed ? targetName(m.to) : `moves ${targetName(m.to)}`}{m.device && <small> {c.devices.find((d) => d.id === m.device)?.name ?? 'Unknown device'}{m.channel ? `, channel ${m.channel}` : ''}</small>}{twin && <small className="twin"> Also assigned to something else</small>}</span></summary>
-      <div className="midi-map"><div className="grid2">
-        {!deed && m.source !== 'nrpn' && m.source !== 'cc14' && <Field label="Works as">{(id) => <select id={id} value={m.how} onChange={(e) => set(m, { how: e.target.value as How })}>{(Object.keys(HOW_NAMES) as How[]).filter((h) => m.source === 'cc' || !['twos', 'offset', 'sign'].includes(h)).map((h) => <option key={h} value={h}>{HOW_NAMES[h]}</option>)}</select>}</Field>}
-        {!deed && m.how === 'absolute' && <Field label="Curve">{(id) => <select id={id} value={m.curve} onChange={(e) => set(m, { curve: e.target.value as Mapping['curve'] })}>{CURVES.map((x) => <option key={x} value={x}>{{ soft: 'Fast at first', linear: 'Even', hard: 'Slow at first' }[x]}</option>)}</select>}</Field>}
+      <div className="midi-map">
+        {!deed && m.source !== 'nrpn' && m.source !== 'cc14' && <Opt label="Works as">{(id) => <select id={id} value={m.how} onChange={(e) => set(m, { how: e.target.value as How })}>{(Object.keys(HOW_NAMES) as How[]).filter((h) => m.source === 'cc' || !['twos', 'offset', 'sign'].includes(h)).map((h) => <option key={h} value={h}>{HOW_NAMES[h]}</option>)}</select>}</Opt>}
+        {!deed && m.how === 'absolute' && <Opt label="Curve">{(id) => <select id={id} value={m.curve} onChange={(e) => set(m, { curve: e.target.value as Mapping['curve'] })}>{CURVES.map((x) => <option key={x} value={x}>{{ soft: 'Fast at first', linear: 'Even', hard: 'Slow at first' }[x]}</option>)}</select>}</Opt>}
         {!deed && <><Slide label="Lowest" value={m.from} min={0} max={1} step={0.01} def={0} text={pct(m.from)} onChange={(from) => set(m, { from })} /><Slide label="Highest" value={m.till} min={0} max={1} step={0.01} def={1} text={pct(m.till)} onChange={(till) => set(m, { till })} /></>}
         <DeviceChoice label="Device" value={m.device} none="Any device" onChange={(device) => set(m, { device })} />
         <ChannelChoice value={m.channel} all="Any channel" onChange={(channel) => set(m, { channel })} />
-      </div>
       {!deed && m.how === 'absolute' && <Switch id={`pick${k}`} label="Wait until the knob reaches the value, so nothing jumps" on={m.pickup} onChange={(pickup) => set(m, { pickup })} />}</div>
       </details><button type="button" className="icon midi-drop" aria-label={`Remove ${sourceName(m)} from ${targetName(m.to)}`} title="Remove" onClick={(e) => { setMidi({ mappings: c.mappings.filter((q) => q !== m) }); landOn(e, '#controllers .midi-drop', '.midi-learn button') }}><Trash size={18} /></button></li> })}</ul>
-    <p className="help">{c.mappings.length ? '' : 'Nothing is assigned yet. '}The mod wheel, the pedals, pitch bend and program changes work without it. </p>
-    <div className="row"><button type="button" onClick={() => { assign(true); openDialog(null); if (state().mode === 'patch' || state().mode === 'sequence') goTo('shape') }}>Assign on the instrument</button></div>
-    <Part name="Settings file"><p className="help">Everything in this window, to keep or to take to another computer.</p><div className="row"><button type="button" onClick={() => download(configToFile(c), 'synth-01-midi.json', 'application/json')}>Save MIDI settings as a file</button><Import label="Open MIDI settings" accept=".json,application/json" onFile={(f) => void read(f)} />
-      <button type="button" onClick={async () => { if (await ask({ title: 'Reset all MIDI settings?', text: 'Rows, controllers, touch, clock and output go back to how they were at first.', yes: 'Reset' })) setMidi({ ...newConfig(), devices: c.devices }) }}>Reset</button></div></Part>
+    <p className="help">{c.mappings.length ? '' : 'Nothing is assigned yet. '}The mod wheel, the pedals, pitch bend, program changes, volume (CC 7), pan (CC 10) and expression (CC 11) work without it. Turn a knob that has no end to the right while it is learned.</p>
+    <Part name="Settings file"><div className="acts"><Act icon={<DownloadSimple size={20} />} onClick={() => download(configToFile(c), 'synth-01-midi.json', 'application/json')}>Save MIDI settings as a file</Act><Import label="Open MIDI settings" icon={<FolderOpen size={20} />} accept=".json,application/json" onFile={(f) => void read(f)} />
+      <Act icon={<ArrowCounterClockwise size={20} />} onClick={async () => { if (await ask({ title: 'Reset all MIDI settings?', text: 'Rows, controllers, touch, clock and output go back to how they were at first.', yes: 'Reset' })) setMidi({ ...newConfig(), devices: c.devices }) }}>Reset</Act></div>
+      <p className="help">Everything in this window, to keep or to take to another computer.</p></Part>
   </>
 }
 
@@ -166,15 +166,13 @@ function Clock() {
   const loop = c.clock.from && c.out.device && inputs.find((d) => d.id === c.clock.from)?.name === outputs.find((d) => d.id === c.out.device)?.name
   return <>
     <Part name="Clock in">
-      <DeviceChoice label="Follow the clock of" value={c.clock.from} none="Nobody: SYNTH-01 keeps its own tempo" onChange={(from) => setMidi({ clock: { ...c.clock, from } })} />
+      <DeviceChoice label="Follow the clock of" value={c.clock.from} none="Nobody, own tempo" onChange={(from) => setMidi({ clock: { ...c.clock, from } })} />
       {c.clock.from ? <><Pace /><p className="help">It starts, stops and jumps with that device. If the clock goes missing, the song plays on at the last tempo. Your project keeps its own tempo.</p></>
         : <Switch id="obey" label="Start and stop buttons of MIDI devices start and stop the song" on={c.clock.transport} onChange={(transport) => setMidi({ clock: { ...c.clock, transport } })} />}
     </Part>
     <Part name="Out">
-      <div className="grid2">
         <DeviceChoice label="Send to" value={c.out.device} none="Nothing" out onChange={(device) => out({ device })} />
         <ChannelChoice value={c.out.channel} all="" onChange={(channel) => out({ channel })} />
-      </div>
       {c.out.device && <>
         <Switch id="thru" label="Send the notes I play" on={c.out.notes} onChange={(notes) => out({ notes })} />
         <Switch id="send-clock" label="Send clock, start and stop with the song" on={c.out.clock} onChange={(on) => out({ clock: on })} />
@@ -194,7 +192,7 @@ const TROUBLE: Record<Exclude<MidiStatus, 'on'>, [string, string, string]> = {
 }
 function Off({ status }: { status: Exclude<MidiStatus, 'on'> }) {
   const [head, help, more] = TROUBLE[status], bad = status === 'denied' || status === 'failed' || status === 'unsupported'
-  return <div className="midi-off" data-state={status}><div className="graphite"><Socket on={false} size={116} /></div>
+  return <div className="midi-off" data-state={status}><div className="glass"><Socket on={false} size={148} /></div>
     <div><div role="status"><p className="midi-head"><i className={bad ? 'lamp bad' : 'lamp'} aria-hidden="true" />{head}</p><p>{help}</p></div>
       {status !== 'unsupported' && <button type="button" className="primary" disabled={status === 'asking'} onClick={() => void connectMidi()}>{bad ? 'Try again' : 'Connect MIDI'}</button>}
       {more && <p className="help">{more}</p>}</div></div>
@@ -210,11 +208,11 @@ export function MidiDialog() {
     if (!at || at === document.body || at.matches('dialog, :disabled')) document.querySelector<HTMLElement>('.midi-off button:not(:disabled), .midi-top button')?.focus({ preventScroll: true })
   }, [status])
   if (status !== 'on') return <Dialog title="MIDI" kind="midi"><Off status={status} /></Dialog>
-  return <Dialog title="MIDI" kind="midi is-on">
+  return <Dialog title="MIDI" kind="midi is-on" beside={<div className="midi-top"><p role="status"><i className="lamp on" aria-hidden="true" />MIDI is {on}.</p><button type="button" className="word-key" aria-label="Disconnect MIDI" onClick={disconnectMidi}>Disconnect</button></div>}>
     <div className="midi-back" data-page={page}>
-      <div className="midi-rig graphite"><div className="midi-top"><i className="lamp on" aria-hidden="true" /><p role="status">MIDI is {on}.</p><button type="button" className="small" aria-label="Disconnect MIDI" onClick={disconnectMidi}>Disconnect</button></div><Rig /></div>
-      <div className="midi-main"><div className="seg wrap midi-pages" role="group" aria-label="MIDI settings">{(Object.keys(PAGES) as Page[]).map((k) => <button key={k} type="button" aria-pressed={page === k} onClick={() => setPage(k)}>{PAGES[k]}</button>)}</div>
-        <div className={`midi-page at-${page}`}><View /></div></div>
+      <Rig />
+      <div className="midi-pages seg" role="group" aria-label="MIDI settings">{(Object.keys(PAGES) as Page[]).map((k) => <button key={k} type="button" aria-pressed={page === k} aria-label={PAGES[k]} onClick={() => setPage(k)}><span className={SHORT[k] && 'name-full'}>{PAGES[k]}</span>{SHORT[k] && <span className="name-short">{SHORT[k]}</span>}</button>)}</div>
+      <div className={`midi-page at-${page}`}><View /></div>
     </div>
   </Dialog>
 }

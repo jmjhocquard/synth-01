@@ -10,7 +10,7 @@ function Box({ title, text, yes, answer }: Question & { answer: (yes: boolean) =
   return <dialog ref={ref} className="dialog ask" role="alertdialog" aria-labelledby={`${id}t`} aria-describedby={`${id}x`}
     onCancel={(e) => { e.preventDefault(); e.stopPropagation(); answer(false) }} onPointerDown={(e) => { if (e.target === ref.current) answer(false) }}>
     <div className="dialog-in"><h2 id={`${id}t`}>{title}</h2><p id={`${id}x`}>{text}</p>
-      <div className="dialog-foot"><button type="button" onClick={() => answer(false)}>Cancel</button><button type="button" className="danger" onClick={() => answer(true)}>{yes}</button></div></div>
+      <div className="dialog-foot"><button type="button" className="word-key" onClick={() => answer(false)}>Cancel</button><button type="button" className="primary" onClick={() => answer(true)}>{yes}</button></div></div>
   </dialog>
 }
 export function Ask() {

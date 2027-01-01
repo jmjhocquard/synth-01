@@ -1,0 +1,2 @@
+/* Where the line leaves the instrument in the first picture, and how far down it ends in the picture of the studio. Written by `site/scripts/shots.mjs` with those pictures. */
+@layer page { :root { --wide-x: 81.62%; --wide-y: 33.14%; --tall-x: 81.20%; --tall-y: 72.10%; --wide-in: 0.0378; --tall-in: 0.0284; } }

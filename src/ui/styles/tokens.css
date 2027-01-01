@@ -7,7 +7,7 @@
     --text: 'Synth01 Text', 'Helvetica Neue', Arial, sans-serif; --print: Engraved, 'Synth01 Text', sans-serif; --digits: Segments, ui-monospace, monospace;
     /* Time: a key goes down, comes up, a part slides, a window opens, a sheet travels from its edge. One curve, quick at the start, for all of them.
        What leaves takes the next shorter time. `src/ui/motion.ts` reads the same values. */
-    --down: 60ms; --up: 110ms; --slide: 180ms; --open: 200ms; --sheet: 260ms; --ease: cubic-bezier(.2, .8, .25, 1);
+    --down: 60ms; --up: 110ms; --slide: 180ms; --open: 200ms; --sheet: 260ms; --trail: 300ms; --ease: cubic-bezier(.2, .8, .25, 1);
     /* Space: one scale for the studio and the page about it, named by what it measures. Steps of 4; 2 and 6 only inside a small control.
        On the instrument 8 stands between keys and 12 around a module; in a window it is 12 and 16. 24 and more part what does not belong together. */
     --s2: 2px; --s4: 4px; --s6: 6px; --s8: 8px; --s12: 12px; --s16: 16px; --s20: 20px; --s24: 24px; --s32: 32px; --s40: 40px; --s48: 48px; --s64: 64px; --s80: 80px; --s96: 96px; --s128: 128px; --s160: 160px;
@@ -17,22 +17,75 @@
   }
   /* What everything is painted with. A dark plate or a glass gives the same names other values, so a key is a key everywhere. */
   :root, [data-skin], .pop, .menu, .dialog, .adjust {
-    --plate: var(--plate-0); --face: var(--raised-0); --recess: var(--recess-0); --ink: var(--ink-0); --ink-2: var(--ink-2-0);
+    --plate: var(--plate-0); --face: color-mix(in srgb, var(--raised-0) 62%, #fff); --recess: var(--recess-0); --ink: var(--ink-0); --ink-2: var(--ink-2-0);
     --line: color-mix(in srgb, var(--plate-0) 74%, var(--ink-0)); --edge: color-mix(in srgb, var(--plate-0) 45%, var(--ink-0));
-    --lit: #ffffffb0; --under: color-mix(in srgb, var(--plate-0) 58%, #000); --on: var(--graphite); --on-ink: var(--on-dark);
-    --yellow: var(--yellow-0); --red: var(--red-0); --red-ink: #a91f0f; --blue: var(--blue-0); --green: var(--green-0); --focus: var(--ink-0); --slot: #17191a; --on-yellow: #17191a;
+    --lit: #ffffffd0; --rim: #0000002e; --under: color-mix(in srgb, var(--plate-0) 62%, #000); --on: var(--graphite); --on-ink: var(--on-dark);
+    --yellow: var(--yellow-0); --red: var(--red-0); --red-ink: #991b0c; --blue: var(--blue-0); --green: var(--green-0); --focus: var(--ink-0); --slot: #17191a; --on-yellow: #17191a;
+    --cut: #17191a9e; --shade: #00000038; --cast: #0000003d; --fall: #0000002e; --lip: #ffffffe0; --dish: 3%; --slide-face: var(--raised-0);
+    --grain: url('../brush.png') 0 0 / 512px 256px;
     color: var(--ink);
   }
-  [data-skin='graphite'], [data-skin='graphite'] :is(.pop, .menu, .dialog, .adjust) { --lit: #ffffff24; --under: #0b0c0d; --on: #0f1011; --red: var(--red-lit); --red-ink: var(--red-lit); --blue: var(--blue-lit); --green: var(--green-lit); --slot: #0b0c0d; }
-  /* Graphite plates: effects, patch bay, editors, notices. */
-  .graphite, .group-effects, .plate, .notice, .diagram-wrap, .panel-bar.floating, .way-back, .readout {
+  [data-skin='graphite'], [data-skin='graphite'] :is(.pop, .menu, .dialog, .adjust) { --face: var(--raised-0); --cut: #060707; --shade: #0007; --cast: #0008; --fall: #0006; --lip: #ffffff2b; --dish: 9%; --slide-face: #e6e8e4; --lit: #ffffff30; --rim: #0009; --under: #0b0c0d; --on: #0f1011; --red: var(--red-lit); --red-ink: color-mix(in srgb, var(--red-lit) 66%, #fff); --blue: var(--blue-lit); --green: var(--green-lit); --slot: #0b0c0d;
+    /* On a dark plate the same strokes stand out twice as much: half of its own colour lies over them, and over the lamp, which is set for it. */
+    --grain: linear-gradient(color-mix(in srgb, var(--plate) 50%, transparent) 0 0), url('../brush.png') 0 0 / 512px 256px; }
+  /* Graphite plates: effects, patch bay, editors. */
+  .graphite, .group-effects, .plate, .diagram-wrap, .panel-bar.floating, .readout, .gate:not(.on):is(:not(.in-strip), [data-slot='front']), .lesson, .machine, .stations, .edge {
     --plate: var(--graphite); --face: color-mix(in srgb, var(--graphite) 84%, #fff); --recess: color-mix(in srgb, var(--graphite) 62%, #000); --ink: var(--on-dark); --ink-2: color-mix(in srgb, var(--on-dark) 76%, var(--graphite));
-    --line: color-mix(in srgb, var(--graphite) 76%, #fff); --edge: color-mix(in srgb, var(--graphite) 52%, #000); --lit: #ffffff2b; --under: #0009; --on: #0b0c0d;
-    --red: var(--red-lit); --red-ink: var(--red-lit); --blue: var(--blue-lit); --green: var(--green-lit); --focus: var(--on-dark); --slot: #08090a; color: var(--ink);
+    --line: color-mix(in srgb, var(--graphite) 76%, #fff); --edge: color-mix(in srgb, var(--graphite) 52%, #000); --lit: #ffffff30; --rim: #0007; --under: #0b0c0d; --on: #0b0c0d;
+    --red: var(--red-lit); --red-ink: var(--red-lit); --blue: var(--blue-lit); --green: var(--green-lit); --focus: var(--on-dark); --slot: #08090a; --cut: #050606; --shade: #0007; --cast: #0008; --fall: #0006; --lip: #ffffff2b; --dish: 9%; color: var(--ink);
+    --grain: linear-gradient(color-mix(in srgb, var(--plate) 50%, transparent) 0 0), url('../brush.png') 0 0 / 512px 256px;
   }
   /* Behind glass nothing stands proud: signs and words are lit, or not. */
   .glass, .screen, .reading, .graph, .level-bar {
-    --plate: var(--glass); --face: transparent; --recess: #1d2021; --ink: var(--on-glass); --ink-2: #aeb4b0; --line: #2a2e2f; --edge: transparent; --lit: transparent; --under: transparent; --on: #26292a;
+    --plate: var(--glass); --face: transparent; --recess: #1d2021; --ink: var(--on-glass); --ink-2: #aeb4b0; --line: #2a2e2f; --edge: transparent; --lit: transparent; --rim: transparent; --under: transparent; --on: #26292a;
     --red: var(--red-lit); --red-ink: var(--red-lit); --blue: var(--blue-lit); --green: var(--green-lit); --focus: var(--on-glass); color: var(--ink);
   }
+  /* ---- Matter. One lamp, above and a little to the left; docs/DESIGN.md has the measures. A part that moves comes through a cut in the plate. The cut stays where it is, the part goes down in it:
+     The last names of the list are parts with a colour of their own: whatever sets --face, --lit or --cut for itself has to stand in it, or it keeps the light of the plate around it. Each `--down` is its `--proud` moved up by the travel, with the edge of the plate throwing its shade on the cap. The layers are the same in number, and one turns into the other. */
+  :root, [data-skin], .pop, .menu, .dialog, .adjust, .graphite, .group-effects, .plate, .diagram-wrap, .panel-bar.floating, .readout, .gate:not(.on):is(:not(.in-strip), [data-slot='front']), .lesson, .machine, .stations, .station, .edge, .primary, .danger, .go, .halt, .rec, .pads button, .six-keys button, .steps .step {
+    --flush: inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent), 0 0 0 1px color-mix(in srgb, var(--cut) 46%, transparent);
+    --level: inset 0 1px 0 color-mix(in srgb, var(--lip) 50%, transparent), 0 0 0 1px color-mix(in srgb, var(--cut) 38%, transparent), 0 1px 0 1px color-mix(in srgb, var(--lip) 60%, transparent); --level-down: inset 0 2px 2px -1px #0007, 0 0 0 1px color-mix(in srgb, var(--cut) 70%, transparent), 0 1px 0 1px color-mix(in srgb, var(--lip) 60%, transparent);
+    /* From the cap outwards: the moulded edge that catches the lamp above and at the left, the edge that turns away below, the cut, the chamfer of the plate under it, the shade where the two meet, and the one that falls on the plate. */
+    --near: color-mix(in srgb, var(--lit) 55%, transparent);
+    --proud1: inset 0 1px 0 var(--lit), inset 1px 0 0 var(--near), inset 0 -2px 2px -1px var(--shade), 0 0 0 1px var(--cut), 0 1px 0 1px var(--lip), 1px 2px 1px 1px var(--cast), 2px 3px 4px var(--fall);
+    --down1: inset 0 2px 2px #00000047, inset 1px 0 1px #0000001f, inset 0 -1px 0 0 #0000, 0 -1px 0 1px var(--cut), 0 0 0 1px var(--lip), 0 0 0 0 #0000, 0 0 0 #0000;
+    --proud2: inset 0 1px 0 var(--lit), inset 1px 0 0 var(--near), inset 0 -3px 3px -2px var(--shade), 0 0 0 1px var(--cut), 0 1.5px 0 1px var(--lip), 1px 3px 1px 1px var(--cast), 3px 6px 7px var(--fall);
+    --down2: inset 0 2px 3px #00000052, inset 1px 0 2px #00000026, inset 0 -1px 0 0 #0000, 0 -2px 0 1px var(--cut), 0 -.5px 0 1px var(--lip), 0 0 0 0 #0000, 0 0 0 #0000;
+    --proud3: inset 0 1px 0 var(--lit), inset 1px 0 0 var(--near), inset 0 -4px 4px -2px var(--shade), 0 0 0 1.5px var(--cut), 0 2px 0 1.5px var(--lip), 1px 4px 2px 1px var(--cast), 4px 9px 10px var(--fall);
+    --down3: inset 0 3px 4px #00000061, inset 1px 0 2px #00000033, inset 0 -1px 0 0 #0000, 0 -3px 0 1.5px var(--cut), 0 -1px 0 1.5px var(--lip), 0 0 0 0 #0000, 0 0 0 #0000;
+    /* A key in the dark bed of a bank. */
+    --banked: inset 0 1px 0 var(--lit), inset 1px 0 0 var(--near), inset 0 -3px 3px -2px var(--shade), 0 2px 1px #0009;
+    /* Matt polymer: a shallow dish, and edges that round off at both sides. No stroke of the brush is on it. */
+    --moulded: linear-gradient(90deg, color-mix(in srgb, var(--lit) 34%, transparent), #fff0 7px calc(100% - 7px), #00000012), linear-gradient(color-mix(in srgb, var(--face), #000 var(--dish)), var(--face) 58%, color-mix(in srgb, var(--face), #fff var(--dish)));
+    /* Whatever slides is light in every finish, like the caps of the knobs, and its line is dark. */
+    --slider: linear-gradient(90deg, #ffffff66, #fff0 26%, #0000 72%, #0000002b), linear-gradient(color-mix(in srgb, var(--slide-face), #fff 30%), var(--slide-face) 40%, color-mix(in srgb, var(--slide-face), #000 12%));
+    /* What has no cut stands on the plate (a block in its slot). What lies in the plate: a slot, and the glass with its bezel. */
+    --block: inset 0 1px 0 #fff, inset 1px 0 0 #ffffff8c, inset 0 -2px 2px -1px #0000004d, 0 0 0 1px color-mix(in srgb, var(--cut) 70%, transparent), 1px 3px 2px var(--cast), 3px 6px 6px var(--fall);
+    --sunk: inset 0 1px 2px #000000b3, 0 1px 0 var(--lip), 0 -1px 0 var(--shade);
+    /* The seat of a glass: the plate is milled out for it, in shade above and lit below. `--seat` is for a glass without a bezel of its own: a dark ring, and the polished edge of the pane. */
+    --set: 0 1.5px 0 var(--lip), 0 -1px 0 var(--shade), -1px 0 0 color-mix(in srgb, var(--shade) 60%, transparent), 1px 0 0 color-mix(in srgb, var(--lip) 60%, transparent);
+    --seat: inset 0 1px 0 #ffffff2e, inset 0 -1px 0 #ffffff12, 0 -1px 0 1px #040505, 0 1px 0 1px #3a3f41, 0 0 0 2px #0b0c0d, 0 2px 0 2px var(--lip), 0 -1px 0 2px var(--shade);
+    /* Rubber: matt, with a soft crown, in a bed. It lets light through: --light is its colour, brightest over the lamp in the middle. Pressed, the crown is flat and the edge of the bed throws its shade on it. */
+    --rubber: radial-gradient(85% 75% at 42% 22%, #ffffff26, #fff0), radial-gradient(120% 120% at 50% 38%, #0000 52%, #00000061); --crown: inset 0 1.5px 1px #ffffff30, inset 1px 0 1px #ffffff12, inset 0 -4px 5px -1px #0009, 0 0 0 1px #000, 0 2px 0 1px #ffffff1a, 1px 4px 4px #0009;
+    --through: radial-gradient(70% 80% at 50% 48%, color-mix(in srgb, var(--light, var(--yellow-0)), #fff 42%), var(--light, var(--yellow-0)) 62%, color-mix(in srgb, var(--light, var(--yellow-0)), #000 22%)); --crown-down: inset 0 3px 4px -1px #0009, inset 0 -1px 1px #ffffff26, 0 0 0 1px #000, 0 1px 0 1px #ffffff1a, 0 0 0 #0000, 0 0 0 #0000;
+    /* A plate that is laid on the plate: chamfered, held in a black rim with a fine edge that is seen on a light plate and on a dark one, as thick as it is, and close under it the short shade it throws. */
+    --slab: inset 0 1px 0 var(--lit), inset 1px 0 0 var(--near), inset 0 -1px 0 var(--shade), 0 0 0 2px #0b0c0d, 0 0 0 3px var(--edge), 0 2px 0 2.5px #0b0c0d, 0 3px 0 3px var(--edge), 3px 8px 5px 2px var(--cast), 5px 13px 9px 2px var(--fall);
+    /* State: one slit at the foot of whatever can be on, always of one size. Given as a background. */
+    --slit-off: linear-gradient(var(--lip), var(--lip)) 50% calc(100% - 2px) / 18px 1px no-repeat, linear-gradient(color-mix(in srgb, var(--ink) 38%, transparent), color-mix(in srgb, var(--ink) 38%, transparent)) 50% calc(100% - 3px) / 18px 2px no-repeat;
+    --slit-on: linear-gradient(var(--yellow-0), var(--yellow-0)) 50% calc(100% - 3px) / 24px 3px no-repeat, linear-gradient(#17191a, #17191a) 50% calc(100% - 2px) / 26px 5px no-repeat;
+  }
+  /* A selector: a small pane let into the plate, and beside it the edge of a knurled wheel in its slot, the same wheel as BEND and MOD. The plate is seen between the two. A hand on it turns the wheel by half a rib. */
+  :root { --wheel: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 100' preserveAspectRatio='none'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-opacity='.95'/%3E%3Cstop offset='.28' stop-opacity='.12'/%3E%3Cstop offset='.42' stop-color='%23fff' stop-opacity='.16'/%3E%3Cstop offset='.6' stop-opacity='0'/%3E%3Cstop offset='1' stop-opacity='.9'/%3E%3C/linearGradient%3E%3Crect width='14' height='100' rx='3' ry='8' fill='%23050606'/%3E%3Cpath d='M2 3h10v94H2z' fill='%231c1f20'/%3E%3Cpath d='M2 3.6h10V5.1H2zM2 7.1h10V10.1H2zM2 13.5h10V17.9H2zM2 22.4h10V27.9H2zM2 33.2h10V39.4H2zM2 45.1h10V51.6H2zM2 57.4h10V63.7H2zM2 69.1h10V74.9H2zM2 79.6h10V84.4H2zM2 88.0h10V91.5H2zM2 93.9h10V95.8H2zM2 96.7h10V97.0H2z' fill='%234b5152'/%3E%3Cpath d='M2 3.6h10V4.0H2zM2 7.1h10V8.0H2zM2 13.5h10V14.9H2zM2 22.4h10V24.1H2zM2 33.2h10V35.2H2zM2 45.1h10V47.2H2zM2 57.4h10V59.5H2zM2 69.1h10V71.0H2zM2 79.6h10V81.2H2zM2 88.0h10V89.2H2zM2 93.9h10V94.6H2zM2 96.7h10V96.9H2z' fill='%23a3a9a6'/%3E%3Cpath d='M2 3h10v94H2z' fill='url(%23a)'/%3E%3C/svg%3E"); --wheel-held: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 100' preserveAspectRatio='none'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-opacity='.95'/%3E%3Cstop offset='.28' stop-opacity='.12'/%3E%3Cstop offset='.42' stop-color='%23fff' stop-opacity='.2'/%3E%3Cstop offset='.6' stop-opacity='0'/%3E%3Cstop offset='1' stop-opacity='.9'/%3E%3C/linearGradient%3E%3Crect width='14' height='100' rx='3' ry='8' fill='%23050606'/%3E%3Cpath d='M2 3h10v94H2z' fill='%231c1f20'/%3E%3Cpath d='M2 3.0h10V3.6H2zM2 4.9h10V7.2H2zM2 9.9h10V13.7H2zM2 17.6h10V22.7H2zM2 27.6h10V33.5H2zM2 39.0h10V45.5H2zM2 51.2h10V57.8H2zM2 63.3h10V69.5H2zM2 74.6h10V79.9H2zM2 84.1h10V88.3H2zM2 91.3h10V94.0H2zM2 95.7h10V96.8H2z' fill='%235d6465'/%3E%3Cpath d='M2 3.0h10V3.1H2zM2 4.9h10V5.6H2zM2 9.9h10V11.1H2zM2 17.6h10V19.2H2zM2 27.6h10V29.5H2zM2 39.0h10V41.1H2zM2 51.2h10V53.4H2zM2 63.3h10V65.4H2zM2 74.6h10V76.4H2zM2 84.1h10V85.5H2zM2 91.3h10V92.3H2zM2 95.7h10V96.2H2z' fill='%23d3d7d4'/%3E%3Cpath d='M2 3h10v94H2z' fill='url(%23a)'/%3E%3C/svg%3E"); --wheel-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 100' preserveAspectRatio='none'%3E%3ClinearGradient id='a' x2='0' y2='1'%3E%3Cstop stop-opacity='.95'/%3E%3Cstop offset='.28' stop-opacity='.12'/%3E%3Cstop offset='.42' stop-color='%23fff' stop-opacity='.05'/%3E%3Cstop offset='.6' stop-opacity='0'/%3E%3Cstop offset='1' stop-opacity='.9'/%3E%3C/linearGradient%3E%3Crect width='14' height='100' rx='3' ry='8' fill='%23050606'/%3E%3Cpath d='M2 3h10v94H2z' fill='%231c1f20'/%3E%3Cpath d='M2 3.6h10V5.1H2zM2 7.1h10V10.1H2zM2 13.5h10V17.9H2zM2 22.4h10V27.9H2zM2 33.2h10V39.4H2zM2 45.1h10V51.6H2zM2 57.4h10V63.7H2zM2 69.1h10V74.9H2zM2 79.6h10V84.4H2zM2 88.0h10V91.5H2zM2 93.9h10V95.8H2zM2 96.7h10V97.0H2z' fill='%23272b2c'/%3E%3Cpath d='M2 3.6h10V4.0H2zM2 7.1h10V8.0H2zM2 13.5h10V14.9H2zM2 22.4h10V24.1H2zM2 33.2h10V35.2H2zM2 45.1h10V47.2H2zM2 57.4h10V59.5H2zM2 69.1h10V71.0H2zM2 79.6h10V81.2H2zM2 88.0h10V89.2H2zM2 93.9h10V94.6H2zM2 96.7h10V96.9H2z' fill='%233a3f40'/%3E%3Cpath d='M2 3h10v94H2z' fill='url(%23a)'/%3E%3C/svg%3E");
+    --pane-end: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 36' preserveAspectRatio='none'%3E%3Cpath d='M0 0h1a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H0z' fill='%23040505'/%3E%3Cpath d='M0 34h1.5A2.5 2.5 0 0 0 4 31.5V6h1v26a4 4 0 0 1-4 4H0z' fill='%23474c4e'/%3E%3Cpath d='M0 2h1a2 2 0 0 1 2 2v28a2 2 0 0 1-2 2H0z' fill='%230b0c0d'/%3E%3C/svg%3E"); }
+  :root { --bezel: #040505 #1d1f20 #474c4e #0d0e0f; --print-size: 11.5px;
+    /* The metal: strokes of the brush along the width (`scripts/write-brush.ts`), and the one lamp, which on brushed metal is a broad upright band, brightest at the left. Both lie over the plain colour of a plate, `background: var(--grain), var(--lamp), var(--plate)`. */
+    /* The polished edge of a pane catches the lamp above and sends a little of it back below. Nothing crosses what the glass shows. */
+    --sheen: linear-gradient(90deg, #ffffff1f, #ffffff94 20%, #ffffff2e 48%, #ffffff12) 0 0 / 100% 1px no-repeat, linear-gradient(90deg, #ffffff12 40%, #ffffff52 84%, #ffffff17) 0 100% / 100% 1px no-repeat, linear-gradient(#ffffff5c, #ffffff0a 60%) 0 0 / 1px 100% no-repeat, linear-gradient(90deg, #ffffff24, #ffffff14 30%, #fff0 62%) 0 0 / 100% 4px no-repeat; }
+  :root, [data-skin] { --turn: #ffffff; --lamp: linear-gradient(90deg, #0000000f, #ffffff2e 13%, #ffffff85 29%, #ffffff3d 46%, #0000 62%, #0000000d 80%, #00000014); } [data-skin='graphite'] { --turn: #ffffff4d; }
+  [data-skin='graphite'] { --lamp: linear-gradient(90deg, #00000066, #ffffff10 13%, #ffffff1e 29%, #ffffff10 46%, #0000 60%, #00000066 78%, #000000ae); }
+  /* The front is another matter: cast and blasted, black, without a direction. */
+  .machine, .stations, .edge { --grain: url('../grain.png') 0 0 / 96px 96px; }
+  @media (min-resolution: 1.5dppx) { .machine, .stations, .edge { --grain: url('../grain.png') 0 0 / 48px 48px; } }
+  /* Where the reader chooses the colours there is no metal: pictures outlive that mode, colours do not. */
+  @media (forced-colors: active) { * { --grain: none !important; --lamp: none !important; } }
 }

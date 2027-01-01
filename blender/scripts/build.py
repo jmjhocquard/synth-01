@@ -57,8 +57,7 @@ def main():
     materials.make()
     materials.attach_pcb(textures.draw_pcb())
     s = assemble.build()
-    tiles = atlas.ATLAS_MM / textures.PAINT_MM
-    materials.attach_paint(textures.draw_paint(tiles), tiles)
+    materials.attach_brush(atlas.ATLAS_MM)
     s.export = {o.name for o in bpy.data.objects}
     log(f'assembled in {time.time() - t:.1f}s')
     users = {}
@@ -80,10 +79,14 @@ def main():
         materials.attach_ao(img)
     if 'glb' in args:
         export_glb(s)
+    if 'travel' in args:
+        from synth01 import travel
+        travel.check(s)
     shots = [a[7:] for a in args if a.startswith('render=')]
     if 'blend' in args or shots:
         from synth01 import rig, studio
         rig.apply(s)
+        materials.split()
         studio.dress(s)
         if 'blend' in args:
             studio.save(s)

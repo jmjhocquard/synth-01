@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FIREFOX, host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
 import { OUTPUTS } from '../spec/instrument.ts'
+import { useForm } from '../three/form.ts'
 import type { LayerId } from '../three/model.ts'
 import { Slide, portName } from './parts.tsx'
 import { landOn, setUi, useUi, view } from './ui.ts'
@@ -13,11 +14,12 @@ const LAYERS: { id: LayerId; name: string; text: string }[] = [
   { id: 'deckboard', name: 'Sequencer board', text: 'Switches under the deck. The real sequencer counts audio samples, so its timing does not depend on the screen.' },
   { id: 'keys', name: 'Keybed', text: 'Thirty-seven keys on rear hinges. Pressing nearer the front edge plays louder.' },
   { id: 'power', name: 'Power supply', text: 'A transformer and rectifier, as a real instrument would need. The software needs none of it.' },
-  { id: 'chassis', name: 'Enclosure', text: 'Folded base, laminate cheeks and the rear connector plate. Its sockets are design only: your device plays the sound.' },
+  { id: 'chassis', name: 'Enclosure', text: 'Folded base, its feet and the rear connector plate. Its sockets are design only: your device plays the sound.' },
 ]
+const PADS: (typeof LAYERS)[number] = { id: 'keys', name: 'Pad tray', text: 'Sixteen pads in the place of the keys. The tray is screwed into the same opening; everything else stays as it is.' }
 export function Inside() {
   const [open, setOpen] = useState(1), [layer, setLayer] = useState<LayerId | null>(null)
-  const list = useRef<HTMLUListElement>(null), stats = useRef<HTMLDListElement>(null), three = useUi((u) => u.stage === 'ready' && !u.flat)
+  const form = useForm(), list = useRef<HTMLUListElement>(null), stats = useRef<HTMLDListElement>(null), three = useUi((u) => u.stage === 'ready' && !u.flat)
   // Set once the camera has been told to look inside, which opens everything.
   useEffect(() => { view.stage?.setOpen(open) }, [open])
   useEffect(() => { view.stage?.only(layer) }, [layer])
@@ -44,7 +46,7 @@ export function Inside() {
       {three && <div className="inside-open"><Slide label="Take apart" value={open} min={0} max={1} step={0.01} text={`${Math.round(open * 100)}%`} onChange={setOpen} /></div>}
       <div className="layers" role="group" aria-label="Show one layer">
         {three && <button type="button" aria-pressed={layer === null} onClick={() => setLayer(null)}>Everything</button>}
-        {LAYERS.map((l) => <div key={l.id} className={layer === l.id ? 'on' : ''}>{three ? <button type="button" aria-pressed={layer === l.id} onClick={() => setLayer(layer === l.id ? null : l.id)}>{l.name}</button> : <h3>{l.name}</h3>}{(layer === l.id || !three) && <p>{l.text}</p>}</div>)}
+        {LAYERS.map((q) => (q.id === 'keys' && form === 'pads' ? PADS : q)).map((l) => <div key={l.id} className={layer === l.id ? 'on' : ''}>{three ? <button type="button" aria-pressed={layer === l.id} onClick={() => setLayer(layer === l.id ? null : l.id)}>{l.name}</button> : <h3>{l.name}</h3>}{(layer === l.id || !three) && <p>{l.text}</p>}</div>)}
       </div>
       <h3>Live signals</h3>
       <ul ref={list} className="signals glass">{OUTPUTS.map((o) => <li key={o.id}><span>{portName(o.name)}</span><i /></li>)}</ul>

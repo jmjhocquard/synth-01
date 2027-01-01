@@ -62,18 +62,20 @@ function Hold({ label, onStep, children }: { label: string; onStep: () => void; 
     // The pointer has done its work already. A keyboard or a screen reader sends a click alone.
     onClick={(e) => { if (e.detail === 0) { endGesture(); step.current(); endGesture() } }}>{children}</button>
 }
+/** The width of the cap on the long track, as in controls.css: the way of its line is the track less this. */
+const CAP = 24
 /** A long track for one finger: it follows the finger from where the value stands, and never jumps to it. */
 function Track({ name, norm, zero, steps, text, onNorm }: { name: string; norm: number; zero: number; steps: number; text: string; onNorm: (n: number) => void }) {
   const box = useRef<HTMLDivElement>(null), turn = useRef<{ t: Turn; x: number; n: number } | null>(null)
   useSolid(box)
   const off = (e: React.PointerEvent) => { if (turn.current?.t.id === e.pointerId) { turn.current = null; endGesture() } }
-  return <div ref={box} className="track" style={{ '--a': `${Math.min(zero, norm) * 100}%`, '--b': `${Math.max(zero, norm) * 100}%`, '--n': `${norm * 100}%` } as React.CSSProperties}
+  return <div ref={box} className="track" style={{ '--a': Math.min(zero, norm), '--b': Math.max(zero, norm), '--n': norm } as React.CSSProperties}
     onPointerDown={(e) => { if (e.button || turn.current) return; e.currentTarget.setPointerCapture(e.pointerId); leaveField(); endGesture(); turn.current = { t: new Turn(e.pointerId, e.clientX, e.clientY, norm, kind(e)), x: e.clientX, n: norm } }}
     onPointerMove={(e) => {
       const d = turn.current
       if (!d || d.t.id !== e.pointerId) return
       d.t.to(e.clientX, e.clientY)
-      if (d.t.moved) onNorm(Math.max(0, Math.min(1, d.n + (e.clientX - d.x) / e.currentTarget.clientWidth)))
+      if (d.t.moved) onNorm(Math.max(0, Math.min(1, d.n + (e.clientX - d.x) / (e.currentTarget.clientWidth - CAP))))
     }} onPointerUp={off} onPointerCancel={off} onLostPointerCapture={off}>
     <i /><input type="range" min={0} max={1} step={steps > 1 ? 1 / (steps - 1) : 0.005} value={norm} aria-label={name} aria-valuetext={text} onChange={(e) => onNorm(Number(e.target.value))} onBlur={endGesture} onKeyUp={endGesture} />
   </div>
@@ -111,7 +113,7 @@ function Panel({ id, name, by }: { id: string; name: string; by: DOMRect }) {
   useLayoutEffect(() => {
     // Over the 3D instrument of a phone, the page with its keys lies hidden behind.
     const place = () => {
-      const el = box.current!, tall = el.offsetHeight, scene = el.closest('dialog'), top = scene ? 60 : document.querySelector('.top')!.getBoundingClientRect().bottom + 4, keys = (scene ? [] : [...document.querySelectorAll('.keys, .pads')]).map((k) => k.getBoundingClientRect()).find((r) => r.height > 0 && r.top < innerHeight), end = Math.min(keys?.top ?? innerHeight, innerHeight) - 4
+      const el = box.current!, tall = el.offsetHeight, scene = el.closest('dialog'), top = scene ? 60 : (document.querySelector('.plate-head .burger')?.getBoundingClientRect().bottom ?? 0) + 4, keys = (scene ? [] : [...document.querySelectorAll('.edge')]).map((k) => k.getBoundingClientRect()).find((r) => r.height > 0 && r.top < innerHeight), end = Math.min(keys?.top ?? innerHeight, innerHeight) - 4
       const under = by.bottom + 8, over = by.top - 8 - tall
       // Where there is no room beside the knob, the track and the help are left out: the knob itself is in reach.
       if (under + tall > end && over < top && !el.classList.contains('slight')) { el.classList.add('slight'); place(); return }
@@ -124,7 +126,7 @@ function Panel({ id, name, by }: { id: string; name: string; by: DOMRect }) {
     return () => window.removeEventListener('resize', turned)
   }, [by])
   useEffect(() => {
-    const away = (e: Event) => { const to = e.target as Element; if (!to.closest?.('.adjust')) leaveField(); if (!to.closest?.('.adjust, .keys, .pads, .dial-face, .dial-value, .fp-ctl, .oct')) shut() }
+    const away = (e: Event) => { const to = e.target as Element; if (!to.closest?.('.adjust')) leaveField(); if (!to.closest?.('.adjust, .keys, .pads, .dial-face, .dial-value, .fp-ctl, .edge')) shut() }
     // Escape closes the panel alone, not the 3D view it may lie over.
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); shut() } }
     window.addEventListener('pointerdown', away, true)
@@ -140,7 +142,7 @@ function Panel({ id, name, by }: { id: string; name: string; by: DOMRect }) {
   }, [id])
   return <section ref={box} tabIndex={-1} className="adjust" role="dialog" aria-label={`Adjust ${h.title}`}>
     <div className="adjust-top"><h2>{h.title}</h2>
-      <button type="button" className="small" aria-label={`Back to ${h.def}`} onClick={() => { once(h.reset); type(null) }}><ArrowCounterClockwise size={18} /> {h.def}</button>
+      <button type="button" className="word-key act" aria-label={`Back to ${h.def}`} title="Back to its default" onClick={() => { once(h.reset); type(null) }}><ArrowCounterClockwise size={18} />{h.def}</button>
       <button type="button" className="icon" aria-label="Close" onClick={shut}><X size={20} /></button></div>
     <div className="adjust-row">
       <Hold label={`Less ${name}`} onStep={() => h.step(-1)}><Minus size={20} weight="bold" /></Hold>

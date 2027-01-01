@@ -44,7 +44,7 @@ export const LESSONS: readonly Lesson[] = [
       { text: 'Press Play. Oscillator A is a plain sine: one frequency and nothing else.', view: 'shape', module: 'oscA', play: true },
       { text: 'Oscillator B is silent, but it is wired to the FM input of A. Turn FM index on A up to about 30%.', view: 'shape', at: 'oscA.fm', done: (p) => p.params['oscA.fm'] > 0.18 },
       { text: 'Tune oscillator B 7 semitones up. The overtones stop fitting the note, and it turns to metal.', view: 'shape', at: 'oscB.tune', done: (p) => p.params['oscB.tune'] >= 5 },
-      { text: 'Open Patch and run a cable from Envelope 2, Output to FM on oscillator B, so that B can change while the note rings.', view: 'patch', at: 'oscB.fm', from: 'env2.out', done: (p) => wired(p, 'env2.out', 'oscB.fm') },
+      { text: 'Open Cables and run a cable from Envelope 2, Output to FM on oscillator B, so that B can change while the note rings.', view: 'patch', at: 'oscB.fm', from: 'env2.out', done: (p) => wired(p, 'env2.out', 'oscB.fm') },
       { text: 'Turn up FM index on B, and hear the strike get harder than the tail.', view: 'shape', at: 'oscB.fm', done: (p) => p.params['oscB.fm'] > 0.1 },
       { text: 'Small changes of B make other bells, tines and bars. Try its Octave.', view: 'shape', at: 'oscB.octave' },
     ],

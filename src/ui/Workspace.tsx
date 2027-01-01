@@ -7,15 +7,15 @@ import { Browser } from './Browser.tsx'
 import { Inside } from './Inside.tsx'
 import { Quick } from './Live.tsx'
 import { Diagram, PatchList } from './Patch.tsx'
-import { Screen } from './Perform.tsx'
+import { Glass } from './Perform.tsx'
 import { SequencePanels, useSequence } from './Sequence.tsx'
-import { Shape } from './Shape.tsx'
-import { StageView } from './StageView.tsx'
+import { StagePanel } from './Stage.tsx'
+import { StageSlot } from './StageView.tsx'
 import { Field, Pop } from './parts.tsx'
 import { glide } from './motion.ts'
 import { refocus, setUi, useCoarse, useUi } from './ui.ts'
 import { asked, backTo, change, removeOwn, renameOwn, resetAll, resetView, saveOwn, showPanel, useWork } from './work.ts'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Copy, CornersIn, CornersOut, DotsThreeVertical, Minus, PencilSimple, Plus, SquaresFour, X } from './signs.tsx'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Copy, CornersIn, CornersOut, DotsThreeVertical, Minus, PencilSimple, Plus, X } from './signs.tsx'
 
 const WAYS = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown }
 /** The height of a bar that a finger can press. */
@@ -28,10 +28,10 @@ const swap = (l: Layout, a: PanelId, b: PanelId): Layout => {
 /** What a panel shows. It is drawn again only when `other` changes, not for every step of a line being dragged. `other`: for the sounds, the open instrument takes their place; for the roll, the steps are not beside it. */
 const Content = memo(function Content({ id, other }: { id: PanelId; other: boolean }) {
   switch (id) {
-    case 'stage': return <div className="scene"><StageView /></div>
-    case 'screen': return <div className="strip"><Screen /><Quick /></div>
+    case 'stage': return <StageSlot />
+    case 'screen': return <div className="strip"><Glass /><Quick /></div>
     case 'sounds': return other ? <Inside /> : <aside className="side" aria-label="Sounds"><Browser /></aside>
-    case 'shape': return <Shape />
+    case 'shape': return <StagePanel />
     case 'diagram': return <Diagram />
     case 'cables': return <PatchList />
     case 'roll': return <SequencePanels.roll alone={other} />
@@ -48,12 +48,31 @@ const roomy = (p: PanelId) => { const el = document.querySelector('.work')!; ret
 /** The bar over a panel: its name or its tabs, a place to take hold of it, and everything it can do without dragging. */
 function Bar({ tabs, front, rect, floating, max, folded, foldable, only, others, act, tab, hold }: { tabs: PanelId[]; front: PanelId; rect: Rect; floating?: boolean; max?: boolean; folded?: boolean; foldable?: boolean; only: boolean; /** The other panels that have a place, to share it with. */ others: PanelId[]; act: (what: string, f: (l: Layout) => Layout) => void; tab?: (p: PanelId) => void; hold: (e: React.PointerEvent, p: PanelId) => void }) {
   const { name } = PANELS[front], pick = (what: string, f: (l: Layout) => Layout) => (e: React.MouseEvent) => { e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); act(what, f); backTo(front) }
+  // Names that have no room beside the others are in the menu of the place. The open one is always in sight.
+  const row = useRef<HTMLDivElement>(null), [hid, setHid] = useState<readonly PanelId[]>([]), all = tabs.join()
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what is measured changes with these
+  useLayoutEffect(() => {
+    const el = row.current
+    const see = () => {
+      if (!el) return
+      const keys = [...el.children] as HTMLElement[]
+      for (const k of keys) k.hidden = false
+      const w = keys.map((k) => k.offsetWidth + 2), at = tabs.indexOf(front), out: PanelId[] = []
+      let left = el.clientWidth - 8 - (at < 0 ? 0 : w[at])
+      tabs.forEach((t, i) => { if (i === at) return; if (out.length || w[i] > left) out.push(t); else left -= w[i] })
+      keys.forEach((k, i) => { k.hidden = out.includes(tabs[i]) })
+      setHid((was) => (was.join() === out.join() ? was : out))
+    }
+    see()
+    void document.fonts?.ready.then(see)
+  }, [all, front, rect.w])
   return <div className={floating ? 'panel-bar floating' : 'panel-bar'} data-bar={front} style={{ ...px(rect), height: useCoarse() ? FINGER : BAR }} onPointerDown={(e) => { if (!(e.target as Element).closest('.pop, .panel-tools')) hold(e, ((e.target as Element).closest('[data-tab]') as HTMLElement | null)?.dataset.tab as PanelId ?? front) }}>
-    {tabs.length > 1 ? <div className="panel-tabs" role="group" aria-label="Panels in this place">{tabs.map((t) => <button key={t} type="button" data-tab={t} aria-pressed={t === front && !folded} onClick={() => tab?.(t)}>{PANELS[t].name}</button>)}</div> : <b>{name}</b>}
+    {tabs.length > 1 ? <div className="panel-tabs" ref={row} role="group" aria-label="Panels in this place">{tabs.map((t) => <button key={t} type="button" data-tab={t} aria-pressed={t === front && !folded} onClick={() => tab?.(t)}>{PANELS[t].name}</button>)}</div> : <b>{name}</b>}
     <div className="panel-tools">
       {max && <button type="button" onClick={pick(`${name} back in its place`, (l) => maximise(l, null))}><CornersIn size={18} /> Back in place</button>}
       <Pop label={`${name}, panel`} icon={<DotsThreeVertical size={20} weight="bold" />}>
         <div className="panel-menu">
+          {hid.map((t) => <button key={t} type="button" onClick={(e) => { e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); tab?.(t) }}><ArrowRight size={18} />{PANELS[t].name}</button>)}
           {!max && <div className="seg" role="group" aria-label={`Move ${name}`}>{(Object.keys(WAYS) as (keyof typeof WAYS)[]).map((w) => { const Arrow = WAYS[w]; return <button key={w} type="button" aria-label={w[0].toUpperCase() + w.slice(1)} title={`Move ${w}`} onClick={pick(`${name} moved ${w}`, (l) => (floating ? shove(l, front, w) : nudge(l, front, w)))}><Arrow size={18} /></button> })}</div>}
           {!max && <button type="button" onClick={pick(`${name} fills the page. Escape puts it back`, (l) => maximise(l, front))}><CornersOut size={18} />Fill the page</button>}
           {!max && !only && <button type="button" onClick={pick(floating ? `${name} back among the panels` : `${name} floats`, (l) => (floating ? land(l, front) : float(l, front, roomy(front))))}>{floating ? <CornersIn size={18} /> : <Copy size={18} />}{floating ? 'Put back among the panels' : 'Float over the page'}</button>}
@@ -217,7 +236,7 @@ function Corner({ panel, rect, W, H, put }: { panel: PanelId; rect: Rect; W: num
 /** Which panels are open in this view, layouts to start from, and the way back. */
 export function Panels() {
   const [open, setOpen] = useState(false)
-  return <Pop label="Panels" icon={<SquaresFour size={20} />} wide onOpen={(on) => flushSync(() => setOpen(on))}>{open && <PanelList />}</Pop>
+  return <Pop label="Panels" text="Panels" wide onOpen={(on) => flushSync(() => setOpen(on))}>{open && <PanelList />}</Pop>
 }
 /** A layout drawn small: where its panels stand. */
 function Plan({ l }: { l: Layout }) {

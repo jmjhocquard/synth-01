@@ -86,3 +86,14 @@ export function hash01(a: number, b: number, c: number, d = 0): number {
 
 /** Per-sample coefficient of a one-pole that covers 1 - e^-1 of a step in `seconds`. */
 export const onePole = (seconds: number, rate: number) => (seconds <= 0 ? 1 : 1 - Math.exp(-1 / (seconds * rate)))
+/** Which of the held notes, counted over all octaves from the lowest, the arpeggio plays at its step `i`. The picture of the arpeggio asks the same. */
+export function arpPlace(mode: number, i: number, notes: number, octaves: number, seed: number): number {
+  const total = notes * octaves, k = i % total
+  if (mode === 1) return total - 1 - k
+  if ((mode === 2 || mode === 5) && total > 1) {
+    const cycle = 2 * total - 2, j = i % cycle, up = j < total ? j : cycle - j
+    return mode === 5 ? total - 1 - up : up
+  }
+  if (mode === 6) return (i % octaves) * notes
+  return mode === 4 ? Math.floor(hash01(seed, i, 77) * total) : k
+}

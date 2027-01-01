@@ -1,4 +1,4 @@
-import { type Deed, type Mapping, type MidiConfig, type Route, type Source, deedOf } from './config.ts'
+import { type Deed, type How, type Mapping, type MidiConfig, type Route, type Source, deedOf } from './config.ts'
 
 /** What one finger does to its own note: bend in semitones, pressure 0 to 1, slide -1 to 1. */
 export interface Touch { bend?: number; pressure?: number; slide?: number }
@@ -13,6 +13,10 @@ export interface Hands {
   touch(source: string, touch: Touch): void
   bend(value: number, to: number): void
   wheel(value: number, to: number): void
+  /** A volume fader, an expression pedal (0 to 1) or a pan knob (-1 to 1) that nothing is assigned to. `line`: where it comes from. */
+  ride(line: string, what: Ride, value: number, to: number): void
+  /** They are back where they do nothing, for the lines whose names begin like this. `to`: one instrument only. */
+  unride(line: string, to?: number): void
   /** The bend range, in semitones. */
   range(semitones: number, to: number): void
   /** Lets go of what was kept without a finger or a pedal, among the presses whose names begin like this. `cut`: without their release. */
@@ -28,11 +32,19 @@ export interface Hands {
   /** What waits for a controller, if anything does. */
   learning(): string | null
   learned(source: { source: Source; number: number }): void
+  /** What was learned last turns out to be a knob without an end, of this kind. */
+  endless(number: number, how: How): void
 }
+
+/** What works without an assignment beside wheel and pedals. Handled like a mixer, never written into the project. */
+export type Ride = 'volume' | 'expression' | 'pan'
+export const RIDES: Readonly<Record<number, Ride>> = { 7: 'volume', 10: 'pan', 11: 'expression' }
 
 interface Key { channel: number; note: number; sources: string[]; down: boolean; sostenuto: boolean }
 interface Line {
   sustain: boolean; sostenuto: boolean; soft: boolean; bend: number; wheel: number; pressure: number; slide: number
+  /** Volume, pan or expression came on this channel. */
+  rode: boolean
   /** The parameter that data entry sets: registered, not registered, or none. */
   kind: '' | 'rpn' | 'nrpn'; msb: number; lsb: number; /** Its value, once a message has said it. */ data: number; range: number
   /** Coarse halves of the controllers of 14 bits, and which of them have sent a fine half. */
@@ -43,11 +55,11 @@ interface Port { lines: Line[]; keys: Map<number, Key>; lower: number; upper: nu
 interface Way { last: number; place: number; seen: number; caught: boolean; down: boolean }
 
 const NONE = 127
-const line = (): Line => ({ sustain: false, sostenuto: false, soft: false, bend: 0, wheel: 0, pressure: 0, slide: 0, kind: '', msb: NONE, lsb: NONE, data: Number.NaN, range: 0, coarse: Array(32).fill(0), fine: Array(32).fill(false) })
+const line = (): Line => ({ sustain: false, sostenuto: false, soft: false, bend: 0, wheel: 0, pressure: 0, slide: 0, rode: false, kind: '', msb: NONE, lsb: NONE, data: Number.NaN, range: 0, coarse: Array(32).fill(0), fine: Array(32).fill(false) })
 const SOFT = 0.7
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
-/** Never learned by moving them: the wheel, the pedals and the halves of a parameter number. */
-const SHY = new Set([1, 64, 65, 66, 67, 98, 99, 100, 101])
+/** Never learned by moving them: the wheel, the three pedals and the halves of a parameter number. */
+const SHY = new Set([1, 64, 66, 67, 98, 99, 100, 101])
 
 /** Reads the bytes of every device. It knows neither the browser nor the instrument, and it always lets go. */
 export class Interpreter {
@@ -56,6 +68,8 @@ export class Interpreter {
   /** Controllers that are pressed, and on which device. */
   private pressed = new Map<Mapping, string>()
   private mpe: MidiConfig['mpe'] | null = null
+  /** The controller just learned, while it may still turn out to have no end. `was`: where its control stood. */
+  private fresh: { device: string; channel: number; cc: number; to: string; raw: number; at: number; was: number; how: How | ''; left: number } | null = null
   private hands: Hands
   private config: () => MidiConfig
   constructor(hands: Hands, config: () => MidiConfig) { this.hands = hands; this.config = config }
@@ -97,7 +111,7 @@ export class Interpreter {
         this.toAll(device, channel, (to) => hands.bend(x.bend, to))
         break
       }
-      case 0xb0: this.controller(device, port, channel, a, b)
+      case 0xb0: this.controller(device, port, channel, a, b, time)
     }
   }
   /** Lets go of everything a device holds, or of everything. A device that `stays` keeps the zones and ranges it has set up. */
@@ -105,6 +119,7 @@ export class Interpreter {
     for (const [id, port] of this.ports) if (device === undefined || id === device) {
       for (const k of port.keys.values()) for (const s of k.sources) this.hands.off(s)
       port.lines.forEach((x, n) => { if (x.bend && this.speaker(port, n) === n) this.toAll(id, n, (to) => this.hands.bend(0, to)) })
+      if (port.lines.some((x) => x.rode)) { this.hands.unride(`${id}:`); for (const x of port.lines) x.rode = false }
       if (!stays) { this.ports.delete(id); continue }
       port.keys.clear(); port.pads.clear()
       for (const x of port.lines) Object.assign(x, { sustain: false, sostenuto: false, soft: false, bend: 0, pressure: 0, slide: 0 })
@@ -117,9 +132,9 @@ export class Interpreter {
   rerouted(was: readonly Route[]) {
     const reach = (routes: readonly Route[], id: string, n: number) => (routes.length ? routes.filter((r) => this.fits(r, id, n)).map((r) => r.to) : [-1])
     for (const [id, port] of this.ports) port.lines.forEach((x, n) => {
-      if ((!x.bend && !x.wheel) || this.speaker(port, n) !== n) return
+      if ((!x.bend && !x.wheel && !x.rode) || this.speaker(port, n) !== n) return
       const now = new Set(reach(this.config().routes, id, n))
-      for (const to of new Set(reach(was, id, n))) if (!now.has(to)) { if (x.bend) this.hands.bend(0, to); if (x.wheel) this.hands.wheel(0, to) }
+      for (const to of new Set(reach(was, id, n))) if (!now.has(to)) { if (x.bend) this.hands.bend(0, to); if (x.wheel) this.hands.wheel(0, to); if (x.rode) this.hands.unride(`${id}:${n}:`, to) }
     })
   }
   private let(m: Mapping) {
@@ -186,7 +201,7 @@ export class Interpreter {
   /** Ends what no finger and no pedal keeps any more. */
   private settle(p: Port) { for (const [id, k] of p.keys) if (!k.down && !this.kept(p, k)) this.end(p, id, k) }
 
-  private controller(device: string, p: Port, channel: number, cc: number, v: number) {
+  private controller(device: string, p: Port, channel: number, cc: number, v: number, time: number) {
     const x = p.lines[channel], speaker = this.speaker(p, channel), on = v >= 64, hands = this.hands
     // The keys this channel speaks for.
     const mine = () => [...p.keys].filter(([, k]) => k.channel === channel || this.speaker(p, k.channel) === channel)
@@ -207,6 +222,7 @@ export class Interpreter {
         for (const [, k] of mine()) k.sostenuto = false
         this.settle(p)
         if (speaker !== channel) return this.touch(p, channel, { bend: 0, pressure: 0, slide: 0 })
+        if (x.rode) { x.rode = false; hands.unride(`${device}:${channel}:`) }
         return this.toAll(device, channel, (to) => { hands.bend(0, to); hands.wheel(0, to) })
     }
     // From 123 on every message also asks for all notes off.
@@ -214,7 +230,14 @@ export class Interpreter {
     if (cc === 122) return
     if (cc === 6 || cc === 38 || cc === 96 || cc === 97) { if (x.kind) return this.entry(device, p, channel, cc, v) }
     if (speaker !== channel && cc === 74) { x.slide = v < 64 ? (v - 64) / 64 : (v - 64) / 63; return this.touch(p, channel, { slide: x.slide }) }
-    if (hands.learning() && !SHY.has(cc)) return hands.learned({ source: 'cc', number: cc })
+    const aim = hands.learning()
+    if (aim && !SHY.has(cc)) {
+      this.fresh = deedOf(aim) ? null : { device, channel, cc, to: aim, raw: v, at: time, was: hands.read(aim), how: '', left: 24 }
+      return hands.learned({ source: 'cc', number: cc })
+    }
+    if (this.fresh?.cc === cc && this.fresh.device === device && this.fresh.channel === channel) this.endless(this.fresh, v, time)
+    // The fine half of a knob of 14 bits: its coarse half repeats itself as well, and is no knob without an end.
+    if (this.fresh && cc === this.fresh.cc + 32) this.fresh = null
     let used = false
     if (cc < 32) {
       x.coarse[cc] = v
@@ -225,6 +248,27 @@ export class Interpreter {
     }
     if (this.move(device, speaker, 'cc', cc, v / 127, false, false, v) || used) return
     if (cc === 1) { x.wheel = v / 127; this.toAll(device, speaker, (to) => hands.wheel(x.wheel, to)) }
+    const ride = RIDES[cc]
+    // 64 is the middle of a pan knob, and both of its ends are reached.
+    if (ride) { p.lines[speaker].rode = true; this.toAll(device, speaker, (to) => hands.ride(`${device}:${speaker}:`, ride, cc !== 10 ? v / 127 : v < 64 ? (v - 64) / 64 : (v - 64) / 63, to)) }
+  }
+  /**
+   * A knob without an end says the same again and again while it turns one way, which one with ends never does: 1 or 127, or 65 or 63. So it is known after
+   * two clicks, and its control goes back to where it stood. A button says the same too, but no finger is that quick. The other direction tells two kinds apart.
+   */
+  private endless(f: NonNullable<typeof this.fresh>, v: number, time: number) {
+    const again = v === f.raw && time - f.at < 150, was = f.how
+    f.raw = v
+    f.at = time
+    if (!f.how) {
+      if (--f.left < 0) { this.fresh = null; return }
+      if (!again) return
+      f.how = v <= 8 && v > 0 ? 'twos' : v >= 120 ? 'twos' : v >= 56 && v <= 72 && v !== 64 ? 'offset' : ''
+      if (!f.how) { this.fresh = null; return }
+      this.hands.set(f.to, f.was)
+    } else if ((was === 'twos' && v > 64 && v <= 72) || (was === 'offset' && v > 0 && v <= 8)) { f.how = 'sign'; this.fresh = null }
+    else if ((was === 'twos' && v >= 120) || (was === 'offset' && v < 64 && v >= 56)) this.fresh = null
+    if (f.how !== was) this.hands.endless(f.cc, f.how as How)
   }
   /** What Hold keeps has no key any more, but came from a channel all the same. */
   private unhold(device: string, p: Port, channel: number, cut: boolean) { for (let n = 0; n < 16; n++) if (n === channel || this.speaker(p, n) === channel) this.hands.drop(`midi:${device}:${n}:`, cut) }

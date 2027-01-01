@@ -1,10 +1,11 @@
 /**
- * Takes the loading picture and the README screenshots from the built app. Run `pnpm preview` first, then `node scripts/shoot.mjs <folder>`.
- * Writes PNGs; the README uses them as WebP. No graphics card is needed: the page is told that it has one and that every frame came on time, so the 3D view
- * keeps its full sharpness however long a frame takes. SYNTH_BROWSER=bundled uses Playwright's own Chromium. Name `wide`, `work`, `phone`, `windows`, `flat` or `hero` to take only those.
- * The presentation page shows the same ones from `site/src/pictures/`: perform, shape, patch, sequence, editor (as ui-sampler), midi and export (as ui-…), phone and phone-shape (as phone-perform, phone-shape).
+ * Takes the loading pictures and the README screenshots from the built app. Run `pnpm preview` first, then `node scripts/shoot.mjs <folder>`.
+ * Writes PNGs, the loading pictures as WebP; the README uses them as WebP. No graphics card is needed: the page is told that it has one and that every frame came on time, so the 3D view
+ * keeps its full sharpness however long a frame takes. SYNTH_BROWSER=bundled uses Playwright's own Chromium. Name `loading`, `wide`, `work`, `phone`, `windows`, `flat` or `hero` to take only those.
+ * The presentation page takes its own with `site/scripts/shots.mjs`.
  */
 import { mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { SITE, chrome, gpu } from './lib-browser.mjs'
 
 const [out, only] = process.argv.slice(2)
@@ -31,7 +32,10 @@ const open = async (width, height, scale, more = {}, before = () => {}) => {
   await page.waitForTimeout(900)
   return page
 }
-const go = async (page, name) => { await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name, exact: true }).click(); await page.waitForTimeout(1200) }
+const go = async (page, name) => { await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name, exact: true }).click(); await page.waitForTimeout(1200) }
+/** The keys of the camera stand behind VIEW in PLAY, so they are pressed where they are. */
+const press = (page, name) => page.evaluate((name) => [...document.querySelectorAll('.cam button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent).startsWith(name)).click(), name)
+const look = (page, spot) => page.evaluate((spot) => { const s = document.querySelector('.cam select[aria-label="Look at"]'); s.value = spot; s.dispatchEvent(new Event('change', { bubbles: true })) }, spot)
 const save = (page, name) => page.screenshot({ path: `${out}/${name}.png` })
 /** Waits until the 3D view has stopped drawing, at most 40 s. */
 const still = async (page) => {
@@ -50,45 +54,55 @@ const sounding = async (page, name) => {
   await save(page, name)
   for (const k of ['a', 'd', 'g']) await page.keyboard.up(k)
 }
+/**
+ * What is shown while the 3D loads: the instrument alone, on nothing, by each of the three cameras that open it. styles/inside.css lays them where the live one will stand.
+ * Cut evenly from both sides, so that the middle stays the middle. They go into public/models as they are.
+ */
+const loading = async () => {
+  const sharp = createRequire(createRequire(import.meta.url).resolve('astro'))('sharp')
+  for (const [name, width, height, wide, across, up, quality] of [['poster', 1440, 1250, 1360, 1, 1, 42], ['poster-tall', 768, 1024, 1152, 1, 0.56, 62], ['poster-low', 844, 390, 1000, 0.84, 1, 62]]) {
+    const small = width < 1000, page = await open(width, height, 2, small ? { isMobile: true, hasTouch: true } : {})
+    if (small) await page.getByRole('button', { name: /3D/ }).first().click()
+    await page.locator('.stage-gl canvas').waitFor({ timeout: 60000 })
+    await page.locator('.poster').waitFor({ state: 'detached', timeout: 60000 })
+    await still(page)
+    await page.addStyleTag({ content: '* { background: transparent !important } .stage-gl { mask: none !important } body * { visibility: hidden !important } .stage-gl, .stage-gl * { visibility: visible !important }' })
+    const full = sharp(await page.locator('.stage-gl canvas').screenshot({ omitBackground: true })), m = await full.metadata(), w = Math.round((m.width * across) / 2) * 2, h = Math.round((m.height * up) / 2) * 2
+    const made = await full.extract({ left: (m.width - w) >> 1, top: (m.height - h) >> 1, width: w, height: h }).resize({ width: wide }).webp({ quality, alphaQuality: 92, effort: 6, smartSubsample: true }).toFile(`${out}/${name}.webp`)
+    console.log(name, made.width, made.height, made.size)
+    await page.context().close()
+  }
+}
 const wide = async () => {
   const page = await open(1440, 900, 1.5)
-  await page.locator('.cam').waitFor({ timeout: 60000 })
+  await page.locator('.cam').waitFor({ state: 'attached', timeout: 60000 })
   await still(page)
   console.log(await gpu(page))
-  // The loading picture: the opening view alone, on nothing.
-  const bare = await page.addStyleTag({ content: '* { background: transparent !important } body * { visibility: hidden !important } .stage-gl, .stage-gl * { visibility: visible !important }' })
-  await page.locator('.stage-gl canvas').screenshot({ path: `${out}/poster.png`, omitBackground: true })
-  await bare.evaluate((e) => e.remove())
-  await sounding(page, 'perform')
-  await page.getByRole('button', { name: 'Look inside' }).click()
+  await sounding(page, 'play')
+  await press(page, 'Look inside')
   await still(page)
   await save(page, 'inside')
-  await page.getByRole('button', { name: 'Look inside' }).click()
+  await press(page, 'Look inside')
   await still(page)
-  await page.getByRole('combobox', { name: 'Look at' }).selectOption('filter')
+  await look(page, 'filter')
   await still(page)
   // Away from the instrument, or the control under the pointer is named in the picture.
   await page.mouse.move(700, 5)
   await save(page, 'close-up')
-  await go(page, 'Shape')
-  await sounding(page, 'shape')
-  await go(page, 'Patch')
-  await sounding(page, 'patch')
-  await page.getByRole('button', { name: 'Panel', exact: true }).click()
-  await still(page)
-  await save(page, 'patch-3d')
-  await go(page, 'Sequence')
+  for (const name of ['Source', 'Tone', 'Motion', 'Effects', 'Cables']) { await go(page, name); await sounding(page, name.toLowerCase()) }
+  await go(page, 'Notes')
   // The song starts with this one.
   await page.getByRole('button', { name: 'Pattern 3', exact: true }).click()
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.locator('button.go').click()
   // Within the first bar, so that the step being played is on the page shown.
   await page.waitForTimeout(1300)
-  await save(page, 'sequence')
+  await save(page, 'notes')
+  for (const name of ['Mix', 'Song']) { await go(page, name); await save(page, name.toLowerCase()) }
 }
 const phone = async () => {
   const page = await open(390, 844, 2, { isMobile: true, hasTouch: true })
   await save(page, 'phone')
-  for (const name of ['Shape', 'Patch', 'Sequence']) { await go(page, name); await save(page, `phone-${name.toLowerCase()}`) }
+  for (const name of ['Notes', 'Source', 'Tone', 'Motion', 'Effects', 'Mix', 'Song']) { await go(page, name); await save(page, `phone-${name.toLowerCase()}`) }
   await save(await open(844, 390, 2, { isMobile: true, hasTouch: true }), 'phone-sideways')
   await work(true)
   await windows(true)
@@ -126,7 +140,7 @@ const windows = async (slim) => {
   })
   const button = (name) => page.getByRole('button', { name, exact: true }).first()
   if (!slim) {
-    await page.locator('.cam').waitFor({ timeout: 60000 })
+    await page.locator('.cam').waitFor({ state: 'attached', timeout: 60000 })
     await still(page)
   }
   await button('Menu').click()
@@ -181,7 +195,7 @@ const flat = async () => {
   await sounding(page, 'flat-panel')
 }
 try {
-  for (const [name, take] of Object.entries({ wide, work: () => work(), phone, windows: () => windows(), flat, hero })) if (!only || only === name) await take()
+  for (const [name, take] of Object.entries({ loading, wide, work: () => work(), phone, windows: () => windows(), flat, hero })) if (!only || only === name) await take()
 } finally {
   await browser.close()
 }

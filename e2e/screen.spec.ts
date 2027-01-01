@@ -1,4 +1,4 @@
-import { expect, menu, openFlat, question, tab, test, turnOn, view } from './app.ts'
+import { cap, edge, expect, menu, notes, openFlat, openSounds, question, scene, scrolled, test, turnOn, view } from './app.ts'
 
 /** Pixels of one colour family on the flat panel's display. */
 const lit = (page: import('@playwright/test').Page) => page.evaluate(() => {
@@ -30,7 +30,7 @@ test('Space works a focused switch instead of the transport', async ({ page }) =
   expect(await sw.isChecked()).toBe(!was)
   await page.keyboard.press('Space')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await expect(cap(page, 'Play')).toBeVisible()
 })
 test('messages show inside an open dialog', async ({ page }) => {
   await openFlat(page)
@@ -41,7 +41,7 @@ test('messages show inside an open dialog', async ({ page }) => {
 })
 test('the rows of the step grid stay while a beat is written', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Sequence')
+  await notes(page, 'Rows')
   const names = () => page.locator('.steps .steps-name').allTextContents(), before = await names()
   const row = page.locator('.step[data-cell^="2:"]')
   for (const i of [1, 5, 9]) await row.nth(i).click()
@@ -52,16 +52,18 @@ test('the rows of the step grid stay while a beat is written', async ({ page }) 
 })
 test('moving a scene keeps the focus on its button', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Sequence')
-  await tab(page, 'Song')
+  await view(page, 'Song')
+  await scene(page, 1)
   await page.getByRole('button', { name: 'Move scene 1 later' }).click()
   await expect(page.locator(':focus')).toHaveAccessibleName(/^Move scene 2 (later|earlier)$/)
 })
 test('a saved sound asks before it is deleted', async ({ page }) => {
   await openFlat(page)
+  await openSounds(page)
   await page.getByRole('button', { name: 'Save sound' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Save sound' }).click()
   await page.getByRole('button', { name: 'Yours', exact: true }).click()
+  await page.locator('.sounds').getByRole('button', { name: /^About / }).first().click()
   const mine = page.getByRole('button', { name: /^Delete / })
   await expect(mine).toHaveCount(1)
   // Escape is a no, and the keyboard goes on from the same button.
@@ -78,10 +80,10 @@ test('forced colours keep sliders, switches and steps readable', async ({ page, 
   test.skip(browserName !== 'chromium', 'only Chromium can emulate forced colours')
   await page.emulateMedia({ forcedColors: 'active' })
   await openFlat(page)
-  await view(page, 'Sequence')
+  await notes(page, 'Rows')
   const [on, off] = await page.evaluate(() => ['1', '0'].map((v) => getComputedStyle(document.querySelector(`.step[data-on="${v}"]`)!).backgroundColor))
   expect(on).not.toBe(off)
-  await view(page, 'Perform')
+  await view(page, 'Play')
   const s = page.getByRole('slider', { name: 'Cutoff', exact: true })
   await s.focus()
   // The dial is drawn, not left as an invisible slider: its picture holds clearly different tones.
@@ -121,20 +123,21 @@ test('between a phone and a wide window every button of the top bar is whole and
   for (const width of [1440, 1301, 1300, 1280, 1181, 1180, 1121, 1120, 1024, 905]) {
     await page.setViewportSize({ width, height: 768 })
     const cut = await page.evaluate(() => {
-      const all = [...document.querySelectorAll('.top button, .top input, .quick-bar .seg button')].filter((e) => e.checkVisibility() && !e.closest('.menu, .pop')), out = [...document.querySelectorAll('.quick')].map((q) => q.getBoundingClientRect().right)[0]
+      const all = [...document.querySelectorAll('.plate-head button, .tools button, .tools input, .stations button, .voices button, .who button, .quick-bar button')].filter((e) => e.checkVisibility() && !e.closest('.menu, .pop')), out = [...document.querySelectorAll('.quick')].map((q) => q.getBoundingClientRect().right)[0]
       return all.flatMap((e) => { const r = e.getBoundingClientRect(); return r.right > (e.closest('.quick') ? out : innerWidth) + 1 || r.left < 0 ? [e.textContent || e.getAttribute('aria-label')] : [] })
     })
     expect(cut, `at ${width}`).toEqual([])
-    await expect(page.locator('.top .vol button')).toBeVisible()
+    await expect(page.locator('.tools .vol button')).toBeVisible()
     expect((await page.locator('.proj > span:not(.sr)').boundingBox())!.width, `name at ${width}`).toBeGreaterThan(60)
   }
 })
 test('choosing a chord moves nothing, and its voicing is one press away', async ({ page }) => {
   await openFlat(page)
-  const bar = page.locator('.deck-bar'), before = await bar.boundingBox()
+  const bar = page.locator('.edge .lip'), before = await bar.boundingBox()
+  await edge(page).getByRole('button', { name: 'Chord', exact: true }).click()
+  await expect(page.getByLabel('Voicing')).toBeDisabled()
   await page.getByLabel('Chord', { exact: true }).selectOption('triad')
   expect(await bar.boundingBox()).toEqual(before)
-  await page.getByRole('button', { name: 'More about the chord' }).click()
   await expect(page.getByLabel('Voicing')).toBeEnabled()
 })
 test('the keyboard keeps its place when a button has done its last work', async ({ page }) => {
@@ -145,12 +148,15 @@ test('the keyboard keeps its place when a button has done its last work', async 
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeFocused()
 })
-test('another song opens Sequence at its top', async ({ page }) => {
+test('another song opens the notes at their top', async ({ page }) => {
+  // So low that the steps do not fit, and the place scrolls.
+  await page.setViewportSize({ width: 1280, height: 500 })
   await openFlat(page)
-  await view(page, 'Sequence')
-  await page.locator('.p-steps .sequence').evaluate((e) => e.scrollTo(0, 600))
+  await notes(page, 'Rows')
+  await page.locator('#main').evaluate((e) => e.scrollTo(0, 600))
+  expect(await scrolled(page)).toBeGreaterThan(0)
   await menu(page, 'Songs')
   await page.getByRole('dialog').getByRole('button', { name: /^Third Shift/ }).click()
   await expect(page.locator('.proj')).toContainText('Third Shift')
-  await expect.poll(() => page.locator('.p-steps .sequence').evaluate((e) => e.scrollTop)).toBe(0)
+  await expect.poll(() => scrolled(page)).toBe(0)
 })

@@ -18,14 +18,16 @@ export function fourier(n: number): (re: Float64Array, im: Float64Array) => void
   const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2), rev = new Uint32Array(n), bits = Math.log2(n)
   for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos((2 * Math.PI * i) / n); sin[i] = Math.sin((2 * Math.PI * i) / n) }
   for (let i = 0; i < n; i++) rev[i] = (rev[i >> 1] >> 1) | ((i & 1) << (bits - 1))
-  return (re, im) => {
-    for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t } }
-    for (let size = 2; size <= n; size *= 2) {
-      const half = size / 2, step = n / size
-      for (let i = 0; i < n; i += size) for (let j = 0, k = 0; j < half; j++, k += step) {
-        const a = i + j, b = a + half, c = cos[k], s = sin[k], x = re[b] * c + im[b] * s, y = im[b] * c - re[b] * s
-        re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y
-      }
+  return (re, im) => transform(n, cos, sin, rev, re, im)
+}
+/** The tables are handed over and not taken from around the function: WebKit made code ten times slower of that. */
+function transform(n: number, cos: Float64Array, sin: Float64Array, rev: Uint32Array, re: Float64Array, im: Float64Array) {
+  for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t } }
+  for (let size = 2; size <= n; size *= 2) {
+    const half = size / 2, step = n / size
+    for (let i = 0; i < n; i += size) for (let j = 0, k = 0; j < half; j++, k += step) {
+      const a = i + j, b = a + half, c = cos[k], s = sin[k], x = re[b] * c + im[b] * s, y = im[b] * c - re[b] * s
+      re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y
     }
   }
 }

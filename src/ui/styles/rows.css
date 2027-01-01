@@ -1,23 +1,26 @@
-/* Lists. A row is a printed line, not a key: nothing in it stands proud, and a thin line ends it. The chosen row is graphite, with a yellow mark at its edge.
-   Every list of the library, of the samples and of the editor is made of these rows; their sheets only say what stands where in one. */
+/* Lists. A row is a printed line, not a key: nothing in it stands proud, and a thin line ends it. The chosen one has a yellow stroke at its left and heavier print.
+   Every list of the library, of the recordings and of the editor is made of these rows; their sheets only say what stands where in one. */
 @layer surfaces {
-  .lines { min-width: 0; }
-  .lines > li { position: relative; display: flex; flex-wrap: wrap; align-items: center; min-width: 0; min-height: 44px; padding: 0 var(--s4) 0 var(--s6); border-bottom: 1px solid var(--line); background: transparent; }
-  .lines > li > button:is(.line, .icon) { border-color: transparent; background: transparent; box-shadow: none; color: inherit; translate: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .lines > li > button::after { content: none; }
-  .lines > li > button.icon { width: 34px; }
+  ul.lines { min-width: 0; }
+  ul.lines > li { position: relative; display: flex; flex-wrap: wrap; align-items: center; min-width: 0; min-height: 44px; padding: 0 var(--s4) 0 var(--s8); border-bottom: 1px solid var(--line); background: transparent; }
+  ul.lines > li > button:is(.line, .icon) { border-color: transparent; background: transparent; box-shadow: none; color: inherit; translate: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  ul.lines > li > button.line { font: inherit; font-weight: 500; line-height: 1.15; letter-spacing: 0; text-transform: none; } ul.lines > li > button.line::after { content: none; }
+  ul.lines > li > button.icon { width: 34px; }
   .line { flex: 1 1 0; min-width: 0; min-height: 44px; justify-content: flex-start; gap: 0 var(--s12); padding: var(--s4) var(--s6); border-radius: 0; text-align: left; white-space: normal; font-weight: 430; line-height: 1.25; }
-  .line b { font-weight: 560; overflow-wrap: anywhere; } .line :is(small, span) { font-size: 13.5px; color: var(--ink-2); }
-  @media (hover: hover) {
-    .lines > li:not(.on):has(> .line:hover:not(:disabled)) { background: color-mix(in srgb, var(--ink) 7%, transparent); } .lines > li > .line:hover:not(:disabled) { background: transparent; }
-    .lines > li > button.icon:not(.on):hover { background: color-mix(in srgb, currentColor 13%, transparent); }
-  }
-  .lines > li > .line:active:not(:disabled) { translate: none; box-shadow: none; } .lines > li > .line:focus-visible { outline-offset: -3px; }
-  .lines > li.on { background: var(--plate); border-color: transparent; } [data-skin='graphite'] .lines > li.on { background: var(--on); }
-  .lines > li.on::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--yellow-0); }
-  .lines .hear.on { background: var(--on); color: var(--yellow-0); } .lines .star[aria-pressed='true'] { color: inherit; }
+  .line b { font-weight: 520; overflow-wrap: anywhere; } .line :is(small, span) { font-size: 13.5px; color: var(--ink-2); }
+  @media (hover: hover) { ul.lines > li:has(> .line:hover:not(:disabled)) { background: color-mix(in srgb, var(--ink) 6%, transparent); } ul.lines > li > .line:hover:not(:disabled) { background: transparent; filter: none; } }
+  ul.lines > li > .line:active:not(:disabled) { translate: none; box-shadow: none; } ul.lines > li > .line:focus-visible { outline-offset: -3px; }
+  ul.lines > li.on::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 4px; width: 4px; background: var(--yellow); } ul.lines > li.on > .line b { font-weight: 680; }
+  /* A list that still asks for a dark row gets the plate it lies on. */
+  ul.lines > li.graphite { --plate: inherit; --face: inherit; --recess: inherit; --ink: inherit; --ink-2: inherit; --line: inherit; --edge: inherit; --lit: inherit; --rim: inherit; --under: inherit; --on: inherit; --red: inherit; --red-ink: inherit; --blue: inherit; --green: inherit; --focus: inherit; --slot: inherit; color: inherit; }
+  /* Play is a sign. What is heard is lit behind a small glass. */
+  ul.lines > li > button.hear.on { border-radius: 4px; background: var(--glass); color: var(--yellow-0); } ul.lines > li > button.hear.on::after { content: none; }
+  /* What is wanted now and then waits for the pointer, where there is one. */
+  @media (hover: hover) and (pointer: fine) { ul.lines > li > button.aside { opacity: 0; transition: opacity var(--up); } ul.lines > li:is(:hover, :focus-within, .on) > button.aside, ul.lines > li > button.aside:is([aria-pressed='true'], [aria-expanded='true']) { opacity: 1; } }
   /* What a row opens lies under it, on the same plate. */
   .line-more { flex: 1 0 100%; min-width: 0; padding: var(--s4) var(--s12) var(--s16); animation: arrive var(--open) var(--ease); }
   .turn { flex: none; transition: rotate var(--slide) var(--ease); } [aria-expanded='true'] > .turn { rotate: 180deg; }
-  @media (pointer: coarse), (max-width: 900px), (max-height: 480px) { .lines > li > button.icon { width: 44px; } }
+  @media (pointer: coarse), (max-width: 900px), (max-height: 480px) { ul.lines > li > button.icon { width: 44px; } }
 }
+/* The section of the instruments has the same name in the shell. Nothing of its arrangement is meant for a list. */
+@layer adapt { ul.lines { position: revert-layer; z-index: revert-layer; grid-area: revert-layer; display: revert-layer; flex-direction: revert-layer; align-items: revert-layer; gap: revert-layer; margin: revert-layer; padding: revert-layer; overflow: revert-layer; min-height: revert-layer; } }

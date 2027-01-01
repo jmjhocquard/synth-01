@@ -4,7 +4,7 @@
 
 ### [▶ Play it now](https://jmjhocquard.github.io/synth-01/)
 
-[![SYNTH-01, a low aluminium synthesizer with printed plates, a graphite patch bay, a long glass display and a keyboard over its whole width](docs/images/render-hero.webp)](https://jmjhocquard.github.io/synth-01/)
+[![SYNTH-01, a low aluminium synthesizer with one light plate, a yellow line printed across it, a black glass display and a keyboard over its whole width](docs/images/render-hero.webp)](https://jmjhocquard.github.io/synth-01/)
 
 [A tour of the instrument](https://jmjhocquard.github.io/synth-01/about.html). Nothing to install, no account, no tracking. Your music stays on your device.
 
@@ -17,19 +17,23 @@
 - **Write with it.** One to eight instruments, each with up to 32 patterns of 4 to 64 steps, piano roll, step input, even rhythms, variations, ties, swing, chance, automation, scenes and songs. **Twelve songs** to take apart, 24 phrases, 17 rhythms, twelve movements and five lessons.
 - **Sample it.** Bring in your own audio or record with the microphone. Play it over the keys, in slices, in loops or as a kit, and edit it on its picture.
 - **Take it with you.** WAV, AIFF, FLAC, MP3 and MIDI out, as a mix, a loop or a file for each instrument. Project files bring their recordings along. MIDI files in, MIDI keyboards with controls you can assign.
-- **Arrange the page.** On a wide screen, panels can be moved, resized, floated and saved as a layout.
-- **Five finishes** colour the page and the instrument together. Both are one design: the page is drawn from the same plates, keys, knobs and lettering as the instrument.
+- **Arrange the page.** In Studio, on a wide screen, panels can be moved, resized, floated and saved as a layout.
+- **Five finishes** colour the page and the instrument together. Both are one design: the page is made of the same brushed metal, keys, knobs, glass and lettering as the instrument.
 - **Works without 3D.** A flat panel plays, patches and edits everything the 3D view does, for keyboards, screen readers and older devices.
 
-## Five views
+## Ten places
 
-| Perform | Shape |
+The page is an instrument seen from above: instruments in a strip at the top, the work in the middle, transport and keyboard at the front. Ten keys above the keyboard lead to **Play, Notes, Source, Tone, Motion, Effects, Mix, Song, Cables** and **Studio**, each one press away. A yellow trace joins the places the sound passes.
+
+| Play | Notes |
 |---|---|
-| ![Perform: the instrument in 3D, a display, four quick controls and the list of sounds](docs/images/perform.webp) | ![Shape: knobs and pictures of the filter, envelopes and amplifier](docs/images/shape.webp) |
-| **Patch** | **Sequence** |
-| ![Patch: modules as a diagram with their cables, and the cables as a list](docs/images/patch.webp) | ![Sequence: the step grid with held chords above, the piano roll below, and the line where the song plays](docs/images/sequence.webp) |
-| **Studio**, on wide screens | **The editor for your recordings** |
-| ![Studio: sounds, modules, piano roll and keyboard side by side](docs/images/studio.webp) | ![A drum loop as a picture, cut into slices where its sounds begin](docs/images/editor.webp) |
+| ![Play: the front panel in 3D over the whole width, under it a display, four main controls and the keyboard](docs/images/play.webp) | ![Notes: the piano roll of a pattern with a mark where the song plays](docs/images/notes.webp) |
+| **Tone** | **Cables** |
+| ![Tone: the filter large with its curve, the envelopes and the amplifier beside it with all their knobs](docs/images/tone.webp) | ![Cables: modules as a diagram with their connections, and the cables as a list](docs/images/cables.webp) |
+| **Mix** | **Studio**, on wide screens |
+| ![Mix: a fader, meters and effects for each instrument](docs/images/mix.webp) | ![Studio: panels of your choice side by side](docs/images/studio.webp) |
+| **The editor for your recordings** | **MIDI** |
+| ![A drum loop as a picture, cut into slices where its sounds begin](docs/images/editor.webp) | ![The MIDI window with two connected devices and a keyboard split between two instruments](docs/images/midi.webp) |
 
 The 3D instrument turns, opens and comes close, and every control on it works.
 
@@ -37,19 +41,19 @@ The 3D instrument turns, opens and comes close, and every control on it works.
 |---|---|
 | ![Close view of the filter's knobs, faders and a cable in the browser](docs/images/close-up.webp) | ![The instrument taken apart into panel, boards, keyboard and case](docs/images/inside.webp) |
 
-| Perform on a phone | Shape on a phone | Patch on a phone | Sequence on a phone |
+| Play on a phone | Notes on a phone | Tone on a phone | Mix on a phone |
 |---|---|---|---|
-| ![Display, four knobs and a keyboard on a phone](docs/images/phone.webp) | ![The filter on a phone](docs/images/phone-shape.webp) | ![The patch diagram on a phone](docs/images/phone-patch.webp) | ![The step grid on a phone](docs/images/phone-sequence.webp) |
+| ![Display, four main controls and a keyboard on a phone](docs/images/phone.webp) | ![The piano roll on a phone](docs/images/phone-notes.webp) | ![The filter on a phone](docs/images/phone-tone.webp) | ![The mixer on a phone](docs/images/phone-mix.webp) |
 
-Without WebGL, a flat panel takes the place of the 3D view:
+Without WebGL, a drawing takes the place of the 3D view:
 
-![The flat panel: the same controls and jacks as a drawing, with the keyboard below](docs/images/flat-panel.webp)
+![The flat drawing: the same controls and jacks, with the keyboard below](docs/images/flat-panel.webp)
 
 ## Quick start
 
 1. Press **Turn on sound**, then play the keys, or press **Play** to hear a song.
 2. Turn a knob: drag it sideways. Press it twice to reset it.
-3. In **Patch**, press an output and then an input to connect them.
+3. In **Cables**, press an output and then an input to connect them.
 
 **No sound on a phone?** Open the menu and choose *I hear nothing*. It tests the output and says what is wrong. On an iPhone, switch silent mode off if it stays quiet.
 
@@ -58,7 +62,7 @@ Without WebGL, a flat panel takes the place of the 3D view:
 | A to ; and W E T Y U O P | Play notes |
 | Z, X | Octave down, up |
 | Space / Shift Space | Play or stop / pause |
-| 1 to 8 / Shift 1 to 5 | Choose an instrument / choose a view |
+| 1 to 8 / Shift 1 to 0 | Choose an instrument / choose a place |
 | Shift T / Shift C | Tap the tempo / metronome |
 | Shift R / Shift . | Record notes / stop all sound |
 | Ctrl or Cmd Z / S | Undo / save |
@@ -71,7 +75,7 @@ The [user guide](docs/USER_GUIDE.md) covers patching, songs, MIDI, recording and
 
 **One description.** A single file, [`src/spec/instrument.ts`](src/spec/instrument.ts), defines every control and jack. The engine, the interface, the 3D view and the Blender scripts all read it, so they cannot disagree.
 
-**Hardware.** The model is original and generated by Python scripts in Blender 5.3: enclosure, controls, lettering, circuit boards and wiring. It ships as one GLB file of 2.5 MB, 1.0 MB on the way. The browser uses the same view transform as the renders, so the colours match.
+**Hardware.** The model is original and generated by Python scripts in Blender 5.3: enclosure, controls, lettering, circuit boards and wiring. It ships as one GLB file of 2.4 MB, 0.9 MB on the way. The browser uses the same view transform as the renders, so the colours match.
 
 | | |
 |---|---|
@@ -130,7 +134,7 @@ pnpm site                                 # the presentation page, http://127.0.
 pnpm lint && pnpm build && pnpm test      # checks, production build, unit and sound tests
 pnpm exec playwright install              # once
 pnpm test:e2e                             # five browser setups, against the build
-node scripts/pictures.mjs pictures        # every view at five screen sizes
+node scripts/pictures.mjs pictures        # every place at five screen sizes
 pnpm measure                              # loudness of every sound and song
 ```
 

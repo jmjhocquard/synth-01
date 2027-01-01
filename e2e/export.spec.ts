@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Download, Page } from '@playwright/test'
-import { expect, heard, menu, openFlat, test, turnOn } from './app.ts'
+import { cap, expect, heard, menu, openFlat, test, turnOn, word } from './app.ts'
 import { unzip } from '../src/files/zip.ts'
 
 const box = (page: Page) => page.getByRole('dialog'), status = (page: Page) => box(page).locator('p[role=status]')
@@ -21,8 +21,8 @@ const cancelAt = (page: Page, phase: string) => page.evaluate((want) => new Prom
 
 for (const [phase, set] of [
   ['Rendering', async () => {}],
-  ['Writing FLAC', async (page: Page) => { await box(page).getByLabel('Format').selectOption('flac') }],
-  ['Packing', async (page: Page) => { await box(page).getByLabel('What').selectOption('stems'); await fine(page); await box(page).getByRole('switch', { name: 'All files in one ZIP file' }).check() }],
+  ['Writing FLAC', async (page: Page) => { await word(box(page), 'Format', 'FLAC') }],
+  ['Packing', async (page: Page) => { await word(box(page), 'What', 'A file per instrument'); await fine(page); await box(page).getByRole('switch', { name: 'All files in one ZIP file' }).check() }],
 ] as [string, (page: Page) => Promise<void>][]) test(`cancelling while it says "${phase}" leaves nothing running and nothing saved`, async ({ page }) => {
   test.slow()
   let files = 0
@@ -31,8 +31,8 @@ for (const [phase, set] of [
   // The threads that stay: whatever playing needs is started before they are counted.
   await turnOn(page)
   await open(page)
-  await box(page).getByLabel('Part of the song').selectOption('pattern')
-  await box(page).getByLabel('Repeats').selectOption('1')
+  await word(box(page), 'Part of the song', 'The open patterns')
+  await word(box(page), 'Repeats', '1')
   await set(page)
   const main = box(page).getByRole('button', { name: /^Export (WAV|FLAC)$/ }), before = page.workers().length
   await main.click()
@@ -53,13 +53,13 @@ test('MP3 and FLAC are read back in by the reader of the app: the same note, fro
   page.on('worker', (w) => { if (/files\.worker/.test(w.url())) reader = w.url() })
   await openFlat(page)
   await open(page)
-  await box(page).getByLabel('What').selectOption('note')
+  await word(box(page), 'What', 'One note or chord')
   await box(page).getByLabel('Seconds the key is held').fill('0.5')
   await fine(page)
   await box(page).getByLabel('End', { exact: true }).selectOption('cut')
   const files: number[][] = []
   for (const f of ['wav', 'flac', 'mp3']) {
-    await box(page).getByLabel('Format').selectOption(f)
+    await word(box(page), 'Format', f.toUpperCase())
     if (f === 'mp3') await box(page).getByLabel('Data rate').selectOption('320')
     const d = await press(page, `Export ${f.toUpperCase()}`)
     expect(d.suggestedFilename()).toMatch(new RegExp(`-c4\\.${f}$`))
@@ -100,9 +100,9 @@ test('files for single instruments come in one ZIP file and are equally long', a
   test.slow()
   await openFlat(page)
   await open(page)
-  await box(page).getByLabel('What').selectOption('stems')
-  await box(page).getByLabel('Part of the song').selectOption('pattern')
-  await box(page).getByLabel('Repeats').selectOption('1')
+  await word(box(page), 'What', 'A file per instrument')
+  await word(box(page), 'Part of the song', 'The open patterns')
+  await word(box(page), 'Repeats', '1')
   await fine(page)
   await box(page).getByRole('switch', { name: 'All files in one ZIP file' }).check()
   const d = await press(page, 'Export WAV')
@@ -126,12 +126,12 @@ const kept = (page: Page) => page.evaluate(async () => {
 })
 test('a note goes into the recordings and on into a new instrument, which plays it', async ({ page }) => {
   await openFlat(page)
-  const row = page.locator('.parts-list .part'), n = await row.count()
+  const row = page.locator('.voices .line-pick'), n = await row.count()
   await open(page)
-  await box(page).getByLabel('What').selectOption('note')
+  await word(box(page), 'What', 'One note or chord')
   await box(page).getByLabel('Seconds the key is held').fill('0.5')
-  await box(page).getByLabel('Where to').selectOption('library')
-  await expect(box(page).getByLabel('Format')).toHaveCount(0)
+  await word(box(page), 'Where to', 'My samples')
+  await expect(box(page).getByRole('group', { name: 'Format', exact: true })).toHaveCount(0)
   await box(page).getByLabel('Name').fill('Out and in again')
   await box(page).getByLabel('Then play it with').selectOption('new')
   await box(page).getByRole('button', { name: 'Make a recording' }).click()
@@ -156,7 +156,7 @@ test('the last settings are there after a reload, and come back with a format th
   await box(page).getByLabel('Sample rate').selectOption('96000')
   await box(page).getByLabel('Bits').selectOption('16')
   await box(page).getByRole('switch', { name: /^Dither/ }).uncheck()
-  await box(page).getByLabel('Format').selectOption('mp3')
+  await word(box(page), 'Format', 'MP3')
   await expect(box(page).getByLabel('Sample rate')).toHaveValue('48000')
   await expect(box(page)).toContainText('not an exact copy')
   await page.waitForTimeout(500)
@@ -164,7 +164,7 @@ test('the last settings are there after a reload, and come back with a format th
   await open(page)
   await expect(box(page).getByRole('button', { name: 'Export MP3' })).toBeVisible()
   await fine(page)
-  await box(page).getByLabel('Format').selectOption('flac')
+  await word(box(page), 'Format', 'FLAC')
   await expect(box(page).getByLabel('Sample rate')).toHaveValue('96000')
   await expect(box(page).getByLabel('Bits')).toHaveValue('16')
   await expect(box(page).getByRole('switch', { name: /^Dither/ })).not.toBeChecked()
@@ -181,10 +181,10 @@ test('a take that finds no room in the library is not lost, and is saved as WAV'
   })
   await openFlat(page)
   await turnOn(page)
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await cap(page, 'Play').click()
   await heard(page)
   await open(page)
-  await box(page).getByLabel('Where to').selectOption('library')
+  await word(box(page), 'Where to', 'My samples')
   await box(page).getByRole('button', { name: 'Start recording' }).click()
   await page.waitForTimeout(1200)
   await box(page).getByRole('button', { name: 'Stop and save' }).last().click()

@@ -67,14 +67,14 @@ const heardAt = (zones: readonly Zone[] | null) => {
 /** A recording to look into: zoom, select, hear, and handles for whatever is being set on it. */
 export function Wave({ x, zones, chosen, live, handles, cuts, proposed = [], showLoop, sel, setSel, cursor, setCursor, onPress, what, children }: Props) {
   const frames = x.peaks.frames, box = useRef<HTMLDivElement>(null), pic = useRef<HTMLCanvasElement>(null), strip = useRef<HTMLCanvasElement>(null), head = useRef<HTMLElement>(null)
-  const [w, setW] = useState(0), [asked, setLook] = useState<{ key: string; l: Look } | null>(null), [snap, setSnap] = useState(true), [round, setRound] = useState(false), [near, setNear] = useState<{ at: number; name: string; text?: string; left: boolean } | null>(null)
+  const [w, setW] = useState(0), [h, setH] = useState(0), [asked, setLook] = useState<{ key: string; l: Look } | null>(null), [snap, setSnap] = useState(true), [round, setRound] = useState(false), [near, setNear] = useState<{ at: number; name: string; text?: string; left: boolean } | null>(null)
   const skin = useUi((u) => u.skin), playing = useStore((s) => s.previewing), l = asked?.key === x.key && w ? clampLook(asked.l, w, frames) : around(0, frames, Math.max(1, w), frames)
   const now = useRef({ l, w, frames, key: x.key })
   now.current = { l, w, frames, key: x.key }
   const show = useCallback((f: (l: Look, w: number, frames: number) => Look) => { const n = now.current; n.l = f(n.l, n.w, n.frames); setLook({ key: n.key, l: n.l }) }, [])
   useLayoutEffect(() => {
-    const el = box.current!, see = new ResizeObserver(() => setW(el.clientWidth))
-    setW(el.clientWidth)
+    const el = box.current!, read = () => { setW(el.clientWidth); setH(el.clientHeight) }, see = new ResizeObserver(read)
+    read()
     see.observe(el)
     return () => see.disconnect()
   }, [])
@@ -88,7 +88,7 @@ export function Wave({ x, zones, chosen, live, handles, cuts, proposed = [], sho
 
   const shown: Shown = { zone: chosen, cuts: (cuts?.list ?? []).map((c) => ({ at: c.at, name: c.name, chosen: c.id === cuts!.chosen })), proposed, sel, cursor, loop: !!showLoop }
   // Drawn after every change: a picture takes one to three milliseconds, whatever the zoom.
-  useLayoutEffect(() => { if (w) drawWave(pic.current!, x, l, shown) })
+  useLayoutEffect(() => { if (w && h) drawWave(pic.current!, x, l, shown) })
   // biome-ignore lint/correctness/useExhaustiveDependencies: the skin changes the colours the canvas reads
   useLayoutEffect(() => { if (w) drawStrip(strip.current!, x, zones, id ?? -1) }, [x, zones, id, w, skin])
   const here = !!playing?.startsWith('edit:'), played = useRef<readonly Zone[] | null>(null)
@@ -211,16 +211,16 @@ export function Wave({ x, zones, chosen, live, handles, cuts, proposed = [], sho
     </div>
     </div>
     <div className="ed-wave-tools">
-      <button type="button" className="ed-hear" aria-label={playing === 'edit:stretch' ? 'Stop' : sel ? 'Hear selection' : what} onClick={listen}>{playing === 'edit:stretch' ? <Stop size={18} weight="fill" /> : <Play size={18} weight="fill" />}{playing === 'edit:stretch' ? 'Stop' : <span>Hear<span className="ed-hear-what"> {sel ? 'selection' : what.replace('Hear ', '')}</span></span>}</button>
+      <button type="button" className="ed-hear" aria-label={playing === 'edit:stretch' ? 'Stop' : sel ? 'Hear selection' : what} title={sel ? undefined : what} onClick={listen}>{playing === 'edit:stretch' ? <Stop size={18} weight="fill" /> : <Play size={18} weight="fill" />}<span>{playing === 'edit:stretch' ? 'Stop' : 'Hear'}</span></button>
       <button type="button" className="icon" aria-pressed={round} aria-label="Hear it round and round" title="Hear it round and round" onClick={() => setRound(!round)}><Repeat size={20} /></button>
-      <span className="ed-wave-sel" role="status">{sel ? `${time(sel[0])} to ${time(sel[1])}` : ''}</span>
-      <button type="button" className="icon" aria-pressed={snap} aria-label="Snap to where the wave crosses zero" title="Snap to where the wave crosses zero. A cut there does not click" onClick={() => setSnap(!snap)}><Magnet size={20} /></button>
+      <span className="ed-wave-sel" role="status">{sel ? <><span className="sr">Selected </span>{time(sel[0])} to {time(sel[1])}</> : ''}</span>
+      {children && <div className="ed-wave-more">{children}</div>}
       <span className="ed-wave-zoom" role="group" aria-label="Zoom">
+        <button type="button" className="icon" aria-pressed={snap} aria-label="Snap to where the wave crosses zero" title="Snap to where the wave crosses zero. A cut there does not click" onClick={() => setSnap(!snap)}><Magnet size={20} /></button>
         <button type="button" className="icon" aria-label="Zoom out" title="Zoom out (−)" disabled={all} onClick={() => zoom(1 / 2)}><MagnifyingGlassMinus size={20} /></button>
         <button type="button" className="icon" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoom(2)}><MagnifyingGlassPlus size={20} /></button>
         <button type="button" className="icon" aria-label={all && (sel || chosen) ? 'Show only the stretch' : 'Show all of the recording'} title={all && (sel || chosen) ? 'Show only the stretch' : 'Show all of the recording'} onClick={() => { const [a, b] = sel ?? (chosen ? [chosen.from, chosen.to] : [0, frames]); show((_, width, n) => (all ? around(a, b, width, n, 0.06) : around(0, n, width, n))) }}><ArrowsOutLineHorizontal size={20} /></button>
       </span>
-      {children && <div className="ed-wave-more">{children}</div>}
     </div>
   </div>
 }

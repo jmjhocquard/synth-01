@@ -1,25 +1,29 @@
 import type * as React from 'react'
-import { useEffect, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
 import { METERS, type Note, REPEATS, strikeGap } from '../dsp/score.ts'
 import { DRUMS, isKit } from '../music/kit.ts'
 import { type Clip, type Interval, LONGEST, clip, doubled, euclid, inverted, lastPlace, loosened, onGrid, pitchRoom, placed, reversed, rhythm, shiftRoom, shifted, tied, transposed, varied } from '../music/phrase.ts'
-import { inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
+import { SCALES, inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
 import { MAX_NOTES } from '../project/schema.ts'
 import { clamp } from '../spec/values.ts'
 import { noteOff, noteOn, onKeys, playedHere, struck } from '../state/engine.ts'
 import { addNote, addNotes, changeNotes, editPattern, endGesture, notify, openPlace, pattern, removeNotes, say, setState, state, useStore } from '../state/store.ts'
-import { Field, Slide } from './parts.tsx'
-import { setUi, useCoarse, useNarrow, useUi } from './ui.ts'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, MagnifyingGlassMinus, MagnifyingGlassPlus, SelectionPlus } from './signs.tsx'
+import { KeyAndScale } from './Perform.tsx'
+import { Field, Pop, Slide } from './parts.tsx'
+import { landOn, setUi, useCoarse, useNarrow, usePhone, useUi } from './ui.ts'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CaretDown, MagnifyingGlassMinus, MagnifyingGlassPlus, SelectionPlus, Trash, X } from './signs.tsx'
 
 export const usePart = () => useStore((s) => s.project.parts[s.focus])
 /** The notes being edited, shared by the step grid, the piano roll and the tools between them. */
 export const useSel = create<{ ids: ReadonlySet<number>; copy: Clip | null; at: number }>()(() => ({ ids: new Set(), copy: null, at: 0 }))
 export const select = (ids: Iterable<number>) => useSel.setState({ ids: new Set(ids) })
+/** What the foot under the notes changes. */
+type Foot = 'note' | 'phrase' | 'rhythm' | 'vary' | 'feel'
+/** How one works in the editors just now. `several`: each press adds a note to the selection or takes it out. `half`: the second eight of a page of steps, where only eight fit. */
+export const useBench = create<{ several: boolean; foot: Foot; open: boolean; half: number }>()(() => ({ several: false, foot: 'note', open: false, half: 0 }))
 let previewed = 0
 export function hear(pitch: number, velocity = 0.7) {
   if (state().playing || host.state !== 'running') return
@@ -89,8 +93,24 @@ export function useFollow(ref: React.RefObject<HTMLElement | null>, go: (at: num
 }
 export function FollowButton() {
   const on = useUi((u) => u.follow)
-  return <button type="button" className="follow" aria-pressed={on} title="Shows the part of the pattern that plays. It waits while you work in it" onClick={() => setUi({ follow: !on })}>Follow</button>
+  return <button type="button" className="word-key" aria-pressed={on} title="Shows the part of the pattern that plays. It waits while you work in it" onClick={() => setUi({ follow: !on })}>Follow</button>
 }
+
+/** Rows kept on screen for each pattern, so writing or clearing a step never takes a row away. */
+const kept = new Map<string, Set<number>>()
+/** The first rows of an empty pattern: first, third and fifth of the key of the project, near the middle of the keyboard. */
+function chordOf({ key, scale }: { key: number; scale: string }) {
+  const steps = isScale(scale) && scale !== 'chromatic' ? SCALES[scale].steps : [0, 4, 7], root = 60 + (key > 6 ? key - 12 : key)
+  return steps.length > 4 ? [0, 2, 4].map((i) => root + steps[i]) : [root, root + (steps[1] ?? 4), root + (steps.at(-1) ?? 7)]
+}
+export function keepOf(p: ReturnType<typeof usePart>) {
+  const kit = isKit(p), place = `${openPlace(state())}:${kit}`
+  let keep = kept.get(place)
+  if (!keep) kept.set(place, keep = new Set(kit ? [70, 66, 63, 62, 60] : p.patterns[p.active].notes.length ? [] : chordOf(state().project)))
+  return keep
+}
+/** What a pattern had stays as rows when it is emptied. */
+export const keepRows = (p: ReturnType<typeof usePart>) => { for (const n of p.patterns[p.active].notes) keepOf(p).add(n.pitch) }
 
 /** Pixels per step, from a whole pattern at a glance to single ticks. */
 const ZOOMS = [10, 17, 28, 44, 64]
@@ -137,33 +157,36 @@ export function paste() {
   say(`Pasted ${ids.length} at step ${at + 1}${fit.length < c.notes.length ? `, ${c.notes.length - fit.length} did not fit` : ''}`)
 }
 
-/** Everything one note can be. It stands under the step grid, so a step can be tapped and changed at once. */
-export function NoteEdit() {
-  const p = usePart(), pat = p.patterns[p.active], sel = useSel((s) => s.ids), quant = useUi((u) => u.quantize), len = pat.length, unit = quant || 0.25
-  const chosen = pat.notes.filter((n) => sel.has(n.id)), one = chosen[0]
-  const set = (k: string, f: (n: Note) => Note) => changeNotes(sel, f, k), kit = isKit(p)
+/** What the tools of the foot would change now, in a few words. */
+function useTarget() {
+  const p = usePart(), pat = p.patterns[p.active], sel = useSel((s) => s.ids), kit = isKit(p), chosen = pat.notes.filter((n) => sel.has(n.id)), one = chosen[0]
+  return { chosen, name: !one ? '' : chosen.length > 1 ? `${chosen.length} notes` : kit && one.pitch >= 60 && one.pitch < 72 ? DRUMS[one.pitch % 12] : noteName(one.pitch), place: one && chosen.length === 1 ? `step ${Math.round((one.start + 1) * 100) / 100}` : '' }
+}
+/** Everything one note can be. It stands under the editor, so a note can be pressed and changed at once. */
+function NoteEdit() {
+  const p = usePart(), pat = p.patterns[p.active], sel = useSel((s) => s.ids), quant = useUi((u) => u.quantize), len = pat.length, unit = quant || 0.25, { chosen, name: called } = useTarget(), one = chosen[0]
+  const set = (k: string, f: (n: Note) => Note) => changeNotes(sel, f, k)
   // Moved as a group from where they stand, so chords and rhythms keep their shape at the ends.
   const lift = (v: number) => { const by = pitchRoom(chosen.map((n) => n.pitch), v - one.pitch); set('pitch', (n) => ({ ...n, pitch: n.pitch + by })) }
   const slide = (v: number) => { const by = shiftRoom(chosen.map((n) => n.start), v - one.start, len); set('start', (n) => ({ ...n, start: n.start + by })) }
-  const name = (n: number) => (kit && n >= 60 && n < 72 ? DRUMS[n % 12] : noteName(n)), times = one?.repeat ?? 1, coarse = useCoarse()
+  const times = one?.repeat ?? 1, coarse = useCoarse(), kit = isKit(p), rows = useUi((u) => u.section) === 'steps'
   return <div className={one ? 'note-edit' : 'note-edit none'} role="group" aria-label="Selected notes">
     {one ? <>
-      <p className="note-name glass">{chosen.length === 1 ? <><b>{name(one.pitch)}</b><span> at step {Math.round((one.start + 1) * 100) / 100}</span></> : <><b>{chosen.length}</b><span> notes</span></>}</p>
-      <Slide label="Pitch" value={one.pitch} min={0} max={127} step={1} text={name(one.pitch)} onChange={lift} />
+      <Slide label="Pitch" value={one.pitch} min={0} max={127} step={1} text={chosen.length === 1 ? called : kit && one.pitch >= 60 && one.pitch < 72 ? DRUMS[one.pitch % 12] : noteName(one.pitch)} onChange={lift} />
       <Slide label="Start" value={one.start} min={0} max={Math.max(unit, lastPlace(len, unit))} step={unit} text={`step ${Math.round((one.start + 1) * 100) / 100}`} onChange={slide} />
+      <Slide label="Length" value={Math.min(16, one.length)} min={0.1} max={16} step={0.05} text={`${Number(one.length.toFixed(2))} steps`} onChange={(length) => set('len', (n) => ({ ...n, length }))} />
       <Slide label="Velocity" value={one.velocity} min={0.05} max={1} step={0.01} text={`${Math.round(one.velocity * 127)}`} onChange={(velocity) => set('vel', (n) => ({ ...n, velocity }))} />
-      <Slide label="Length" value={Math.min(16, one.length)} min={0.1} max={16} step={0.05} text={`${one.length.toFixed(2)} steps`} onChange={(length) => set('len', (n) => ({ ...n, length }))} />
       <Slide label="Chance" value={one.probability} min={0} max={1} step={0.05} text={`${Math.round(one.probability * 100)}%`} onChange={(probability) => set('prob', (n) => ({ ...n, probability }))} />
       <Slide label="Repeats" value={times} min={1} max={REPEATS} step={1} text={times === 1 ? 'Once' : `${times} times`} onChange={(v) => set('rep', ({ repeat: _, ...n }) => (v > 1 ? { ...n, repeat: v } : n))} />
       <div className="row">
-        <button type="button" aria-pressed={one.accent} onClick={() => { endGesture(); set('', (n) => ({ ...n, accent: !one.accent })) }}>Accent</button>
-        <button type="button" onClick={() => { say(`Deleted ${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`); removeNotes(sel); select([]); (document.querySelector<SVGElement>('#main [role="application"]') ?? document.querySelector<HTMLElement>('#main .step[tabindex="0"], #main .step'))?.focus({ preventScroll: true }) }}>Delete</button>
+        <button type="button" className="word-key" aria-pressed={one.accent} onClick={() => { endGesture(); set('', (n) => ({ ...n, accent: !one.accent })) }}>Accent</button>
+        <button type="button" className="icon" aria-label="Delete" title="Delete (Delete)" onClick={() => { say(`Deleted ${chosen.length} ${chosen.length === 1 ? 'note' : 'notes'}`); removeNotes(sel); select([]); (document.querySelector<SVGElement>('#main [role="application"]') ?? document.querySelector<HTMLElement>('#main .step[tabindex="0"], #main .step'))?.focus({ preventScroll: true }) }}><Trash size={18} /></button>
       </div>
-    </> : <p>Press a step or the piano roll to add a note, then change it here. {coarse ? 'Select several, above the roll, lets you choose more than one.' : 'Drag across empty space in the roll to select several.'}</p>}
+    </> : <p>{rows ? 'Press a step to write a note, then change it here.' : 'Press in the grid to write a note, then change it here.'} {coarse ? 'With Select several you choose more than one.' : `Drag across empty ${rows ? 'steps' : 'space in the roll'} to select several.`}</p>}
   </div>
 }
 /** Changes to the selected notes, or to the whole pattern when nothing is selected. */
-export function PhraseTools() {
+function PhraseTools() {
   const p = usePart(), pat = p.patterns[p.active], sel = useSel((s) => s.ids), held = useSel((s) => s.copy), at = useSel((s) => s.at), quant = useUi((u) => u.quantize)
   const key = useStore((s) => s.project.key), raw = useStore((s) => s.project.scale), scale = isScale(raw) ? raw : 'chromatic', [unit, setUnit] = useState<Interval>('semitone')
   const inside = pat.notes.filter((n) => n.start < pat.length), chosen = inside.filter((n) => sel.has(n.id)), ids = new Set((chosen.length ? chosen : inside).map((n) => n.id)), none = !ids.size
@@ -182,32 +205,33 @@ export function PhraseTools() {
     editPattern('', () => next)
     say(`Pattern is now ${next.length} steps`)
   }
-  return <div className="bar phrase" role="group" aria-label={chosen.length ? 'Change the selected notes' : 'Change the whole pattern'}>
-    <p>{chosen.length ? `${chosen.length} selected` : 'Whole pattern'}</p>
-    <div className="tied"><span aria-hidden="true">Pitch</span><div className="row">
-      <button type="button" className="icon" aria-label="Lower" disabled={none} onClick={() => by(-1)}><ArrowDown size={16} /></button>
-      <button type="button" className="icon" aria-label="Higher" disabled={none} onClick={() => by(1)}><ArrowUp size={16} /></button>
+  return <div className="phrase" role="group" aria-label={chosen.length ? 'Change the selected notes' : 'Change the whole pattern'}>
+    <div className="tied"><span aria-hidden="true">Pitch</span>
+      <button type="button" className="icon" aria-label="Lower" title="Lower" disabled={none} onClick={() => by(-1)}><ArrowDown size={18} /></button>
+      <button type="button" className="icon" aria-label="Higher" title="Higher" disabled={none} onClick={() => by(1)}><ArrowUp size={18} /></button>
       <select aria-label="Move notes by" value={unit} onChange={(e) => setUnit(e.target.value as Interval)}><option value="semitone">Semitone</option><option value="scale">Scale step</option><option value="octave">Octave</option></select>
-    </div></div>
-    <div className="tied"><span aria-hidden="true">Time</span><div className="row">
-      <button type="button" className="icon" aria-label="Earlier" disabled={none} onClick={() => move(-1)}><ArrowLeft size={16} /></button>
-      <button type="button" className="icon" aria-label="Later" disabled={none} onClick={() => move(1)}><ArrowRight size={16} /></button>
-      <button type="button" disabled={!inside.length || pat.length * 2 > LONGEST} onClick={twice}>Double length</button>
-    </div></div>
-    <div className="tied"><span aria-hidden="true">Shape</span><div className="row">
-    <button type="button" disabled={none} title="Hold each note until the next. Voices in Legato mode slide between them." onClick={() => { apply('', (n) => tied(n, ids, pat.length)); say('Tied to the next note') }}>Tie</button>
-    <button type="button" disabled={none} onClick={() => { apply('', (n) => reversed(n, ids, pat.length)); say('Reversed') }}>Reverse</button>
-    <button type="button" disabled={none || isKit(p)} title="Upside down between the highest and the lowest note" onClick={() => { apply('', (n) => inverted(n, ids, key, scale)); say('Turned upside down') }}>Invert</button>
-    </div></div>
-    <div className="tied"><span aria-hidden="true">Clipboard</span><div className="row">
-    <button type="button" disabled={!chosen.length} onClick={copy}>Copy</button>
-    <button type="button" disabled={!held} onClick={paste}>Paste{held ? ` at ${Math.min(at, pat.length - 1) + 1}` : ''}</button>
-    </div></div>
+    </div>
+    <div className="tied"><span aria-hidden="true">Time</span>
+      <button type="button" className="icon" aria-label="Earlier" title="Earlier" disabled={none} onClick={() => move(-1)}><ArrowLeft size={18} /></button>
+      <button type="button" className="icon" aria-label="Later" title="Later" disabled={none} onClick={() => move(1)}><ArrowRight size={18} /></button>
+    </div>
+    <div className="tied">
+      <button type="button" className="word-key" disabled={none} title="Hold each note until the next. Voices in Legato mode slide between them." onClick={() => { apply('', (n) => tied(n, ids, pat.length)); say('Tied to the next note') }}>Tie</button>
+      <button type="button" className="word-key" disabled={none} onClick={() => { apply('', (n) => reversed(n, ids, pat.length)); say('Reversed') }}>Reverse</button>
+      <button type="button" className="word-key" disabled={none || isKit(p)} title="Upside down between the highest and the lowest note" onClick={() => { apply('', (n) => inverted(n, ids, key, scale)); say('Turned upside down') }}>Invert</button>
+    </div>
+    <div className="tied">
+      <button type="button" className="word-key" disabled={!inside.length || pat.length * 2 > LONGEST} onClick={twice}>Double length</button>
+    </div>
+    <div className="tied">
+      <button type="button" className="word-key" disabled={!chosen.length} onClick={copy}>Copy</button>
+      <button type="button" className="word-key" disabled={!held} onClick={paste}>Paste{held ? ` at ${Math.min(at, pat.length - 1) + 1}` : ''}</button>
+    </div>
   </div>
 }
 
-/** Rhythms, variations and feel. Everything here can be repeated by its number and taken back with Undo. */
-export function Ideas() {
+/** Rhythms, variations and feel. Everything here can be repeated by its number and taken back with Undo. It stays in the page while another word of the foot is open, so that a variation can be gone on with. */
+function Ideas({ face }: { face: Foot }) {
   const p = usePart(), pat = p.patterns[p.active], sel = useSel((s) => s.ids), kit = isKit(p), key = useStore((s) => s.project.key), raw = useStore((s) => s.project.scale), scale = isScale(raw) ? raw : 'chromatic'
   const [hits, setHits] = useState(5), [cycle, setCycle] = useState(16), [turn, setTurn] = useState(0), [row, setRow] = useState(-1), [much, setMuch] = useState(0.4), [feel, setFeel] = useState(0.4)
   const inside = pat.notes.filter((n) => n.start < pat.length), some = inside.filter((n) => sel.has(n.id)), ids = new Set((some.length ? some : inside).map((n) => n.id))
@@ -225,27 +249,42 @@ export function Ideas() {
     say(kind === 'vary' ? `Variation ${next}` : 'Loosened')
   }
   const live = (kind: string) => base.current.kind === kind && base.current.to === pat.notes
-  return <details className="ideas"><summary>Ideas<span>rhythms, variations and feel</span></summary><div>
-    <section aria-label="Rhythm"><h3>Even rhythm</h3>
+  return face === 'rhythm' ? <section className="ideas" aria-label="Rhythm">
       <Field label="Plays">{(id) => <select id={id} value={pitch} onChange={(e) => setRow(Number(e.target.value))}>{rows.map((n) => <option key={n} value={n}>{kit ? DRUMS[n % 12] : noteName(n)}</option>)}</select>}</Field>
       <Slide label="Hits" value={Math.min(hits, cycle)} min={1} max={cycle} step={1} text={`${Math.min(hits, cycle)} in ${cycle}`} onChange={setHits} />
       <Slide label="Steps" value={cycle} min={3} max={16} step={1} text={`${cycle}`} onChange={(v) => { setCycle(v); setTurn(Math.min(turn, v - 1)) }} />
       <Slide label="Begin later" value={turn} min={0} max={cycle - 1} step={1} text={`${turn}`} onChange={setTurn} />
       <p className="beads" aria-hidden="true">{on.map((x, i) => <i key={i} className={x ? 'on' : ''} />)}</p>
-      <button type="button" onClick={() => { const made = rhythm(pat, pitch, Math.min(hits, cycle), cycle, turn); if (made.notes.length > MAX_NOTES) return notify('error', `A pattern holds ${MAX_NOTES} notes.`); endGesture(); editPattern('', () => made); say(`${kit ? DRUMS[pitch % 12] : noteSpoken(pitch)}: ${Math.min(hits, cycle)} hits in ${cycle} steps`) }}>Write this row</button>
+      <button type="button" className="word-key" onClick={() => { const made = rhythm(pat, pitch, Math.min(hits, cycle), cycle, turn); if (made.notes.length > MAX_NOTES) return notify('error', `A pattern holds ${MAX_NOTES} notes.`); endGesture(); editPattern('', () => made); say(`${kit ? DRUMS[pitch % 12] : noteSpoken(pitch)}: ${Math.min(hits, cycle)} hits in ${cycle} steps`) }}>Write this row</button>
     </section>
-    <section aria-label="Variation"><h3>Variation</h3>
+    : face === 'vary' ? <section className="ideas" aria-label="Variation">
       <Slide label="Share that may change" value={much} min={0.05} max={1} step={0.05} text={`${Math.round(much * 100)}%`} onChange={(v) => { setMuch(v); if (live('vary')) make('vary', v, 0) }} />
-      <p className="help">Notes on the beat always stay{kit ? '' : ', and pitches stay in the key'}.{live('vary') ? ` This is number ${seed}.` : ''}</p>
-      <div className="row"><button type="button" disabled={!ids.size} onClick={() => make('vary', much, 1)}>{live('vary') ? 'Another' : 'Vary'}</button>
-        <button type="button" disabled={!live('vary') || seed < 2} onClick={() => make('vary', much, -1)}>The one before</button></div>
+      <button type="button" disabled={!ids.size} onClick={() => make('vary', much, 1)}>{live('vary') ? 'Another' : 'Make one'}</button>
+      <button type="button" className="word-key" disabled={!live('vary') || seed < 2} onClick={() => make('vary', much, -1)}>The one before</button>
+      <p className="help">{live('vary') ? `This is number ${seed}. ` : ''}Notes on the beat always stay{kit ? '' : ', and pitches stay in the key'}.</p>
     </section>
-    <section aria-label="Feel"><h3>Feel</h3>
+    : face === 'feel' ? <section className="ideas" aria-label="Feel">
       <Slide label="How loose" value={feel} min={0} max={1} step={0.05} text={`${Math.round(feel * 100)}%`} onChange={(v) => { setFeel(v); if (live('feel')) make('feel', v, 0) }} />
+      <button type="button" className="word-key" disabled={!ids.size} onClick={() => make('feel', feel, 1)}>Loosen</button>
       <p className="help">Moves timing by a quarter of a step at most, and loudness a little. Quantize straightens it again.</p>
-      <button type="button" disabled={!ids.size} onClick={() => make('feel', feel, 1)}>Loosen</button>
-    </section>
-  </div></details>
+    </section> : null
+}
+const FEET: readonly [Foot, string][] = [['note', 'Note'], ['phrase', 'Phrase'], ['rhythm', 'Rhythm'], ['vary', 'Variation'], ['feel', 'Feel']]
+/** Under the notes: what can be done to them, one thing at a time and always in the same place. On a phone it is folded to one line until it is asked for. */
+export function NoteFoot({ tools }: { /** Signs that stand here where there is no room for them above. */ tools?: ReactNode }) {
+  const { foot, open } = useBench(), phone = usePhone(), { chosen, name, place } = useTarget(), shown = !phone || open
+  const words = chosen.length ? <><b>{name}</b>{place && <span>{place}</span>}</> : <b>{phone && !open ? 'Edit' : 'Whole pattern'}</b>
+  return <section className={shown ? 'note-foot' : 'note-foot folded'} aria-label="Change notes">
+    <div className="foot-line">
+      {shown ? <div className="foot-words seg" role="group" aria-label="What to change">{FEET.map(([id, text]) => <button key={id} type="button" aria-pressed={id === foot} onClick={() => useBench.setState({ foot: id })}>{text}</button>)}</div>
+        : <button type="button" className="word-key foot-open" aria-expanded={false} onClick={(e) => { useBench.setState({ open: true }); landOn(e, '.foot-words [aria-pressed="true"]') }}>{chosen.length ? <><span className="sr">Edit </span>{words}</> : words}<CaretDown size={14} weight="bold" /></button>}
+      {!phone && (foot !== 'note' || chosen.length > 0) && <p className="foot-of">{words}</p>}
+      {!(phone && open) && tools}
+      {phone && open && <button type="button" className="icon" aria-label="Close editing" title="Close" onClick={(e) => { useBench.setState({ open: false }); landOn(e, '.foot-open') }}><X size={20} /></button>}
+    </div>
+    {/* The variations stay in the page, so that one can look at a note and go on with them. */}
+    <div className="foot-tray" hidden={!shown}>{foot === 'note' ? <NoteEdit /> : foot === 'phrase' ? <PhraseTools /> : null}<Ideas face={foot} /></div>
+  </section>
 }
 /** Writes what is played at the cursor, a chord at a time, and moves on when the last key is up. */
 function useStepInput() {
@@ -270,20 +309,56 @@ function useStepInput() {
 
 const LOW = 0, HIGH = 127
 /** How high the line with the bars and the line with the velocities are. They lie over the upper and the lower edge. */
-const RULER = 20, FOOT = 58
+const RULER = 20
 const GRIDS = [[4, '1/4'], [2, '1/8'], [4 / 3, '1/8 triplet'], [1, '1/16'], [2 / 3, '1/16 triplet'], [0.5, '1/32'], [0, 'Free']] as const
+/** The signs beside the notes: how fine the grid is, several notes at once, and how near one looks. */
+export function RollTools({ grid }: { grid?: boolean }) {
+  const several = useBench((b) => b.several), zoom = useUi((u) => u.zoom)
+  return <div className="roll-tools">
+    {grid && <GridChoice />}
+    <button type="button" className="icon" aria-label="Select several" aria-pressed={several} title="Select several: each note you press joins the selection or leaves it, and a drag over empty space selects what it covers" onClick={() => useBench.setState({ several: !several })}><SelectionPlus size={20} /></button>
+    <div className="zoom" role="group" aria-label="Zoom">
+      <button type="button" className="icon" aria-label="Zoom out" title="Zoom out" disabled={zoom === 0} onClick={() => setUi({ zoom: zoom - 1 })}><MagnifyingGlassMinus size={20} /></button>
+      <button type="button" className="icon" aria-label="Zoom in" title="Zoom in" disabled={zoom === ZOOMS.length - 1} onClick={() => setUi({ zoom: zoom + 1 })}><MagnifyingGlassPlus size={20} /></button>
+    </div>
+  </div>
+}
+function GridChoice() {
+  const quant = useUi((u) => u.quantize)
+  return <Field label="Grid">{(id) => <select id={id} value={quant} onChange={(e) => useUi.setState({ quantize: Number(e.target.value) })}>{GRIDS.map(([v, name]) => <option key={name} value={v}>{name}</option>)}</select>}</Field>
+}
+/** What is set once and then left alone, behind one word. */
+export function MoreTools({ roll }: { roll?: boolean }) {
+  const p = usePart(), pat = p.patterns[p.active], len = pat.length, sel = useSel((s) => s.ids), quant = useUi((u) => u.quantize), stepping = useStore((s) => s.stepIn), narrow = useNarrow()
+  return <Pop label="Tools" text="Tools"><div className="tool-sheet">
+    {roll && <>{narrow && <GridChoice />}
+      <button type="button" className="word-key" disabled={!pat.notes.length || !quant} title="Moves notes to the nearest line of the grid" onClick={() => { const own = pat.notes.filter((n) => n.start < len), some = own.filter((n) => sel.has(n.id)); endGesture(); changeNotes(new Set((some.length ? some : own).map((n) => n.id)), (n) => ({ ...n, start: onGrid(n.start, quant || 0.25, len) }), '') }}>Quantize</button>
+      <button type="button" className="word-key" aria-pressed={stepping} title="While nothing plays, every key you press is written at the cursor, which then moves on by one grid step" onClick={() => setState({ stepIn: !stepping })}>Step input</button></>}
+    <FollowButton />
+    <KeyAndScale />
+  </div></Pop>
+}
+/** While keys are written step by step, this says so and holds what it needs. */
+export function StepInput() {
+  const on = useStore((s) => s.stepIn), at = useSel((s) => s.at), quant = useUi((u) => u.quantize), len = useStore((s) => s.project.parts[s.focus].patterns[s.project.parts[s.focus].active].length)
+  if (!on) return null
+  const cur = Math.min(at, lastPlace(len, Math.min(1, quant || 0.25)))
+  return <div className="stepping"><p><i className="lamp bad" aria-hidden="true" />Play keys: step {Math.floor(cur) + 1}</p><button type="button" className="word-key" onClick={() => { const next = cur + (quant || 1); useSel.setState({ at: next >= len - 0.01 ? 0 : next }) }}>Rest</button><button type="button" className="word-key" onClick={() => setState({ stepIn: false })}>End</button></div>
+}
 type Grab = { kind: 'move' | 'size' | 'box'; x: number; y: number; from: Note[]; step: number; pitch: number; moved: boolean; where: string }
 /** The pattern on screen. A drag that began in another one must not go on in this one. */
 const place = () => openPlace(state())
-export function PianoRoll({ children }: { /** What else belongs in its bar. */ children?: React.ReactNode }) {
+export function PianoRoll() {
   const p = usePart(), pat = p.patterns[p.active], quant = useUi((u) => u.quantize)
   const key = useStore((s) => s.project.key), raw = useStore((s) => s.project.scale), scale = isScale(raw) ? raw : 'chromatic', kit = isKit(p)
   const sel = useSel((x) => x.ids), setSel = (ids: ReadonlySet<number>) => select(ids), stepping = useStepInput(), here = useSel((x) => x.at), [spot, setSpot] = useState(60), [box, setBox] = useState<[number, number, number, number] | null>(null)
   const grab = useRef<Grab | null>(null), svg = useRef<SVGSVGElement>(null), head = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null)
   useHead(head, pat.length)
   // Rows are taller where a finger has to hit them.
-  const [ROW] = useState(() => (matchMedia('(pointer: coarse)').matches ? 24 : 14)), zoom = useUi((u) => u.zoom)
-  const H = (HIGH - LOW + 1) * ROW, len = pat.length, unit = quant || 0.25
+  const [ROW] = useState(() => (matchMedia('(pointer: coarse)').matches ? 24 : 14)), zoom = useUi((u) => u.zoom), [band] = useState(() => (matchMedia('(max-height: 800px)').matches ? 44 : 58))
+  // While a phone shows the values of a note, loudness is one of them and its band makes room.
+  const phone = usePhone(), open = useBench((b) => b.open), bare = phone && open, FOOT = bare ? 0 : band
+  const H = (HIGH - LOW + 1) * ROW, len = pat.length, unit = quant || 0.25, several = useBench((b) => b.several)
   const which = useStore(openPlace), meter = METERS[useStore((s) => s.project.meter ?? '4/4')]
   // biome-ignore lint/correctness/useExhaustiveDependencies: centre once per pattern, not after every note
   useEffect(() => {
@@ -298,16 +373,10 @@ export function PianoRoll({ children }: { /** What else belongs in its bar. */ c
     const r = svg.current!.getBoundingClientRect()
     return { step: ((e.clientX - r.left) / r.width) * len, pitch: HIGH - Math.floor((e.clientY - r.top) / ROW) }
   }
-  /** What opens above the roll for a selected note must not move the roll from under the finger. */
-  const narrow = useNarrow(), still = (f: () => void) => {
-    const el = scroller.current!, y = el.getBoundingClientRect().top
-    flushSync(f)
-    const by = el.getBoundingClientRect().top - y
-    if (by && narrow) document.getElementById('main')!.scrollTop += by
-  }
   /** Each press adds a note to the selection or takes it out, and a drag over empty space selects what it covers, also with a finger. */
-  const [several, setSeveral] = useState(false), many = useRef(false), out = useRef(-1)
+  const many = useRef(false), out = useRef(-1)
   many.current = several
+  useEffect(() => () => useBench.setState({ several: false }), [])
   const snapTo = (v: number) => (quant ? Math.round(v / quant) * quant : v)
   const down = (e: React.PointerEvent) => {
     if (e.button) return
@@ -318,7 +387,7 @@ export function PianoRoll({ children }: { /** What else belongs in its bar. */ c
     if (n) {
       const next = sel.has(n.id) ? sel : e.shiftKey || several ? new Set([...sel, n.id]) : new Set([n.id])
       out.current = several && sel.has(n.id) ? n.id : -1
-      still(() => setSel(next))
+      setSel(next)
       const edge = (e.target as Element).classList.contains('grip')
       grab.current = { kind: edge ? 'size' : 'move', x: q.step, y: q.pitch, from: pat.notes.filter((x) => next.has(x.id)), step: q.step, pitch: q.pitch, moved: false, where: place() }
       setCur({ step: Math.floor(n.start), pitch: n.pitch })
@@ -347,16 +416,15 @@ export function PianoRoll({ children }: { /** What else belongs in its bar. */ c
     grab.current = null
     endGesture()
     if (!g || g.where !== place()) return setBox(null)
-    if (g.kind !== 'box' && !g.moved && out.current >= 0) still(() => setSel(new Set([...sel].filter((id) => id !== out.current))))
+    if (g.kind !== 'box' && !g.moved && out.current >= 0) setSel(new Set([...sel].filter((id) => id !== out.current)))
     if (g.kind === 'box') {
-      if (box) still(() => setSel(new Set([...(several ? sel : []), ...pat.notes.filter((n) => n.start < Math.min(len, box[2]) && n.start + n.length > box[0] && n.pitch >= box[1] && n.pitch <= box[3]).map((n) => n.id)])))
+      if (box) setSel(new Set([...(several ? sel : []), ...pat.notes.filter((n) => n.start < Math.min(len, box[2]) && n.start + n.length > box[0] && n.pitch >= box[1] && n.pitch <= box[3]).map((n) => n.id)]))
       else if (several) { /* A press beside the notes changes nothing: that would lose the whole selection. */ }
-      else if (sel.size > 1 && !e.shiftKey) still(() => setSel(new Set()))
+      else if (sel.size > 1 && !e.shiftKey) setSel(new Set())
       else {
         const start = quant ? Math.floor(g.step / quant) * quant : g.step
-        let id = 0
-        still(() => { id = addNote({ start, pitch: g.pitch, length: (quant || 1) * 0.95 }); if (id > 0) setSel(new Set([id])) })
-        if (id > 0) { setCur({ step: Math.floor(start), pitch: g.pitch }); hear(g.pitch) }
+        const id = addNote({ start, pitch: g.pitch, length: (quant || 1) * 0.95 })
+        if (id > 0) { setSel(new Set([id])); setCur({ step: Math.floor(start), pitch: g.pitch }); hear(g.pitch) }
       }
       setBox(null)
     }
@@ -378,6 +446,8 @@ export function PianoRoll({ children }: { /** What else belongs in its bar. */ c
     const el = scroller.current, y = (HIGH - pitch) * ROW
     if (el && (y < el.scrollTop || y > el.scrollTop + el.clientHeight - RULER - FOOT - ROW)) el.scrollTop = y - (el.clientHeight - RULER - FOOT) / 2
   }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the display has become smaller
+  useEffect(() => { if (bare && one) show(one.pitch, one.start) }, [bare])
   // A finger on a note moves the note; anywhere else it scrolls. Only a cancelled touchstart does that in every browser.
   useEffect(() => {
     const el = svg.current!, f = (e: TouchEvent) => { if (many.current || (e.target as Element).closest('[data-id]')) e.preventDefault() }
@@ -423,25 +493,9 @@ export function PianoRoll({ children }: { /** What else belongs in its bar. */ c
       if (ids.length) { setSel(new Set(ids)); say(`Duplicated ${ids.length}${ids.length < chosen.length ? `, ${chosen.length - ids.length} did not fit` : ''}`) }
     }
   }
-  const write = <>
-    <button type="button" disabled={!pat.notes.length || !quant} onClick={() => { const own = pat.notes.filter((n) => n.start < len), some = own.filter((n) => sel.has(n.id)); endGesture(); changeNotes(new Set((some.length ? some : own).map((n) => n.id)), (n) => ({ ...n, start: onGrid(n.start, unit, len) }), '') }}>Quantize</button>
-    <button type="button" aria-pressed={stepping} title="While nothing plays, every key you press is written at the cursor, which then moves on by one grid step" onClick={() => setState({ stepIn: !stepping })}>Step input</button>
-    {stepping && <button type="button" onClick={() => { const next = cur.step + (quant || 1); useSel.setState({ at: next >= len - 0.01 ? 0 : next }) }}>Rest</button>}
-  </>
   return <section className="roll-part" aria-labelledby="roll-h">
     <h2 id="roll-h" className="sr">Piano roll</h2>
-    <div className="bar">
-      <Field label="Grid">{(id) => <select id={id} value={quant} onChange={(e) => useUi.setState({ quantize: Number(e.target.value) })}>{GRIDS.map(([v, name]) => <option key={name} value={v}>{name}</option>)}</select>}</Field>
-      {!narrow && write}
-      <button type="button" aria-pressed={several} title="Each note you press joins the selection or leaves it, and a drag over empty space selects what it covers" onClick={() => setSeveral(!several)}><SelectionPlus size={18} /> <span className="word">Select several</span></button>
-      {!narrow && children}
-      <div className="row zoom" role="group" aria-label="Zoom">
-        <button type="button" className="icon" aria-label="Zoom out" disabled={zoom === 0} onClick={() => setUi({ zoom: zoom - 1 })}><MagnifyingGlassMinus size={18} /></button>
-        <button type="button" className="icon" aria-label="Zoom in" disabled={zoom === ZOOMS.length - 1} onClick={() => setUi({ zoom: zoom + 1 })}><MagnifyingGlassPlus size={18} /></button>
-      </div>
-      <FollowButton />
-    </div>
-    <div className="roll glass" ref={scroller} style={{ '--h': `${H}px`, '--row': `${ROW}px`, '--ruler': `${RULER}px`, '--foot': `${FOOT}px` } as React.CSSProperties}>
+    <div className={bare ? 'roll glass bare' : 'roll glass'} ref={scroller} style={{ '--h': `${H}px`, '--row': `${ROW}px`, '--ruler': `${RULER}px`, '--foot': `${FOOT}px` } as React.CSSProperties}>
       <div className="roll-corner" aria-hidden="true" />
       <div className="roll-bars" aria-hidden="true" style={{ minWidth: len * ZOOMS[zoom] }}>{Array.from({ length: Math.ceil(len / meter.bar) }, (_, i) => <span key={i} style={{ left: `${((i * meter.bar) / len) * 100}%` }}>{i + 1}</span>)}</div>
       <div className="roll-keys" aria-hidden="true">{Array.from({ length: HIGH - LOW + 1 }, (_, i) => HIGH - i).map((n) => <div key={n} className={[1, 3, 6, 8, 10].includes(n % 12) ? 'b' : ''}>{kit && n >= 60 && n < 72 ? DRUMS[n % 12] : n % 12 === 0 ? noteName(n) : ''}</div>)}</div>
@@ -468,6 +522,5 @@ export function PianoRoll({ children }: { /** What else belongs in its bar. */ c
       <div className="vel-name" aria-hidden="true">Velocity</div>
       <Velocities len={len} notes={pat.notes} ids={sel} />
     </div>
-    {narrow && <div className="bar">{write}{children}</div>}
   </section>
 }

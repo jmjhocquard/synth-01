@@ -14,7 +14,9 @@ self.onmessage = (e: MessageEvent<Task>) => {
   const m = e.data
   try {
     if (m.t === 'peaks') { const peaks = peaksOf(m.data); post({ t: 'peaks', peaks }, peaks.levels.flatMap((l) => [l.lo.buffer, l.hi.buffer])); return }
-    const r = stretched(m.data, m.rate, m.ratio, (f) => post({ t: 'progress', f }))
+    // Ten times a second is often enough to be looked at. The page draws the editor again for each, and a slow one would do nothing else.
+    let last = 0
+    const r = stretched(m.data, m.rate, m.ratio, (f) => { const now = performance.now(); if (now - last >= 100) { last = now; post({ t: 'progress', f }) } })
     post({ t: 'stretch', ...r }, r.data.map((d) => d.buffer))
   } catch (x) { post({ t: 'problem', message: x instanceof RangeError ? 'There is not enough memory for that. Choose a shorter stretch.' : 'That did not work.' }) }
 }

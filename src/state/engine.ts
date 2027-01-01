@@ -33,7 +33,7 @@ import { AUTOMATABLE, type Hear, addNote, carry, choosePattern, edit, editPatter
 const lean = (p: Project): Score => ({ ...p, parts: p.parts.map(({ patterns, active, level, pan, mute, solo }, i) => ({ slot: slotOf(p, i), params: {}, cables: [], patterns, active, level, pan, mute, solo })) })
 /** The patterns the audio thread has. */
 const told: Told = new Map()
-const sendScore = (score: Project) => { told.clear(); trim(score, told); host.send({ t: 'score', score, instant: true }) }
+const sendScore = (p: Project) => { const score = ridden(p); told.clear(); trim(score, told); host.send({ t: 'score', score, instant: true }) }
 
 let arrangeTimer = 0
 /** At most once a frame: dragging a note sends every pattern, and the audio thread has to unpack it. */
@@ -44,7 +44,7 @@ function flushArrange() {
   if (!arrangeTimer) return
   clearTimeout(arrangeTimer)
   arrangeTimer = 0
-  host.send({ t: 'arrange', score: trim(lean(heard()), told) })
+  host.send({ t: 'arrange', score: trim(lean(ridden(heard())), told) })
 }
 
 /** Sends only what changed, so a knob turn costs one small message. */
@@ -100,6 +100,7 @@ function leave(slot: number) {
   noZones(slot)
   clean()
   mods[slot] = 0
+  unride('', slot)
   arrive([slot])
 }
 /** What a recording remembers by pattern follows the patterns. */
@@ -259,6 +260,7 @@ export function panic() {
   host.send({ t: 'panic' })
   arrive()
   forget()
+  unride()
   stopPreview()
   setState({ playing: false, paused: false, recording: false })
   finishRecording()
@@ -592,7 +594,7 @@ onTurn((p, was, all, i) => {
   const at = host.position(s.project.tempo), pat = p.patterns[p.active], step = Math.floor(Math.max(0, at) % pat.length)
   if (at < -0.5) return p
   if (taking) taking.knobs = true
-  if (!turned) { turned = true; notify('info', 'What you turn is recorded too, under Automation in Sequence.') }
+  if (!turned) { turned = true; notify('info', 'What you turn is recorded too, under Automation in Notes.') }
   const lanes = ids.map((id) => {
     const d = mustParam(id), old = pat.lanes.find((l) => l.param === id), rest = toNorm(d, was.params[id])
     return { param: id, smooth: old?.smooth ?? !isStepped(d), values: Array.from({ length: 64 }, (_, k) => (k === step || (k > step && k < pat.length && isStepped(d)) ? toNorm(d, p.params[id]) : old ? (old.values[k] ?? null) : k < pat.length ? rest : null)) }
@@ -639,6 +641,53 @@ export function wheel(value: number, to = -1) {
   mods[part] = value
   host.send({ t: 'wheel', part, value })
   for (const f of turning) f()
+}
+
+/**
+ * A volume fader, an expression pedal or a pan knob of a device rides on the mix: what it does is heard at once, but never written into the project, its exports or Undo.
+ * `volume` and `expression` are 0 to 1, of the level that is saved. `pan` is -1 to 1: from the saved place, in the middle, to either side.
+ */
+export type Ride = 'volume' | 'expression' | 'pan'
+/** By seat. `by`: the line it came from. What stands at its normal place is not in here. Never changed in place. */
+export type Rides = ReadonlyMap<number, Readonly<Partial<Record<Ride, { value: number; by: string }>>>>
+let rides: Rides = new Map()
+const riding = new Set<(r: Rides) => void>()
+export function onRides(f: (r: Rides) => void) {
+  riding.add(f)
+  return () => void riding.delete(f)
+}
+function setRides(r: Rides) {
+  rides = r
+  for (const f of riding) f(r)
+  queueArrange()
+}
+/** `to`: a seat, or -1 for the instrument in focus. Each instrument keeps its own, like the mod wheel. */
+export function ride(by: string, what: Ride, value: number, to = -1) {
+  const at = to < 0 ? seat() : to, { [what]: was, ...rest } = rides.get(at) ?? {}, normal = value === (what === 'pan' ? 0 : 1)
+  if (placeOf(at) < 0 || (normal ? !was : was?.value === value && was.by === by)) return
+  const next = new Map(rides)
+  if (normal && !Object.keys(rest).length) next.delete(at)
+  else next.set(at, normal ? rest : { ...rest, [what]: { value, by } })
+  setRides(next)
+}
+/** Back to the saved mix, for lines whose names begin like this, in one seat or in all of them. */
+export function unride(by = '', at = -1, what?: Ride) {
+  const next = new Map<number, Partial<Record<Ride, { value: number; by: string }>>>()
+  let changed = false
+  for (const [k, r] of rides) {
+    const kept = Object.entries(r).filter(([w, x]) => (at >= 0 && at !== k) || (what && what !== w) || !x.by.startsWith(by))
+    if (kept.length !== Object.keys(r).length) changed = true
+    if (kept.length) next.set(k, Object.fromEntries(kept))
+  }
+  if (changed) setRides(next)
+}
+/** The project as the engine gets it. The engine squares a level, which makes of these the curve that the MIDI makers recommend, 40 log. */
+function ridden(p: Project): Project {
+  if (!rides.size) return p
+  return { ...p, parts: p.parts.map((x, i) => {
+    const r = rides.get(slotOf(p, i)), side = r?.pan?.value ?? 0
+    return r ? { ...x, level: x.level * (r.volume?.value ?? 1) * (r.expression?.value ?? 1), pan: side < 0 ? x.pan + side * (x.pan + 1) : x.pan + side * (1 - x.pan) } : x
+  }) }
 }
 
 // ---- snapshots ------------------------------------------------------------------------
@@ -905,7 +954,7 @@ export function boot(fallback: () => Project) {
       clearTimeout(timer)
       sent.fill(null)
       // The first project ends nothing: a press made while it was being opened is meant for it.
-      if (!first) forget()
+      if (!first) { forget(); unride() }
       // A key still down belongs to the take that is gone.
       open.clear()
       turned = false

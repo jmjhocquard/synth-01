@@ -43,9 +43,8 @@ export function Bringing() {
   const work = useBring((s) => s.work), long = useBring((s) => s.long)
   return <>
     <DropSign />
-    {long ? <LongFile key={`${long.file.name} ${long.left}`} {...long} /> : work?.shown && <Sheet title={work.title} onClose={work.stop}>
-      <p role="status">{work.text || 'This may take a moment.'}</p>
-      <div className="row way-in"><progress aria-label="Progress" {...(work.f === null ? {} : { value: work.f })} /><span className="long-share">{work.f === null ? '' : `${Math.round(work.f * 100)}%`}</span><button type="button" onClick={work.stop}>Cancel</button></div>
+    {long ? <LongFile key={`${long.file.name} ${long.left}`} {...long} /> : work?.shown && <Sheet title={work.title} onClose={work.stop} foot={<button type="button" onClick={work.stop}>Cancel</button>}>
+      <div className="way-in glass"><b className="long-share">{work.f === null ? '' : `${Math.round(work.f * 100)}%`}</b><p role="status">{work.text || 'This may take a moment.'}</p><progress aria-label="Progress" {...(work.f === null ? {} : { value: work.f })} /></div>
     </Sheet>}
   </>
 }

@@ -1,4 +1,5 @@
 """Occlusion atlas for the static enclosure, baked in Cycles on the GPU."""
+import bmesh
 import bpy
 import numpy as np
 
@@ -11,6 +12,7 @@ MOVES = ('ctl:',)      # fader caps leave their neutral place, so they must not 
 
 
 def occlusion(s):
+    from .assemble import form
     from .studio import gpu
     sc = gpu()
     w = bpy.data.worlds.new('ao')
@@ -29,6 +31,17 @@ def occlusion(s):
     hidden = [o for o in bpy.data.objects if (o.data and o.data.name in ('fadercap', 'slide', 'glass', 'plug', 'led', 'led.dot'))]
     for o in hidden:
         o.hide_render = True
+    # Print throws no shadow. Left in, it would leave its dark double on the plate, which shows as soon as the print fades with distance.
+    whole = {n: bpy.data.objects[n].data for n in TARGETS}
+    for n, me in whole.items():
+        bare = me.copy()
+        ink = {i for i, m in enumerate(me.materials) if m.name.startswith('Ink')}
+        bm = bmesh.new()
+        bm.from_mesh(bare)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in ink], context='FACES')
+        bm.to_mesh(bare)
+        bm.free()
+        bpy.data.objects[n].data = bare
     for o in bpy.context.view_layer.objects:
         o.select_set(o.name in TARGETS)
     bpy.context.view_layer.objects.active = bpy.data.objects[TARGETS[0]]
@@ -49,5 +62,10 @@ def occlusion(s):
         m.node_tree.nodes.remove(n)
     bpy.data.images.remove(img)
     bpy.data.images.remove(dump)
+    for n, me in whole.items():
+        bare = bpy.data.objects[n].data
+        bpy.data.objects[n].data = me
+        bpy.data.meshes.remove(bare)
     for o in hidden:
         o.hide_render = False
+    form('keys')

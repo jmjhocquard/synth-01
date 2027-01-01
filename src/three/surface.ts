@@ -16,16 +16,20 @@ interface Make {
   /** Rings left by a lathe around the middle of the piece: how steep their sides are. */
   turned?: number
 }
-/** By material of the model. Case and plates have the relief of their blasting in the model already. */
+/** A material of the file that is made of something else in some places: its new name, the old one, where, how rough. As `SPLIT` in blender/scripts/synth01/spec.py. */
+export const SPLIT: readonly (readonly [string, string, RegExp, number])[] = [
+  ['InkShell', 'Ink', /^static\.(chassis|deck)$/, 0.6], ['InkKey', 'Ink', /^key:/, 0.6], ['KeyBlack', 'Dark', /^key:/, 0.62], ['KeyBed', 'Dark', /^static\.keybed$/, 0.85], ['Rubber', 'Dark', /^wheel:/, 0.8],
+]
+
+/** By material of the model. Case and plates are brushed metal and have maps of their own, see `brushed`. */
 export const MAKES: Readonly<Record<string, Make>> = {
-  Shell: { tile: 0.03, fine: 0.1, deep: 0, broad: 0.14 },
-  Plate: { tile: 0.03, fine: 0.1, deep: 0, broad: 0.14 },
-  Graphite: { tile: 0.03, fine: 0.12, deep: 0, broad: 0.16 },
-  Dark: { tile: 0.014, fine: 0.16, deep: 0.000014, broad: 0.14 },
-  Raised: { tile: 0.014, fine: 0.12, deep: 0.00001, broad: 0.12 },
-  Yellow: { tile: 0.014, fine: 0.12, deep: 0.00001, broad: 0.12 },
-  Blue: { tile: 0.014, fine: 0.12, deep: 0.00001, broad: 0.12 },
-  Red: { tile: 0.014, fine: 0.12, deep: 0.00001, broad: 0.12 },
+  Dark: { tile: 0.014, fine: 0.1, deep: 0.000004, broad: 0.07 },
+  Raised: { tile: 0.014, fine: 0.12, deep: 0.000004, broad: 0.12 },
+  Yellow: { tile: 0.014, fine: 0.12, deep: 0.000004, broad: 0.12 },
+  Cap: { tile: 0.014, fine: 0.12, deep: 0.000004, broad: 0.12 },
+  Red: { tile: 0.014, fine: 0.12, deep: 0.000004, broad: 0.12 },
+  KeyBlack: { tile: 0.014, fine: 0.1, deep: 0.000004, broad: 0.07 },
+  Rubber: { tile: 0.014, fine: 0.14, deep: 0.000016, broad: 0.1 },
   KeyWhite: { tile: 0.05, fine: 0.05, deep: 0.000012, broad: 0.18 },
   Steel: { tile: 0.02, fine: 0.06, deep: 0, broad: 0.12, turned: 0.3 },
 }
@@ -104,6 +108,76 @@ export function wearSurface(m: MeshStandardMaterial, make: Make, map: Texture) {
       }`)
   }
   m.customProgramCacheKey = () => 'surface'
+}
+
+/**
+ * Brushed, anodised metal. The model brings the colour, the lines of the brush and their relief; `room.ts` the room as such a metal sees it.
+ * Here the lines are laid on a second time, four times as large and fainter, or from the distance of the whole panel nothing would be left
+ * of them. And what stands on the plate keeps some of the room from it: a shadow falls on a reflection as well.
+ */
+export function brushed(m: MeshStandardMaterial) {
+  // On the dark sheets an edge that bright would be a drawn line.
+  const own = { edgeLight: { value: m.name === 'Graphite' ? 0.3 : 1 }, slots: { value: m.name === 'Plate' ? 1 : 0 } }
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, own)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFace; varying float vDeep;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace = normal; vDeep = -position.z;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFace; varying float vDeep; uniform float edgeLight, slots;')
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      float lines = texture2D(map, vMapUv).g * ${(1 / TONE).toFixed(4)}, far = texture2D(map, vMapUv * vec2(0.19, 0.27) + 0.37).g * ${(1 / TONE).toFixed(4)};
+      // On a dark finish the clear layer evens the lines out, so they are cut a little deeper there. Measured against the strokes of the page.
+      float cut = mix(1.2, 0.9, smoothstep(0.0, 0.25, diffuse.g));
+      diffuseColor.rgb = (diffuseColor.rgb * ${(1 / TONE).toFixed(4)} + metalness * ${COAT} * pow(lines, cut)) * pow(far, cut);`)
+      // The edges are cut after the brushing: bright, smooth, without lines and with little of the dye. Every sheet lies square in its
+      // own part, so what looks anywhere between is an edge.
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      vec3 square = abs(normalize(vFace));
+      float cutEdge = edgeLight * smoothstep(0.03, 0.12, 1.0 - max(square.x, max(square.y, square.z)));
+      normal = normalize(mix(normal, nonPerturbedNormal, cutEdge));
+      roughnessFactor = mix(roughnessFactor, 0.2, cutEdge);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuse + ${(2 * COAT).toFixed(2)}, cutEdge);
+      // The face of the plates is at height 0. Little of the studio comes down into a slot, or to the foot of a plate.
+      diffuseColor.rgb *= mix(1.0, 0.1, slots * smoothstep(0.0002, 0.001, vDeep));`)
+      // Seen along its surface every metal would turn white; at the rim of a part that is a row of sparks.
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      material.specularF90 *= smoothstep(0.0, 0.2, dot(normal, normalize(vViewPosition)));`)
+      // The boxes of the studio light the metal, the lamp only leads: alone it would burn the plate white on its side.
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      reflectedLight.directSpecular *= ${LAMP.toFixed(2)};`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+        // What is turned away from the lamp is not in the shadow of anything.
+        radiance *= mix(1.0, mix(${SHADED.toFixed(2)}, 1.0, directLight.color.g / max(1e-4, directionalLights[0].color.g)), smoothstep(0.0, 0.3, dot(geometryNormal, directionalLights[0].direction)));
+      #endif`)
+  }
+  m.customProgramCacheKey = () => 'brushed'
+}
+/** The clear layer on anodised metal reflects this much of everything, whatever the dye below. The tone curve counts on it. */
+const COAT = 0.046
+/** Mean of the map of the brushing, in light. */
+const TONE = 0.827
+/** How much of the lamp shines back from the metal. */
+const LAMP = 0.5
+/** What is left of a reflection in full shadow. */
+const SHADED = 0.5
+
+/**
+ * Print is a shape a third of a millimetre wide, so from far it is thinner than a pixel and would sparkle as the camera moves. The model says
+ * in its UVs how high each letter is and what it is for (`ink` in blender/scripts/synth01/kit.py). Here each piece fades while it is still
+ * wider than a pixel: marks and names go altogether below some six pixels of the picture as it is drawn, the smallest first, a wire of the bay is faint from near as well, and
+ * the names of stages and modules stay. What is left from far are forms, colours and the line.
+ */
+export function printed(m: MeshStandardMaterial) {
+  m.transparent = true
+  m.depthWrite = false
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot; varying vec2 vPrint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position; vPrint = vec2(uv.x * 0.016, 1.0 - uv.y);')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot; varying vec2 vPrint;').replace('#include <opaque_fragment>', `
+      // Height of the letter in pixels, across the side that is seen shortest.
+      float tall = vPrint.x / max(1e-7, max(length(dFdx(vSpot)), length(dFdy(vSpot))));
+      diffuseColor.a *= vPrint.y > 0.8 ? 1.0 : vPrint.y > 0.4 ? smoothstep(4.6, 5.8, tall) : vPrint.y > 0.15 ? 0.4 * smoothstep(3.0, 7.0, tall) : smoothstep(4.4, 5.8, tall);
+      #include <opaque_fragment>`)
+  }
+  m.customProgramCacheKey = () => 'printed'
 }
 
 /** Where the case stands, and one over the width and height of what the shadow's camera sees, metres. */

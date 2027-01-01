@@ -39,6 +39,8 @@ function visit(name: string, from: string) {
 for (const d of Object.keys(own.dependencies)) visit(d, root)
 // A build of Hubot Sans with fewer characters and a plain zero. Its licence reserves the name, so ours has another.
 found.set('Synth01 Text', `Synth01 Text, made from Hubot Sans by GitHub\nLicence: OFL-1.1\nhttps://github.com/github/hubot-sans\nChanged for SYNTH-01: fewer characters, a zero without a bar, another name (scripts/build-text-font.py).\n\n${readFileSync(`${root}src/ui/fonts/synth01-text-OFL.txt`, 'utf8').trim()}\n`)
+// The strokes of the brushed plates come from a photograph. CC0 asks for no credit; it is given all the same.
+found.set('Metal009', 'Metal009, a photographed map of brushed metal, by ambientCG.com\nLicence: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/\nhttps://ambientcg.com/a/Metal009\nChanged for SYNTH-01: only the strokes are kept, as a small tile (src/ui/brush.png, scripts/write-brush.ts).\n')
 // The page about the instrument moves with these two. Neither package contains its licence as a file.
 const version = (name: string) => JSON.parse(readFileSync(`${root}node_modules/${name}/package.json`, 'utf8')).version
 found.set('gsap', `gsap ${version('gsap')}, with ScrollTrigger, on the page about the instrument\nCopyright 2008-2026, GreenSock. All rights reserved.\nLicence: GSAP Standard "No Charge" Licence, https://gsap.com/standard-license\nIt is not part of the MIT licence of SYNTH-01. Whoever takes this page over uses GSAP under its own terms.\n`)

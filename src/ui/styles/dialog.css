@@ -1,45 +1,70 @@
-/* Windows. Each is one plate: a strip of the case at the top with the name and the way out, parts divided by printed lines, and the actions of the whole at the lower right. The window itself is what scrolls; the strip and the actions stay. */
+/* Windows. A window is a plate laid on the plate: its name large and light at the upper left, the sign to close it at the upper right, one main action at the lower right.
+   What belongs together stands under one printed word, parted from the rest by air. A line of settings has its name at the left and at the right what it is set to. */
 @layer surfaces {
-  /* `--size` is how wide a kind of window would like to be. */ .dialog { --win: var(--s24); --size: 600px; width: min(var(--size), 100vw - 24px); max-width: none; max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 1px solid #000; border-radius: 8px; background: var(--plate); color: var(--ink); overflow: auto; overscroll-behavior: contain; scroll-padding: 64px 0 76px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; box-shadow: 0 0 0 3px color-mix(in srgb, var(--shell) 62%, #000); }
+  /* `--size` is how wide a kind of window would like to be, `--top` how tall the strip with its name is: what sticks below it starts there. */
+  .dialog { --win: var(--s24); --top: 72px; --size: 600px; width: min(var(--size), 100vw - 32px); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 0; border-radius: 7px; background: var(--grain), var(--lamp), var(--plate); color: var(--ink); overflow: auto; overscroll-behavior: contain; scroll-padding: 80px 0 84px; box-shadow: var(--slab); }
   .dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr); } .dialog.wide { --size: 980px; }
   .dialog[open] { transition: opacity var(--up) var(--ease), translate var(--open) var(--ease); } @starting-style { .dialog[open] { opacity: 0; translate: 0 10px; } }
-  .dialog::backdrop { background: #0b0c0da6; transition: opacity var(--open) var(--ease); } @starting-style { .dialog[open]::backdrop { opacity: 0; } }
-  .dialog-in { grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; padding: 0 var(--win) var(--win); } .dialog-in > * { flex: none; min-width: 0; max-width: 100%; } :where(.dialog-in) > :where(* + *) { margin-top: var(--s12); }
+  .dialog::backdrop { background: #0b0c0d80; transition: opacity var(--open) var(--ease); } @starting-style { .dialog[open]::backdrop { opacity: 0; } }
+  .dialog-in { grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; padding: 0 var(--win) var(--win); } .dialog-in > * { flex: none; min-width: 0; max-width: 100%; } :where(.dialog-in, .dialog-lead) > :where(* + *) { margin-top: var(--s12); } .dialog-in > :is(.dialog-lead, .dialog-rest) { margin-top: 0; }
+  .dialog-top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--s12); max-width: none; min-height: var(--top); margin: 0 calc(var(--win) * -1); padding: var(--s8) var(--s12) var(--s4) var(--win); background: var(--grain), var(--lamp), var(--plate); box-shadow: inset 0 1px 0 var(--lit); }
+  .dialog-top h2 { font: 320 30px/1.05 var(--text); letter-spacing: -.015em; } .dialog-top > .icon { width: 44px; min-height: 44px; }
+  .dialog-foot { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s8) var(--s16); max-width: none; margin: auto calc(var(--win) * -1) calc(var(--win) * -1); padding: var(--s12) var(--win) var(--s20); background: var(--grain), var(--lamp), var(--plate); box-shadow: inset 0 1px 0 var(--lip), 0 -1px 0 var(--under); } .dialog-foot > .word-key:has(+ :not(.word-key)) { margin-right: auto; }
+  .dialog-foot > button:not(.word-key) { min-width: 168px; min-height: 48px; font-size: 16px; }
 
-  .dialog-top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--s12); max-width: none; min-height: 52px; margin: 0 calc(var(--win) * -1) var(--s4); padding: var(--s6) var(--s8) var(--s8) var(--win); background: var(--shell); color: var(--on-shell); border-bottom: 1px solid var(--line); --line: color-mix(in srgb, var(--shell) 66%, #000); --under: color-mix(in srgb, var(--shell) 52%, #000); --edge: color-mix(in srgb, var(--shell) 52%, #000); --focus: var(--on-shell); }
-  .dialog-top h2 { font: 17px/1.1 var(--print); letter-spacing: .05em; } .dialog-top button { color: var(--ink); }
-  .dialog-foot { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s8); max-width: none; margin: auto calc(var(--win) * -1) calc(var(--win) * -1) !important; padding: var(--s12) var(--s16) var(--s12) var(--win); background: var(--plate); border-top: 1px solid var(--line); }
-  .dialog-foot button { min-width: 104px; min-height: 40px; }
+  /* A window that is about one thing shows it large at the left, and what can be set for it beside that. */
+  .dialog-lead { min-width: 0; display: grid; gap: var(--s16); } .dialog-lead > * { min-width: 0; margin: 0; } .dialog-rest { min-width: 0; display: grid; align-content: start; gap: var(--s32); } .dialog-rest > * { min-width: 0; }
 
-  /* One part: its name printed at the left, what belongs to it at the right, a line above it. */
-  .win-part { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: var(--s12) var(--s20); max-width: none !important; margin: 0 calc(var(--win) * -1) !important; padding: var(--s16) var(--win) var(--s16); border-top: 1px solid var(--line); } .dialog-top + .win-part, .win-part.first { border-top: 0; }
-  .dialog-top:has(+ .win-part) { margin-bottom: 0; }
-  .win-part > header { display: grid; align-content: start; justify-items: start; gap: var(--s8); } .win-part h3 { margin: 0; padding-top: var(--s4); font: 14px/1.2 var(--print); letter-spacing: .03em; } .win-body { display: grid; align-content: start; gap: var(--s12); min-width: 0; } .win-body > :is(button, .row) { justify-self: start; } .win-body .help { margin: 0; }
-  .dialog h3 { font-weight: 400; } .dialog :is(.help, .tips, .advice) { font-size: 14px; color: var(--ink-2); max-width: 64ch; }
-  .dialog .field { display: grid; align-content: start; gap: var(--s6); margin: 0; } .dialog .field > label, .dialog .ctl-range label { font: 12.5px/1.2 var(--print); letter-spacing: .01em; color: var(--ink); } .dialog .ctl { margin: 0; }
-  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s12) var(--s16); }
-  .win-body > .grid2 { align-items: end; }
-  .dialog .toggle { gap: var(--s20); } .dialog .toggle label { text-wrap: pretty; }
+  /* One part: a printed word, and below it what belongs to it. */
+  .win-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); } .dialog-in > .win-part + .win-part { margin-top: var(--s32); }
+  .win-part > header { display: flex; align-items: center; justify-content: space-between; gap: var(--s12); } .win-part h3 { margin: 0; font: 15px/1.2 var(--print); letter-spacing: .05em; text-transform: uppercase; } .win-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s8); min-width: 0; } .win-body > :is(button, .row) { justify-self: start; } .win-body .help { margin: 0; }
+  .dialog h3 { font-weight: 400; } .dialog :is(.help, .tips, .advice) { font-size: 14px; color: var(--ink-2); max-width: 62ch; }
+
+  /* ---- a line of settings. A long choice goes below its name, and starts where the name does. */
+  .opt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s6) var(--s16); min-height: 42px; } .opt > :is(label, span) { flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: 15px; line-height: 1.3; text-wrap: pretty; } .opt > label:has(+ [role='switch']) { flex: 1 1 0; }
+  .opt > label:has(+ select) { flex: 999 1 auto; } .dialog .opt > select { flex: 1 1 auto; width: auto; min-width: 132px; max-width: 100%; } .dialog .opt > input:not([role]) { width: 108px; } .opt:has(> .wrap) { padding-block: var(--s4); }
+  .dialog .ctl { margin: 0; } .dialog .ctl-range { font-size: 15px; } .dialog .ctl-range output { font-weight: 620; }
+  .dialog .field { display: grid; align-content: start; gap: var(--s6); margin: 0; } .dialog .field > label { font: 12.5px/1.2 var(--print); letter-spacing: .02em; color: var(--ink); }
+  .dialog .toggle { gap: var(--s20); min-height: 42px; } .dialog .toggle label { text-wrap: pretty; }
+
+  /* ---- an action of second rank: its sign and its word, printed on the plate */
+  .act { gap: var(--s8); min-height: 40px; color: var(--ink); } .act > svg { color: var(--ink-2); } @media (hover: hover) { .act:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, transparent); } } .act:disabled { opacity: .45; } .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8) var(--s12); }
   .dialog a:not([class]), .rescue a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
   /* What can be opened is a printed line with a mark at its end, not a key. */
-  .dialog details > summary { display: flex; align-items: center; gap: var(--s4) var(--s12); min-height: 40px; font-weight: 560; cursor: pointer; } .dialog details > summary::before { order: 9; margin-left: auto; width: 18px; text-align: center; font-size: 18px; font-weight: 400; }
+  .dialog details > summary { display: flex; align-items: center; gap: var(--s4) var(--s12); min-height: 42px; font-weight: 480; cursor: pointer; } .dialog details > summary::before { order: 9; margin: 0 var(--s2) 0 auto; }
 
   /* What went wrong, or needs a decision, inside a window: a red mark at the edge and the thing that helps. */
-  .warning { position: relative; display: grid; gap: var(--s8); justify-items: start; padding: var(--s12) var(--s16) var(--s12) var(--s20); border: 0; border-radius: 0; background: var(--face); color: var(--ink); } .warning::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--red-0); } .warning ul { list-style: disc; margin: 0; padding-left: var(--s16); }
+  .warning { position: relative; display: grid; gap: var(--s8); justify-items: start; padding: var(--s4) 0 var(--s4) var(--s16); background: none; color: var(--ink); } .warning::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--red-0); } .warning ul { list-style: disc; margin: 0; padding-left: var(--s16); }
 
-  /* ---- a question: short, in words, the safe answer first */
-  .dialog.ask { --size: 430px; --win: var(--s20); } .ask .dialog-in { padding-top: var(--s16); gap: 0; } .ask h2 { font-size: 19px; font-weight: 540; line-height: 1.25; } .ask p { margin: var(--s8) 0 var(--s20); color: var(--ink-2); line-height: 1.45; } .ask .dialog-foot { padding-right: var(--win); }
+  /* ---- a question: short, in words. The safe answer comes first and has the focus. */
+  .dialog.ask { --size: 460px; } .ask .dialog-in { padding-top: var(--s24); gap: 0; } .ask h2 { font: 340 25px/1.15 var(--text); letter-spacing: -.01em; } .ask p { margin: var(--s12) 0 var(--s20); color: var(--ink-2); line-height: 1.45; } .ask .dialog-foot > .word-key { margin-right: 0; min-width: 84px; }
+
+  /* ---- macros: one knob large, and what it takes along. Snapshots: names behind glass. */
+  .dialog.macros { --size: 900px; } .macros .dialog-lead { display: grid; justify-items: center; gap: var(--s20); } .macro-names { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .macros .dialog-lead > .dial { zoom: 1.5; } .macros .dialog-lead > .field { justify-self: stretch; }
+  .macro-moves { display: grid; gap: var(--s12); } .moves { display: grid; gap: var(--s24); } .moves li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s12); } .moves b { font: 360 20px/1.2 var(--text); letter-spacing: -.005em; } .moves .ctl { grid-column: 1 / -1; }
+  .kept-snaps { display: grid; padding: var(--s8) var(--s8) var(--s8) var(--s20); border-radius: 6px; background: var(--glass); color: var(--on-glass); --focus: var(--on-glass); } .kept-snaps li { display: flex; align-items: center; gap: var(--s4); min-height: 60px; } .kept-snaps li > b { width: 30px; font: 24px/1 var(--digits); color: var(--yellow-0); } .kept-snaps li > span { flex: 1; min-width: 0; display: grid; } .dialog .kept-snaps input { width: 100%; min-height: 34px; padding: 0 var(--s8); border: 0; background: none; box-shadow: none; font: 360 20px/1.2 var(--text); color: inherit; text-overflow: ellipsis; } .kept-snaps small { padding-left: var(--s8); font-size: 13.5px; color: var(--ink-2); } .kept-snaps .icon { color: inherit; } .none-yet { font: 340 20px/1.35 var(--text); }
 
   /* What a window leaves behind for a tenth of a second. */
-  .leaving { position: fixed; z-index: 60; margin: 0; pointer-events: none; } .sinking { border-radius: 8px; border: 1px solid #000; background: linear-gradient(var(--shell) 52px, var(--plate) 0); }
-
+  .leaving { position: fixed; z-index: 60; margin: 0; pointer-events: none; } .sinking { border-radius: 7px; background: var(--grain), var(--lamp), var(--plate-0); box-shadow: 0 0 0 1px #0009; }
+  @media (min-width: 901px) and (min-height: 481px) {
+    .led > .dialog-in { display: grid; grid-template: 'top top' auto 'lead rest' 1fr 'foot foot' auto / minmax(0, 5fr) minmax(0, 6fr); column-gap: var(--s40); } .led > .dialog-in > .dialog-top { grid-area: top; } .led > .dialog-in > .dialog-foot { grid-area: foot; } .dialog-rest { grid-area: rest; padding-top: var(--s8); } .dialog-lead { grid-area: lead; align-self: start; position: sticky; top: var(--top); padding-top: var(--s8); }
+  }
+  @media (max-width: 900px), (max-height: 480px) { .dialog-lead { margin-bottom: var(--s24); } }
+}
+@layer adapt {
   @media (max-width: 599px), (max-height: 480px) {
     /* A sheet from the lower edge, where the thumbs are, as wide as the screen. */
-    .dialog, .dialog.ask { --win: var(--s16); } .dialog { width: 100%; max-height: calc(100dvh - max(20px, env(safe-area-inset-top))); margin: auto 0 0; border-width: 1px 0 0; border-radius: 10px 10px 0 0; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); } .sinking { border-radius: 10px 10px 0 0; }
-    .dialog-in { padding-bottom: max(var(--win), env(safe-area-inset-bottom)); } .dialog-foot { margin-bottom: calc(max(var(--win), env(safe-area-inset-bottom)) * -1) !important; padding-bottom: max(var(--s12), env(safe-area-inset-bottom)); padding-right: var(--win); } .dialog-foot button { min-height: 46px; } .ask .dialog-foot button { flex: 1; }
+    .dialog, .dialog.ask { --win: var(--s16); --top: 60px; } .dialog { width: 100%; max-height: calc(100dvh - var(--typing, 0px) - max(20px, env(safe-area-inset-top))); margin: auto 0 var(--typing, 0px); border-radius: 12px 12px 0 0; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); } .sinking { border-radius: 12px 12px 0 0; }
+    .dialog-top { padding-right: var(--s6); } .dialog-top h2 { font-size: 25px; }
+    .dialog-in { padding-bottom: max(var(--win), env(safe-area-inset-bottom)); } .dialog-foot { margin-bottom: calc(max(var(--win), env(safe-area-inset-bottom)) * -1); padding-bottom: max(var(--s12), env(safe-area-inset-bottom)); } .ask .dialog-foot > * { flex: 1; }
   }
-  /* Words to read on a phone are never smaller than this. */
-  @media (max-width: 900px), (max-height: 480px) { .dialog .field > label, .dialog .ctl-range label { font-size: 13px; } }
-  @media (max-width: 599px) { .win-part { grid-template-columns: minmax(0, 1fr); padding-block: var(--s16) var(--s16); } .win-part > header { display: flex; align-items: center; justify-content: space-between; } .grid2 { grid-template-columns: minmax(0, 1fr); } }
-  @media (pointer: coarse), (max-width: 900px), (max-height: 480px) { .dialog details > summary, .dialog .toggle { min-height: 44px; } }
+  @media (max-width: 599px) { .dialog-foot > button:not(.word-key) { flex: 1 1 168px; } }
+  @media (pointer: coarse), (max-width: 900px), (max-height: 480px) { .opt, .dialog details > summary, .dialog .toggle, .act { min-height: 48px; } .dialog :is(.seg, .macro-names) button, .dialog .kept-snaps input, .dialog :is(.dialog-top, .dialog-foot) .word-key { min-height: 44px; } }
+  @media (max-height: 480px) and (min-width: 560px) {
+    /* On its side a phone is wide and low: the name, what the window is about and its action stay at the left, and only the right half scrolls. */
+    .dialog { --top: 48px; max-height: 100dvh; border-radius: 0; } .dialog-top h2 { font-size: 22px; } .dialog-top { padding-block: var(--s2); }
+    .dialog.led { overflow: hidden; } .led > .dialog-in { display: grid; grid-template: 'top rest' auto 'lead rest' minmax(0, 1fr) 'foot rest' auto / minmax(0, 2fr) minmax(0, 3fr); gap: 0 var(--s20); height: 100dvh; padding-bottom: 0; } .led > .dialog-in > .dialog-top { grid-area: top; margin-right: 0; } .dialog-lead { grid-area: lead; min-height: 0; overflow: auto; margin-bottom: 0; } .dialog-rest { grid-area: rest; min-height: 0; overflow: auto; overscroll-behavior: contain; gap: var(--s20); padding: var(--s12) var(--s2) var(--s16); } .led > .dialog-in > .dialog-foot { grid-area: foot; margin: 0 0 0 calc(var(--win) * -1); padding: var(--s6) 0 var(--s12) var(--win); } .led .dialog-foot > button:not(.word-key) { flex: 1 1 auto; min-height: 46px; } .led .dialog-foot { gap: var(--s2) var(--s8); } .led .dialog-foot > .word-key { margin-right: 0; padding-inline: var(--s6); font-size: 13px; letter-spacing: .02em; }
+  }
 }
+/* A link in a line of help is a finger wide on a touch screen. */
+@layer adapt { @media (pointer: coarse), (max-width: 900px), (max-height: 480px) { .dialog .help a { display: inline-flex; align-items: center; min-height: 44px; } } }

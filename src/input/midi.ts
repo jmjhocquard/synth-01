@@ -2,13 +2,13 @@ import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
 import { PRESETS } from '../content/presets.ts'
 import { songSteps } from '../dsp/score.ts'
-import { bend, cut, follow, launch, noteOff, noteOn, onLeap, onPlayed, panic, placeSong, play, program, record, releaseKept, releaseSources, rest, resume, setHold, stop, toggle, touch, wheel } from '../state/engine.ts'
+import { bend, cut, follow, launch, noteOff, noteOn, onLeap, onPlayed, panic, placeSong, play, program, record, releaseKept, onRides, releaseSources, rest, resume, ride, setHold, stop, toggle, touch, unride, wheel } from '../state/engine.ts'
 import { loadPatch, notify, part, placeOf, say, setFocus, setParam, setSpot, setState, spotName, spotOf, state, useStore } from '../state/store.ts'
 import { tapTempo, useUi } from '../ui/ui.ts'
 import { ClockIn, ClockOut, steer } from './midi/clock.ts'
 import { type Deed, type MidiConfig, type Source, adopt, deedOf, withLearned } from './midi/config.ts'
 import { Echo } from './midi/echo.ts'
-import { Interpreter } from './midi/interpret.ts'
+import { Interpreter, RIDES } from './midi/interpret.ts'
 import { NO_CLOCK, type PortInfo, note as noted, useMidi } from './midi/state.ts'
 import { deedName, sourceName } from './midi/words.ts'
 
@@ -32,6 +32,8 @@ function sound(by: number) {
   loadPatch(to)
   say(to.name)
 }
+/** News of a device. The MIDI window shows it already, so there it is only spoken and never lies over the settings. */
+const report = (text: string) => { if (useUi.getState().dialog === 'midi') say(text); else notify('info', text) }
 /** What an assignment moves, in words. */
 export const targetName = (to: string) => deedName(to) ?? spotName(part(), to)
 
@@ -45,7 +47,12 @@ const interpreter = new Interpreter({
   on: noteOn, off: noteOff, rest, cut, touch, bend, wheel, drop: releaseKept,
   range: (semitones, to) => { const at = place(to), p = state().project.parts[at]; if (p && p.params['control.bend'] !== semitones) setParam('control.bend', semitones, at) },
   // Of several instruments on one line the open one gets the sound, or the first: two on one keyboard are not meant to become the same.
-  program: (n, to) => { const at = to.map(place).filter((i) => i >= 0), { focus } = state(); if (at.length) program(n, at.includes(focus) ? focus : at[0]) },
+  // The library is one bank: a bank that a device names before is not asked for.
+  program: (n, to) => {
+    if (!PRESETS[n]) return void notify('info', `Your device asked for sound ${n + 1}. The library has ${PRESETS.length}, so nothing has changed.`)
+    const at = to.map(place).filter((i) => i >= 0), { focus } = state(); if (at.length) program(n, at.includes(focus) ? focus : at[0])
+  },
+  ride, unride: (line, to) => unride(line, to),
   set: (to, v) => setSpot([[to, v]], `midi:${to}`),
   read: (to) => spotOf(part(), to),
   deed: (d) => deeds[d](),
@@ -70,9 +77,19 @@ const interpreter = new Interpreter({
   learned(source: { source: Source; number: number }) {
     const to = state().learn!
     setState({ midi: withLearned(config(), source, to), learn: null })
-    notify('info', `${sourceName(source)} now ${deedOf(to) ? 'does' : 'moves'}: ${targetName(to)}.`)
+    taken()
+    report(`${sourceName(source)} now ${deedOf(to) ? 'does' : 'moves'}: ${targetName(to)}.`)
+  },
+  endless(number, how) {
+    const c = config()
+    setState({ midi: { ...c, mappings: c.mappings.map((m) => (m.source === 'cc' && m.number === number && !m.device && !m.channel && ['absolute', 'twos', 'offset'].includes(m.how) ? { ...m, how, pickup: false } : m)) } })
+    say(`CC ${number} is an endless knob`)
   },
 }, config)
+
+/** What is assigned to something else no longer rides on the mix, and must not stay where it was. */
+function taken() { for (const m of config().mappings) if (m.source === 'cc' || m.source === 'cc14') { const what = RIDES[m.number]; if (what) unride('', -1, what) } }
+onRides((rides) => useMidi.setState({ rides }))
 
 let heardAt = 0
 /** Takes one message. `time` is when the device sent it, in the time of `performance.now()`. */
@@ -189,7 +206,7 @@ function attach() {
   if (now !== config()) setState({ midi: now })
   const before = useMidi.getState(), lost = before.status === 'on' ? before.inputs.filter((i) => !inputs.some((x) => x.id === i.id)) : []
   useMidi.setState({ status: 'on', inputs, outputs })
-  if (lost.length) notify('info', `${lost.map((i) => i.name).join(' and ')} ${lost.length > 1 ? 'were' : 'was'} unplugged.`)
+  if (lost.length) report(`${lost.map((i) => i.name).join(' and ')} ${lost.length > 1 ? 'were' : 'was'} unplugged.`)
 }
 /** Changes how MIDI is understood. Whatever is held ends first where the change would lose track of it. */
 export function setMidi(change: Partial<MidiConfig>) {
@@ -199,7 +216,7 @@ export function setMidi(change: Partial<MidiConfig>) {
   if (now.out.device !== was.out.device || (was.out.clock && !now.out.clock)) stopClock()
   if (now.out.device !== was.out.device) echo.forget()
   setState({ midi: now })
-  if (now.mappings !== was.mappings) interpreter.home()
+  if (now.mappings !== was.mappings) { interpreter.home(); taken() }
   if (now.routes !== was.routes) interpreter.rerouted(was.routes)
   if (now.clock.from !== was.clock.from) noLead()
 }
@@ -215,7 +232,7 @@ export async function connectMidi(quietly = false) {
     useUi.setState({ midiAuto: true })
     if (quietly) return
     const { inputs } = useMidi.getState()
-    notify('info', inputs.length > 2 ? `Listening to ${inputs.length} devices.` : inputs.length ? `Listening to ${inputs.map((i) => i.name).join(' and ')}.` : 'MIDI is on. Plug in a keyboard and it will be picked up.')
+    report(inputs.length > 2 ? `Listening to ${inputs.length} devices.` : inputs.length ? `Listening to ${inputs.map((i) => i.name).join(' and ')}.` : 'MIDI is on. Plug in a keyboard and it will be picked up.')
   } catch (e) {
     useMidi.setState({ status: e instanceof DOMException && !['NotAllowedError', 'SecurityError'].includes(e.name) ? 'failed' : 'denied' })
   }

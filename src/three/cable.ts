@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, MeshStandardMaterial, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, type Mesh, MeshDepthMaterial, MeshStandardMaterial, Vector3 } from 'three'
 import { LEAD_R, POINTS } from './route.ts'
 
 const SEG = POINTS - 1, RAD = 9, R = LEAD_R / 1000
@@ -49,6 +49,16 @@ export class CableGeometry extends BufferGeometry {
     this.computeBoundingSphere()
   }
 }
+
+/**
+ * A lead hangs up to six centimetres over the panel, and the lamp would throw its shadow across the names beside it. So it casts as if it hung at
+ * two fifths of that and were half as thick: a light line close by, which still says how high the lead is.
+ */
+export const castLow = (() => {
+  const m = new MeshDepthMaterial()
+  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed -= normal * 0.0009; transformed.z *= 0.42;') }
+  return (mesh: Mesh) => { mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = m }
+})()
 
 /** Rubber jacket. While signal flows, light moves from output to input in step with its level. */
 export function cableMaterial(color: string) {

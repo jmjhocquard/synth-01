@@ -11,6 +11,15 @@ STACK = .008            # mm between overlapping ink strokes
 SMOOTH = cos(52 * pi / 180)
 
 
+def ink(cap, kind='label'):
+    """Print carries in its UVs how the browser draws it from far: the height of the letters, and what becomes of them when they get too small to
+    be read (`print` in src/three/surface.ts): a label stays as a shade, a mark goes, a wire is faint from near as well."""
+    return min(cap / 16, 1), {'mark': 0.0, 'wire': .25, 'label': .5, 'full': 1.0}[kind]
+
+
+FULL = ink(16, 'full')
+
+
 # --- 2D ---------------------------------------------------------------------
 def circle(r, n=24, cx=0.0, cy=0.0, a0=0.0):
     return [(cx + r * cos(a0 + 2 * pi * i / n), cy + r * sin(a0 + 2 * pi * i / n)) for i in range(n)]
@@ -94,6 +103,8 @@ class Build:
 
     def add(self, verts, faces, mat, xf=None, uv=None, flat=False):
         """uv: None (box projection), callable(point, normal) -> (u, v), or a constant (u, v)."""
+        if uv is None and isinstance(mat, str) and mat.startswith('Ink'):
+            uv = FULL
         key, remap, vs = {}, [], []
         for p in verts:
             q = tuple(p) if len(p) == 3 else (p[0], p[1], 0.0)

@@ -5,6 +5,7 @@ from mathutils import Matrix, Vector
 from math import log, pi
 
 from . import cables, private
+from .assemble import form
 from .kit import MM, Build
 from .materials import bsdf, lin
 from .spec import *
@@ -123,6 +124,7 @@ PLAYHEAD = 6
 def dress(s):
     """Sets a patch, plugs cables, lights LEDs and the display. Rest pose is rotation 0 on every control."""
     setup()
+    faint()
     D = bpy.data.objects
     col = bpy.data.collections.new('dressing')
     bpy.context.scene.collection.children.link(col)
@@ -150,8 +152,8 @@ def dress(s):
     for n in LIT:
         override(D[n], of[kind[n[8:]]] if n.startswith('led:out') else on)
     for i in STEPS:
-        override(D[f'led:step:{i}'], on)
-    override(D[f'led:step:{PLAYHEAD}'], now)
+        override(D[f'led:step:{i}'], of['pitch'])                    # set: green; sounding: yellow
+    override(D[f'led:step:{PLAYHEAD}'], on)
     display(s, col)
     cables.build(s, col)
     D['proto:plug'].hide_render = True
@@ -178,11 +180,26 @@ def figures(b, text, h, x, y, lit, unlit):
     return x
 
 
+def faint():
+    """The printed wires of the bay are a shade of the plate, in the browser as in the renders (`print` in src/three/surface.ts)."""
+    nt = bpy.data.materials['Ink'].node_tree
+    b = bsdf(bpy.data.materials['Ink'])
+    uv, sep, near, mix = (nt.nodes.new(t) for t in ('ShaderNodeUVMap', 'ShaderNodeSeparateXYZ', 'ShaderNodeMath', 'ShaderNodeMix'))
+    uv.uv_map, near.operation, mix.data_type = 'UVMap', 'COMPARE', 'RGBA'
+    near.inputs[1].default_value, near.inputs[2].default_value = .25, .05
+    own = [s for s in mix.inputs if s.type == 'RGBA']
+    own[0].default_value, own[1].default_value = b.inputs['Base Color'].default_value, [i + (p - i) * .62 for i, p in zip((*lin(F['Ink']), 1), (*lin(F['Plate']), 1))]
+    nt.links.new(uv.outputs[0], sep.inputs[0])
+    nt.links.new(sep.outputs[1], near.inputs[0])
+    nt.links.new(near.outputs[0], mix.inputs['Factor'])
+    nt.links.new(next(s for s in mix.outputs if s.type == 'RGBA'), b.inputs['Base Color'])
+
+
 def display(s, col):
     """A plausible screen for the renders, drawn with the panel alphabet; the web app draws its own. Same places as src/ui/display.ts."""
     ui, dim, acc, off = emissive('Ui.light', 'ECEEEA', 1.5), emissive('Ui.dim', '8C918E', .7), emissive('Ui.accent', F['Yellow'], 2.2), emissive('Ui.off', '1B1D1D', 1)
     b = Build('display.demo')
-    w, h = SCREEN
+    w, h = 232, 50                                       # drawn at this size and scaled to the glass
     x0, x1 = -w / 2 + 6, w / 2 - 6
     b.text('A', 6.2, 0, acc.name, x0, h / 2 - 8.5, 'l')
     b.text('HARBOUR FOG', 6.2, 0, ui.name, x0 + 8.5, h / 2 - 8.5, 'l')
@@ -199,6 +216,7 @@ def display(s, col):
     o = bpy.data.objects.new('display.demo', b.mesh())
     o.parent = s.pivot['panel']
     o.location = [c * MM for c in (*SCREEN_C, -.45)]
+    o.scale = [SCREEN[0] / w, SCREEN[1] / h, 1]
     col.objects.link(o)
 
 
@@ -209,6 +227,7 @@ def wipe(o, prop, value):
 
 
 def save(s):
+    form('keys', True)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.file.pack_all()
     for i in bpy.data.images:                              # packed; the path is only a label now
@@ -251,6 +270,8 @@ def render(s, spec):
     a = spec.split(':')
     name, w, spp = a[0], int(a[1]) if len(a) > 1 else 1200, int(a[2]) if len(a) > 2 else 64
     sc = gpu()
+    shape, name = ('pads', name[5:]) if name.startswith('pads/') else ('keys', name)          # `pads/hero`: the same camera, the other front edge
+    form(shape)
     sc.camera = bpy.data.objects[f'cam:{name}']
     final = spp >= 256
     sc.render.resolution_x, sc.render.resolution_y = w, round(w * .625)
@@ -269,6 +290,7 @@ def render(s, spec):
         if o.name != 'display.demo' and not o.hide_viewport:
             o.hide_render = apart
     out = ROOT / ('renders' if final else 'blender/scripts/build')
+    name = a[0]
     (out / name).parent.mkdir(parents=True, exist_ok=True)
     sc.render.image_settings.file_format = 'PNG'
     sc.render.filepath = str(out / f'{name}.png')

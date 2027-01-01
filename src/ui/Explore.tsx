@@ -29,7 +29,7 @@ function begin(l: Lesson) {
 }
 const Lessons = () => <>
   <p>Build a sound yourself in a few minutes. A phrase plays along once you press Play, and each step says what to turn and notices when you have done it.</p>
-  <ul className="lines lessons">{LESSONS.map((l) => <li key={l.id}><button type="button" className="line" onClick={() => void away(() => begin(l))}><NotePicture pattern={l.pattern} /><b>{l.name}</b><small>{l.steps.length} steps</small><span>{l.about}</span></button></li>)}</ul>
+  <ul className="lines lessons">{LESSONS.map((l) => <li key={l.id}><button type="button" className="line" onClick={() => void away(() => begin(l))}><NotePicture pattern={l.pattern} /><span className="lesson-text"><b>{l.name}</b><span>{l.about}</span></span><small>{l.steps.length} steps</small></button></li>)}</ul>
 </>
 /** What choosing something here does to the music, in one line. */
 const LINES: Record<Place, (part: string) => string> = {
@@ -89,8 +89,8 @@ export function LessonBar() {
   return <section className="lesson" aria-label={`Lesson: ${lesson.name}`}>
     <p role="status"><b>{at!.step + 1} of {lesson.steps.length}</b> {step.text}{done && <span className="well"><Check size={18} weight="bold" /> Done</span>}</p>
     <div className="row">
-      {mode !== step.view && <button type="button" onClick={() => goTo(step.view)}>Show me</button>}
-      <button type="button" disabled={at!.step === 0} onClick={() => go(at!.step - 1)}>Back</button>
+      {mode !== step.view && <button type="button" className="word-key" onClick={() => goTo(step.view)}>Show me</button>}
+      <button type="button" className="word-key" disabled={at!.step === 0} onClick={() => go(at!.step - 1)}>Back</button>
       <button type="button" className={done || !(step.done || step.play) ? 'primary' : ''} onClick={(e) => { if (!last) return go(at!.step + 1); close(); landOn(e, '#main') }}>{last ? 'Finish' : 'Next'}</button>
       <button type="button" className="icon" aria-label="Leave the lesson" title="Leave the lesson. The sound stays." onClick={(e) => { close(); landOn(e, '#main') }}><X size={18} /></button>
     </div>

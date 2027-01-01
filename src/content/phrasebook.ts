@@ -45,7 +45,7 @@ export const PHRASES: readonly Figure[] = [
     pattern: line('0:eb3+g3+bb3+d4/5@.45 6:f4/1@.8 7:g4/2.6@.95 12:eb4/1.6@.5 14:d4/1.6@.4 | 0:ab2+c4+eb4+g4/5@.5 6:bb4/1@.86 7:c5/2.6@.98 12:g4/1.6@.5 14:f4/1.6@.4', bars(2)) },
   { id: 'opening', name: 'Bass with an opening filter', role: 'bass', genre: 'Techno', about: 'One bar four times, with the Cutoff drawn from closed to open. Its lane comes along and stands under Automation.', sound: 'reese', tempo: 120, key: 0, scale: 'minor',
     pattern: lane(line(Array(4).fill('0:c2/1.5@.8 2:c2/1@.6 4:c2/1.5@.76 6:eb2/1@.62 8:c2/1.5@.8 10:g1/1@.62 12:bb1/1.5@.76 14:c2/1@.6').join(' | ')), 'filter.cutoff', 0.22, 0.82) },
-  { id: 'breathing', name: 'One held chord', role: 'chords', genre: 'Ambient', about: 'Nothing is played but one chord: all that moves is an LFO on a cable. Find it in Patch.', sound: 'harbour', tempo: 90, key: 0, scale: 'minor',
+  { id: 'breathing', name: 'One held chord', role: 'chords', genre: 'Ambient', about: 'Nothing is played but one chord: all that moves is an LFO on a cable. Find it in Cables.', sound: 'harbour', tempo: 90, key: 0, scale: 'minor',
     pattern: line('0:c3+g3+bb3+d4+eb4/62@.6') },
   { id: 'walk', name: 'Walking home', role: 'bass', genre: 'Jazz', about: 'One note on every beat, each on its way to the next chord.', sound: 'longneck', tempo: 112, swing: 0.62, key: 2, scale: 'dorian',
     pattern: line('0:d2/3.4@.8 4:f2/3.4@.7 8:a2/3.4@.76 12:c3/3.4@.7 | 0:b2/3.4@.8 4:g2/3@.7 7:g2/0.8@.42 8:f2/3.4@.74 12:d2/3.4@.7 | 0:c2/3.4@.8 4:e2/3.4@.7 8:g2/3.4@.76 12:b1/3.4@.7 | 0:a1/3.4@.8 4:e2/3@.7 7:e2/0.8@.42 8:c2/3.4@.74 12:c#2/3.4@.72') },

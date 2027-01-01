@@ -9,7 +9,9 @@ BODY, BAY, DECK, MODULES, SEAM = S['body'], S['bay'], S['deck'], S['modules'], S
 PARAMS = [p for m in MODULES for p in m['params']]
 PORTS = [p for m in MODULES for p in m['inputs'] + m['outputs']]
 
-DARK_MODULES = {'drive', 'phaser', 'chorus', 'delay', 'reverb', 'master'}      # the effects and the output: graphite
+FACE = S['face']                 # the one plate that carries glass and controls: x, y, w, h, and the heights of its print in a row
+LEADS = set(S['lead'])           # knobs as large as cutoff and volume, with a plain cap: each leads its stage
+LARGE = LEADS | {p['id'] for p in PARAMS if p['kind'] == 'knobL'}
 
 # --- body -----------------------------------------------------------------
 # A tray of bead-blasted aluminium with a lid in two planes: the level deck and, behind it, the panel with its slight rake.
@@ -32,7 +34,7 @@ LIP_DROP = 10.0                  # how far its front is folded down
 LID_GAP = 1.1                     # shadow line between lid and tray
 TUCK = 2.2                       # the tray stands back from the lid on every side
 LIP = 2.6                        # outer radius of the fold
-RIM = .45                        # every other edge of the lid
+RIM = .75                        # every other edge of the lid
 PANEL_END = PANEL_H + 1.7        # rear edge of the lid, panel mm
 REAR_Y = PANEL_END * cos(RAKE) + (PROUD + LID_SKIRT) * sin(RAKE) - TUCK   # rear wall plane, world mm
 REAR_Z = PANEL_Z + PANEL_END * sin(RAKE) - PROUD * cos(RAKE)              # top of the lid at the rear
@@ -51,7 +53,7 @@ SELECTOR_H, SELECTOR_BASE = 7.2, 2.3
 TICK_IN, TICK_OUT, TICK_MAJOR = 6.7, 7.6, 8.1
 TICKL_IN, TICKL_OUT, TICKL_MAJOR = 13.3, 14.4, 15.0
 FADER_TRAVEL = 12.0
-FADER_CAP = (10.6, 7.0, 7.0)     # w, l, h
+FADER_CAP = (10.6, 8.0, 7.0)     # w, l, h
 FADER_SLOT = (2.2, 2 * FADER_TRAVEL + 3.4)
 SWITCH_TRAVEL = 3.05             # the slide, either way of the middle; to the right is on
 SWITCH_SLOT, SWITCH_CAP, SWITCH_H = (12.0, 5.8), (5.5, 5.0), 3.0
@@ -66,26 +68,28 @@ MOD_R = 6.6                      # blue hexagon under a knob of modulation, like
 MOD_TICK = 7.1
 
 # --- print ----------------------------------------------------------------
-CAP_LABEL, CAP_LARGE, CAP_JACK, CAP_TITLE, CAP_MARK, CAP_DECK, CAP_GROUP = 3.5, 4.1, 2.7, 4.6, 2.5, 3.6, 2.8
+CAP_LABEL, CAP_LARGE, CAP_JACK, CAP_TITLE, CAP_MARK, CAP_DECK, CAP_GROUP, CAP_STAGE = 3.3, 3.8, 2.7, 4.2, 2.5, 3.5, 2.7, 5.2
 WEIGHT = .205                    # stroke, as a share of the cap height
-TITLE_X, TITLE_Y = 5.0, 53.5
-LABEL_DY, SELECTOR_DY, LABELL_DY = -9.7, -11.4, -18.4
-FADER_LABEL_DY, FADER_X = -21.4, -7.0
-IN_LABEL_DY, IN_GROUP_DY = -7.9, -12.7
-OUT_LABEL_DY, OUT_GROUP_DY = 7.6, 12.3
+TITLE_Y = FACE['title']
+LABEL_DY, SELECTOR_DY, LABELL_DY = -9.7, -11.2, -18.4
+FADER_LABEL_DY, FADER_X = -20.8, -7.0
+IN_LABEL_DY, IN_GROUP_DY = -7.8, -11.9
+OUT_LABEL_DY, OUT_GROUP_DY = 7.6, 11.7
 
 # --- deck -----------------------------------------------------------------
-KEY_REAR_Y = DECK['keys']['y'] + DECK['keys']['whiteL']
-KEY_TOP = 4.6                    # white key top above the deck
+KEY_REAR_Y = DECK['keys']['y'] + DECK['keys']['depth']
+KEY_TOP = 4.6                    # top of the naturals above the deck
 KEY_PIVOT_Z = -3.0
 KEY_BOTTOM = -8.0                # underside of every key
-BLACK_RISE = 8.5                 # black key top above the white tops
+BLACK_RISE = 1.6                 # the sharps stand this much higher
+KEY_TRAVEL = 2.6                 # every key goes straight down
+KEY_BED = -1.0                   # the black bed between the caps
 WHEEL_R, WHEEL_W, WHEEL_AXLE_Z = 17.0, 12.0, -10.0
 WHEEL_SLOT = (14.0, 34.0)
 STEP_BTN, STEP_H = (18.0, 11.0), 2.6
-TRANSPORT_BTN, PART_BTN, DECK_BTN_H = (18.0, 11.0), (12.7, 11.0), 2.6
-WHEEL_PLATE = DECK['wheelPlate']        # x, y of its middle, w, h
-WHEEL_PLATE_Z = -.6              # it lies this far below the lid
+PAD, PAD_H = (DECK['pads']['w'], DECK['pads']['h']), 3.6
+PART_BTN, DECK_BTN_H = (12.7, 11.0), 2.6
+MACHINE_H = 4.4                  # play, stop and record are tall: they go down and are found without looking
 POCKET = .7                      # free round a key in its recess
 LABEL_RISE = 3.3                 # middle of a key's label above the recess
 
@@ -101,15 +105,24 @@ SEAMS = [y + ROW_H + SEAM / 2 for y in ROWS]
 
 
 def plates():
-    """(id, x, y, w, h, finish) of every plate on the panel: the modules, the glass and the patch bay."""
-    out = [(m['id'], m['x'], m['y'], m['w'], m['h'], 'Graphite' if m['id'] in DARK_MODULES else 'Plate') for m in MODULES]
-    return out + [('display', *DISPLAY_PLATE, 'Graphite'), ('bay', BAY['x'], BAY['y'], BAY['w'], BAY['h'], 'Graphite')]
+    """(id, x, y, w, h, finish) of the two plates on the panel: the face with everything to turn, and the patch bay behind it."""
+    return [('face', FACE['x'], FACE['y'], FACE['w'], FACE['h'], 'Plate'), ('bay', BAY['x'], BAY['y'], BAY['w'], BAY['h'], 'Plate')]
+
+
+def pads():
+    """(index, x, y) on the deck. The first is at the left in front, as on the page."""
+    q = DECK['pads']
+    return [(i, q['x'] + i % q['across'] * q['pitchX'], q['y'] + i // q['across'] * q['pitchY']) for i in range(q['count'])]
 
 
 def key_size(b):
     """(w, h) of a deck button; the steps are the button 'step'."""
     i = b if isinstance(b, str) else b['id']
-    return STEP_BTN if i == 'step' else PART_BTN if i[:4] in ('part', 'page') else TRANSPORT_BTN
+    return STEP_BTN if i == 'step' else (b['w'], b['h'])
+
+
+def key_h(b):
+    return STEP_H if b['id'] == 'step' else MACHINE_H if b['id'] in ('play', 'stop', 'record') else DECK_BTN_H
 
 
 def pocket(wh):
@@ -124,16 +137,16 @@ BASE_SCREWS = [(x, y) for x in (-HALF + 18, 0, HALF - 18) for y in (-DECK_D + 14
 F = {k: v.lstrip('#').upper() for k, v in S['finish'].items()}
 #        name          sRGB            metallic rough
 MATERIALS = [
-    ('Shell',      F['Shell'],     .62, .46),
-    ('Plate',      F['Plate'],     .30, .44),
-    ('Graphite',   F['Graphite'],  .30, .46),
-    ('Raised',     F['Raised'],    .00, .36),
-    ('KeyWhite',   F['KeyWhite'],  .00, .24),
-    ('Dark',       F['Dark'],      .00, .42),
-    ('Steel',      'C4C6C5',       1.0, .28),
-    ('Yellow',     F['Yellow'],    .00, .36),
-    ('Blue',       F['Blue'],      .00, .36),
-    ('Red',        F['Red'],       .00, .36),
+    ('Shell',      F['Shell'],     .90, .36),
+    ('Plate',      F['Plate'],     .80, .34),
+    ('Graphite',   F['Graphite'],  .70, .40),
+    ('Raised',     F['Raised'],    .00, .54),
+    ('KeyWhite',   F['KeyWhite'],  .00, .26),
+    ('Dark',       F['Dark'],      .00, .50),
+    ('Steel',      'E0E2E1',       1.0, .24),
+    ('Yellow',     F['Yellow'],    .00, .52),
+    ('Cap',        F['Cap'],       .00, .50),
+    ('Red',        F['Red'],       .00, .50),
     ('Ink',        F['Ink'],       .00, .60),
     ('InkLight',   F['InkLight'],  .00, .60),
     ('Led',        '6E706E',       .00, .30),
@@ -141,6 +154,9 @@ MATERIALS = [
     ('Glass',      '0B0D0E',       .00, .05),
     ('Pcb',        'FFFFFF',       .00, .50),
 ]
+# One dark plastic in the file, four in the hand: `SPLIT` in src/three/surface.ts repeats this for the browser.
+SPLIT = {'KeyBlack': ('key.black', .62), 'KeyBed': ('static.keybed', .85), 'Rubber': ('wheel', .80)}          # name: (mesh, roughness)
+SPLIT_COLOR = {'KeyBlack': '4E5052', 'KeyBed': '0D0E0F'}                    # as `make` in src/three/skins.ts
 
 
 def luminance(name):
@@ -164,9 +180,7 @@ def options(p):
 
 
 # --- keyboard -------------------------------------------------------------
-WHITE_PC = {0: 'C', 2: 'D', 4: 'E', 5: 'F', 7: 'G', 9: 'A', 11: 'B'}
-BLACK_SHIFT = {1: -1.6, 3: 1.6, 6: -1.8, 8: 0.0, 10: 1.8}   # black key centre from the white boundary
-TWIN = {'F': 'C', 'B': 'E'}                                 # equal offsets make these white keys the same part
+WHITE_PC = (0, 2, 4, 5, 7, 9, 11)
 
 
 def keys():
@@ -177,12 +191,8 @@ def keys():
     for midi in range(k['first'], last + 1):
         pc = midi % 12
         if pc in WHITE_PC:
-            shape = WHITE_PC[pc]
-            if midi == last:
-                shape = {'C': 'Cend', 'F': 'Cend'}.get(shape, shape)
-            shape = TWIN.get(shape, shape)
-            out.append(dict(midi=midi, black=False, x=k['x'] + (white + .5) * k['whitePitch'], shape=shape))
+            out.append(dict(midi=midi, black=False, x=k['x'] + (white + .5) * k['whitePitch'], shape='white'))
             white += 1
         else:
-            out.append(dict(midi=midi, black=True, x=k['x'] + white * k['whitePitch'] + BLACK_SHIFT[pc], shape='black'))
+            out.append(dict(midi=midi, black=True, x=k['x'] + white * k['whitePitch'], shape='black'))
     return out

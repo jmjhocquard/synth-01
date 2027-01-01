@@ -2,6 +2,42 @@
 
 The reviewers were AI agents that had not worked on the code. No person has judged the sound by ear.
 
+## Before v2.5.0
+The whole look and handling was made anew, so it was reviewed while it was built: one review of the first version (20 findings), one of the whole composition (16 moves and 24 faults), one after the mends (30), and a last one on the integrated build. Each reviewer was new to the work, looked at pictures of the built page at sizes from 320 to 2560 pixels, and could change nothing. Faults that were only taste, or that would have copied an existing product, were left out. The lead's own check of movement is not counted here.
+
+### What they found, and what was done
+| Finding | Fix |
+|---|---|
+| The page was still a web application around an instrument: side rail, header, panels | One strip at the top, the work over the whole width, transport, places and keys at the front edge |
+| Play showed a picture of a synthesizer | The front panel itself is the plate of Play; where a window is too small for it, the display takes its place and **3D** opens it |
+| Modules without a display had large grey pictures | Every module has a display that draws what it does |
+| Fader in percent, lamps in decibels, two zeros at two heights | One printed scale in decibels for both |
+| Too many forms of a key | Four: one of a few, stays on, acts once, opens something |
+| From 901 to 1120 pixels some functions could not be reached: panels, variations, compare, undo of changes | Each has a named key at every size |
+| With a changed sound its line ran into itself | **Changed** holds both keys where there is no room |
+| A pale patch over the controls explained the one in use | The sentence is read on the glass of the module or under its knobs |
+| At 320 x 568 the work was cut at the fold | The keys fold into one key; every place of the sound fits, Mix and Song scroll by a few pixels |
+| Knobs missing on upright tablets | All knobs of all modules |
+| Names cut in the strip, caps crammed | Two rows, whole names, smaller tiles show name and letter only |
+| Cables broken by the names of the jacks | Cables run through, names have an outline |
+| The 3D panel had no names at its small controls | Names stand from six pixels of height |
+| The ring of the keyboard focus cut through the name of its knob | It runs around the barrel, inside the scale |
+| Escape did not close the list of sounds; twenty stops of Tab before the work | It does, and returns the focus; the strip is one stop |
+| One word for two things: Steps, Vary, Filter | **Rows**, **Variation** and **Narrow** |
+| Messages lay on controls in use | They have places of their own |
+| Presentation in flat grey, text about letter keys on a phone | The same metal and lamp as the studio; each device reads what it can do |
+| Record was red at rest | Dark with a red sign; red only while it records |
+| Two things could not be used: pads of Patterns behind the keyboard, names of the library's filters black on black | Both stand free and are read in all finishes |
+| The browser's own parts were left: scrollbars, tick boxes, tooltips, grips of text fields | A slot with a cap, caps that latch, labels in the lettering of the instrument, fields that grow |
+| Print filled or left its key | Measured at 15 sizes from 320 to 2560: at least 3 pixels from 375 on, 1.7 on the smallest phone |
+| Snapshots cut at both ends, all lit at once | Short caps 1, 2, 3 and Keep; only the one that sounds is lit |
+| With eight instruments in Mix the parts of a strip ran into each other | Whole strips only, as many as fit; the chosen one stays in sight |
+| A phone on its side left four rows of notes | With the keys folded the work has the whole height, its tools one row |
+| Rows of knobs left their line where a name wrapped; axis figures ran together | Rows stand on their barrels; a narrow display shows fewer figures |
+
+### Kept
+The dark bed of the keys, the yellow trace between the places and the five finishes. Movement is switched off altogether, not only softened, for those who ask for less of it: an instrument answers at once.
+
 ## Before v2.4.0
 Four reviewers that had not worked on it: hardware MIDI, sound engine, safety of data, and look and use.
 

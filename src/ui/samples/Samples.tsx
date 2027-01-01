@@ -13,7 +13,7 @@ import { MicPage } from '../editor/MicPage.tsx'
 import { letter } from '../library.ts'
 import { Field, Slide } from '../parts.tsx'
 import { Target, useQuietEnd } from '../Places.tsx'
-import { landOn, setUi, useUi } from '../ui.ts'
+import { landOn, setUi, useCoarse, useNarrow, useUi } from '../ui.ts'
 import { AUDIO, bring, bringOlder, changed, giveRecordings, hear, hearId, older, putInPlace, reason, useBring } from './import.ts'
 import { editRecording, playedBy } from './editing.ts'
 import { Wave } from './Wave.tsx'
@@ -23,10 +23,10 @@ import { CaretDown, Check, DownloadSimple, FileAudio, MagnifyingGlass, Microphon
 /** Chooses audio files on the device, several at once. */
 export function ImportAudio({ primary, label = 'Import audio' }: { primary?: boolean; label?: string }) {
   const ref = useRef<HTMLInputElement>(null)
-  return <><button type="button" className={primary ? 'primary' : ''} onClick={() => ref.current?.click()}><FileAudio size={18} />{label}</button>
+  return <><button type="button" className={primary ? 'primary' : ''} aria-label={label} onClick={() => ref.current?.click()}><FileAudio size={18} /><span>{label}</span></button>
     <input ref={ref} type="file" hidden multiple accept={AUDIO} aria-label={label} onChange={(e) => { const all = [...(e.target.files ?? [])]; e.target.value = ''; void bring(all) }} /></>
 }
-const facts = (r: Recording) => `${time(r.frames / r.rate)}, ${sides(r.channels)}, ${rate(r.rate)}, ${size(r.size)}`
+const brief = (r: Recording) => `${time(r.frames / r.rate)}, ${sides(r.channels)}`, fine = (r: Recording) => `${rate(r.rate)}, ${size(r.size)}`
 const pressed = (key: string) => useBring.setState((s) => ({ chosen: s.chosen.includes(key) ? s.chosen.filter((k) => k !== key) : [...s.chosen, key] }))
 /** The instruments of the open project that use each recording, snapshots included, by letter. */
 function playing(parts: readonly unknown[]): Map<string, string[]> {
@@ -77,22 +77,22 @@ function Row({ r, at, on, by, beside }: { r: Recording; /** Its place among the 
   useEffect(() => { if (more) inner.current?.scrollIntoView({ block: 'nearest' }) }, [more])
   // A preview ends when the button that stops it goes away.
   useEffect(() => () => { if (state().previewing === hearId(r.key)) stopPreview() }, [r.key])
-  return <li className={at ? 'chosen on graphite' : undefined}>
+  return <li className={at ? 'chosen on' : undefined}>
     <button type="button" className={playing ? 'icon hear on' : 'icon hear'} aria-pressed={playing} aria-label={playing ? `Stop ${r.name}` : `Hear ${r.name}`} title={playing ? 'Stop' : 'Hear it as it is'} onClick={() => void hear(r)}>{playing ? <Stop size={16} weight="fill" /> : <Play size={16} weight="fill" />}</button>
-    <button type="button" className="line rec" aria-pressed={at > 0} onClick={() => pressed(r.key)}>
+    <button type="button" className="line rec-line" aria-pressed={at > 0} onClick={() => pressed(r.key)}>
       <span className="rec-pic"><Wave shape={r.shape} />{at > 0 && <i>{at}</i>}</span>
-      <span className="rec-text"><b>{r.name}</b><small>{facts(r)}</small>{(on || r.tags.length > 0) && <small>{on && <span className="there"><Check size={14} weight="bold" /> In instrument {letter(focus)}{r.tags.length > 0 && <span className="sr">, </span>}</span>}{r.tags.join(', ')}</small>}</span>
+      <span className="rec-text"><b>{r.name}</b><small>{brief(r)}<span className="rec-fine">, {fine(r)}</span></small>{(on || r.tags.length > 0) && <small>{on && <span className="there"><Check size={14} weight="bold" /> In instrument {letter(focus)}{r.tags.length > 0 && <span className="sr">, </span>}</span>}{r.tags.join(', ')}</small>}</span>
     </button>
-    <button type="button" className="icon star" aria-pressed={r.star} aria-label={`${r.name}, favourite`} onClick={() => void save({ star: !r.star })}><Star size={18} weight={r.star ? 'fill' : 'regular'} /></button>
-    <button type="button" className="icon" aria-expanded={more} aria-controls={id} aria-label={`Name and words of ${r.name}`} title="Name, words, delete" onClick={() => setMore(!more)}><CaretDown size={18} className="turn" /></button>
+    <button type="button" className="icon star aside" aria-pressed={r.star} aria-label={`${r.name}, favourite`} onClick={() => void save({ star: !r.star })}><Star size={18} weight={r.star ? 'fill' : 'regular'} /></button>
+    <button type="button" className="icon aside" aria-expanded={more} aria-controls={id} aria-label={`Name and words of ${r.name}`} title="Name, words, delete" onClick={() => setMore(!more)}><CaretDown size={18} className="turn" /></button>
     {more && <div id={id} ref={inner} className="line-more rec-more">
       <Field label="Name">{(x) => <input id={x} value={name} maxLength={80} autoComplete="off" onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === 'Enter') rename() }} />}</Field>
       <Field label="Words to find it by">{(x) => <input id={x} value={tags} maxLength={300} autoComplete="off" placeholder="rain, field, low" onChange={(e) => setTags(e.target.value)} onBlur={retag} onKeyDown={(e) => { if (e.key === 'Enter') retag() }} />}</Field>
-      <p>{by.length ? `Used by ${by.join('; and by ')}.` : 'No project and no sound uses it.'} Added {new Date(r.added).toLocaleDateString()}.{r.channels === 2 ? ' It is kept in stereo and plays in mono for now.' : ''}{!on && was ? ` To be edited it takes the place of ${was} in instrument ${letter(focus)}; Undo brings that back.` : ''}</p>
+      <p><span className="rec-said">{brief(r)}, {fine(r)}. </span>{by.length ? `Used by ${by.join('; and by ')}.` : 'No project and no sound uses it.'} Added {new Date(r.added).toLocaleDateString()}.{r.channels === 2 ? ' It is kept in stereo and plays in mono for now.' : ''}{!on && was ? ` To be edited it takes the place of ${was} in instrument ${letter(focus)}; Undo brings that back.` : ''}</p>
       <div className="row">
-        <button type="button" onClick={edit}><PencilSimple size={18} /> {on ? 'Edit' : `Play it in instrument ${letter(focus)} and edit it`}</button>
-        <button type="button" onClick={() => void giveRecordings([r])}><DownloadSimple size={18} /> Save as WAV</button>
-        <button type="button" onClick={() => { const next = beside(); void remove([r]).then((gone) => { if (gone) next?.focus() }) }}><Trash size={18} /> Delete</button>
+        <button type="button" className="word-key" onClick={edit}><PencilSimple size={18} /> {on ? 'Edit' : `Play it in instrument ${letter(focus)} and edit it`}</button>
+        <button type="button" className="word-key" onClick={() => void giveRecordings([r])}><DownloadSimple size={18} /> Save as WAV</button>
+        <button type="button" className="word-key" onClick={() => { const next = beside(); void remove([r]).then((gone) => { if (gone) next?.focus() }) }}><Trash size={18} /> Delete</button>
       </div>
     </div>}
   </li>
@@ -103,7 +103,7 @@ function Report() {
   if (!report) return null
   const { problems, notes } = report
   return <section className={problems.length ? 'warning said glass' : 'said glass'} aria-label="About the last import" role={problems.length ? 'alert' : 'status'}>
-    <button type="button" className="icon" aria-label="Close this message" onClick={(e) => { useBring.setState({ report: null }); landOn(e, 'dialog[open] .rec-top > button', 'dialog[open] .no-recs button') }}><X size={18} /></button>
+    <button type="button" className="icon" aria-label="Close this message" onClick={(e) => { useBring.setState({ report: null }); landOn(e, 'dialog[open] .rec-ways > [aria-label="Import audio"]', 'dialog[open] .no-recs button') }}><X size={18} /></button>
     {problems.length > 0 && <><p><b>{count(problems.length, 'file')} could not be imported</b></p><ul>{problems.map((p, i) => <li key={i}><b>{p.name}</b> {p.text}</li>)}</ul></>}
     {notes.length > 0 && <ul>{notes.map((p, i) => <li key={i}><b>{p.name}</b> {p.text}</li>)}</ul>}
   </section>
@@ -137,7 +137,7 @@ function useKnown(): { known: Known | null; blocked: string } {
 }
 export function Samples() {
   const { known, blocked } = useKnown(), chosen = useBring((s) => s.chosen), turn = useBring((s) => s.turn), focus = useStore((s) => s.focus), project = useStore((s) => s.project), part = project.parts[focus]
-  const [q, setQ] = useState(''), [shelf, setShelf] = useState<Shelf>('All'), [tag, setTag] = useState(''), [order, setOrder] = useState<Order>('newest'), list = useRef<HTMLUListElement>(null), [gone, setGone] = useState<Wanted[]>([]), [mic, setMic] = useState(false), loud = useUi((u) => u.previewLevel)
+  const [q, setQ] = useState(''), [shelf, setShelf] = useState<Shelf>('All'), [tag, setTag] = useState(''), [order, setOrder] = useState<Order>('newest'), list = useRef<HTMLUListElement>(null), [gone, setGone] = useState<Wanted[]>([]), [mic, setMic] = useState(false), loud = useUi((u) => u.previewLevel), narrow = useNarrow(), coarse = useCoarse()
   useQuietEnd()
   // biome-ignore lint/correctness/useExhaustiveDependencies: `turn` says that something was stored
   useEffect(() => { let over = false; void lacking(project).then((x) => { if (!over) setGone(x) }); return () => { over = true } }, [project.parts, turn])
@@ -151,7 +151,7 @@ export function Samples() {
   const mine = useMemo(() => playedBy(part), [part]), picked = chosen.flatMap((k) => rows.find((r) => r.key === k) ?? []), narrowed = !!q || shelf !== 'All' || !!tag
   const all = () => { setQ(''); setShelf('All'); setTag('') }, none = () => useBring.setState({ chosen: [] })
   /** Gives a row the focus at once: a moment later the list may have been read again, and its rows have moved up. */
-  const near = (i: number) => list.current?.querySelectorAll<HTMLElement>('.rec')[i]?.focus()
+  const near = (i: number) => list.current?.querySelectorAll<HTMLElement>('.rec-line')[i]?.focus()
   const leave = (gone: boolean) => { const first = found.findIndex((r) => chosen.includes(r.key)), rest = found.flatMap((r, i) => (chosen.includes(r.key) ? [] : [i])); near(gone ? rest.find((i) => i > first) ?? rest.at(-1) ?? -1 : Math.max(0, first)) }
   const fresh = useBring((s) => s.fresh)
   useEffect(() => {
@@ -167,7 +167,7 @@ export function Samples() {
   useEffect(() => {
     const at = back ? found.findIndex((r) => r.key === back) : -1
     if (at < 0) return
-    list.current?.children[at]?.querySelector<HTMLElement>('.rec')?.focus()
+    list.current?.children[at]?.querySelector<HTMLElement>('.rec-line')?.focus()
     useBring.setState({ back: '' })
   }, [back, found])
   // With the last recording gone, the way to another one comes next.
@@ -180,6 +180,8 @@ export function Samples() {
   if (blocked) return <div className="warning said glass" role="alert"><p>{blocked}</p></div>
   if (!known) return <p role="status">Reading your samples</p>
   const byMic = <button type="button" className="by-mic" aria-label="Record with the microphone" onClick={() => setMic(true)}><Microphone size={18} /><span>Record</span></button>
+  // On a small screen the ways in lie under the thumb, until something is chosen and what can be done with it takes their place.
+  const low = narrow && !picked.length, ways = <div className={low ? 'rec-ways low' : 'rec-ways'} role="group" aria-label="Add samples">{byMic}<ImportAudio primary={!picked.length} /></div>
   if (mic) return <><Target /><MicPage onBack={() => { setMic(false); landOn({ detail: 0 }, 'dialog[open] .by-mic') }} onKept={(r, use) => {
     if (use !== 'no') { playWith([r], 'keyboard', focus); notify('info', `Instrument ${letter(focus)} plays ${r.name}, over the whole keyboard.`) } else say(`${r.name} is in your samples`)
     useBring.setState({ chosen: [r.key], fresh: [r.key] })
@@ -191,10 +193,9 @@ export function Samples() {
     <Report /><Missing all={gone} />
     {known.older > 0 && <div className="said glass"><p>{count(known.older, 'sample')} you imported before version 2.3 {known.older === 1 ? 'is' : 'are'} not in this list yet. Projects play {known.older === 1 ? 'it' : 'them'} all the same.</p><button type="button" onClick={() => void bringOlder()}>Add {known.older === 1 ? 'it' : 'them'} to the list</button></div>}
     {!rows.length ? <div className="no-recs">
-      <div className="drop-here glass" aria-hidden="true"><b>Drop audio here</b></div>
-      <h3>No samples yet</h3>
-      <p>Import audio files, or record something. It reads {READS}. Everything stays on this device.</p>
-      <div className="row"><ImportAudio primary />{byMic}</div>
+      {/* An empty tape: the line is at rest, and waits. */}
+      <div className="drop-here glass"><h3>No samples yet</h3><p>{coarse ? 'Import audio, or record something.' : 'Drop audio here, or anywhere on the page.'}</p></div>
+      <div className="no-recs-do"><p>It reads {READS}. Everything stays on this device.</p>{byMic}<ImportAudio primary /></div>
       <ul className="then"><li><b>One recording</b> plays over the whole keyboard, at the pitch of each key.</li><li><b>Several at once</b> lie on the pads as a kit, one on each.</li><li><b>A loop</b> can be cut into slices, each on a key of its own.</li></ul>
     </div> : <>
       <div className="rec-top">
@@ -203,19 +204,20 @@ export function Samples() {
           <input type="search" autoComplete="off" aria-label="Search samples" placeholder="Name or word" value={q} onChange={(e) => setQ(e.target.value)} />
           <div className={found.length ? 'count' : 'count none'}><span role="status">{found.length ? count(found.length, 'sample') : nothing}</span>{narrowed && <button type="button" title={found.length ? 'Show all' : undefined} onClick={(e) => { all(); landOn(e, 'dialog[open] .rec-top [type="search"]') }}>{found.length ? <><X size={16} /><span className="sr">Show all</span></> : 'Show all'}</button>}</div>
         </div>
-        <ImportAudio primary={!picked.length} />{byMic}
-        {found.length > 1 && found.some((r) => !chosen.includes(r.key)) && <button type="button" onClick={(e) => { useBring.setState({ chosen: [...picked.map((r) => r.key), ...found.filter((r) => !chosen.includes(r.key)).map((r) => r.key)] }); landOn(e, 'dialog[open] .picked .primary') }}>Choose all</button>}
+        {!low && ways}
       </div>
       <div className="rec-shelves">
-        <div className="seg" role="group" aria-label="Collection">{(['All', 'Favourites', 'Unused'] as const).map((s) => <button key={s} type="button" className="small" aria-pressed={s === shelf} onClick={() => setShelf(s)}>{s}</button>)}</div>
-        <select aria-label="Order" value={order} onChange={(e) => setOrder(e.target.value as Order)}><option value="newest">Newest first</option><option value="name">By name</option><option value="longest">Longest first</option></select>
-        {tags.length > 0 && <select aria-label="Word" value={tags.includes(tag) ? tag : ''} onChange={(e) => setTag(e.target.value)}><option value="">Any word</option>{tags.map((t) => <option key={t}>{t}</option>)}</select>}
+        <div className="seg" role="group" aria-label="Collection">{(['All', 'Favourites', 'Unused'] as const).map((s) => <button key={s} type="button" aria-pressed={s === shelf} title={s === 'Favourites' ? s : undefined} onClick={() => setShelf(s)}>{s === 'Favourites' ? <><Star size={18} /><span>{s}</span></> : s}</button>)}</div>
+        {found.length > 1 && found.some((r) => !chosen.includes(r.key)) && <button type="button" className="word-key rec-all" onClick={(e) => { useBring.setState({ chosen: [...picked.map((r) => r.key), ...found.filter((r) => !chosen.includes(r.key)).map((r) => r.key)] }); landOn(e, 'dialog[open] .picked .primary') }}>Choose all</button>}
+        <span className="rec-order">{tags.length > 0 && <select aria-label="Word" value={tags.includes(tag) ? tag : ''} onChange={(e) => setTag(e.target.value)}><option value="">Any word</option>{tags.map((t) => <option key={t}>{t}</option>)}</select>}
+          <select aria-label="Order" value={order} onChange={(e) => setOrder(e.target.value as Order)}><option value="newest">Newest first</option><option value="name">By name</option><option value="longest">Longest first</option></select></span>
       </div>
-      <ul className="lines recs" ref={list} tabIndex={-1} aria-label="Samples">{found.map((r, i) => <Row key={r.key} r={r} at={chosen.indexOf(r.key) + 1} on={mine.has(r.key)} by={usedBy([r.key], known.by, open)} beside={() => list.current?.children[i + 1 < found.length ? i + 1 : i - 1]?.querySelector<HTMLElement>('.rec')} />)}</ul>
+      <ul className="lines recs" ref={list} tabIndex={-1} aria-label="Samples">{found.map((r, i) => <Row key={r.key} r={r} at={chosen.indexOf(r.key) + 1} on={mine.has(r.key)} by={usedBy([r.key], known.by, open)} beside={() => list.current?.children[i + 1 < found.length ? i + 1 : i - 1]?.querySelector<HTMLElement>('.rec-line')} />)}</ul>
       <details className="rec-foot"><summary>Space and volume</summary>
         <p>{count(rows.length, 'sample')} {rows.length === 1 ? 'takes' : 'take'} {size(rows.reduce((n, r) => n + r.size, 0))}.{Number.isFinite(known.free) ? ` This browser has room for about ${size(known.free)} more.` : ''} Everything stays on this device. Clearing site data removes it, so export the projects you want to keep: their files bring their recordings along.</p>
         <Slide label="Volume of listening" value={loud} min={0.1} max={1} step={0.05} text={`${Math.round(loud * 100)}%`} onChange={(v) => setUi({ previewLevel: v })} />
       </details>
+      {low && ways}
     </>}
     {picked.length > 0 && <Chosen picked={picked} none={none} leave={leave} />}
   </>
@@ -239,16 +241,18 @@ function Chosen({ picked, none, leave }: { picked: Recording[]; none: () => void
   }
   const most = picked.length > room ? `first ${room} of ${picked.length}` : ''
   const brief = [most, same ? `${one ? 'plays' : 'play'} in ${letter(focus)}` : was ? `replaces ${was}` : one ? 'over the whole keyboard' : `a key each from ${noteName(FIRST_KEY)} up`].filter(Boolean).join(', ')
-  return <section className={one ? 'picked one graphite' : 'picked graphite'} aria-label="Chosen samples">
+  return <section className={one ? 'picked one' : 'picked'} aria-label="Chosen samples">
     <p><b>{one ? picked[0].name : `${picked.length} chosen`}</b> <span className="full">{same ? `Instrument ${letter(focus)} plays ${most ? `the ${most}` : one ? 'it' : 'them'}.` : <>{one ? `Plays over the whole keyboard, and as it was recorded on ${noteName(picked[0].marks?.root ?? 60)}.${picked[0].marks?.loop ? ' It goes round in the loop its file came with.' : ''}` : `Each gets a key of its own from ${noteName(FIRST_KEY)} up, in the order you chose them.`}{picked.length > room ? ` There are keys for the first ${room}.` : ''}{was ? ` It takes the place of ${was}; Undo brings that back.` : ''}</>}</span><span className="brief">{brief}</span></p>
-    <div className="row">
-      <button type="button" className="primary" aria-disabled={same || undefined} onClick={put}>{one ? `Play it in instrument ${letter(focus)}` : `Make a kit in instrument ${letter(focus)}`}</button>
-      {one && <button type="button" aria-label={`Edit and cut ${picked[0].name}`} title="Start, end, loop and slices" onClick={() => { put(); editRecording(picked[0].key, () => useBring.setState({ back: picked[0].key })) }}><PencilSimple size={18} /><span>Edit and cut</span></button>}
-      {!one && <><button type="button" aria-label="Save the chosen samples as files" title="All of them as WAV files, in one ZIP" onClick={() => void giveRecordings(picked)}><DownloadSimple size={18} /><span>Save</span></button>
-        <button type="button" aria-label="Add words to the chosen samples" aria-expanded={words !== null} onClick={() => setWords(words === null ? '' : null)}><Tag size={18} /><span>Words</span></button></>}
-      <button type="button" className="bin" aria-label="Delete the chosen samples" onClick={(e) => { const keys = !e.detail; void remove(picked).then((gone) => { if (gone && keys) leave(true) }) }}><Trash size={18} /><span>Delete</span></button>
-      <button type="button" aria-label="Choose none" onClick={(e) => { if (!e.detail) leave(false); none() }}><X size={18} /><span>Choose none</span></button>
+    <div className="picked-signs">
+      {!one && <><button type="button" className="icon" aria-label="Save the chosen samples as files" title="All of them as WAV files, in one ZIP" onClick={() => void giveRecordings(picked)}><DownloadSimple size={20} /></button>
+        <button type="button" className="icon" aria-label="Add words to the chosen samples" title="Add words to find them by" aria-expanded={words !== null} onClick={() => setWords(words === null ? '' : null)}><Tag size={20} /></button></>}
+      <button type="button" className="icon bin" aria-label="Delete the chosen samples" title="Delete" onClick={(e) => { const keys = !e.detail; void remove(picked).then((gone) => { if (gone && keys) leave(true) }) }}><Trash size={20} /></button>
+      <button type="button" className="icon" aria-label="Choose none" title="Choose none" onClick={(e) => { if (!e.detail) leave(false); none() }}><X size={20} /></button>
     </div>
-    {!one && words !== null && <form className="tag-all" onSubmit={(e) => { e.preventDefault(); void tag() }}><Field label={`Words to add to all ${picked.length}`}>{(x) => <input id={x} value={words} maxLength={300} autoComplete="off" placeholder="rain, field" ref={(el) => { if (el && document.activeElement?.closest('.picked .row')) el.focus() }} onChange={(e) => setWords(e.target.value)} />}</Field><button type="submit" disabled={!adds.length}>Add</button></form>}
+    <div className="picked-do">
+      {one && <button type="button" className="word-key" aria-label={`Edit and cut ${picked[0].name}`} title={same ? 'Start, end, loop and slices' : `Plays it in instrument ${letter(focus)}, and opens the editor`} onClick={() => { put(); editRecording(picked[0].key, () => useBring.setState({ back: picked[0].key })) }}><PencilSimple size={18} /><span>Edit and cut</span></button>}
+      <button type="button" className="primary" aria-disabled={same || undefined} onClick={put}>{one ? `Play it in instrument ${letter(focus)}` : `Make a kit in instrument ${letter(focus)}`}</button>
+    </div>
+    {!one && words !== null && <form className="tag-all" onSubmit={(e) => { e.preventDefault(); void tag() }}><Field label={`Words to add to all ${picked.length}`}>{(x) => <input id={x} value={words} maxLength={300} autoComplete="off" placeholder="rain, field" ref={(el) => { if (el && document.activeElement?.closest('.picked-signs')) el.focus() }} onChange={(e) => setWords(e.target.value)} />}</Field><button type="submit" disabled={!adds.length}>Add</button></form>}
   </section>
 }

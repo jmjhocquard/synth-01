@@ -2262,6 +2262,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ------------------------------------------------------------------------------
 
+Metal009, a photographed map of brushed metal, by ambientCG.com
+Licence: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+https://ambientcg.com/a/Metal009
+Changed for SYNTH-01: only the strokes are kept, as a small tile (src/ui/brush.png, scripts/write-brush.ts).
+
+------------------------------------------------------------------------------
+
 gsap 3.15.1, with ScrollTrigger, on the page about the instrument
 Copyright 2008-2026, GreenSock. All rights reserved.
 Licence: GSAP Standard "No Charge" Licence, https://gsap.com/standard-license

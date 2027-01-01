@@ -4,7 +4,7 @@ from math import cos, pi, sin
 from mathutils import Matrix, Vector
 
 from . import atlas, layout
-from .kit import R, T, Build, circle, fillet, offset, rrect
+from .kit import FULL, R, T, Build, circle, fillet, ink as shade, offset, rrect
 from .parts import hex_screw
 from .wiring import rear_wiring
 from .spec import *
@@ -21,9 +21,10 @@ def draw(b, items, z=INK_Z, xf=None, uv=None):
     from .font import strokes
     T_, L, D, Rg = items
     for t in T_:
-        b.lettering(strokes(t['text'], t['cap'], t['x'], t['y'], t['anchor'], t['track'], t['weight']), t['cap'] * t['weight'], z, t['ink'], xf, uv)
+        b.lettering(strokes(t['text'], t['cap'], t['x'], t['y'], t['anchor'], t['track'], t['weight']), t['cap'] * t['weight'], z, t['ink'], xf,
+                    uv or shade(t['cap'], {'mark': 'mark', 'stage': 'full', 'title': 'full', 'brand': 'full'}.get(t['kind'], 'label')))
     for ink, pts, w in L:
-        b.ribbon(pts, w, z, ink, xf, caps=2)
+        b.ribbon(pts, w, z, ink, xf, caps=2, uv=shade(2.4, 'mark'))
     up = lambda poly: [(x, y, z) for x, y in poly]
     for ink, x, y, r in D:
         n = 32 if r > 2 else 10
@@ -75,13 +76,13 @@ def fold(b):
     back = [(LID_SKIRT, -LIP_DROP)] + arc(q)[::-1]
     def sheet(row, uv):
         v = [(x, y, z) for y, z in row for x in (x0, x1)]
-        b.add(v, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(len(row) - 1)], 'Shell', uv=uv)
+        b.add(v, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(len(row) - 1)], 'Graphite', uv=uv)
     sheet(out, atlas.deck)
     sheet([out[-1]] + back, atlas.OPEN)
     ring = out + back
     n = len(ring)
-    b.add([(x0, y, z) for y, z in ring], [tuple(range(n))[::-1]], 'Shell', uv=atlas.OPEN, flat=True)
-    b.add([(x1, y, z) for y, z in ring], [tuple(range(n))], 'Shell', uv=atlas.OPEN, flat=True)
+    b.add([(x0, y, z) for y, z in ring], [tuple(range(n))[::-1]], 'Graphite', uv=atlas.OPEN, flat=True)
+    b.add([(x1, y, z) for y, z in ring], [tuple(range(n))], 'Graphite', uv=atlas.OPEN, flat=True)
 
 
 def _holes(box):
@@ -110,10 +111,16 @@ def panel():
     windows = [(rrect(w - 3, h - 3, 1.0, x + w / 2, y + h / 2, 2), .01, None) for _, x, y, w, h, _ in tiles]
     b.plate(_lid_outline(.25, PANEL_END, False), windows, 'Shell', t=LID_SKIRT, rim_seg=3, xf=T(0, 0, LID), uv=atlas.panel)
     sx, sy = SCREEN
-    glass_hole = rrect(sx + .5, sy + .5, 1.9, *SCREEN_C, 5)
+    glass_hole = rrect(sx + .3, sy + .3, 1.9, *SCREEN_C, 5)
+    fx, fy, fw, fh = DISPLAY_PLATE
+    frame = lambda g: rrect(fw + 2 * g, fh + 2 * g, 2.6, fx + fw / 2, fy + fh / 2, 5)
     for i, x, y, w, h, mat in tiles:
-        holes = [(glass_hole, .18, None)] if i == 'display' else _holes((x, y, x + w, y + h))
-        b.plate(rrect(w, h, 1.2, x + w / 2, y + h / 2, 4), holes, mat, t=PLATE_T, rim=.28, uv=atlas.panel)
+        holes = _holes((x, y, x + w, y + h)) + ([(frame(.12), .1, None)] if i == 'face' else [])
+        b.plate(rrect(w, h, 1.6, x + w / 2, y + h / 2, 4), holes, mat, t=PLATE_T, rim=.55, uv=atlas.panel)
+    b.plate(frame(0), [(glass_hole, .25, None)], 'Graphite', t=PLATE_T, rim=.25, xf=T(0, 0, .3), uv=atlas.OPEN)           # a fine dark frame round the glass
+    x, y, w, h = tiles[0][1:5]
+    for px, py in ((6, y + 5), (w - 6, y + 5), (6, y + h - 3.6), (w - 6, y + h - 3.6), (4.6, BAY['y'] + BAY['h'] / 2), (w - 4.6, BAY['y'] + BAY['h'] / 2)):
+        hex_screw(b, px, py, .22, 1.9, seg=12)
     for p in PARAMS:
         x, y, k = p['x'], p['y'], p['kind']
         if k == 'fader':
@@ -126,12 +133,14 @@ def panel():
     well(b, glass_hole, -.9, -1.3)
     for j in PORTS:
         relief(b, j)
-    for kind, pts in layout.bay_traces():
-        b.ribbon(pts, layout.TRACE_W, INK_Z, 'Pcb', caps=4, uv=atlas.swatch(kind + '-'))
+    for _, pts in layout.bay_traces():
+        b.ribbon(pts, layout.TRACE_W, INK_Z, 'Ink', caps=4, uv=shade(2.4, 'wire'))
     for kind, pts in layout.ways():
-        b.ribbon(pts, layout.WAY_W, INK_Z + .02, 'Pcb', caps=4, uv=atlas.swatch(kind))
-    for poly in layout.arrows():
-        b.add([(x, y, INK_Z + .04) for x, y in poly], [(0, 1, 2)], 'Pcb', uv=atlas.swatch('audio'), flat=True)
+        b.ribbon(pts, layout.WAY_W, INK_Z, 'Pcb', caps=4, uv=atlas.swatch(kind))
+    for s in S['stages']:
+        x, y, (r1, r0), n = s['x'], s['y'], layout.STATION, 28
+        b.add([(*q, INK_Z + .05) for q in circle(r0 + .1, n, x, y)], [tuple(range(n))], 'Plate', uv=atlas.OPEN, flat=True)
+        draw(b, ([], [], [], [(layout.DARK, x, y, r0, r1)]), INK_Z + .1)
     # display module behind the window, strapped to the plate
     cx, cy = SCREEN_C
     hx, hy = sx / 2 + 2.5, sy / 2 + 2.5
@@ -142,11 +151,6 @@ def panel():
     for y in SEAMS[:2]:
         b.box(6, y - 3, STIFF_Z, W - 6, y + 3, UNDER - .05, 'Steel')
     draw(b, layout.panel_print())
-    for ink, n, x, y in layout.tabs():
-        w, h = layout.TAB
-        b.add([(*q, INK_Z) for q in rrect(w, h, .9, x, y, 3)], [tuple(range(16))], ink, flat=True)
-        # the number has the colour of the plate round it, whatever finish is on
-        draw(b, ([layout._text(n, x, y, 4.0, 'Graphite' if ink == layout.LIGHT else 'Plate')], [], [], []), INK_Z + .05, uv=atlas.OPEN)
     return b.swatch({'Steel': atlas.swatch('tin')})
 
 
@@ -165,17 +169,18 @@ def relief(b, j):
     """The collar of a jack in low relief: full for an output, an outline for an input."""
     poly, r = layout.collar(j['type'])
     poly = fillet(poly, r, 3) if r else poly
-    M, S = T(j['x'], j['y']), {'uv': atlas.swatch(j['type'])}
+    # a gate is neutral: its collar has the ink of the plate, which a finish may turn light
+    M, mat, S = T(j['x'], j['y']), 'Ink' if j['type'] == 'gate' else 'Pcb', {'uv': FULL if j['type'] == 'gate' else atlas.swatch(j['type'])}
     t, e = COLLAR_T, .16
-    b.loft([_ring(poly, -.1), _ring(poly, t - e), _ring(offset(poly, e), t)], 'Pcb', False, False, xf=M, **S)
+    b.loft([_ring(poly, -.1), _ring(poly, t - e), _ring(offset(poly, e), t)], mat, False, False, xf=M, **S)
     top = offset(poly, e)
     if j['dir'] == 'out':
-        b.face(top, circle(2.6, 16), t, 'Pcb', xf=M, **S)
+        b.face(top, circle(2.6, 16), t, mat, xf=M, **S)
     else:
         q = offset(poly, .95)
         n = len(q)
-        b.add(_ring(top, t) + _ring(q, t), [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], 'Pcb', xf=M, **S)
-        b.loft([_ring(q, t), _ring(q, -.1)], 'Pcb', False, False, xf=M, **S)
+        b.add(_ring(top, t) + _ring(q, t), [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], mat, xf=M, **S)
+        b.loft([_ring(q, t), _ring(q, -.1)], mat, False, False, xf=M, **S)
 
 
 def screen():
@@ -205,29 +210,43 @@ def deck():
         pockets.append((*pocket(key_size(q)), q['x'], q['y']))
     x0, x1, y1 = k['x'] - .5, W - .4, KEY_REAR_Y + 1.2
     holes = [(fillet([(x0, k['y'] - .6), (x1, k['y'] - .6), (x1, y1), (x0, y1)], 1.6, 4), .35, None)]
-    q = WHEEL_PLATE
-    holes += [(rrect(q['w'] + .8, q['h'] + .8, 4.4, q['x'], q['y'], 6), .35, None)]
+    holes += [(rrect(*WHEEL_SLOT, 3.4, w['x'], w['y'], 5), .45, None) for w in DECK['wheels']]
     holes += [(rrect(w, h, 2.7, x, y, 4), .3, None) for w, h, x, y in pockets]
     holes += [(circle(3.4, 12, q['x'], q['y']), .2, None) for q in DECK['knobs']]
-    b.plate(_lid_outline(0, DECK_D - .25, True), holes, 'Shell', t=LID_SKIRT, rim_seg=3, uv=atlas.deck)
+    b.plate(_lid_outline(0, DECK_D - .25, True), holes, 'Graphite', t=LID_SKIRT, rim_seg=3, uv=atlas.deck)
     fold(b)
     b.box(4, DECK_D - 4, -LID_SKIRT - 1.2, W - 4, DECK_D + 3, -LID_SKIRT - .1, 'Dark')                 # closes the hinge line from below
-    b.plate(rrect(q['w'], q['h'], 4.0, q['x'], q['y'], 6), [(rrect(*WHEEL_SLOT, 3.4, w['x'], w['y'], 5), .45, None) for w in DECK['wheels']], 'Graphite', t=1.4, rim=.28,
-            xf=T(0, 0, WHEEL_PLATE_Z), uv=atlas.deck)
     for w, h, x, y in pockets:
         well(b, rrect(w + .1, h + .1, 2.7, x, y, 4), -1.0, -1.8)
     for w in DECK['wheels']:
         wheel_box(b, w['x'], w['y'], rrect(WHEEL_SLOT[0] + .1, WHEEL_SLOT[1] + .1, 3.4, w['x'], w['y'], 5))
-    T_, L, D, Rg = layout.deck_print()
-    light = lambda ink: ink == layout.LIGHT               # only the plate of the wheels is dark
-    draw(b, ([t for t in T_ if not light(t['ink'])], [l for l in L if not light(l[0])], D, Rg))
-    draw(b, ([t for t in T_ if light(t['ink'])], [l for l in L if light(l[0])], [], []), WHEEL_PLATE_Z + INK_Z)
-    return b.swatch({'Steel': atlas.swatch('tin'), 'InkLight': atlas.swatch('gate')})
+    draw(b, layout.deck_print())
+    return b.swatch({'Steel': atlas.swatch('tin')})
+
+
+def pad_tray():
+    """The other front edge. It drops into the opening of the keys and is screwed down; deck, steps, boards and case stay as they are."""
+    b = Build('static.pads')
+    x0, x1, y0, y1 = DECK['keys']['x'], W - .9, DECK['keys']['y'] - .1, KEY_REAR_Y + .7
+    w, h = pocket(PAD)
+    holes = [(rrect(w, h, 4.1, x, y, 4), .3, None) for _, x, y in pads()]
+    b.plate(fillet([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 1.4, 4), holes, 'Graphite', t=LID_SKIRT, rim_seg=3, uv=atlas.OPEN)
+    for _, x, y in pads():
+        well(b, rrect(w + .1, h + .1, 4.1, x, y, 4), -1.0, -1.8)
+    b.box(x0 + 1, y0 + 1, -6.4, x1 - 1, y1 - 1, -5.6, 'Pcb', uv=atlas.swatch('black'))      # its own board closes it from below
+    for x in (x0 + 6, x1 - 6):
+        for y in (pads()[0][2], pads()[8][2]):
+            hex_screw(b, x, y + PAD[1] / 2 + POCKET + LABEL_RISE, .1, 1.7)
+    for x in (x0 + 14, (x0 + x1) / 2, x1 - 14):                                              # posts beside the contact board
+        for y in (18, 104):
+            b.prism(circle(3.4, 6, x, y), FLOOR - DECK_Z, -6.4, 'Dark', bottom=False)
+    draw(b, layout.pad_print())
+    return b.swatch({'Steel': atlas.swatch('tin')})
 
 
 def wheel_box(b, x, y, mouth):
     """Moulded housing that carries a wheel: closed cup, axle, rotary sensor, screwed to the lid from below."""
-    z0, z1 = WHEEL_PLATE_Z - .8, WHEEL_AXLE_Z - WHEEL_R - .8
+    z0, z1 = -1.2, WHEEL_AXLE_Z - WHEEL_R - .8
     cup = rrect(WHEEL_SLOT[0] + .1, 2 * WHEEL_R + 1.6, 3.4, x, y, 5)
     b.loft([_ring(mouth, z0), _ring(mouth, -4.0), _ring(cup, -4.0), _ring(cup, z1)], 'Pcb', False, True, **BLACK)
     b.loft([_ring(offset(cup, -.8), z1 - .7), _ring(offset(cup, -.8), -LID_SKIRT - .05)], 'Dark', True, False)
@@ -341,7 +360,7 @@ def base(b, full):
     # bosses of the tray that those screws and the lid's catches grip
     for x, y in BASE_SCREWS:
         if abs(x) > 1:
-            b.prism(circle(4.2, 6, x, y), FLOOR, wall_top(y) - 9, 'Steel')
+            b.prism(circle(4.2, 6, x, y), FLOOR, min(wall_top(y) - 9, DECK_Z + KEY_BOTTOM - 7) if y < 0 else wall_top(y) - 9, 'Steel')        # in front they stay under a key that is down
 
 
 def rating_plate(b, xf):
@@ -361,7 +380,7 @@ def io_plate(b, xf):
         holes.append(({'trs': circle(5.6, 20, u, z0 + 3), 'din': circle(8.2, 28, u, z0 + 3), 'usb': rrect(9.4, 3.6, 1.7, u, z0 + 3, 4),
                        'iec': fillet([(u - 13.6, z0 - 7), (u + 13.6, z0 - 7), (u + 13.6, z0 + 8), (u + 8.6, z0 + 13), (u - 8.6, z0 + 13), (u - 13.6, z0 + 8)], 1.5, 3), 'rocker': rrect(13.4, 19.4, 1.0, u, z0 + 3, 3)}[k], .4, None))
     M = xf @ T(0, 0, PROUD)
-    b.plate(rrect(IO_W, IO_H, 1.2, 0, z0, 4), holes, 'Plate', t=2.0, rim=.28, xf=M, uv=atlas.rear)
+    b.plate(rrect(IO_W, IO_H, 1.2, 0, z0, 4), holes, 'Plate', t=2.0, rim=.55, xf=M, uv=atlas.rear)
     for k, x, label in io_sockets():
         C = M @ T(put(x), z0 + 3)
         if k == 'trs':

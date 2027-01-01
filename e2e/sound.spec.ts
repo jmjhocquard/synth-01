@@ -12,8 +12,9 @@ const watchContexts = (page: Page) => page.addInitScript(() => {
   }
 })
 const count = (page: Page) => page.evaluate(() => (window as unknown as { contexts: AudioContext[] }).contexts.length)
-const status = (page: Page) => page.locator('.mute').first()
-const trouble = (page: Page) => page.locator('.top .snd')
+/** What the sound does, as the page itself writes it down. A small screen keeps Mute in the menu, so there the transport says it. */
+const status = (page: Page) => page.locator('[data-sound]').first()
+const trouble = (page: Page) => page.locator('.tools .snd')
 const LATE = 'The sound took too long to start. Play the note again.'
 const key = (page: Page) => page.locator('.keys button[data-note="60"]:visible').first()
 
@@ -101,7 +102,7 @@ test('a key still held when the sound comes late is heard, without a word', asyn
 })
 test('Play is heard without turning the sound on first', async ({ page }) => {
   await openFlat(page)
-  await page.getByRole('button', { name: /^Play “/ }).click()
+  await page.getByRole('region', { name: 'Transport' }).getByRole('button', { name: 'Play', exact: true }).click()
   await heard(page)
 })
 test('asks iOS for media playback before the first context', async ({ page }) => {
@@ -151,7 +152,7 @@ test('a paused context comes back with the next tap on a key', async ({ page }) 
 test('a context with a frozen clock is replaced on a tap, and the song waits for Play', async ({ page }) => {
   await watchContexts(page)
   await openFlat(page)
-  await page.getByRole('button', { name: /^Play “/ }).click()
+  await page.getByRole('region', { name: 'Transport' }).getByRole('button', { name: 'Play', exact: true }).click()
   await heard(page)
   await page.evaluate(() => { const c = (window as unknown as { contexts: (AudioContext & { stopped: number })[] }).contexts[0]; c.stopped = c.currentTime })
   await expect(trouble(page)).toHaveText('Bring the sound back')

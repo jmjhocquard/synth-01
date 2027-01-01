@@ -16,7 +16,7 @@ export function AssignBar() {
   const on = useUi((u) => u.assigning), midi = useMidi((s) => s.status === 'on'), to = useStore((s) => s.learn)
   if (!on || !midi) return null
   return <section className="lesson assigning" aria-label="Assign controllers">
-    <p role="status">{to ? `Now move something on your device. It will move: ${targetName(to)}.` : 'Press Assign under a control in Perform or Shape, then move a knob on your device.'}</p>
+    <p role="status">{to ? `Now move something on your device. It will move: ${targetName(to)}.` : 'Press Assign under a control, then move a knob on your device.'}</p>
     <div className="row"><button type="button" className="primary" onClick={(e) => { assign(false); landOn(e, '#main') }}>Done</button></div>
   </section>
 }

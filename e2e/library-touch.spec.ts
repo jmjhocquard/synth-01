@@ -4,7 +4,12 @@ import { expect, menu, openFlat, test } from './app.ts'
 
 /** Run by the phone projects, which look for "touch" in the name of a file. */
 const box = (page: Page) => page.getByRole('dialog')
-const to = (page: Page, name: string) => box(page).getByRole('navigation', { name: 'Library' }).getByRole('button', { name, exact: true }).tap()
+// Upright, the open place is a cap: its places come down from it, so a press opens them first.
+const to = async (page: Page, name: string) => {
+  const cap = box(page).getByRole('button', { name: /^Place: / })
+  if ((await cap.count()) && (await cap.getAttribute('aria-expanded')) !== 'true') await cap.tap()
+  await box(page).getByRole('navigation', { name: 'Library' }).getByRole('button', { name, exact: true }).tap()
+}
 
 test('every place of the library fits a phone, with targets a finger can hit', async ({ page }) => {
   test.setTimeout(120000)
@@ -20,8 +25,7 @@ test('every place of the library fits a phone, with targets a finger can hit', a
       for (const e of d.querySelectorAll<HTMLElement>('button, select, input:not([type=file], [type=checkbox])')) {
         const r = e.getBoundingClientRect()
         if (!r.width || e.closest('.families, .sr, details:not([open])')) continue
-        // The places are one row to push, so that the last ones begin beyond the edge.
-        if (r.right > W + 1 && !e.closest('.lib > .places')) out.push(`${e.textContent?.slice(0, 30)} ends at ${Math.round(r.right)}`)
+        if (r.right > W + 1) out.push(`${e.textContent?.slice(0, 30)} ends at ${Math.round(r.right)}`)
         if (r.height < 43.5 || r.width < 37.5) out.push(`${e.getAttribute('aria-label') ?? e.textContent?.slice(0, 30)} is ${Math.round(r.width)} by ${Math.round(r.height)}`)
       }
       for (const e of d.querySelectorAll<HTMLElement>('*')) if (e.childElementCount === 0 && e.textContent?.trim() && !e.closest('svg') && Number.parseFloat(getComputedStyle(e).fontSize) < 13) out.push(`small text: ${e.textContent.slice(0, 30)}`)

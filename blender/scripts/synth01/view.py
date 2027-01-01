@@ -35,10 +35,6 @@ CAMS = {
     # the stills of the presentation site
     'cam:site/hero': _cam(-27, 40, 2.0, (-.030, .060, .085), 68, 18),
     'cam:site/wired': _cam(-20, 26, .62, (-.090, .238, .066), 60, 9),
-    'cam:site/source': _cam(-20, 48, .86, (-.080, .094, .045), 68, 12),
-    'cam:site/tone': _cam(-28, 40, .46, (-.212, .034, .046), 68, 11),
-    'cam:site/motion': _cam(24, 42, .66, (.180, .034, .044), 68, 12),
-    'cam:site/effects': _cam(-10, 46, 1.14, (-.004, .152, .056), 64, 14),
     'cam:site/hands': _cam(-14, 32, .78, (-.060, -.056, .034), 62, 11),
     'cam:site/inside': _cam(-27, 30, 2.8, (-.020, .0, .25), 68, 28),
     'cam:site/back': _cam(158, 12, 1.62, (.004, .240, .070), 64, 18),
@@ -67,6 +63,34 @@ def project(cam, w, width=1920):
     return width / 2 + x * k, width * .3125 - y * k
 
 
+def _fit(ids, az, el, lens, fstop, fill=.92, aspect=1.6):
+    """A camera that shows these modules of the panel as large as they go, wherever the plan has put them."""
+    m = [q for q in MODULES if q['id'] in ids]
+    box = [(x, y) for x in (min(q['x'] for q in m), max(q['x'] + q['w'] for q in m)) for y in (m[0]['y'], m[0]['y'] + m[0]['h'])]
+    pts = [[c * .001 for c in TO['panel']((x, y, z))] for x, y in box for z in (0, 9)]
+    d = orbit(az, el, 1, (0, 0, 0))
+    a = radians(az)
+    r = (cos(a), sin(a), 0)
+    u = (d[1] * r[2] - d[2] * r[1], d[2] * r[0] - d[0] * r[2], d[0] * r[1] - d[1] * r[0])
+    dot = lambda p, q: sum(i * j for i, j in zip(p, q))
+    tx = SENSOR / 2 / lens * fill
+    t = [sum(p[k] for p in pts) / len(pts) for k in range(3)]
+    for _ in range(8):
+        q = [(dot(v, d), dot(v, r), dot(v, u)) for v in ([p[k] - t[k] for k in range(3)] for p in pts)]
+        far = max(max(f + abs(x) / tx, f + abs(y) * aspect / tx) for f, x, y in q)
+        xs, ys = [x / (far - f) for f, x, y in q], [y / (far - f) for f, x, y in q]
+        t = [t[k] + far * ((min(xs) + max(xs)) / 2 * r[k] + (min(ys) + max(ys)) / 2 * u[k]) for k in range(3)]
+    return _cam(az, el, far, tuple(t), lens, fstop)
+
+
+CAMS.update({
+    'cam:site/source': _fit({'oscA', 'oscB'}, -16, 50, 68, 12),
+    'cam:site/motion': _fit({'lfo1', 'lfo2', 'util', 'arp'}, 14, 48, 68, 12),
+    'cam:site/tone': _fit({'env2', 'vca', 'filter'}, -20, 46, 68, 12),
+    'cam:site/effects': _fit({'drive', 'phaser', 'chorus', 'delay', 'reverb', 'master'}, -10, 48, 64, 14),
+})
+
+
 def occluders():
     """(frame, 'c', x, y, r, z1, id) or (frame, 'b', x0, y0, x1, y1, z1, id), standing on z = 0."""
     out = []
@@ -75,12 +99,12 @@ def occluders():
     box = lambda fr, x, y, wh, h, i: out.append((fr, 'b', x - wh[0] / 2, y - wh[1] / 2, x + wh[0] / 2, y + wh[1] / 2, h, i))
     for p in PARAMS:
         x, y, k, i = p['x'], p['y'], p['kind'], p['id']
-        if k == 'knob':
+        if i in LARGE:
+            knob('panel', x, y, i, KNOBL_R, KNOBL_GRIP_R, KNOBL_H, 1.1)
+        elif k == 'knob':
             knob('panel', x, y, i)
         elif k == 'selector':                # the bar hides a mark only while it points at it
             knob('panel', x, y, i, KNOB_R, 2.1, SELECTOR_H, SELECTOR_BASE)
-        elif k == 'knobL':
-            knob('panel', x, y, i, KNOBL_R, KNOBL_GRIP_R, KNOBL_H, 1.1)
         elif k == 'fader':
             w, l, h = FADER_CAP
             box('panel', x, y, (w, l + 2 * FADER_TRAVEL), h, i)
@@ -88,7 +112,7 @@ def occluders():
             box('panel', x, y, (SWITCH_CAP[0] + 2 * SWITCH_TRAVEL, SWITCH_CAP[1]), SWITCH_H, i)
     out += [('panel', 'c', j['x'], j['y'], JACK_NUT_R, 2.0, 'jack:' + j['id']) for j in PORTS]
     for b in DECK['buttons']:
-        box('deck', b['x'], b['y'], key_size(b), DECK_BTN_H, b['id'])
+        box('deck', b['x'], b['y'], key_size(b), key_h(b), b['id'])
     for k in DECK['knobs']:
         knob('deck', k['x'], k['y'], k['id'])
     for i in range(DECK['steps']['count']):
@@ -100,7 +124,7 @@ def occluders():
         if k['black']:
             out.append(('deck', 'b', k['x'] - q['blackW'] / 2, KEY_REAR_Y - q['blackL'], k['x'] + q['blackW'] / 2, KEY_REAR_Y, KEY_TOP + BLACK_RISE, f"key{k['midi']}"))
         else:
-            out.append(('deck', 'b', k['x'] - q['whiteW'] / 2, q['y'], k['x'] + q['whiteW'] / 2, KEY_REAR_Y, KEY_TOP, f"key{k['midi']}"))
+            out.append(('deck', 'b', k['x'] - q['whiteW'] / 2, q['y'], k['x'] + q['whiteW'] / 2, q['y'] + q['whiteL'], KEY_TOP, f"key{k['midi']}"))
     return out
 
 

@@ -1,7 +1,7 @@
-import { expect, type Page } from '@playwright/test'
-import { test } from './app.ts'
+import type { Page } from '@playwright/test'
+import { expect, lead, test, view } from './app.ts'
 
-const open = async (page: Page) => { await page.goto('#demo'); await expect(page.locator('.screen').first()).toBeVisible() }
+const open = async (page: Page) => { await page.goto('#demo'); await expect(page.locator('.play-place')).toBeVisible() }
 const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).first().click()
 
 /** What moves, and for how long, in the frame after `act`. Movements are held, so that a slow machine sees the same as a fast one. */
@@ -58,7 +58,7 @@ const fades = (page: Page) => page.evaluate(() => CSS.supports('overlay', 'auto'
 
 test('a small panel grows out of its key, and turns round where it is when it is opened again', async ({ page }) => {
   await open(page)
-  await click(page, 'Shape')
+  await view(page, 'Tone')
   const key = page.getByRole('button', { name: 'Vary' }).first(), pop = page.locator('.pop:popover-open')
   await key.click()
   await expect(pop).toBeVisible()
@@ -87,12 +87,11 @@ test('a small panel grows out of its key, and turns round where it is when it is
 })
 
 test('a message that is dismissed fades where it stood', async ({ page }) => {
-  await page.addInitScript(() => { Object.assign(navigator, { requestMIDIAccess: async () => ({ inputs: new Map([['k', { id: 'k', name: 'Test keys', manufacturer: '', state: 'connected', onmidimessage: null }]]), outputs: new Map(), onstatechange: null }) }) })
   await open(page)
   await watchLeaving(page)
-  await click(page, 'Menu')
-  await page.locator('.menu').getByRole('button', { name: 'MIDI' }).click()
-  await click(page, 'Connect MIDI')
+  // MIDI speaks in its own window since 2.5.0. A sound that is kept still says so for a moment.
+  await click(page, 'Save sound')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save sound' }).click()
   const message = page.locator('.notices [data-notice]').first()
   await expect(message).toBeVisible()
   await message.getByRole('button', { name: 'Dismiss' }).click()
@@ -119,14 +118,14 @@ test('the drawer keeps its columns while it goes, and another view is there at o
   })
   expect(places.during).toEqual(places.before)
   }
-  await click(page, 'Shape')
-  expect(await page.locator('.shape').evaluate((e) => getComputedStyle(e).opacity)).toBe('1')
-  expect(await moves(page, '.panel *:not(button):not(input)')).toEqual([])
+  await view(page, 'Tone')
+  expect(await page.locator('.stage-work').evaluate((e) => getComputedStyle(e).opacity)).toBe('1')
+  expect(await moves(page, '#main *:not(button):not(input)')).toEqual([])
 })
 
 test('the key of a module\'s wiring is named by the module, not by its sign', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page)
-  await click(page, 'Shape')
+  await lead(page, 'Filter')
   await expect(page.getByRole('button', { name: 'Wiring of Filter', exact: true })).toBeVisible()
 })

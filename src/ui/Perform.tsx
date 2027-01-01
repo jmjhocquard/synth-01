@@ -1,60 +1,82 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
-import { LETTERS } from '../dsp/score.ts'
-import { OCTAVES, shiftOctave, typedBase } from '../input/keyboard.ts'
-import { CHORDS, type ChordId, SCALES, VOICINGS, type VoicingId, noteName } from '../music/theory.ts'
+import { SCALES, noteName } from '../music/theory.ts'
 import { moduleById, mustParam } from '../spec/instrument.ts'
 import { formatValue } from '../spec/values.ts'
-import { bend, rememberChord, setHold, wheel } from '../state/engine.ts'
-import { edit, endGesture, loadPatch, part, say, setParam, setState, state, useStore } from '../state/store.ts'
-import { Glyph } from './Glyph.tsx'
+import { bend, wheel } from '../state/engine.ts'
+import { edit, endGesture, loadPatch, part, say, setParam, useStore } from '../state/store.ts'
 import { classic } from './graphs.ts'
-import { Keys, Pads, useShown } from './Keys.tsx'
-import { chooseSound } from './Instruments.tsx'
-import { LiveChoice } from './Live.tsx'
 import { compare, everything, favour, step, useOrigin, useOwn } from './library.ts'
 import { Field, Pop, Slide } from './parts.tsx'
-import { drawSpectrum, drawWave } from './scope.ts'
+import { SPAN, drawSpectrum, drawWave } from './scope.ts'
 import { SoundInfo } from './SoundInfo.tsx'
-import { Slot, Transport } from './Transport.tsx'
-import { bendText, home, StandingWheels, useWheels } from './Wheels.tsx'
-import { landOn, openDialog, setUi, useCoarse, useLow, useNarrow, useShort, useTablet, useUi } from './ui.ts'
-import { ArrowsOutSimple, CaretDown, CaretLeft, CaretRight, Cube, FloppyDisk, Info, Keyboard, Star } from './signs.tsx'
+import { bendText, home, useWheels } from './Wheels.tsx'
+import { landOn, openDialog, useNarrow, useUi } from './ui.ts'
+import { CaretLeft, CaretRight, FloppyDisk, Info, Star } from './signs.tsx'
 
-/** What is heard, as a wave and as a spectrum. While nothing sounds it shows the shape oscillator A is set to. */
-function Scope() {
+/** Where the pitches stand on the spectrum, 30 Hz to 18 kHz. */
+const PITCH = ([[100, '100'], [1000, '1 kHz'], [10000, '10 kHz']] as const).map(([hz, t]) => [Math.log(hz / 30) / Math.log(600), t] as const)
+/**
+ * What is heard, as a wave and as a spectrum, each on its own part of the glass so that both stay clear. While nothing sounds it shows the shape
+ * oscillator A is set to, and says so. What does not move (print, lines, lamps that are dark) is drawn once and laid under.
+ */
+export function Scope() {
   const cv = useRef<HTMLCanvasElement>(null), hint = 'Waveform and spectrum of what is heard'
   useEffect(() => {
-    const c = cv.current!, g = c.getContext('2d')!
-    let last = 0
+    const c = cv.current!, g = c.getContext('2d')!, under = document.createElement('canvas'), u = under.getContext('2d')!
+    let last = 0, was: string | null = null, trace = '', quiet = '', r = 1, wave = { x: 0, y: 0, w: 0, h: 0 }, bars = { x: 0, y: 0, w: 0, h: 0 }, pitch = 1e5
+    const BARS = 40
+    /** The ground for one state of the display. */
+    const ground = (name: string, range: string) => {
+      const w = c.width, h = c.height, pad = 8 * r, line = (x: number, y: number, ww: number, hh: number, c: string) => { u.fillStyle = c; u.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(ww)), Math.max(1, Math.round(hh))) }
+      under.width = w; under.height = h
+      // A small glass carries the picture alone: words and figures would stand on each other.
+      const words = w >= 230 * r, head = words && h >= 90 * r ? 20 * r : 0, foot = words && h >= 64 * r ? 15 * r : 0, high = h - head - foot, tall = high > 84 * r && w < high * 4.5
+      wave = tall ? { x: 0, y: head, w, h: high * 0.62 } : { x: 0, y: head, w: w * 0.6, h: high }
+      bars = tall ? { x: pad, y: head + high * 0.68, w: w - 2 * pad, h: high * 0.32 } : { x: w * 0.6 + pad, y: head + 3 * r, w: w * 0.4 - 2 * pad, h: high - 3 * r }
+      // Lines of the wave: its middle, and quarters of the time.
+      for (let i = 1; i < 4; i++) line((wave.w * i) / 4, wave.y, r, wave.h, '#1f2324')
+      line(0, wave.y + wave.h / 2, wave.w, r, '#474c4e')
+      if (!tall) line(wave.w, head, r, high, '#2a2e2f')
+      for (let i = 0; i < BARS; i++) line(bars.x + (i * bars.w) / BARS, bars.y, bars.w / BARS - Math.max(1, bars.w / BARS / 4), bars.h, '#1d2021')
+      const print = `${11.5 * r}px Engraved, sans-serif`, figures = `480 ${11.5 * r}px 'Synth01 Text', sans-serif`
+      // The dark gaps that part a bar into lamps.
+      pitch = Math.max(3, Math.round(4 * r))
+      for (let y = bars.y + bars.h - pitch; y > bars.y; y -= pitch) line(bars.x, y, bars.w, r, '#0b0c0d')
+      u.textBaseline = 'middle'
+      if (head || foot) { u.font = print; u.fillStyle = '#eceeea'; u.fillText(name.toUpperCase(), pad, head ? head / 2 + r : h - foot / 2 - r) }
+      u.font = figures
+      if (head) { u.fillStyle = quiet; u.textAlign = 'right'; u.fillText(range, w - pad, head / 2 + r) }
+      if (foot) { u.fillStyle = quiet; u.textAlign = 'center'; if (bars.w > 130 * r) for (const [k, t] of PITCH) { const x = bars.x + k * bars.w; line(x, bars.y + bars.h, r, 3 * r, quiet); u.fillText(t, x, h - foot / 2 + 2 * r) } }
+      if (foot && !head) { u.fillStyle = quiet; u.textAlign = 'right'; u.fillText(range, wave.w - pad, h - foot / 2 - r) }
+      u.textAlign = 'left'
+    }
     const draw = (now = performance.now()) => {
       if (now - last < 30) return
       last = now
-      const css = getComputedStyle(c), trace = css.getPropertyValue('--yellow-0').trim(), dim = css.getPropertyValue('--ink-2').trim(), w = c.width, h = c.height, r = Math.min(2, devicePixelRatio || 1)
-      g.clearRect(0, 0, w, h)
-      const live = host.state === 'running' && host.peak() > 1e-4
-      if (live) {
-        g.globalAlpha = 0.5
-        drawSpectrum(g, 0, 0, w, h, host.scope, dim, 40)
-        g.globalAlpha = 1
-        drawWave(g, 0, 0, w, h, host.scope, trace, 2 * r)
-      } else {
-        const v = part().params
-        // Without oscillator A in the mix its shape would say nothing about the sound.
-        if (!(v['mixer.a'] > 0)) return
-        const path = new Path2D(classic(v['oscA.wave'], v['oscA.width']))
+      const live = host.state === 'running' && host.peak() > 1e-4, v = part().params, shape = !live && v['mixer.a'] > 0, state = live ? 'Heard' : shape ? 'Oscillator A' : 'Silent'
+      if (state !== was) { was = state; ground(state, live ? `${Math.round((SPAN / host.rate) * 1000)} ms` : shape ? '2 turns' : '') }
+      // The ground replaces the picture before it: no clearing, and nothing to blend.
+      g.globalCompositeOperation = 'copy'; g.drawImage(under, 0, 0); g.globalCompositeOperation = 'source-over'
+      if (live) { drawSpectrum(g, bars.x, bars.y, bars.w, bars.h, host.scope, quiet, BARS) }
+      // The lines go over the bars, so that they stand as rows of lamps.
+      if (live) { g.fillStyle = '#0b0c0d'; for (let y = bars.y + bars.h - pitch; y > bars.y; y -= pitch) g.fillRect(bars.x, y, bars.w, r) }
+      if (live) drawWave(g, wave.x, wave.y + r, wave.w, wave.h - 2 * r, host.scope, trace, 2 * r)
+      // Without oscillator A in the mix its shape would say nothing about the sound.
+      else if (shape) {
         const m = new Path2D()
-        m.addPath(path, new DOMMatrix([w / 100, 0, 0, h / 40, 0, 0]))
-        g.lineWidth = 1.5 * r
-        g.strokeStyle = trace
-        g.stroke(m)
+        m.addPath(new Path2D(classic(v['oscA.wave'], v['oscA.width'])), new DOMMatrix([wave.w / 100, 0, 0, wave.h / 40, wave.x, wave.y]))
+        g.lineWidth = 2 * r; g.lineJoin = 'round'; g.strokeStyle = trace; g.stroke(m)
       }
     }
-    const size = () => { const r = Math.min(2, devicePixelRatio || 1); c.width = Math.max(1, c.clientWidth * r); c.height = Math.max(1, c.clientHeight * r); last = 0; draw() }
+    const again = () => { last = 0; was = null; draw() }
+    const size = () => { const css = getComputedStyle(c); trace = css.getPropertyValue('--yellow-0').trim(); quiet = css.getPropertyValue('--ink-2').trim(); r = Math.min(2, devicePixelRatio || 1); c.width = Math.max(1, c.clientWidth * r); c.height = Math.max(1, c.clientHeight * r); again() }
     const w = new ResizeObserver(size)
     w.observe(c)
+    let here = true
+    void Promise.all([document.fonts.load('12px Engraved'), document.fonts.load("480 12px 'Synth01 Text'")]).then(() => { if (here) again() }, () => {})
     const offs = [host.onTele(() => draw()), host.watch(() => { last = 0; draw() }), useStore.subscribe((s) => s.project.parts[s.focus].params, () => draw())]
-    return () => { w.disconnect(); for (const f of offs) f() }
+    return () => { here = false; w.disconnect(); for (const f of offs) f() }
   }, [])
   // The canvas lies on top of a box of its own: its pixels must never decide how large the display is.
   return <div className="scope"><canvas ref={cv} role="img" aria-label={hint} title="What is heard. In silence, the shape of oscillator A" /></div>
@@ -76,35 +98,41 @@ function useMoved() {
   }, [])
   return id
 }
-/** The black display: which sound, what is heard, and the control being moved. */
-export function Screen() {
-  const name = useStore((s) => s.project.parts[s.focus].name), focus = useStore((s) => s.focus), moved = useMoved(), narrow = useNarrow(), { entry, changed } = useOrigin(), comparing = useStore((s) => s.compare?.part === focus)
-  const value = useStore((s) => (moved ? s.project.parts[s.focus].params[moved] : 0)), rows = useOwn((s) => s.rows), fav = useUi((u) => !!entry && u.favourites.includes(entry.id))
-  const list = useMemo(() => [...rows, ...everything().filter((e) => !e.own)], [rows]), p = moved ? mustParam(moved) : null
-  const keep = <>
-    {entry && <button type="button" className="icon star" aria-pressed={fav} aria-label={`${entry.name}, favourite`} title={fav ? 'A favourite' : 'Make it a favourite'} onClick={() => favour(entry.id)}><Star size={20} weight={fav ? 'fill' : 'regular'} /></button>}
-    {entry && <Pop label={`About ${entry.name}`} icon={<Info size={20} />} wide><SoundInfo e={entry} /></Pop>}
-    <button type="button" className={changed ? 'icon unsaved' : 'icon'} aria-label="Save sound" title={changed ? 'Save your changes as a sound' : 'Save sound'} onClick={() => openDialog('save')}><FloppyDisk size={20} /></button>
-  </>
-  return <section className="screen" aria-label={`Instrument ${LETTERS[focus]}, sound`}>
-    <div className="screen-top">
-      <button type="button" className="icon" aria-label="Previous sound" title="Previous sound" onClick={() => step(-1, list)}><CaretLeft size={20} /></button>
-      <button type="button" className="screen-name" title="Choose a sound" onClick={chooseSound}><Glyph name={entry?.category ?? 'sampler'} size={24} /><span><span className="sr">Choose a sound. Now: </span><b key={name}>{name}</b><small>{comparing ? 'As it was' : changed ? 'Changed' : !entry || entry.category === 'Yours' ? 'Your own' : entry.category}</small></span>{narrow && <CaretDown size={16} aria-hidden="true" />}</button>
-      <button type="button" className="icon" aria-label="Next sound" title="Next sound" onClick={() => step(1, list)}><CaretRight size={20} /></button>
-      {!narrow && keep}
-    </div>
-    <Scope />
-    {p && <p className="screen-value" aria-hidden="true"><span>{moduleById.get(p.module)!.name}, {p.name}</span><b>{formatValue(p, value, /^(delay\.time|lfo[12]\.rate)$/.test(p.id) && state().project.parts[focus].params[`${p.module}.sync`] > 0.5)}</b></p>}
-    {/* Lies over the wave: it comes and goes while a knob is turned, and nothing may move under the hand. */}
-    {entry && (comparing || changed) && <div className="screen-undo">
-      <button type="button" aria-pressed={comparing} title="Plays the sound as it was. The controls keep your changes; press again to hear them." onClick={compare}>{comparing ? 'Back to mine' : 'Compare'}</button>
-      <button type="button" onClick={(e) => { loadPatch(entry); say(`${entry.name} as it was`); landOn(e, '.screen-name') }}>Undo changes</button>
-    </div>}
-    {narrow && <div className="screen-foot">{keep}
-      <button type="button" onClick={() => setUi({ look: true })}><Cube size={20} /> <span className="word">3D</span></button>
-      <LiveChoice /></div>}
-  </section>
+/** The sound of the chosen instrument: where it comes from, and the ways to the one before and after it. */
+export function useSound() {
+  const name = useStore((s) => s.project.parts[s.focus].name), focus = useStore((s) => s.focus), { entry, changed } = useOrigin(), comparing = useStore((s) => s.compare?.part === focus), rows = useOwn((s) => s.rows)
+  const list = useMemo(() => [...rows, ...everything().filter((e) => !e.own)], [rows])
+  return { name, focus, entry, changed, comparing, list, state: comparing ? 'As it was' : changed ? 'Changed' : !entry || entry.category === 'Yours' ? 'Your own' : entry.card?.kind ? entry.card.kind[0].toUpperCase() + entry.card.kind.slice(1) : entry.category }
 }
+type Sound = ReturnType<typeof useSound>
+export const Before = ({ list }: Sound) => <button type="button" className="icon" aria-label="Previous sound" title="Previous sound" onClick={() => step(-1, list)}><CaretLeft size={20} /></button>
+export const After = ({ list }: Sound) => <button type="button" className="icon" aria-label="Next sound" title="Next sound" onClick={() => step(1, list)}><CaretRight size={20} /></button>
+/** Favourite, about it, save it. On a narrow screen what is needed now and then stands on top of what is known about the sound. */
+export function Keep({ whole, ...s }: Sound & { /** In a window of its own, where there is no room for signs in the head: everything at once, with words. */ whole?: boolean }) {
+  const { entry, changed, comparing } = s, fav = useUi((u) => !!entry && u.favourites.includes(entry.id)), narrow = useNarrow()
+  const star = entry && <button type="button" className={narrow ? 'star' : 'icon star'} aria-pressed={fav} aria-label={`${entry.name}, favourite`} title={fav ? 'A favourite' : 'Make it a favourite'} onClick={() => favour(entry.id)}><Star size={20} weight={fav ? 'fill' : 'regular'} />{narrow && 'Favourite'}</button>
+  const save = (words?: string) => <button type="button" className={`${words ? '' : 'icon'}${changed ? ' unsaved' : ''}`} aria-label="Save sound" title={changed ? 'Save your changes as a sound' : 'Save sound'} onClick={() => openDialog('save')}><FloppyDisk size={20} />{words}</button>
+  if (whole) return <><div className="about-keys">{star}{save('Save sound')}{(comparing || changed) && <Undoing {...s} />}</div>{entry && <SoundInfo e={entry} />}</>
+  return <>
+    {!narrow && star}
+    {entry && <Pop label={`About ${entry.name}`} icon={<Info size={20} />} wide>{narrow && <div className="about-keys">{star}{(comparing || changed) && <Undoing {...s} />}</div>}<SoundInfo e={entry} /></Pop>}
+    {save()}
+  </>
+}
+/** What was changed, against what it was. */
+export function Undoing({ entry, comparing }: Sound) {
+  return entry && <>
+    <button type="button" className="word-key" aria-pressed={comparing} title="Plays the sound as it was. The controls keep your changes; press again to hear them." onClick={compare}>{comparing ? 'Back to mine' : 'Compare'}</button>
+    <button type="button" className="word-key" onClick={(e) => { loadPatch(entry); say(`${entry.name} as it was`); landOn(e, '.sound-name') }}>Undo changes</button>
+  </>
+}
+/** Name and value of the control being moved, large on the glass: by a hand, by MIDI or on the instrument in 3D. */
+export function Moved() {
+  const moved = useMoved(), p = moved ? mustParam(moved) : null, value = useStore((x) => (moved ? x.project.parts[x.focus].params[moved] : 0)), sync = useStore((x) => !!p && x.project.parts[x.focus].params[`${p.module}.sync`] > 0.5)
+  return p && <p className="screen-value" aria-hidden="true"><span>{moduleById.get(p.module)!.name}, {p.name}</span><b>{formatValue(p, value, /^(delay\.time|lfo[12]\.rate)$/.test(p.id) && sync)}</b></p>
+}
+/** The glass alone, where the name of the sound stands beside it. */
+export const Glass = () => <div className="heard glass"><Scope /><Moved /></div>
 /** The same two wheels lying down, where there is no room beside the keys. */
 export function Wheels() {
   const w = useWheels()
@@ -122,55 +150,7 @@ export function KeyAndScale() {
   </>
 }
 /** The arpeggiator of this part. It is lit whenever held notes will be taken apart, wherever it was turned on. */
-function Arp() {
+export function Arp() {
   const p = useStore((s) => s.project.parts[s.focus].params), on = p['arp.on'] > 0.5, order = mustParam('arp.mode').options![p['arp.mode']]
-  return <button type="button" aria-pressed={on} title={on ? `Arpeggiator: ${order}, ${formatValue(mustParam('arp.rate'), p['arp.rate'])}. Its settings are in Shape, under Motion` : 'Arpeggiator: plays held notes one after another, in time'} onClick={() => { endGesture(); setParam('arp.on', on ? 0 : 1); endGesture() }}>Arp</button>
-}
-/** Everything the hands need: wheels, what a key plays, and the keys or pads themselves. */
-export function Deck({ keys }: { keys: boolean }) {
-  const octave = useStore((s) => s.octave), chord = useStore((s) => s.chord), voicing = useStore((s) => s.voicing), own = useStore((s) => s.own), lock = useStore((s) => s.lock), surface = useUi((u) => u.surface), hold = useStore((s) => s.hold), flat = useUi((u) => u.flat || u.stage === 'failed'), arp = useStore((s) => s.project.parts[s.focus].params['arp.on'] > 0.5), phoneLike = useNarrow(), narrow = useTablet() || phoneLike, low = useLow(), perform = useStore((s) => s.mode === 'perform'), shown = useShown(), coarse = useCoarse(), typing = useUi((u) => u.typing), [more, setMore] = useState(false)
-  // A tablet on its side has the bar of a phone, so that keys as wide as a finger fit below the instrument.
-  const from = Math.max(0, Math.min(108, 48 + octave * 12)), short = useShort(), aside = useRef<HTMLDivElement>(null)
-  const standing = keys && !phoneLike
-  // What More shows opens upwards over the display, and goes no higher than the view does.
-  useLayoutEffect(() => {
-    const el = aside.current
-    if (!el) return
-    const cap = () => { el.style.maxHeight = `${Math.max(96, el.parentElement!.getBoundingClientRect().top - Math.max(0, document.getElementById('main')!.getBoundingClientRect().top))}px` }
-    cap()
-    addEventListener('resize', cap)
-    return () => removeEventListener('resize', cap)
-  })
-  const surfaces = surface === 'pads' ? <Pads from={from} /> : <Keys />, shift = (by: number) => <button type="button" aria-label={by < 0 ? 'Octave down' : 'Octave up'} title={by < 0 ? 'Octave down' : 'Octave up'} disabled={by < 0 ? octave <= OCTAVES.min : octave >= OCTAVES.max} onClick={() => shiftOctave(by)}>{by < 0 ? '−' : '+'}</button>
-  // Beside the controls of Shape and Patch a phone has room for the keys and their octave alone. The rest is chosen in Perform.
-  if (phoneLike && !perform) return <section className="deck" aria-label="Playing">{keys && <div className="ends">{shift(-1)}{surfaces}{shift(1)}</div>}</section>
-  const help = <>
-    <Field label="Chord">{(id) => <select id={id} value={chord} onChange={(e) => setState({ chord: e.target.value as ChordId })}>{Object.entries(CHORDS).map(([k, c]) => <option key={k} value={k}>{c.name}</option>)}{own && <option value="own">Remembered</option>}</select>}</Field>
-    <Pop label="More about the chord">
-      <Field label="Voicing">{(id) => <select id={id} disabled={chord === 'off'} value={voicing} onChange={(e) => setState({ voicing: e.target.value as VoicingId })}>{Object.entries(VOICINGS).map(([k, name]) => <option key={k} value={k}>{name}</option>)}</select>}</Field>
-      <button type="button" onClick={() => rememberChord()}>Remember the chord I hold</button>
-      <p className="help">{chord === 'off' ? 'Choose a chord first to lay out its notes. ' : ''}To teach every key a chord of your own, press Hold, play it, and press Remember.</p>
-    </Pop>
-    <KeyAndScale />
-    <button type="button" aria-pressed={lock} title="Moves every note to the nearest one in the key" onClick={() => setState({ lock: !lock })}>Stay in key</button>
-    {narrow && <Arp />}
-  </>
-  return <section className={narrow && !phoneLike ? 'deck compact' : 'deck'} aria-label="Playing">
-    <div className="deck-bar">
-      <div className="deck-hands">
-        <div className="oct" role="group" aria-label="Octave" title={keys || flat ? 'Moves the letter keys and the keys on the screen' : 'Moves the letter keys'}><button type="button" className="icon" aria-label="Octave down" disabled={octave <= OCTAVES.min} onClick={() => shiftOctave(-1)}>−</button><button type="button" className="range" title="All keys, on the whole screen" onClick={() => setUi({ allKeys: true })}><span className="sr">All keys. Now </span>{!keys ? `${noteName(typedBase(octave))}–${noteName(Math.min(127, typedBase(octave) + 16))}` : surface === 'pads' ? noteName(from) : `${noteName(shown.from)}–${noteName(shown.from + shown.count - 1)}`}<ArrowsOutSimple size={14} /></button><button type="button" className="icon" aria-label="Octave up" disabled={octave >= OCTAVES.max} onClick={() => shiftOctave(1)}>+</button></div>
-        {!coarse && !phoneLike && <button type="button" className="icon" aria-pressed={typing} aria-label="Play with the letter keys" title="Play with the letters of the computer keyboard" onClick={() => setUi({ typing: !typing })}><Keyboard size={20} /></button>}
-        {keys && !narrow && <div className="seg" role="group" aria-label="Play with"><button type="button" aria-pressed={surface === 'keys'} onClick={() => setUi({ surface: 'keys' })}>Keys</button><button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: 'pads' })}>Pads</button></div>}
-        {narrow && <button type="button" aria-expanded={more} aria-pressed={chord !== 'off' || lock || arp} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button>}
-        <button type="button" aria-pressed={hold} title="Notes stay down until the next press" onClick={() => setHold(!hold)}>Hold</button>
-        {!narrow && <Arp />}
-        {keys && narrow && <button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: surface === 'pads' ? 'keys' : 'pads' })}>Pads</button>}
-      </div>
-      {!narrow && <div className="deck-notes">{help}</div>}
-      {!narrow && !standing && <Wheels />}
-      {low && perform && <Slot />}
-    </div>
-    {narrow && more && <div className="deck-help" ref={aside}>{short && <Transport />}<button type="button" onClick={() => { setMore(false); setUi({ allKeys: true }) }}>All keys</button>{help}{!standing && <Wheels />}</div>}
-    {keys && (standing ? <div className="played"><StandingWheels />{surfaces}</div> : surfaces)}
-  </section>
+  return <button type="button" aria-pressed={on} title={on ? `Arpeggiator: ${order}, ${formatValue(mustParam('arp.rate'), p['arp.rate'])}. Its settings are in MOTION` : 'Arpeggiator: plays held notes one after another, in time'} onClick={() => { endGesture(); setParam('arp.on', on ? 0 : 1); endGesture() }}>Arp</button>
 }

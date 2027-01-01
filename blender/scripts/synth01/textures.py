@@ -10,7 +10,7 @@ SW = dict(chip=(.055, .055, .06), tin=(.60, .60, .58), pot=(.16, .19, .21), jack
           ceramic=(.55, .47, .36), copper=(.40, .22, .13), connector=(.80, .77, .68), ribbon=(.50, .50, .48), carbon=(.08, .08, .085),
           white=(.80, .78, .72), orange=(.78, .30, .08), black=(.045, .047, .05), gold=(.75, .58, .30), green=(.20, .30, .22))
 _rgb = lambda h: tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
-SW |= dict(audio=_rgb(F['Yellow']), cv=_rgb(F['BlueLight']), pitch=_rgb(F['GreenLight']), gate=_rgb(F['InkLight']))      # collars and the line of the sound
+SW |= dict(audio=_rgb(F['Yellow']), cv=_rgb(S['signals']['blue'][1:]), pitch=_rgb(S['signals']['green'][1:]), gate=_rgb(F['InkLight']))      # collars and the line of the sound
 SW |= {k + '-': tuple(.45 * a + .55 * b for a, b in zip(SW[k], _rgb(F['Graphite']))) for k in ('audio', 'cv', 'pitch', 'gate')}      # wires printed on the bay: there, but behind everything else
 MASK = np.array((.125, .190, .180))        # dark solder mask, sRGB
 TRACE = np.array((.215, .310, .290))
@@ -117,31 +117,6 @@ def draw_pcb():
     rgba = np.ones((c.h, c.w, 4), np.float32)
     rgba[..., :3] = c.a
     return save(rgba, 'pcb', 84)
-
-
-PAINT_MM, PAINT_PX = 24.0, 256       # one tile of the paint grain
-
-
-def draw_paint(tiles):
-    """Tileable normal map of fine powder-coat grain: band-passed noise, built in the frequency domain so it wraps."""
-    n = PAINT_PX
-    f = np.hypot(*np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n)) / PAINT_MM         # cycles per mm
-    band = np.exp(-((np.log(np.maximum(f, 1e-6)) - np.log(2.6)) / .38) ** 2)
-    h = np.fft.ifft2(np.fft.fft2(np.random.default_rng(7).normal(size=(n, n))) * band).real
-    h /= h.std()
-    dx, dy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
-    # undersides all sit on one point of the chart, where the grain has no direction: keep that point flat
-    yy, xx = np.mgrid[0:n, 0:n] + .5
-    u, w = ((c * tiles % 1) * n for c in atlas.OPEN)
-    far = np.hypot((xx - u + n / 2) % n - n / 2, (yy - w + n / 2) % n - n / 2)
-    k = np.clip((far - 4) / 4, 0, 1) * .3
-    v = np.stack([-dx * k, -dy * k, np.ones_like(h)], -1)
-    v /= np.linalg.norm(v, axis=-1, keepdims=True)
-    rgba = np.ones((n, n, 4), np.float32)
-    rgba[..., :3] = v * .5 + .5
-    img = save(rgba, 'paint', 82)
-    img.colorspace_settings.name = 'Non-Color'
-    return img
 
 
 def save(rgba, name, quality):

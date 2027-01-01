@@ -29,8 +29,6 @@ const MEASURED: Record<string, string> = {
   'controls.css margin-top -2.5px': 'half a groove of a level, to stand on its line',
   'live.css margin -11px': 'half the point of the pad',
   'live.css padding 3px': 'the rim of the pad',
-  'library.css padding 69px': 'the two keys before the name of a sound, so that what opens stands under the name',
-  'shape.css padding-bottom 34px': 'as tall as the line that says where the signal goes, on the plate that has none',
 }
 it('space comes from the scale, in the studio and on the tour', () => {
   const files = [...globSync('src/ui/styles/*.css'), 'site/src/styles/site.css'], found = new Set<string>()
@@ -44,4 +42,10 @@ it('space comes from the scale, in the studio and on the tour', () => {
   expect(seen).toBeGreaterThan(500)
   expect([...found].filter((x) => !MEASURED[x])).toEqual([])
   expect(Object.keys(MEASURED).filter((x) => !found.has(x))).toEqual([])
+})
+/** WebKit lays a grid inside a grid out several times, and every further one multiplies that: eight deep, adding one element to the editor took seconds. What only stacks its parts there is a flex column. */
+it('the editor of recordings stacks in flex columns, not in grids of one column', () => {
+  const css = readFileSync('src/ui/styles/editor.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const found = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].filter(([, , body]) => /display:\s*grid/.test(body) && /grid-template-columns:\s*minmax\(0, 1fr\)\s*(?:;|$)/.test(body)).map(([, head]) => head.trim())
+  expect(found).toEqual([])
 })

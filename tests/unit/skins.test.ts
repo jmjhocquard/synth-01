@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 import { FINISH } from '../../src/three/skins.ts'
 import { FINISHES, type Finish, SIGNALS } from '../../src/spec/finish.ts'
 import { finishCss } from '../../scripts/write-tokens.ts'
+import { SPLIT } from '../../src/three/surface.ts'
 import { SKINS } from '../../src/ui/ui.ts'
 
 const rgb = (h: string) => (h.length === 4 ? [...h.slice(1)].map((c) => c + c) : h.slice(1).match(/../g)!).map((c) => Number.parseInt(c, 16))
@@ -18,9 +19,9 @@ const modelled = (() => {
 })()
 test.each(SKINS)('the instrument in $name can be read', ({ id }) => {
   const own = FINISH[id], c: Record<string, string> = { ...modelled, ...own }, lights = ['BlueLight', 'GreenLight']
-  // A name that no material has would change nothing and say nothing. The print on the case is told apart in the browser, and two colours are for the renders.
-  expect(Object.keys(own).filter((k) => !(k in modelled) && k !== 'InkShell' && !lights.includes(k))).toEqual([])
-  const pairs = [['InkShell', 'Shell'], ['Ink', 'Plate'], ['InkLight', 'Graphite'], ['InkLight', 'Dark']]
+  // A name that no material has would change nothing and say nothing. Some are told apart in the browser from one in the file, and two colours are for the renders.
+  expect(Object.keys(own).filter((k) => !(k in modelled) && !SPLIT.some(([name, from]) => name === k && from in modelled) && !lights.includes(k))).toEqual([])
+  const pairs = [['InkShell', 'Shell'], ['Ink', 'Plate'], ['InkLight', 'Graphite'], ['InkLight', 'Dark'], ['InkKey', 'KeyWhite']]
   expect(pairs.filter(([a, b]) => contrast(c[a], c[b]) < 4.5).map(([a, b]) => `${a} on ${b} ${contrast(c[a], c[b]).toFixed(2)}`)).toEqual([])
 })
 test('the style sheet has the colours of the specification', () => {
@@ -34,7 +35,7 @@ test.each(SKINS)('$name can be read', ({ id, head }) => {
   const text: [string, string, string][] = [
     ...(['plate', 'raised'] as const).flatMap((b): [string, string, string][] => [[`ink on ${b}`, f.ink, f[b]], [`quiet ink on ${b}`, f.ink2, f[b]]]),
     ['lettering on the shell', f.onShell, f.shell], ['graphite plate', f.onDark, f.graphite], ['graphite plate, quiet', quiet, f.graphite], ['key on graphite', f.onDark, face], ['chosen key', f.onDark, on],
-    ['glass', f.onDark, glass], ['glass, quiet', '#aeb4b0', glass], ['yellow key', night, SIGNALS.yellow], ['red key', '#ffffff', SIGNALS.red], ['error', f.dark ? SIGNALS.onDark.red : '#a91f0f', f.plate], ['error on graphite', SIGNALS.onDark.red, f.graphite],
+    ['glass', f.onDark, glass], ['glass, quiet', '#aeb4b0', glass], ['yellow key', night, SIGNALS.yellow], ['red key', '#ffffff', SIGNALS.red], ['error', f.dark ? SIGNALS.onDark.red : '#991b0c', f.plate], ['error on graphite', SIGNALS.onDark.red, f.graphite],
   ]
   expect(text.filter(([, a, b]) => contrast(a, b) < 4.5).map(([n, a, b]) => `${n} ${contrast(a, b).toFixed(2)}`)).toEqual([])
   // Marks that carry meaning, against what lies next to them.

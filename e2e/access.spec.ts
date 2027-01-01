@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, menu, openFlat, settled, test, view } from './app.ts'
+import { expect, lookInside, menu, notes, openFlat, ready3d, settled, tab, test, view } from './app.ts'
 
 const check = async (page: Page) => {
   // Something that is still fading in has not its real colours yet.
@@ -8,24 +8,26 @@ const check = async (page: Page) => {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()
   expect(r.violations.map((v) => `${v.id} ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
 }
-const VIEWS = ['Perform', 'Shape', 'Patch', 'Sequence', 'Studio']
+/** Every place, and the three forms of the notes: what Perform, Shape, Patch, Sequence and Studio showed before. */
+const VIEWS = ['Play', 'Roll', 'Rows', 'Automation', 'Source', 'Tone', 'Motion', 'Effects', 'Mix', 'Song', 'Cables', 'Studio'] as const
+const open = (page: Page, v: (typeof VIEWS)[number]) => (v === 'Roll' || v === 'Rows' || v === 'Automation' ? notes(page, v) : view(page, v))
 for (const v of VIEWS) {
   test(`${v} has no automatic accessibility violations`, async ({ page }) => {
     test.slow()
     await openFlat(page)
-    await view(page, v)
+    await open(page, v)
     await check(page)
   })
 }
 // One scan of a whole page in each test: on a busy machine one takes most of a minute, and they can run side by side.
-for (const skin of ['ivory', 'graphite', 'olive', 'cobalt']) for (const place of [...VIEWS, 'Settings', 'MIDI']) {
+for (const skin of ['ivory', 'graphite', 'olive', 'cobalt']) for (const place of [...VIEWS, 'Settings', 'MIDI'] as const) {
   test(`${place} in ${skin} has no automatic accessibility violations`, async ({ page }) => {
     test.slow()
     await page.addInitScript((id) => localStorage.setItem('skin', id), skin)
     await openFlat(page)
     await expect(page.locator('html')).toHaveAttribute('data-skin', skin)
-    if (VIEWS.includes(place)) await view(page, place)
-    else await menu(page, place)
+    if (place === 'Settings' || place === 'MIDI') await menu(page, place)
+    else await open(page, place)
     await check(page)
   })
 }
@@ -33,6 +35,7 @@ test('panels with bars, a menu, a floating panel and the list of panels have no 
   // Several whole analyses, one after the other.
   test.slow()
   await openFlat(page)
+  await view(page, 'Studio')
   await page.getByRole('button', { name: 'Panels', exact: true }).click()
   await page.getByLabel('Show a bar on every panel').check()
   await check(page)
@@ -44,8 +47,8 @@ test('panels with bars, a menu, a floating panel and the list of panels have no 
 })
 test('the opened instrument has no automatic accessibility violations', async ({ page }) => {
   await page.goto('./#demo')
-  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
-  await page.getByRole('button', { name: 'Look inside' }).click()
+  await ready3d(page)
+  await lookInside(page)
   await expect(page.getByRole('heading', { name: 'Inside the instrument' })).toBeVisible()
   await check(page)
 })
@@ -75,6 +78,7 @@ test('Tab goes round in the menu and in a small panel, and never to what they co
   await page.keyboard.press('Escape')
   await expect(opener).toBeFocused()
   await page.setViewportSize({ width: 1440, height: 900 })
+  await view(page, 'Studio')
   await page.getByRole('button', { name: 'Panels', exact: true }).focus()
   await page.keyboard.press('Enter')
   for (let i = 0; i < 34; i++) { await page.keyboard.press('Tab'); expect(await inside('.pop')).toBe(true) }
@@ -83,8 +87,8 @@ for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1024, 768], [1440, 9
   test(`fits ${w} by ${h}`, async ({ page }, info) => {
     await page.setViewportSize({ width: w, height: h })
     await openFlat(page)
-    for (const v of ['Perform', 'Shape', 'Patch', 'Sequence']) {
-      await view(page, v)
+    for (const v of VIEWS.filter((x) => x !== 'Studio')) {
+      await open(page, v)
       const bad = await page.evaluate(() => {
         const out: string[] = [], W = document.documentElement.clientWidth
         if (document.documentElement.scrollWidth > W) out.push(`page is ${document.documentElement.scrollWidth} wide`)
@@ -106,10 +110,11 @@ for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1024, 768], [1440, 9
 test('with the colours of the system, the wheels, the lines between panels and the keys of the roll can still be seen', async ({ browser }) => {
   const page = await (await browser.newContext({ forcedColors: 'active', colorScheme: 'dark', viewport: { width: 1440, height: 900 } })).newPage()
   await openFlat(page)
-  await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Studio' }).click()
+  await view(page, 'Studio')
   const colour = (s: string, of = 'background-color') => page.locator(s).first().evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), of)
   expect(await colour('.wheel-face i')).not.toBe(await colour('.wheel-face'))
   expect(await colour('.divider')).not.toBe(await colour('body'))
+  await tab(page, 'Roll')
   expect(await colour('.roll-keys .b')).not.toBe(await colour('.roll-keys'))
   await page.context().close()
 })

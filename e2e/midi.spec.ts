@@ -1,15 +1,17 @@
 import type { Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { expect, menu, openFlat, test, view } from './app.ts'
+import { cap, expect, lead, menu, openFlat, test } from './app.ts'
 import { fakeMidi } from './midi-fake.ts'
 
 const dialog = (page: Page) => page.getByRole('dialog')
 const tab = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true }).click()
-const lit = (page: Page) => page.locator('.flat-wrap .keys .on')
+const lit = (page: Page) => page.locator('.edge .keys .on')
+/** From the header, which has MIDI of its own where it is wide enough. */
+const open = (page: Page) => page.locator('.midi-light').click()
 async function start(page: Page, devices: Record<string, string> = { k: 'Test keys' }) {
   const midi = await fakeMidi(page, devices)
   await openFlat(page)
-  await menu(page, 'MIDI')
+  await open(page)
   await dialog(page).getByRole('button', { name: 'Connect MIDI' }).click()
   return midi
 }
@@ -17,6 +19,9 @@ async function start(page: Page, devices: Record<string, string> = { k: 'Test ke
 test('devices come and go, two of a name are told apart, and the light in the header says so', async ({ page }) => {
   const midi = await start(page), light = page.locator('.midi-light')
   await expect(dialog(page)).toContainText('MIDI is on, 1 device')
+  // The open window shows it, so that it is only spoken, and nothing lies over the settings.
+  await expect(page.locator('.sr[role=status]').filter({ hasText: 'Listening to Test keys.' }).first()).toBeAttached()
+  await expect(page.locator('.notice').filter({ hasText: 'Listening to' })).toHaveCount(0)
   await midi.plug('k2', 'Test keys')
   await expect(page.locator('#midi-inputs')).toContainText('Test keys 2')
   await page.keyboard.press('Escape')
@@ -33,7 +38,7 @@ test('devices come and go, two of a name are told apart, and the light in the he
 test('a split plays two instruments, and survives a reload with the browser asking nothing', async ({ page }) => {
   await fakeMidi(page, { k: 'Test keys' }, true)
   await openFlat(page)
-  await menu(page, 'MIDI')
+  await open(page)
   await dialog(page).getByRole('button', { name: 'Connect MIDI' }).click()
   await tab(page, 'Split and layer')
   await dialog(page).getByRole('button', { name: 'Split at C4' }).click()
@@ -77,10 +82,10 @@ test('a pad learns an action and a knob learns a control, and both can be set, s
   await expect(page.locator('#controllers li')).toHaveCount(2)
   await page.keyboard.press('Escape')
   await midi.send('k', 0x90, 36, 90)
-  await expect(page.getByRole('button', { name: 'Pause', exact: true }).first()).toBeVisible()
+  await expect(cap(page, 'Pause')).toBeVisible()
   await midi.send('k', 0xb0, 21, 127)
-  await view(page, 'Shape')
-  await expect.poll(async () => Number(await page.getByRole('region', { name: 'Filter', exact: true }).getByRole('slider', { name: 'Cutoff', exact: true }).inputValue())).toBeCloseTo(0.5, 1)
+  const filter = await lead(page, 'Filter')
+  await expect.poll(async () => Number(await filter.getByRole('slider', { name: 'Cutoff', exact: true }).inputValue())).toBeCloseTo(0.5, 1)
 })
 test('the song follows the clock of another machine and says so', async ({ page }) => {
   const midi = await start(page, { drum: 'Drum machine' })
@@ -92,7 +97,7 @@ test('the song follows the clock of another machine and says so', async ({ page 
   await expect(page.locator('.midi-light')).toContainText(/follows 9[56]\.\d/, { timeout: 5000 })
   await run
   await midi.send('drum', 0xfc)
-  await expect(page.getByRole('button', { name: 'Play', exact: true }).first()).toBeVisible()
+  await expect(cap(page, 'Play')).toBeVisible()
   await expect(page.locator('.midi-light')).toContainText('clock lost')
 })
 test('notes and clock go out, but never back to where they came from', async ({ page }) => {
@@ -107,9 +112,9 @@ test('notes and clock go out, but never back to where they came from', async ({ 
   await expect.poll(async () => (await midi.sent()).map((x) => x.data)).toEqual([[0x90, 60, 100], [0x80, 60, 0]])
   // The notes that came in have turned the sound on.
   await expect(page.locator('.mute').first()).toHaveAttribute('data-sound', 'running')
-  await page.getByRole('button', { name: 'Play', exact: true }).first().click()
+  await cap(page, 'Play').click()
   await page.waitForTimeout(2500)
-  await page.getByRole('button', { name: 'Stop', exact: true }).first().click()
+  await cap(page, 'Stop').click()
   await expect.poll(async () => (await midi.sent()).at(-1)?.data).toEqual([0xfc])
   const out = (await midi.sent()).slice(2), beats = out.filter((x) => x.data[0] === 0xf8), gaps = beats.slice(1).map((x, i) => x.at - beats[i].at).sort((a, b) => a - b)
   expect(out[0].data).toEqual([0xfa])
@@ -157,8 +162,12 @@ test('on a phone MIDI is in the menu, and its pages fit', async ({ page }) => {
   await openFlat(page)
   await menu(page, 'MIDI')
   await dialog(page).getByRole('button', { name: 'Connect MIDI' }).click()
+  // Every width up to where the full names have room.
+  for (const width of [320, 600, 700, 760, 390]) { await page.setViewportSize({ width, height: 844 }); expect(await page.locator('.midi-pages').evaluate((r) => r.scrollWidth - r.clientWidth), `${width}`).toBeLessThanOrEqual(0) }
   for (const p of ['Devices', 'Split and layer', 'Controllers', 'Clock and out', 'Monitor']) {
     await tab(page, p)
+    // One line, whatever is printed; what is spoken is the full name.
+    expect(await dialog(page).getByRole('button', { name: p, exact: true }).evaluate((b) => [...b.querySelectorAll('span')].filter((s) => s.getClientRects().length).map((s) => s.getClientRects().length)), p).toEqual([1])
     if (p === 'Split and layer') await dialog(page).getByRole('button', { name: 'Layer two' }).click()
     expect(await page.evaluate(() => { const d = document.querySelector('dialog[open]')!; return d.scrollWidth - d.clientWidth }), p).toBeLessThanOrEqual(0)
   }
@@ -184,7 +193,7 @@ test('settings from another computer find the keyboard here, and say what they c
 test('who connects and disconnects with the keyboard goes on from the button that takes the place of the one pressed', async ({ page }) => {
   await fakeMidi(page, { k: 'Test keys' })
   await openFlat(page)
-  await menu(page, 'MIDI')
+  await open(page)
   await page.getByRole('button', { name: 'Connect MIDI' }).press('Enter')
   await expect(page.getByRole('button', { name: 'Disconnect MIDI' })).toBeFocused()
   await page.keyboard.press('Enter')

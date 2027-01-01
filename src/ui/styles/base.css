@@ -15,11 +15,11 @@
   :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; } main:focus { outline: none; }
   html, body { height: 100%; } body { overflow: hidden; } .wait { padding: var(--s32); }
   /* What is played and turned by hand is an instrument, not a text. Words to read stay selectable. */
-  :where(button, nav, label, legend, output, .top, .rail, .dock, .deck, .strip, .ctl, .dial, .seg, .chips, .groups, .graph) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  :where(button, nav, label, legend, output, .strip, .ctl, .dial, .seg, .graph, .plate-head, .voices, .tools, .who, .heard, .machine, .lip, .keys, .lead > header, .sub > header) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   :is(input:not([type='range']), textarea, .about-sound, .help) { user-select: text; -webkit-user-select: text; }
   .help { max-width: 62ch; margin: var(--s8) 0 var(--s12); color: var(--ink-2); text-wrap: pretty; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); }
-  summary { min-height: 28px; list-style: none; font-weight: 600; cursor: pointer; } summary::-webkit-details-marker { display: none; } summary::before { content: '+' / ''; display: inline-block; width: 1.1em; font-weight: 600; } details[open] > summary::before { content: '\2212' / ''; }
+  summary { min-height: 28px; list-style: none; font-weight: 600; cursor: pointer; } summary::-webkit-details-marker { display: none; } /* What opens has a flush key with a plus, and with a minus while it is open. */ summary::before { content: '+' / ''; flex: none; display: inline-block; width: 20px; margin-right: var(--s8); border-radius: 4px; box-shadow: var(--level); font: 600 15px/20px var(--text); text-align: center; letter-spacing: 0; } @media (hover: hover) { summary:hover::before { background: color-mix(in srgb, var(--lip) 62%, transparent); } } summary:active::before { box-shadow: var(--level-down); } details[open] > summary::before { content: '\2212' / ''; }
   @media (pointer: coarse) { summary { min-height: 44px; align-content: center; } }
   [aria-disabled='true'], :disabled { cursor: not-allowed; }
   /* What arrives comes up a little. What a key of the keyboard opens is simply there. */

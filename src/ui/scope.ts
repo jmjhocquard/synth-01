@@ -3,6 +3,8 @@ import { host } from '../audio/host.ts'
 export interface ScopeStyle { ink: string; dim: string; trace: string; bg: string; font: string }
 const wave = new Float32Array(4096)
 const bins = new Uint8Array(2048)
+/** How many samples of the sound the wave shows at once. */
+export const SPAN = 1536
 
 /** Draws the live waveform, triggered on a rising zero crossing so periodic sounds stand still. */
 export function drawWave(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, node: AnalyserNode | null, color: string, line = 2): number {
@@ -18,7 +20,7 @@ export function drawWave(g: CanvasRenderingContext2D, x: number, y: number, w: n
     return 0
   }
   node.getFloatTimeDomainData(wave)
-  const span = 1536
+  const span = SPAN
   let start = 0, best = 0
   for (let i = 1; i < wave.length - span; i++) {
     if (wave[i - 1] < 0 && wave[i] >= 0) {

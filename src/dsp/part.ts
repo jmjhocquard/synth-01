@@ -2,7 +2,7 @@ import { INPUTS, MODULES, OUTPUTS, PARAMS, mustParam, outputById } from '../spec
 import { isStepped, sanitize } from '../spec/values.ts'
 import { Chorus, Delay, Drive, Phaser, Reverb, type Resting, hushed, syncedSteps } from './fx.ts'
 import { GATED_BY, type Graph, MODULE_INDEX, MODULE_OF_OUTPUT, compile, isVoice } from './graph.ts'
-import { BLOCK, MAX_VOICES, Rng, exp2, hash01, onePole, sin1, softClip } from './math.ts'
+import { BLOCK, MAX_VOICES, Rng, arpPlace, exp2, onePole, sin1, softClip } from './math.ts'
 import type { Choice } from '../sampling/zone.ts'
 import { type PartScore, swung, unswung } from './score.ts'
 import { type Buf, Env, Filter, Grains, Noise, OscA, OscB, type Params, type SampleData, Sampler } from './voice.ts'
@@ -645,15 +645,8 @@ export class Part {
     notes.length = 0
     for (const h of this.held) if (!notes.includes(h.note)) notes.push(h.note)
     if (mode !== 3) notes.sort((x, y) => x - y)
-    const n = notes.length, oct = p[PI.arpOct] | 0, total = n * oct
-    let k = this.arpIdx % total
-    if (mode === 1) k = total - 1 - k
-    else if ((mode === 2 || mode === 5) && total > 1) {
-      const cycle = 2 * total - 2, j = this.arpIdx % cycle
-      k = j < total ? j : cycle - j
-      if (mode === 5) k = total - 1 - k
-    } else if (mode === 6) k = (this.arpIdx % oct) * n
-    else if (mode === 4) k = Math.floor(hash01(this.seed, this.arpIdx, 77) * total)
+    const n = notes.length, oct = p[PI.arpOct] | 0
+    const k = arpPlace(mode, this.arpIdx, n, oct, this.seed)
     const root = notes[k % n]
     const note = Math.min(127, root + 12 * Math.floor(k / n))
     const vel = this.held.find((h) => h.note === root)?.vel ?? 0.8

@@ -9,7 +9,7 @@ import { Field } from '../parts.tsx'
 import { landOn, setUi, useUi } from '../ui.ts'
 import { type Loaded, prepare } from './sound.ts'
 import { type Handle, Wave } from './Wave.tsx'
-import { Microphone, Record as Dot, SpeakerX, Stop } from '../signs.tsx'
+import { CaretLeft, Microphone, Record as Dot, SpeakerX, Stop } from '../signs.tsx'
 
 /** A take that nobody has kept or thrown away yet. It outlives the dialog, so that closing it by mistake loses nothing. */
 let left: { take: Take; x: Loaded } | null = null
@@ -72,18 +72,18 @@ export function MicPage({ inZone, onKept, onBack }: { /** The zone the take coul
   const on = phase === 'open' || phase === 'recording'
   return <div className="ed-mic">
     <h3>Record with the microphone</h3>
-    {!on && <p>The browser asks whether this page may listen. The sound stays on this device, and it is not played back while it records.</p>}
+    {!on && <p className="help">The browser asks whether this page may listen. The sound stays on this device, and it is not played back while it records.</p>}
     {on && !muted && <div className="said glass ed-rest"><p>What the speakers play is recorded too. Use headphones, or mute the speakers.</p><button type="button" onClick={() => setUi({ muted: true })}><SpeakerX size={18} />Mute the speakers</button></div>}
     {on && playing && <div className="said glass ed-rest"><p>The song is playing.</p><button type="button" onClick={() => pause()}>Pause it</button></div>}
     {problem && <p className="warning said glass" role="alert">{SAYS[problem]}</p>}
     {note && <p role="status">{note}</p>}
     {on ? <Meter mic={mic} recording={phase === 'recording'} /> : <div className="ed-meter glass" aria-hidden="true"><p className="ed-now"><b>{figures(0)}</b></p><div className="ed-lamps" /></div>}
-    <div className="row">
+    <div className="ed-act">
+      <button type="button" className="word-key ed-back" onClick={onBack} disabled={phase === 'recording'}><CaretLeft size={16} />Back</button>
+      {phase === 'open' && <button type="button" className="word-key" onClick={(e) => { mic.close(); setPhase('closed'); landOn(e, 'dialog[open] .ed-mic .primary') }}>Turn it off</button>}
       {phase === 'recording' ? <button type="button" className="primary ed-big" onClick={stop}><Stop size={18} weight="fill" />Stop</button>
         : phase === 'open' ? <button type="button" className="danger ed-big" onClick={start}><Dot size={22} weight="fill" />Record</button>
           : <button type="button" className="primary ed-big" aria-disabled={phase === 'asking' || phase === 'busy' || undefined} onClick={() => void open()}><Microphone size={18} />{phase === 'asking' ? 'Waiting for the browser' : phase === 'busy' ? 'Reading the take' : 'Turn on the microphone'}</button>}
-      {phase === 'open' && <button type="button" onClick={(e) => { mic.close(); setPhase('closed'); landOn(e, 'dialog[open] .ed-mic .primary') }}>Turn it off</button>}
-      <button type="button" onClick={onBack} disabled={phase === 'recording'}>Back</button>
     </div>
     {phase !== 'recording' && <details className="ed-more"><summary>Settings of the microphone</summary>
       {devices.length > 1 && <Field label="Microphone">{(id) => <select id={id} value={device} onChange={(e) => change(treat, e.target.value)}>{devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>}</Field>}
@@ -141,15 +141,14 @@ function TakePage({ x, take, note, inZone, onKept, onDrop, onBack }: { x: Loaded
     <h3>Your take</h3>
     {note && <p role="status">{note}</p>}
     {silent && <p className="warning said glass" role="alert">There is only silence in this take. Look whether the microphone is muted, or choose another one in its settings.</p>}
-    <Wave x={x} zones={[zone]} chosen={zone} handles={handles} sel={sel} setSel={setSel} cursor={cursor} setCursor={setCursor} what="Hear the take">{sel && <button type="button" onClick={() => { setCut(sel); setSel(null) }}>Keep only this</button>}</Wave>
-    <Field label="Name">{(id) => <input id={id} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}</Field>
-    <div className="row">
+    <Wave x={x} zones={[zone]} chosen={zone} handles={handles} sel={sel} setSel={setSel} cursor={cursor} setCursor={setCursor} what="Hear the take">{sel && <button type="button" className="word-key" onClick={() => { setCut(sel); setSel(null) }}>Keep only this</button>}</Wave>
+    <div className="ed-take"><Field label="Name">{(id) => <input id={id} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}</Field><p className="help">Kept recordings are in the library on this device. Only what lies between Start and End is kept.</p></div>
+    <div className="ed-act">
+      <button type="button" className="word-key ed-back" aria-disabled={busy || undefined} onClick={() => { if (!busy) onBack() }}><CaretLeft size={16} />Back</button>
+      <button type="button" className="word-key" aria-disabled={busy || undefined} onClick={() => { if (!busy) onDrop() }}>Throw it away</button>
+      <button type="button" className="word-key" aria-disabled={busy || undefined} onClick={() => void keep('no')}>Only keep it</button>
+      {inZone && <button type="button" className="word-key" aria-disabled={busy || undefined} onClick={() => void keep('swap')}>Keep and use it for {inZone}</button>}
       <button type="button" className="primary" aria-disabled={busy || undefined} onClick={() => void keep('add')}>{inZone ? 'Keep and add to the instrument' : 'Keep and play it on the keys'}</button>
-      {inZone && <button type="button" aria-disabled={busy || undefined} onClick={() => void keep('swap')}>Keep and use it for {inZone}</button>}
-      <button type="button" aria-disabled={busy || undefined} onClick={() => void keep('no')}>Only keep it</button>
-      <button type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) onDrop() }}>Throw it away</button>
-      <button type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) onBack() }}>Back</button>
     </div>
-    <p className="help">Kept recordings are in the library on this device. Only what lies between Start and End is kept.</p>
   </div>
 }

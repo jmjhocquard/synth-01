@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, menu, openFlat, settled, test } from './app.ts'
+import { expect, lookAt, lookInside, menu, openFlat, ready3d, settled, test } from './app.ts'
 import { fakeMidi } from './midi-fake.ts'
 
 const dialog = (page: Page) => page.getByRole('dialog')
@@ -82,31 +82,39 @@ for (const skin of ['signal', 'ivory', 'graphite', 'olive', 'cobalt']) test(`eve
   expect(await faint(page, '.ask'), 'Question').toEqual([])
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
-  await page.locator('.oct .range').first().click()
+  await page.locator('.octaves .range').first().click()
   await page.waitForTimeout(300)
   expect(await faint(page, '.all-keys'), 'All keys').toEqual([])
 })
 const SKINS = ['signal', 'ivory', 'graphite', 'olive', 'cobalt']
 test('what the instrument says for a moment, and what is inside it, can be read in every finish', async ({ page }) => {
   test.slow()
-  await fakeMidi(page, { k: 'Keys one', p: 'Pads two', d: 'Drums three' })
   await page.goto('./#demo')
-  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
-  await page.getByRole('button', { name: 'Look inside' }).click()
+  await ready3d(page)
+  await lookInside(page)
   await expect(page.locator('.side.inside')).toBeVisible()
-  await menu(page, 'MIDI')
-  await dialog(page).getByRole('button', { name: 'Connect MIDI' }).click()
-  const said = page.locator('.notice').filter({ hasText: 'Listening to 3 devices' })
+  // What MIDI does is said in its own window since 2.5.0; the camera says something for a moment.
+  await lookAt(page, 'Back')
+  const said = page.locator('.notice').filter({ hasText: 'The sockets on the back' })
   await expect(said).toBeVisible()
   await said.hover()
   for (const skin of SKINS) {
     await page.evaluate((id) => { document.documentElement.dataset.skin = id }, skin)
     expect(await faint(page, '.notices'), skin).toEqual([])
   }
-  await page.keyboard.press('Escape')
-  await expect(dialog(page)).toHaveCount(0)
   for (const skin of SKINS) {
     await page.evaluate((id) => { document.documentElement.dataset.skin = id }, skin)
     expect(await faint(page, '.side.inside'), skin).toEqual([])
+  }
+})
+test('what MIDI found can be read in every finish', async ({ page }) => {
+  await fakeMidi(page, { k: 'Keys one', p: 'Pads two', d: 'Drums three' })
+  await openFlat(page)
+  await menu(page, 'MIDI')
+  await dialog(page).getByRole('button', { name: 'Connect MIDI' }).click()
+  await expect(dialog(page)).toContainText('MIDI is on, 3 devices')
+  for (const skin of SKINS) {
+    await page.evaluate((id) => { document.documentElement.dataset.skin = id }, skin)
+    expect(await faint(page, '.dialog'), skin).toEqual([])
   }
 })

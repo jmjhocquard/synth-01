@@ -1,6 +1,6 @@
 import {
   AmbientLight, Box3, Color, type DirectionalLight, type Group, InstancedMesh, type Material,
-  MathUtils, Matrix4, Mesh, MeshBasicMaterial, NeutralToneMapping, type Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, ShadowMaterial, Spherical, Texture, Vector3, WebGLRenderer,
+  MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, type Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, ShadowMaterial, Spherical, Texture, Vector3, WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -11,25 +11,29 @@ import { cableColor } from '../patch/colors.ts'
 import { type Cable, checkConnection } from '../patch/rules.ts'
 import { BAY, BODY, DECK, INPUTS, OUTPUTS, PARAMS, inputById, moduleById, mustParam, outputById, traces } from '../spec/instrument.ts'
 import { SIGNALS } from '../spec/finish.ts'
+import { LEAD_Y, TITLE_X, TITLE_Y } from '../spec/plan.ts'
 import { clamp, formatValue, fromNorm, isStepped, toNorm } from '../spec/values.ts'
+import { isKit } from '../music/kit.ts'
 import { cellOf } from '../music/phrase.ts'
+import type { ProjectPart } from '../project/schema.ts'
 import * as engine from '../state/engine.ts'
 import { LETTERS } from '../dsp/score.ts'
-import { edit, endGesture, notify, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
+import { edit, endGesture, notify, setFocus, setParam, setState, state, toggleStepOf, touchJack, plug, useStore } from '../state/store.ts'
 import { displayFonts, drawDisplay, touched } from '../ui/display.ts'
 import { showReading } from '../ui/Adjust.tsx'
 import { Turn, kind } from '../ui/gesture.ts'
 import { setUi, useUi } from '../ui/ui.ts'
-import { CableGeometry, cableMaterial } from './cable.ts'
+import { CableGeometry, cableMaterial, castLow } from './cable.ts'
+import { formNow, onForm, padNotes } from './form.ts'
 import { moved } from './orbit.ts'
 import { type Drawing, LIGHT, contact, corners8, keyLight, shadeTo, studio } from './room.ts'
 import { Bed, type Lie, POINTS, type Spot } from './route.ts'
 import { FINISH, SIGNAL } from './skins.ts'
 import { type Footing, softGround, surface } from './surface.ts'
 import { InstrumentModel, type LayerId, poseOf } from './model.ts'
-import { type Hit, onSurface, pick, pickKey } from './pick.ts'
+import { type Hit, KEYS, onSurface, pick, pickKey } from './pick.ts'
 
-const LED = { audio: new Color(SIGNAL.audio), cv: new Color(SIGNAL.cv), pitch: new Color(SIGNAL.pitch), gate: new Color(SIGNAL.gate), on: new Color(SIGNALS.yellow), rec: new Color('#ffffff'), white: new Color('#ffffff') }
+const LED = { audio: new Color(SIGNAL.audio), cv: new Color(SIGNAL.cv), pitch: new Color(SIGNAL.pitch), gate: new Color(SIGNAL.gate), on: new Color(SIGNALS.yellow), set: new Color(SIGNALS.onDark.green), rec: new Color('#ffffff') }
 const WIRES = traces(INPUTS, OUTPUTS)
 const MODULE_URL = new URL('models/synth01.glb', document.baseURI).href
 
@@ -46,15 +50,18 @@ interface Drag { hit: Hit; x: number; y: number; norm: number; moved: boolean; p
 export { openDrawing } from './room.ts'
 
 /** What the camera shows. `studio` means out of sight: nothing is drawn. */
-export type Pose = 'instrument' | 'patch' | 'inside' | 'studio'
+export type Pose = 'instrument' | 'plate' | 'patch' | 'inside' | 'studio'
 
 /** How hard a key is struck, by the two settings under Playing. */
 const strength = (force: number) => { const base = state().touchVelocity; return useUi.getState().dynamic ? clamp((force * base) / 0.8, 0.05, 1) : base }
 
+/** The row that the sixteen steps write: the first drum of a kit, the lowest note of anything else, as the page begins. */
+const stepRow = (part: ProjectPart) => { const { notes } = part.patterns[part.active]; return isKit(part) || !notes.length ? 60 : Math.min(...notes.map((n) => n.pitch)) }
+
 export class Stage {
   readonly renderer: WebGLRenderer
   readonly scene = new Scene()
-  readonly camera = new PerspectiveCamera(26, 1, 0.05, 12)
+  readonly camera = new PerspectiveCamera(17, 1, 0.05, 14)
   readonly controls: OrbitControls
   model: InstrumentModel | null = null
   /** The shadow right under the case. */
@@ -70,10 +77,10 @@ export class Stage {
   private offs: (() => void)[] = []
   private leads = new Map<string, Lead>()
   private ghost: { from: string; geo: CableGeometry; mesh: Mesh; mat: ReturnType<typeof cableMaterial> } | null = null
-  private rings: InstancedMesh | null = null
-  private frame: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null
+  private rings: InstancedMesh<RingGeometry, MeshBasicMaterial> | null = null
+  private mark: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null
   /** What lies over the printed wires that a cable has replaced. */
-  private faded: InstancedMesh | null = null
+  private faded: InstancedMesh<PlaneGeometry, MeshStandardMaterial> | null = null
   private drags = new Map<number, Drag>()
   private hoverHit: Hit | null = null
   private goal: View | null = null
@@ -140,8 +147,8 @@ export class Stage {
     this.controls = c
     c.enableDamping = !this.reduced.matches
     c.dampingFactor = 0.09
-    c.minDistance = 0.22
-    c.maxDistance = 3.6
+    c.minDistance = 0.34
+    c.maxDistance = 5.6
     c.minPolarAngle = 0.12
     c.zoomSpeed = 0.7
     c.rotateSpeed = 0.55
@@ -181,17 +188,20 @@ export class Stage {
     if (!this.soft) m.roughen(surface(sharp))
     root.traverse((o) => { if (o instanceof Mesh) for (const x of Object.values(o.material as object)) if (x instanceof Texture) x.anisotropy = sharp })
     const panel = this.panel
-    // The chosen module: a line in the seam round its plate, and a ring round each of its jacks. A held cable lights the sockets it fits instead.
-    this.frame = new Mesh(new PlaneGeometry(1, 1, 3, 3), new MeshBasicMaterial({ toneMapped: false }))
-    const rim = [...this.frame.geometry.index!.array]
-    // The middle of nine fields stays open.
-    this.frame.geometry.setIndex(rim.filter((_, i) => Math.floor(i / 6) !== 4))
-    panel.add(this.frame)
-    this.rings = new InstancedMesh(new RingGeometry(0.0067, 0.0075, 40), new MeshBasicMaterial({ color: '#ffffff', toneMapped: false, depthWrite: false, transparent: true }), INPUTS.length)
+    // The chosen module: a lit square before its title, as before a chosen row on the page, and a ring round each of its jacks. A held cable
+    // lights the sockets it fits instead.
+    this.mark = new Mesh(new PlaneGeometry(0.0034, 0.0034), new MeshBasicMaterial({ toneMapped: false }))
+    const lit = new Mesh(new PlaneGeometry(0.0022, 0.0022), new MeshBasicMaterial({ color: SIGNALS.yellow, toneMapped: false }))
+    lit.position.z = 0.00008
+    this.mark.add(lit)
+    panel.add(this.mark)
+    this.rings = new InstancedMesh(new RingGeometry(0.0067, 0.0076, 40), new MeshBasicMaterial({ toneMapped: false, depthWrite: false, transparent: true }), INPUTS.length)
     this.rings.frustumCulled = false
     this.rings.count = 0
     panel.add(this.rings)
-    this.faded = new InstancedMesh(new PlaneGeometry(0.001, 0.001), new MeshBasicMaterial({ color: '#000000', opacity: 0.62, transparent: true, depthWrite: false }), INPUTS.length * 3)
+    this.faded = new InstancedMesh(new PlaneGeometry(0.001, 0.001), new MeshStandardMaterial({ roughness: 0.6, opacity: 0.85, transparent: true, depthWrite: false }), INPUTS.length * 3)
+    this.faded.receiveShadow = true
+    this.faded.renderOrder = 1
     this.faded.frustumCulled = false
     this.faded.count = 0
     panel.add(this.faded)
@@ -212,13 +222,16 @@ export class Stage {
       sub((x) => x.probe, () => this.paint(true)),
       // The glass shows the place in bars, which a stop in silence or another metre changes.
       sub((x) => `${x.paused} ${x.project.meter}`, () => this.paint(true)),
-      useUi.subscribe((u) => u.skin, (skin) => { m.wear(FINISH[skin]); this.outline(state().module) }),
+      useUi.subscribe((u) => u.skin, (skin) => { m.wear(FINISH[skin]); this.front(); this.outline(state().module) }),
       engine.onWheels(turn),
       sub((x) => x.focus, turn),
-      engine.onKeys((n) => { for (let k = 48; k <= 84; k++) m.set(`key:${k}`, n.has(k) ? 1 : 0); this.invalidate() }),
+      engine.onKeys((n) => { this.sounding = n; this.front() }),
+      onForm(() => { engine.releaseSources('3d:'); this.front(); this.invalidate() }),
+      sub((x) => [x.octave, x.focus, x.project.key, x.project.scale, isKit(x.project.parts[x.focus])] as const, () => this.front(), { equalityFn: (a, b) => a.every((v, i) => v === b[i]) }),
       host.onTele(() => this.tele()),
     )
     turn()
+    this.front()
     m.step(1, true)
     this.setMode(this.mode, true)
     displayFonts().then(() => this.paint(true), () => {})
@@ -250,14 +263,19 @@ export class Stage {
     const tall = this.camera.aspect < 1
     const v = (x: number, y: number, z: number) => new Vector3(x, y, z).normalize()
     if (mode === 'patch') return this.bayView()
+    // The panel is the front itself: square on, over the whole width. A lower picture shows all of it, a higher one the front edge too.
+    if (mode === 'plate') return this.panelView(0, BODY.panel.w, clamp(BODY.panel.h - BODY.panel.w / this.camera.aspect, -0.8 * BODY.deck.d, 0), BODY.panel.h, 0.975)
     if (mode === 'inside') return this.frameOn(corners8(this.model!.openBounds), v(-0.62, 0.5, 1), 0.98)
-    return this.frameOn(corners8(this.model!.bounds), v(tall ? 0 : -0.2, tall ? 1.35 : 0.95, 1), 0.93)
+    // A lower picture sees it flatter, so that its width is used; the buttons under it keep their room.
+    // Leads rise over the bay, so they count as well.
+    const leads = [0, BODY.panel.w].map((x) => new Vector3(x / 1000, BAY.out / 1000, 0.062).applyMatrix4(this.panel.matrixWorld))
+    return this.frameOn([...corners8(this.model!.bounds), ...leads], v(0, tall ? 2.6 : clamp(5 - this.camera.aspect * 1.8, 0.95, 2.6), 1), 0.965, [0, this.covered()[1]])
   }
   /** The whole panel or a part of it, millimetres, seen square on. */
-  private panelView(x0 = 0, x1: number = BODY.panel.w, y0 = 0, y1: number = BODY.panel.h): View {
+  private panelView(x0 = 0, x1: number = BODY.panel.w, y0 = 0, y1: number = BODY.panel.h, fill = 0.95): View {
     const a = (BODY.panel.rakeDeg * Math.PI) / 180, m = this.panel.matrixWorld
     const corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => new Vector3(x / 1000, y / 1000, 0.009).applyMatrix4(m))
-    return this.frameOn(corners, new Vector3(0, Math.cos(a), Math.sin(a) + 0.02).normalize(), 0.95)
+    return this.frameOn(corners, new Vector3(0, Math.cos(a), Math.sin(a) + 0.02).normalize(), fill)
   }
   /** The patch bay over the whole width, seen square on, and of the panel below it as much as fits. With a module, its jacks. */
   private bayView(id?: string): View {
@@ -268,6 +286,20 @@ export class Stage {
     }
     const xs = jacks.map((j) => j.x)
     return this.panelView(Math.max(0, Math.min(...xs) - 30), Math.min(BODY.panel.w, Math.max(...xs) + 30), BAY.y, BAY.y + BAY.h)
+  }
+  private sounding: ReadonlySet<number> = new Set()
+  /** The notes of the pads while they stand in the place of the keys. */
+  private pads?: readonly number[]
+  /** Brings the front edge up to date: which one it is, what its pads play, and what is down. */
+  private front() {
+    const m = this.model
+    if (!m) return
+    const pads = formNow() === 'pads'
+    if (pads !== !!this.pads) m.form(pads)
+    this.pads = pads ? padNotes(state()) : undefined
+    for (const k of KEYS) { const on = this.sounding.has(k.note) ? 1 : 0; m.set(`key:${k.note}`, on); m.glow(`key:${k.note}`, on ? LED.on : null) }
+    this.pads?.forEach((n, i) => { const on = this.sounding.has(n) ? 1 : 0; m.set(`pad:${i}`, on); m.glow(`pad:${i}`, on ? LED.on : null) })
+    this.invalidate()
   }
   /** Goes to a place worth seeing: `whole`, `panel`, `keys`, `above`, `front`, `side`, `back`, a module, or `layer:` and its name. */
   lookAt(spot: string) {
@@ -280,10 +312,10 @@ export class Stage {
     // With one layer shown, places on the hidden ones lead to that layer.
     const on = spot === 'panel' || moduleById.has(spot) ? 'panel' : spot === 'keys' ? 'keys' : null
     if (this.alone && (on ? on !== this.alone : spot === 'whole')) spot = `layer:${this.alone}`
-    if (spot === 'whole') { this.userMoved = false; setUi({ near: '' }); return this.travel(this.view(this.open > 0.5 ? 'inside' : 'instrument'), false) }
+    if (spot === 'whole') { this.userMoved = this.mode === 'plate'; setUi({ near: this.userMoved ? 'Whole instrument' : '' }); return this.travel(this.view(this.open > 0.5 ? 'inside' : 'instrument'), false) }
     if (moduleById.has(spot)) return this.focusModule(spot)
     this.userMoved = true
-    if (!this.alone) setUi({ near: NEAR[spot] ?? '' })
+    if (!this.alone) setUi({ near: spot === 'keys' && this.pads ? 'Pads' : NEAR[spot] ?? '' })
     const layer = this.model.layers.get(spot.slice(6) as LayerId), box = this.alone ? new Box3().setFromObject(this.model.layers.get(this.alone)!) : this.open > 0.5 ? this.model.openBounds : this.model.bounds
     if (spot.startsWith('layer:') && layer) return this.travel(this.frameOn(corners8(new Box3().setFromObject(layer)), new Vector3(-0.62, 0.7, 1).normalize(), 0.8), false)
     if (spot === 'panel') return this.travel(this.panelView(), false)
@@ -291,9 +323,10 @@ export class Stage {
     const from = { back: [0.35, 0.14, -1], above: [0, 1, 0.13], front: [0, 0.34, 1], side: [-1, 0.16, 0.04] }[spot]
     if (from) return this.travel(this.frameOn(corners8(box), new Vector3(...from).normalize(), 0.9), false)
     if (spot !== 'keys') return
-    const { x, y, count, whitePitch, whiteL } = DECK.keys, right = x + Math.ceil((count * 7) / 12) * whitePitch
-    const at = [[0, 0], [right, 0], [0, y + whiteL], [right, y + whiteL]].map(([px, py]) => new Vector3(px / 1000, py / 1000, 0.01).applyMatrix4(this.pivot('deck').matrixWorld))
-    this.travel(this.frameOn(at, new Vector3(0, 1.3, 1).normalize(), 0.94), false)
+    const { x, y, count, whitePitch, depth } = DECK.keys, right = x + Math.ceil((count * 7) / 12) * whitePitch
+    const at = [[0, 0], [right, 0], [0, y + depth], [right, y + depth]].map(([px, py]) => new Vector3(px / 1000, py / 1000, 0.01).applyMatrix4(this.pivot('deck').matrixWorld))
+    // The keys fill the width. They lie low in the picture, so that what is above them is the panel and nothing is left empty below.
+    this.travel(this.frameOn(at, new Vector3(0, 1.3, 1).normalize(), 0.94, [0.42, 0]), false)
   }
   /** Aims and backs away until every point sits inside `fill` of the picture, or of what is free of it between `top` and `bottom`. */
   private frameOn(points: Vector3[], dir: Vector3, fill: number, [top, bottom] = [0, 0]): View {
@@ -371,7 +404,7 @@ export class Stage {
     const h = this.el.clientHeight, row = this.el.parentElement?.querySelector('.cam')?.getBoundingClientRect()
     if (!row || !h) return [0, 0]
     // The way back stands at the top as soon as the camera goes near. It is one button high, however many rows the others need.
-    const button = 52 / h, below = Math.max(0, this.el.getBoundingClientRect().bottom - row.top + 6) / h, most = Math.min(1, 0.45 / (button + below))
+    const button = 52 / h, over = this.el.getBoundingClientRect().bottom - row.top, below = over > 1 ? (over + 6) / h : 0, most = Math.min(1, 0.45 / (button + below))
     return [button * most, below * most]
   }
   /** Keyboard and button orbiting, for people who do not drag. */
@@ -425,9 +458,9 @@ export class Stage {
     const w = this.el.clientWidth, h = this.el.clientHeight
     if (!w || !h) return
     // Also after the window has moved to a sharper or coarser display.
-    const top = this.soft ? 0.7 : clamp(devicePixelRatio || 1, 1.5, 2)
-    if (top !== this.maxRatio) { this.maxRatio = this.ratio = top; this.late = 0 }
-    this.renderer.setPixelRatio(this.ratio)
+    // A coarse display gets exactly twice its pixels, which the browser brings together evenly; between the two every thin line would flicker.
+    const dpr = devicePixelRatio || 1, top = this.soft ? 1.5 : dpr <= 1.25 ? dpr * 2 : clamp(dpr, 1.5, 2)
+    if (top !== this.maxRatio) { this.maxRatio = top; this.ratio = this.soft ? 0.7 : top; this.late = 0 }
     this.renderer.setSize(w, h)
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
@@ -444,6 +477,7 @@ export class Stage {
   invalidate() {
     this.want = true
     clearTimeout(this.timer)
+    clearTimeout(this.calm)
     this.timer = 0
     if (!this.raf && !this.dead) this.raf = requestAnimationFrame(this.tick)
   }
@@ -520,8 +554,7 @@ export class Stage {
         }
       }
     }
-    if (this.ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(this.ratio)
-    this.renderer.render(this.scene, this.camera)
+    this.draw(this.ratio)
     const ms = performance.now() - t0
     const i = this.renderer.info.render
     this.stats.frames++
@@ -530,6 +563,13 @@ export class Stage {
     this.stats.ms += (ms - this.stats.ms) * 0.08
     if (gap < 200) this.stats.fps += (1000 / Math.max(1, gap) - this.stats.fps) * 0.05
     if (busy || (flowing && this.cost < 34)) { this.chained = true; this.invalidate() } else if (flowing) this.refresh()
+    // What is drawn coarsely to keep up is drawn once more in full as soon as nothing moves.
+    else if (this.ratio < this.maxRatio) this.calm = window.setTimeout(() => { if (!this.raf && !this.timer && !this.dead && this.mode !== 'studio') this.draw(this.maxRatio) }, 220)
+  }
+  private calm = 0
+  private draw(ratio: number) {
+    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio)
+    this.renderer.render(this.scene, this.camera)
   }
   private tele_() {
     return host.tele
@@ -585,11 +625,13 @@ export class Stage {
       led(`led:page${i}`, LED.on, s.page === i ? 1 : i * 16 < len ? (Math.floor(now / 16) === i ? 0.45 : 0.14) : 0)
     }
     const filled = new Uint8Array(16)
-    for (const n of pat.notes) { const k = cellOf(n.start, pat.length) - s.page * 16; if (k >= 0 && k < 16) filled[k] = Math.max(filled[k], n.accent ? 2 : 1) }
+    // The sixteen keys write one row, as those of the page do. What sounds on the other rows shows dimly.
+    const row = stepRow(p)
+    for (const n of pat.notes) { const k = cellOf(n.start, pat.length) - s.page * 16; if (k >= 0 && k < 16) filled[k] = Math.max(filled[k], n.pitch === row ? 2 : 1) }
     for (let i = 0; i < 16; i++) {
       const at = s.page * 16 + i
-      if (at === now) led(`led:step:${i}`, LED.white, 1)
-      else led(`led:step:${i}`, LED.on, at >= len ? 0 : filled[i] === 2 ? 1 : filled[i] ? 0.6 : 0)
+      if (at === now) led(`led:step:${i}`, LED.on, 1)
+      else led(`led:step:${i}`, LED.set, at >= len ? 0 : filled[i] === 2 ? 1 : filled[i] ? 0.25 : 0)
     }
     for (const o of OUTPUTS) led(`led:out:${o.id}`, LED[o.type], host.state === 'running' ? Math.min(1, Math.sqrt(f[TELE.jacks + o.index])) : 0)
     for (const l of this.leads.values()) {
@@ -623,14 +665,14 @@ export class Stage {
   }
   private outline(id: string) {
     const d = moduleById.get(id)
-    if (!this.frame || !d) return
-    const at = this.frame.geometry.attributes.position, xs = [d.x - 1.15, d.x - 0.3, d.x + d.w + 0.3, d.x + d.w + 1.15], ys = [d.y + d.h + 1.15, d.y + d.h + 0.3, d.y - 0.3, d.y - 1.15]
-    for (let i = 0; i < 16; i++) at.setXYZ(i, xs[i % 4] / 1000, ys[i >> 2] / 1000, -0.00045)
-    at.needsUpdate = true
-    // In the ink of its plate: yellow is the sound, which is printed there too.
+    if (!this.mark || !d) return
+    // The output has no title, only its knob: there the mark stands before the name of the volume.
+    const volume = id === 'master' && d.params[0]
+    this.mark.position.set((volume ? volume.x - 12.8 : TITLE_X[id] - 3.4) / 1000, (volume ? d.y + LEAD_Y - 18.4 : d.y + TITLE_Y) / 1000, 0.0002)
     const skin = FINISH[useUi.getState().skin]
-    this.frame.material.color.set(d.y === BODY.display.y - BODY.display.bezel ? skin.InkLight : skin.Ink)
-    this.frame.geometry.computeBoundingSphere()
+    this.mark.material.color.set(skin.Ink)
+    this.rings?.material.color.set(skin.Ink)
+    this.faded?.material.color.set(skin.Plate)
     this.invalidate()
   }
   /** Rings every input the held cable could go to, or the jacks of the chosen module. */
@@ -698,7 +740,7 @@ export class Stage {
       if (!l) {
         const geo = new CableGeometry(), mat = cableMaterial(color)
         const mesh = new Mesh(geo, mat.material)
-        mesh.castShadow = mesh.receiveShadow = true
+        castLow(mesh)
         l = { id: c.id, geo, mesh, mat, from: c.from, to: c.to, sag: instant || this.reduced.matches ? 1 : 0.15, vel: 0, lane: lane % 5, amount: c.amount, color }
         this.panel.add(mesh)
         this.leads.set(c.id, l)
@@ -813,7 +855,7 @@ export class Stage {
     if (!this.model || this.open > 0.05) return null
     const [x, y] = this.ndc(e)
     const touch = 'pointerType' in e && e.pointerType === 'touch'
-    return pick(this.panel, this.pivot('deck'), this.camera, x, y, touch ? 4 : 0)
+    return pick(this.panel, this.pivot('deck'), this.camera, x, y, touch ? 4 : 0, this.pads)
   }
   private touch(id: string) {
     touched(id)
@@ -853,16 +895,12 @@ export class Stage {
       if (h.dir === 'out') setState({ probe: h.id })
       touchJack(h.dir, h.id)
       this.follow(...this.ndc(e))
-    } else if (h.kind === 'step') toggleStep(s.page * 16 + h.index, this.stepPitch())
+    } else if (h.kind === 'step') { const step = s.page * 16 + h.index; if (step < s.project.parts[s.focus].patterns[s.project.parts[s.focus].active].length) { endGesture(); toggleStepOf(step, stepRow(s.project.parts[s.focus])); endGesture() } }
     else if (h.kind === 'wheel') d.norm = engine.wheels.mod
     else if (h.kind === 'deck') this.button(h.id, d)
     if (h.kind === 'step') this.press(`step:${h.index}`, d)
     this.drags.set(e.pointerId, d)
     this.invalidate()
-  }
-  private stepPitch() {
-    const s = state(), p = s.project.parts[s.focus], notes = p.patterns[p.active].notes
-    return notes.at(-1)?.pitch ?? 60
   }
   /** Holds a button down until the pointer lets go. */
   private press(id: string, d: Drag) {
@@ -922,7 +960,7 @@ export class Stage {
       const tempo = d.hit.id === 'tempo'
       edit(d.hit.id, (q) => (tempo ? { ...q, tempo: Math.round(40 + d.norm * 200) } : { ...q, swing: Math.round((0.5 + d.norm * 0.25) * 100) / 100 }))
     } else if (d.hit.kind === 'key') {
-      const h = pickKey(this.pivot('deck'), this.camera, ...this.ndc(e))
+      const h = pickKey(this.pivot('deck'), this.camera, ...this.ndc(e), this.pads)
       if (h?.kind === 'key' && h.note !== d.note) { d.note = h.note; engine.noteOn(d.source, h.note, strength(h.force)) }
     } else if (d.hit.kind === 'wheel') {
       const v = clamp(-dy / 70, -1, 1)
@@ -969,6 +1007,7 @@ export class Stage {
     // A hand may still be turning something as the view goes.
     if (this.drags.size) { this.drags.clear(); showReading(null); endGesture() }
     clearTimeout(this.settle)
+    clearTimeout(this.calm)
     cancelAnimationFrame(this.raf)
     clearTimeout(this.timer)
     for (const f of this.offs) f()

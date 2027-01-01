@@ -126,7 +126,7 @@ def board():
     return b
 
 
-CONTACTS = ((44, 54), (69, 77))        # contact rows under white and black keys, deck y
+CONTACTS = ((44, 54), (72.5, 80))      # contact rows under naturals and sharps, deck y
 
 
 def deckboard():
@@ -143,8 +143,7 @@ def deckboard():
     # rubber contacts: a pressed key just squeezes them
     for q in keys():
         for y in CONTACTS[q['black']]:
-            drop = (KEY_REAR_Y - y) * sin(radians(3))
-            h = DECK_Z + KEY_BOTTOM - drop - zc + .3
+            h = DECK_Z + KEY_BOTTOM - KEY_TRAVEL - zc + .3
             b.lathe([(3.6, 0), (3.4, 1.2), (2.7, h - 2.6), (2.0, h - 1.4), (1.8, h)], 'Pcb', 10, cap1=True, uv=atlas.swatch('carbon'), xf=T(X0 + q['x'], y0 + y, zc))
     spots = [(q['x'], q['y']) for q in DECK['buttons']]
     st = DECK['steps']
@@ -174,7 +173,7 @@ def deckboard():
 
 
 def keybed():
-    """World frame. Coated steel frame on legs, hinge shelf behind the keys, guide pins and one return spring per key."""
+    """World frame. The black bed between the caps, and under it a coated steel frame on legs with a guide pin and a return spring for every key."""
     b = Build('static.keybed')
     y0, M = -DECK_D, 'Dark'
     a, e = X0 + DECK['keys']['x'] - 2, X0 + W - 5.5
@@ -182,11 +181,11 @@ def keybed():
     feet = [(X0 + q['x'], y) for q in ks for y in CONTACTS[q['black']]]
     top = DECK_Z + KEY_BOTTOM                                                        # underside of the keys
     zg = 14.0                                                                        # the frame, above the contact board
-    b.box(a, y0 + 92, zg, e, y0 + KEY_REAR_Y + 3.2, zg + 1.6, M)                               # spring bar
-    b.box(a, y0 + KEY_REAR_Y + 1.8, zg + 1.6, e, y0 + KEY_REAR_Y + 3.2, 30.6, M)                           # rear web with the hinge shelf
+    b.box(a, y0 + 92, zg, e, y0 + KEY_REAR_Y + 3.2, zg + 1.6, M)                               # springs and pins of the sharps
+    b.box(a, y0 + KEY_REAR_Y + 1.8, zg + 1.6, e, y0 + KEY_REAR_Y + 3.2, 30.6, M)                           # rear web with its shelf
     b.box(a, y0 + KEY_REAR_Y + .3, 29.2, e, y0 + KEY_REAR_Y + 1.8, 30.6, M)
     b.box(a, y0 + 10, zg, e, y0 + 26, zg + 1.6, M)                                   # front guide bar
-    b.box(a, y0 + 58.6, zg, e, y0 + 64.4, zg + 1.6, M)                               # guide bar of the black keys
+    b.box(a, y0 + 58.6, zg, e, y0 + 64.4, zg + 1.6, M)                               # springs of the naturals
     xs = []
     for i in range(5):                                                               # ties run between the rubber contacts
         want = a + 3 + (e - a - 6) * i / 4
@@ -200,10 +199,22 @@ def keybed():
             hex_screw(b, x, y0 + y, zg + 2.2, 2.6, dark=M)
     for q in ks:
         x = X0 + q['x']
-        spring(b, x, y0 + 97.5, zg + 1.6, top, turns=3)
-        yg = 18 if not q['black'] else 61.5
-        if min(abs(x - v) for v in xs) > 4.5 or q['black']:
+        spring(b, x, y0 + (97.5 if q['black'] else 61.5), zg + 1.6, top, turns=3)
+        yg = 106 if q['black'] else 18
+        if min(abs(x - v) for v in xs) > 4.5:
             b.box(x - 1.2, y0 + yg - 2.6, zg + 1.6, x + 1.2, y0 + yg + 2.6, top + 1.5, 'Steel', r=.4, bottom=False)
+    # the bed: what shows between the caps and where there is no sharp
+    k, air = DECK['keys'], .06
+    bed = lambda p, q, r, s: b.box(X0 + p, y0 + q, DECK_Z + KEY_BED - 1.4, X0 + r, y0 + s, DECK_Z + KEY_BED, M, bottom=False)
+    x1, mid, back = W - .5, k['y'] + k['whiteL'] + air, KEY_REAR_Y - k['blackL'] - air
+    bed(k['x'] - .4, mid, x1, back)
+    gap = (k['whitePitch'] - k['whiteW']) / 2 - air
+    for i in range(1, sum(not q['black'] for q in ks)):
+        bed(k['x'] + i * k['whitePitch'] - gap, k['y'], k['x'] + i * k['whitePitch'] + gap, mid)
+    left = k['x'] - .4
+    for q in [*(q for q in ks if q['black']), dict(x=x1 + k['blackW'] / 2 + air)]:
+        bed(left, back, q['x'] - k['blackW'] / 2 - air, KEY_REAR_Y + 1)
+        left = q['x'] + k['blackW'] / 2 + air
     return b
 
 

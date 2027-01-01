@@ -1,0 +1,32 @@
+/* Displays. A glass is let into the plate: the bezel is dark above and left and lit below and right, then comes a gap, then the glass, deeper than the plate. Colours behind it come from tokens.css.
+   `.glass` alone gives a surface its edge to the plate; the three displays of the instrument, `.graph`, `.heard` and `.window`, have the whole bezel, and print that says what they show. */
+@layer controls {
+  .glass { box-shadow: var(--seat); }
+  :is(.graph, .heard, .window, .xy-pad) { border: 3px solid; border-color: var(--bezel); border-radius: 5px; background: var(--sheen), var(--glass); box-shadow: var(--set); }
+
+  /* ---- a drawing with its print. Small, it is the drawing and its lines; with the height for it, an axis below, a scale at the left, and above what is shown and its range. */
+  .graph { position: relative; height: 78px; margin: 0 0 var(--s12); container: graph / size; }
+  .g-in { height: 100%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto; padding: var(--s2) 0; } .plot { position: relative; min-width: 0; min-height: 0; grid-area: 1 / 1; }
+  .graph svg { display: block; width: 100%; height: 100%; } .graph path { fill: none; vector-effect: non-scaling-stroke; } .g-line { stroke: var(--yellow-0); stroke-width: 2; } .g-line.bars { stroke-width: 10; } .g-line.steps { stroke-width: 4; } .g-line.g-two { stroke: var(--blue-lit); } .g-line.dim { opacity: .4; } .g-rest { stroke: #ffffffb3; stroke-width: 1; stroke-dasharray: 4 3; } .graph .g-fill { fill: #ffffff59; stroke: none; } .g-grid { stroke: #ffffff1f; stroke-width: 1; } .g-zero { stroke: #ffffff4d; stroke-width: 1; }
+  :is(.g-head, .g-x, .g-y) { display: none; font: 480 var(--print-size)/1 var(--text); color: var(--ink-2); white-space: nowrap; pointer-events: none; } :is(.g-x, .g-y) i { position: absolute; font-style: normal; }
+  @container graph (min-height: 70px) {
+    .g-in { grid-template: minmax(0, 1fr) 16px / minmax(0, 1fr) auto; } .g-x { display: block; position: relative; grid-area: 2 / 1; margin-inline: var(--s2); } .g-x i { top: 3px; translate: -50%; } .g-x i:first-child:not(.mid) { translate: 0; } .g-x i:last-child:not(.mid) { translate: -100%; } .flow-of { grid-row: 1; }
+  }
+  @container graph (min-height: 94px) {
+    .g-in { grid-template: 20px minmax(0, 1fr) 16px / minmax(0, 1fr) auto; } .g-head { display: flex; grid-area: 1 / 1 / 2 / -1; align-items: center; justify-content: space-between; gap: var(--s12); padding: 0 var(--s8); } .g-head b { font: var(--print-size)/1 var(--print); letter-spacing: .04em; text-transform: uppercase; color: var(--ink); } .plot { grid-area: 2 / 1; } .g-x { grid-area: 3 / 1; } .flow-of { grid-row: 2; }
+  }
+  @container graph (min-height: 94px) and (min-width: 340px) {
+    .g-in:has(> .g-y) { grid-template-columns: 42px minmax(0, 1fr) auto; } .g-in:has(> .g-y) > :is(.plot, .g-x) { grid-column: 2; } .g-y { display: block; position: relative; grid-area: 2 / 1; } .g-y i { right: var(--s6); translate: 0 -50%; }
+  }
+  /* Two figures never touch: where three have no room the middle one stays, of two the last. */
+  @container graph (max-width: 112px) { .g-x i.mid:first-child:nth-last-child(3), .g-x i.mid:nth-child(3):last-child, .g-x i.mid:first-child:nth-last-child(2) { display: none; } }
+  @container graph (max-width: 196px) { .g-head span { display: none; } }
+  @container graph (max-height: 150px) { .pad .g-y i:first-child { display: none; } }
+  /* Nothing runs through a module that is off: its drawing is there, but without the colour of sound. */
+  .off .graph .g-line { stroke: var(--ink-2); }
+
+  /* How much comes out of the module now: a ladder of lamps, dark until they are needed. */
+  .flow-of { position: relative; width: 6px; margin: var(--s2) var(--s6); background: #24282a; } .flow { position: absolute; inset: 0; background: #eceeea; transform: scaleY(0); transform-origin: bottom; } .flow-of::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, #0000 0 3px, var(--glass) 3px 5px); }
+  /* The point of the filter. It lies in the drawing, so the hand and the curve agree. */
+  .pad { height: 126px; touch-action: none; cursor: crosshair; } .pad i:not(.g-x *, .g-y *) { position: absolute; width: 17px; height: 17px; translate: -50% -50%; border-radius: 50%; border: 2px solid #eceeea; background: #0b0c0d99; pointer-events: none; }
+}

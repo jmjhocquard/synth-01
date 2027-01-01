@@ -1,0 +1,31 @@
+/* PLAY with room: the panel in 3D is the front of the instrument, over the whole width. Under it, just above the keys, lies what the hands turn first: the glass, the four knobs of the sound, and one of four other things. */
+@layer adapt {
+  /* Where to look from, in the window of its key. */
+  .pop > .cam { position: static; display: grid; gap: var(--s8); justify-items: start; } .pop > .cam select { width: 150px; } .pop .lens-words { flex-wrap: wrap; gap: var(--s8); }
+  @media (min-width: 1001px) and (min-height: 640px) {
+    .case .place-play { padding: 0 var(--s4) var(--s8); overflow: hidden; }
+    .play-place.plated { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: var(--s8); }
+    .plated .on-plate { --foot: 0px; }
+    .plated > .play-hands { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: var(--s24); height: 116px; container: front / inline-size; }
+    .plated .heard { min-height: 0; max-height: none; height: 100%; }
+    .plated .quick { display: grid; grid-template: minmax(0, 1fr) / minmax(416px, 1.1fr) auto minmax(0, 1fr); align-items: center; gap: var(--s24); min-height: 0; }
+    .plated .quick .quick-first { padding: 0; } .plated .quick .quick-page { order: 9; min-height: 0; align-content: center; }
+    .plated .quick .quick-first .dial-face:not(.slide) { width: 68px; height: 68px; } .plated .quick .quick-first .slide { width: 32px; height: 68px; } .plated .quick .quick-page .dial-face:not(.slide) { width: 56px; height: 56px; } .plated .quick-page .reach { display: none; }
+    .plated .quick-bar { gap: var(--s4); } .plated .quick-bar > .icon { width: 32px; height: 36px; margin: 0; } .plated .quick-bar .seg { display: grid; grid-template-columns: 1fr 1fr; } .plated .quick-bar .seg button { min-height: 36px; padding-inline: var(--s8); }
+    .plated .quick-page .dial-label { font-size: 12.5px; letter-spacing: 0; overflow: visible; text-overflow: clip; }
+    .plated .xy { min-height: 0; height: 108px; } .plated .xy-pad { min-height: 0; height: 100%; }
+    .plated .xy-of { gap: var(--s6); } .plated .xy-of .field { gap: var(--s2) var(--s8); } .plated .xy-of select { min-height: 30px; height: 30px; }
+    .plated .snaps { gap: var(--s6); } .plated .snap-row > button { min-height: 40px; } .plated .snaps .help { font-size: 13px; line-height: 1.25; }
+  }
+  /* With the list of sounds beside it the panel stays. First the glass goes, which the panel has too, then the four other things. */
+  /* What is under the pointer, and the way back, stand in the empty end of the line of the sound's name, and no jack is covered. */
+  @media (min-width: 1281px) and (min-height: 640px) { .work-side:not(:has(> .by-side)) :is(.main:has(> .plated), .plated .stage) { overflow: visible; } .work-side:not(:has(> .by-side)) .plated .stage > .naming { top: -42px; right: 0; } .work-side:not(:has(> .by-side)) .plated .stage > .homeward { top: -48px; left: auto; right: 0; padding: 0; background: none; } .work-side:not(:has(> .by-side)) .plated .homeward span { display: none; } .work-side:not(:has(> .by-side)) .plated .stage:has(> .homeward) > .naming { right: 220px; } }
+  @media (min-width: 1001px) and (min-height: 640px) { .work-side:has(> aside.by-side) .play-place.plated > .scene { display: block; } .work-side:has(> .by-side) .plated > .play-hands { grid-template-columns: minmax(0, 1fr); } .work-side:has(> .by-side) .plated .heard { display: none; } @container front (max-width: 780px) { .work-side:has(> .by-side) .plated .quick { grid-template-columns: minmax(0, 1fr); } .plated :is(.quick-bar, .quick-page) { display: none; } } }
+  @media (min-width: 1001px) and (min-height: 640px) { @container front (min-width: 780.1px) and (max-width: 980px) { .plated .quick { grid-template-columns: minmax(386px, 1.1fr) auto minmax(0, 1fr); gap: var(--s8); } .plated .quick .quick-page { min-width: 0; } .plated .quick-dials .dial-label, .plated .quick-page .dial-label { font-size: 12px; letter-spacing: -.03em; white-space: nowrap; } .plated .quick-bar .seg button { padding-inline: var(--s4); font-size: 12px; letter-spacing: 0; } } }
+  @media (min-width: 1001px) and (min-height: 640px) and (max-height: 800px) { .plated > .play-hands { height: 100px; } .plated .quick .quick-first .dial-face:not(.slide) { width: 56px; height: 56px; } .plated .quick .quick-first .slide { width: 28px; height: 56px; } .plated .quick .quick-page .dial-face:not(.slide) { width: 48px; height: 48px; } .plated .xy { height: 96px; } .plated .quick-bar .seg button { min-height: 32px; } }
+  @media (min-width: 1001px) and (max-width: 1239px) and (min-height: 640px) { .plated > .play-hands { grid-template-columns: 170px minmax(0, 1fr); gap: var(--s16); } .plated .quick { grid-template-columns: minmax(332px, 1.1fr) auto minmax(0, 1fr); gap: var(--s12); } .plated .quick-page .dial-label { font-size: 11.5px; letter-spacing: -.02em; } .plated .quick-dials .dial-label { font-size: 12px; letter-spacing: -.02em; } .plated .quick-bar .seg button { padding-inline: var(--s4); font-size: 12px; letter-spacing: 0; } }
+  @media (min-width: 1240px) and (max-width: 1380px) and (min-height: 640px) { .plated > .play-hands { grid-template-columns: 200px minmax(0, 1fr); } .plated .quick .quick-page .dial-label { font-size: 12px; letter-spacing: -.02em; } }
+  /* Too narrow for all of it: the glass goes first here too. The panel above has the same one. */
+  @media (min-width: 1001px) and (max-width: 1120px) and (min-height: 640px) { .plated > .play-hands { grid-template-columns: minmax(0, 1fr); } .plated .heard { display: none; } }
+  @media (min-width: 2200px) and (min-height: 1200px) { .plated > .play-hands { height: 176px; grid-template-columns: 420px minmax(0, 1fr); } .plated .quick .quick-first .dial-face:not(.slide) { width: 104px; height: 104px; } .plated .quick .quick-first .slide { width: 46px; height: 104px; } .plated .quick .quick-page .dial-face:not(.slide) { width: 88px; height: 88px; } .plated .quick :is(.dial-label, .dial-value), .plated .quick-page .dial-label { font-size: 17px; } .plated .quick-bar .seg button { min-height: 52px; padding-inline: var(--s16); font-size: 17px; } .plated .xy { height: 160px; } .plated .snap-row > button { min-height: 56px; font-size: 17px; } }
+}

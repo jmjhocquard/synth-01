@@ -2,6 +2,7 @@ import { OUTPUTS, mustParam } from '../spec/instrument.ts'
 import { fromNorm } from '../spec/values.ts'
 import { Limiter } from './fx.ts'
 import { BLOCK, hash01 } from './math.ts'
+import { FADER_TOP, MASTER_TOP } from '../spec/values.ts'
 import { Metronome, Preview } from './monitor.ts'
 import { Part, type Touch } from './part.ts'
 import { MAX_PARTS, type Note, type PartScore, type Pattern, type Score, concert, placed, slotOf, songSteps, strikeGap, swung } from './score.ts'
@@ -136,7 +137,7 @@ export class Rack {
     const p = score.parts[this.place[i]]
     if (!p) return this.gain[i]
     const solo = score.parts.some((x) => x.solo)
-    return p.mute || (solo && !p.solo) ? 0 : p.level * p.level * 1.25
+    return p.mute || (solo && !p.solo) ? 0 : p.level * p.level * FADER_TOP
   }
 
   get remainingCountIn() {
@@ -459,7 +460,7 @@ export class Rack {
     const v0 = this.volume
     this.volume += (s.volume - v0) * 0.08
     for (let k = 0; k < BLOCK; k++) {
-      const g = (v0 + ((this.volume - v0) * k) / BLOCK) ** 2 * 1.4
+      const g = (v0 + ((this.volume - v0) * k) / BLOCK) ** 2 * MASTER_TOP
       this.L[k] *= g
       this.R[k] *= g
     }
@@ -481,7 +482,7 @@ export class Rack {
     }
     if (still && Math.abs(this.dcY[0]) + Math.abs(this.dcY[1]) < 1e-9) this.cleared = false
     this.limiter.process(this.L, this.R, BLOCK)
-    const { outL, outR } = this, volume = this.volume ** 2 * 1.4
+    const { outL, outR } = this, volume = this.volume ** 2 * MASTER_TOP
     outL.fill(0)
     outR.fill(0)
     const ticks = this.metronome.render(outL, outR)

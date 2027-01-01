@@ -114,6 +114,9 @@ Every press has a source name, so a note ends when the last key holding it does.
 
 MIDI is read in three layers. `input/midi/interpret.ts` and `clock.ts` turn bytes and times into actions; they know neither the browser nor the instrument, and are tested by themselves. `input/midi/config.ts` holds the
 settings of a device, with a reader that drops what is broken and keeps the rest. `input/midi.ts` joins them to the browser's ports and to the engine. The settings are in the table `settings` under `midi2`; `ccMap` is still written for version 2.3.2.
+Volume, pan and expression of a device (CC 7, 10, 11) are *rides*: `ride` and `unride` in `state/engine.ts` keep them by instrument, outside the project, and `ridden` lays them over the mix in what is sent to the engine. With no ride it returns the project itself, so nothing changes, to the bit. `useMidi` has a copy for the window.
+A knob without an end is recognised in `interpret.ts` after it has been learned: the same small value twice within 150 ms cannot come from a knob with a position. The control then goes back to where it stood and the assignment gets its relative form.
+What has been checked, and how, is in `docs/MIDI.md`; the simulated devices are in `e2e/midi-fake.ts`.
 A song that follows a clock keeps its own tempo in the project. The engine gets two numbers: the tempo, for echoes, and a speed that is a little higher or lower until the song is on the beat, output latency included.
 Bend, pressure and slide of single notes live in `Part` for each voice. As long as nobody uses them, they change nothing, to the bit.
 

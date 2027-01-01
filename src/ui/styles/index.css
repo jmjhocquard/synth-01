@@ -4,6 +4,7 @@
 @import './tokens.css';
 @import './base.css';
 @import './controls.css';
+@import './glass.css';
 @import './frame.css';
 @import './shape.css';
 @import './patch.css';
@@ -12,6 +13,7 @@
 @import './sequence.css';
 @import './dialog.css';
 @import './notices.css';
+@import './tips.css';
 @import './menu.css';
 @import './midi.css';
 @import './settings.css';
@@ -27,3 +29,7 @@
 @import './mixer.css';
 @import './live.css';
 @import './narrow.css';
+@import './case.css';
+@import './shell.css';
+@import './plate.css';
+@import './rack.css';

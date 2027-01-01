@@ -41,12 +41,12 @@ def apply(s):
             limit_loc(o, 'x', -SWITCH_TRAVEL, SWITCH_TRAVEL)
     for b in DECK['knobs']:
         limit_rot(D[f"deck:{b['id']}"], 'z', -135, 135)
-    for n in [f"deck:{b['id']}" for b in DECK['buttons']] + [f'step:{i}' for i in range(DECK['steps']['count'])]:
+    for n in [f"deck:{b['id']}" for b in DECK['buttons']] + [f'step:{i}' for i in range(DECK['steps']['count'])] + [f'pad:{i}' for i, *_ in pads()]:
         limit_loc(D[n], 'z', -1.2, 0)
     for w in DECK['wheels']:
         limit_rot(D[f"wheel:{w['id']}"], 'x', -30, 30)
     for k in keys():
-        limit_rot(D[f"key:{k['midi']}"], 'x', 0, 3)
+        limit_loc(D[f"key:{k['midi']}"], 'z', -KEY_TRAVEL, 0)
 
     root = s.root
     root['explode'] = 0.0

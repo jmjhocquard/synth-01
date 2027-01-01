@@ -5,7 +5,7 @@ import type { ControlKind, Curve, Domain, ModuleDef, ParamDef, PortDef, SignalTy
  * SYNTH-01 is described once, here: what there is, in which order, and what each control does. The DSP kernel, the patch rules, the 2D
  * controls, the 3D bindings and the Blender build all read this file. Where things stand is in `plan.ts`.
  */
-export { ARROWS, BAY, BODY, BRACKET, CAP_MOD, DECK, SEAM, STAGES, traces, WAYS } from './plan.ts'
+export { BAY, BODY, CAP_MOD, DECK, LEAD, SEAM, STAGES, traces, WAYS } from './plan.ts'
 
 type P = [
   key: string, label: string, name: string, kind: ControlKind, curve: Curve,

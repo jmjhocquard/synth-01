@@ -48,7 +48,7 @@ export const DEMOS: readonly Demo[] = [
   {
     id: 'lanterns', style: 'Lo-fi', about: 'Electric piano, glass and a lazy kit.',
     listen: 'The glass answers in the holes that the electric piano leaves, and the drummer drags a little.',
-    look: 'The swing is at 58%. Pull it down in Sequence and hear the drummer sit up.',
+    look: 'The swing is at 58%. Pull it down in Notes and hear the drummer sit up.',
     build: () => song('Paper Lanterns', NOTES, { tempo: 92, swing: 0.58, key: 2, scale: 'dorian', seed: 7 }, [
       voice('stage', 'Late stage piano', 0.78, -0.12, [
         line('0:f4+a4+c5+e5/5@.62 7:f4+a4+c5/1@.4 10:a4+c5+e5/4@.55 | 0:f4+a4+b4+d5/5@.6 7:f4+b4/1@.38 10:f4+a4+d5/5@.52 | 0:f4+a4+c5+d5/6@.62 10:d4+f4+a4+c5/4@.5 | 0:e4+g4+a4+d5/7@.6 8:e4+g4+a4+c#5/7@.55'),
@@ -103,7 +103,7 @@ export const DEMOS: readonly Demo[] = [
   {
     id: 'glass', style: 'Ambient', about: 'Choir grains, felt piano and a low sine.',
     listen: 'Nothing marks the beat. The piano notes come late, and the choir moves under them only every two bars.',
-    look: 'Solo Slow glass and move Position and Spray in Shape.',
+    look: 'Solo Slow glass and move Position and Spray in Source.',
     build: () => song('Slow Glass', NOTES, { tempo: 66, volume: 1, swing: 0.5, key: 4, scale: 'lydian', seed: 3 }, [
       voice('cloud', 'Slow glass', 0.64, 0, [
         line('0:e3+b3+g#4/30@.6 | | 0:c#3+g#3+e4/30@.6'),
@@ -147,7 +147,7 @@ export const DEMOS: readonly Demo[] = [
   {
     id: 'parade', style: 'Electro', about: 'Every drum is patched from oscillators and noise, beside a bass that says vowels.',
     listen: 'The bass opens and closes its mouth in eighth notes while the drums, all home-made, keep the parade going.',
-    look: 'Choose the kick and open Patch: one sine, one envelope.',
+    look: 'Choose the kick and open Cables: one sine, one envelope.',
     build: () => song('Tin Parade', NOTES, { tempo: 102, volume: 0.72, swing: 0.56, key: 7, scale: 'minor', seed: 12 }, [
       voice('boom', 'Patched kick', 0.8, 0, [
         hits({ c3: 'X--- --x- ---x ----' }),
@@ -213,7 +213,7 @@ export const DEMOS: readonly Demo[] = [
   {
     id: 'coast', style: 'Synthwave', about: 'Octave bass, a string machine that never rests and a melody with the windows down.',
     listen: 'The bass never stops running. The chords change over it, and the melody takes its time.',
-    look: 'The bass is one bar written on eight roots. Move a bar up or down with the arrows in Sequence.',
+    look: 'The bass is one bar written on eight roots. Move a bar up or down with the arrows in Notes.',
     build: () => {
       const run = '0:r/1.5@.86 2:r/1.4@.58 4:R/1.4@.76 6:r/1.4@.58 8:r/1.5@.82 10:r/1.4@.58 12:R/1.4@.76 14:r/1.4@.62'
       return song('Overnight Coast', NOTES, { tempo: 98, volume: 0.73, swing: 0.5, key: 2, scale: 'minor', seed: 84 }, [
@@ -241,7 +241,7 @@ export const DEMOS: readonly Demo[] = [
   {
     id: 'shift', style: 'Minimal', about: 'Three short figures of 12, 10 and 16 steps that never meet the same way twice in a row.',
     listen: 'The marimba goes round every 12 steps and the glass every 10. Listen for the bar where they meet the kick again.',
-    look: 'Change Steps for one instrument in Sequence: the whole piece turns against itself in a new way.',
+    look: 'Change Steps for one instrument in Notes: the whole piece turns against itself in a new way.',
     build: () => song('Third Shift', NOTES, { tempo: 124, volume: 0.77, swing: 0.53, key: 0, scale: 'minor', seed: 12 }, [
       voice('steps', 'Wooden steps', 1, -0.2, [
         line('0:c4/1@.7 3:g4/1@.5 5:eb4/1@.58 8:c5/1@.66 10:bb4/1@.46', 12),

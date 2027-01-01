@@ -8,7 +8,7 @@ it('the line of the touch is the one the engine follows', () => {
   let vel = -1
   for (const v of [{ curve: 'linear' }, { curve: 'soft' }, { curve: 'hard' }, { curve: 'own', gamma: 2.5 }, { curve: 'fixed', fixed: 33 }, { curve: 'linear', lo: 20, hi: 96 }, { curve: 'soft', lo: 20, hi: 96 }] as Partial<MidiConfig['velocity']>[]) {
     const base = newConfig(), config = { ...base, velocity: { ...base.velocity, ...v } }
-    const hands: Hands = { on: (_, __, x) => { vel = x }, off: nothing, rest: nothing, cut: nothing, touch: nothing, bend: nothing, wheel: nothing, range: nothing, drop: nothing, set: nothing, read: () => 0, deed: nothing, program: nothing, transport: nothing, clock: nothing, learning: () => null, learned: nothing }
+    const hands: Hands = { on: (_, __, x) => { vel = x }, off: nothing, rest: nothing, cut: nothing, touch: nothing, bend: nothing, wheel: nothing, range: nothing, drop: nothing, set: nothing, read: () => 0, deed: nothing, program: nothing, transport: nothing, clock: nothing, learning: () => null, learned: nothing, ride: nothing, unride: nothing, endless: nothing }
     const midi = new Interpreter(hands, () => config)
     for (const raw of [1, 20, 64, 96, 127]) { midi.receive('k', [0x90, 60, raw], 0); expect(vel, `${JSON.stringify(v)} ${raw}`).toBeCloseTo(heard(config.velocity, raw), 6) }
   }

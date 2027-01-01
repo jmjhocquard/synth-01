@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
-import { expect, menu, openFlat, test, turnOn, view } from './app.ts'
+import { cap, edge, expect, lead, menu, openFlat, test, turnOn } from './app.ts'
 
 /** Chromium brings a microphone for tests, which beeps, and allows it without asking. */
 test.use({ launchOptions: [async ({ browserName }, use) => use(browserName === 'chromium' ? { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } : {}), { scope: 'worker' }] })
@@ -19,6 +19,19 @@ const box = (page: Page) => page.getByRole('dialog')
 const button = (page: Page, name: string | RegExp) => box(page).getByRole('button', { name, exact: typeof name === 'string' })
 const handle = (page: Page, name: string) => box(page).getByRole('slider', { name, exact: true })
 const at = async (page: Page, name: string) => Number(await handle(page, name).getAttribute('aria-valuenow'))
+/** A knob is given a number by writing it under it. */
+const typed = async (page: Page, name: string, to: string) => {
+  await button(page, new RegExp(`^${name}: .*Type a value`)).click()
+  await box(page).getByRole('textbox', { name: `${name}, type a value` }).fill(to)
+  await page.keyboard.press('Enter')
+}
+/** The pages of the editor: Sound, Loop, Slices, Zones, Change. */
+const section = (page: Page, name: string) => box(page).getByRole('navigation', { name: 'Settings' }).getByRole('button', { name, exact: true }).click()
+/** Every recording the instrument plays, each in a line: under "Zones". */
+const zoneList = async (page: Page) => { await section(page, 'Zones'); return box(page).locator('.ed-list') }
+const addRecording = async (page: Page) => { await section(page, 'Zones'); await button(page, 'Add a recording').click() }
+/** The instrument plays no recording of one's own: in the place of the wave stands what there is to choose from. */
+const empty = async (page: Page) => { await expect(box(page).locator('.ed-pick').getByRole('heading', { name: /^(No recording yet|On this device)$/ })).toBeVisible(); await expect(handle(page, 'Start')).toHaveCount(0) }
 const undo = (page: Page) => button(page, 'Undo').click()
 
 /** Measures what goes to the speakers. The meter of the app shows the instruments, and a recording that is heard here goes past them. */
@@ -41,7 +54,7 @@ const listening = (page: Page) => page.evaluate(() => {
 const wasHeard = (page: Page) => expect.poll(() => page.evaluate(() => (window as unknown as { peak: number }).peak)).toBeGreaterThan(0.02)
 const silent = (page: Page) => expect.poll(() => out(page), { intervals: [100] }).toBeLessThan(0.001)
 
-/** Imports a recording, puts it into the first instrument and opens the editor from Shape. */
+/** Imports a recording, puts it into the first instrument and opens the editor from the Sampler. */
 async function open(page: Page, seconds = 2.1, sound = hits, size?: { width: number; height: number }) {
   await openFlat(page, './')
   await menu(page, 'Songs')
@@ -50,11 +63,7 @@ async function open(page: Page, seconds = 2.1, sound = hits, size?: { width: num
   await button(page, 'Play it in instrument A').click({ timeout: 30000 })
   await button(page, 'Close').click()
   if (size) await page.setViewportSize(size)
-  await view(page, 'Shape')
-  if (size) {
-    await page.getByRole('group', { name: 'Section' }).getByRole('button', { name: 'Source' }).click()
-    await page.getByRole('button', { name: /^Sampler/ }).first().click()
-  }
+  await lead(page, 'Sampler')
   await page.getByRole('button', { name: 'Edit the recording' }).first().click()
   await expect(handle(page, 'Start')).toBeVisible()
 }
@@ -155,14 +164,15 @@ test('ways to play, and a loop with its handles', async ({ page }) => {
 
 test('cuts a loop into slices, writes them as a phrase, and warns before notes would play others', async ({ page }) => {
   await open(page)
-  const zones = box(page).locator('.ed-list li'), ask = page.getByRole('alertdialog')
+  const ask = page.getByRole('alertdialog'), count = async (n: number) => { await expect((await zoneList(page)).locator('li')).toHaveCount(n); await section(page, 'Slices') }
   await button(page, 'Slices').click()
   await button(page, 'Cut, and write into Pattern 1').click()
-  await expect(zones).toHaveCount(8)
-  await expect(box(page).locator('.ed-list')).toContainText('G2')
+  await count(8)
+  await expect(await zoneList(page)).toContainText('G2')
+  await section(page, 'Slices')
   // The slices and their notes are one step.
   await undo(page)
-  await expect(zones).toHaveCount(1)
+  await count(1)
   await button(page, 'Cut, and write into Pattern 1').click()
   await expect(button(page, 'Replace the notes of Pattern 1')).toBeVisible()
   const pic = (await box(page).locator('.ed-wave').boundingBox())!
@@ -170,12 +180,12 @@ test('cuts a loop into slices, writes them as a phrase, and warns before notes w
   await button(page, 'Add marker').click()
   await expect(ask).toContainText('4 written notes')
   await ask.getByRole('button', { name: 'Cancel' }).click()
-  await expect(zones).toHaveCount(8)
+  await count(8)
   await button(page, 'Add marker').click()
   await ask.getByRole('button', { name: 'Move the notes along' }).click()
-  await expect(zones).toHaveCount(9)
+  await count(9)
   await undo(page)
-  await expect(zones).toHaveCount(8)
+  await count(8)
   // The chosen marker is a handle too.
   const was = await at(page, 'Marker 4')
   await handle(page, 'Marker 4').press('ArrowRight')
@@ -183,7 +193,7 @@ test('cuts a loop into slices, writes them as a phrase, and warns before notes w
   // While the pattern plays, the picture shows where in the recording it is.
   await button(page, 'Close').click()
   await turnOn(page)
-  await page.getByRole('button', { name: 'Play', exact: true }).first().click()
+  await cap(page, 'Play').click()
   await page.getByRole('button', { name: 'Edit the recording' }).first().click()
   const head = box(page).locator('.ed-wave-head'), seen = new Set<string>()
   await expect.poll(async () => { const [on, x] = await head.evaluate((e) => [getComputedStyle(e).opacity, (e as HTMLElement).style.transform]); if (on === '1') seen.add(x); return seen.size }, { intervals: [60], timeout: 20000 }).toBeGreaterThan(8)
@@ -192,22 +202,22 @@ test('cuts a loop into slices, writes them as a phrase, and warns before notes w
 test('stretches into a new recording, and Cancel leaves everything as it was', async ({ page }) => {
   await open(page, 60, (t) => Math.sin(2 * Math.PI * 220 * t) * 0.5)
   await button(page, 'Change').click()
-  await handle(page, 'Length').fill('200')
+  await typed(page, 'Length', '200')
   await button(page, 'Stretch it').click()
   await button(page, 'Cancel').click()
   await expect(button(page, 'Stretch it')).toBeVisible()
   expect(await at(page, 'End')).toBe(60 * RATE)
-  await expect(box(page).locator('.ed-list')).toContainText('hits')
+  await expect(await zoneList(page)).toContainText('hits')
+  await section(page, 'Change')
   // A short one, to its end.
   await handle(page, 'End').press('Home')
   for (let k = 0; k < 2; k++) await handle(page, 'End').press('PageUp')
   const end = await at(page, 'End')
-  await handle(page, 'Length').fill('150')
+  await typed(page, 'Length', '150')
   await button(page, 'Stretch it').click()
-  await expect(box(page).locator('.ed-list')).toBeVisible()
   await expect.poll(() => at(page, 'End'), { timeout: 40000 }).toBeGreaterThan(end * 1.45)
   expect(await at(page, 'End')).toBeLessThan(end * 1.55)
-  await button(page, 'Add a recording').click()
+  await addRecording(page)
   await expect(box(page).locator('.ed-recs')).toContainText('hits, 150%')
   await expect(box(page).locator('.ed-recs')).not.toContainText('200%')
   await button(page, 'Back').click()
@@ -241,12 +251,13 @@ test('the keyboard goes on from every button that disappears', async ({ page }) 
   await page.keyboard.press('Enter')
   await expect(button(page, 'Reverse')).not.toHaveAttribute('data-old', { timeout: 20000 })
   await expect(button(page, 'Reverse')).toBeFocused()
+  await tabs('Zones')
   await press(page, button(page, 'Add a recording'), button(page, 'Back'))
   await press(page, button(page, 'Back'), box(page).locator('.ed :focus'))
   // As far back as it goes: the instrument has no recording any more, and Redo is at hand.
   await button(page, 'Undo').focus()
   while (await button(page, 'Undo').isEnabled()) await page.keyboard.press('Enter')
-  await expect(box(page).getByText('This instrument plays no recording of your own yet.')).toBeVisible()
+  await empty(page)
   await expect(button(page, 'Redo')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(handle(page, 'Start')).toBeVisible()
@@ -265,7 +276,7 @@ test.describe('microphone', () => {
   const live = (page: Page) => page.evaluate(() => (window as unknown as { streams: MediaStream[] }).streams.some((s) => s.getTracks().some((t) => t.readyState === 'live')))
   const toMic = async (page: Page) => {
     await open(page)
-    await button(page, 'Add a recording').click()
+    await addRecording(page)
     await button(page, 'Record with the microphone').click()
   }
   const start = async (page: Page) => {
@@ -297,7 +308,7 @@ test.describe('microphone', () => {
     expect(from).toBeGreaterThan(0)
     await box(page).getByLabel('Name').fill('Beeps')
     await button(page, 'Keep and use it for hits').click()
-    await expect(box(page).locator('.ed-list')).toContainText('Beeps')
+    await expect(await zoneList(page)).toContainText('Beeps')
     expect(await at(page, 'End')).toBe(long - from)
   })
 
@@ -321,23 +332,23 @@ test.describe('microphone', () => {
   test('is offered to an instrument that has no recording yet, beside importing one', async ({ page }) => {
     await spy(page)
     await openFlat(page, './')
-    await view(page, 'Shape')
+    await lead(page, 'Sampler')
     await page.getByRole('button', { name: 'Use your own recording' }).first().click()
-    await expect(box(page).getByText('This instrument plays no recording of your own yet.')).toBeVisible()
+    await empty(page)
     await expect(button(page, 'Record with the microphone')).toBeVisible()
     expect(await asked(page)).toEqual([])
+    // The window for files opens at once.
+    const files = page.waitForEvent('filechooser')
     await button(page, 'Import a file').click()
-    await expect(page.getByRole('dialog', { name: /^Samples for instrument/ })).toBeVisible()
+    expect((await files).isMultiple()).toBe(true)
     // A take becomes the first recording of the instrument.
-    await button(page, 'Close').click()
-    await page.getByRole('button', { name: 'Use your own recording' }).first().click()
     await button(page, 'Record with the microphone').click()
     await start(page)
     await button(page, 'Record').click()
     await page.waitForTimeout(900)
     await button(page, 'Stop').click()
     await button(page, 'Keep and play it on the keys').click()
-    await expect(box(page).locator('.ed-list')).toContainText('Take')
+    await expect(await zoneList(page)).toContainText('Take')
   })
 
   test('is worked with the keyboard alone, and says that it is too loud', async ({ page }) => {
@@ -388,7 +399,7 @@ test('an instrument with audio from before 2.3 is not changed by looking at it',
     d.close()
   })
   await page.reload()
-  await view(page, 'Shape')
+  await lead(page, 'Sampler')
   const edit = page.getByRole('button', { name: 'Edit Old door' }).first()
   await edit.click()
   await expect(handle(page, 'Start')).toBeVisible()
@@ -415,9 +426,9 @@ test('nothing in the editor fails the accessibility scan', async ({ page }) => {
   await button(page, 'Slices').click()
   await button(page, /^Cut into 8/).click()
   await scan()
-  // The keys on the screen are where the slices are: C2 is among them, which a wide one shows from C1.
+  // The keys on the screen are where the slices are: all eight, from C2 up, are among them.
   await page.keyboard.press('Escape')
-  await expect(page.locator('.oct .range').first()).toContainText(/C[12]–/)
+  for (const n of [36, 43]) await expect(edge(page).locator(`.keys [data-note="${n}"]`)).toBeInViewport()
 })
 
 test.describe('on a phone', () => {
@@ -425,7 +436,7 @@ test.describe('on a phone', () => {
   test('one Undo too many is taken back in the window', async ({ page }) => {
     await open(page, 2.1, hits, { width: 390, height: 664 })
     while (await button(page, 'Undo').isEnabled()) await button(page, 'Undo').tap()
-    await expect(box(page).getByText('This instrument plays no recording of your own yet.')).toBeVisible()
+    await empty(page)
     await button(page, 'Redo').tap()
     await expect(handle(page, 'Start')).toBeVisible()
   })
@@ -473,4 +484,36 @@ test.describe('on a phone', () => {
     await touch('touchEnd', [])
     await expect(box(page).getByText(`Cut into ${zones - 1} slices.`)).toBeVisible()
   })
+})
+
+test('a zone has its name, its keys, its fades, its place and the touch it answers, and two on one key take turns or come by chance', async ({ page }) => {
+  await open(page)
+  const knob = (name: string) => button(page, new RegExp(`^${name}: .*Type a value`))
+  await section(page, 'Sound')
+  for (const [name, to, reads] of [['Fade in', '20 ms', /20(\.0)? ms/], ['Fade out', '150 ms', /150 ms/], ['Left and right', '-30', /30% left/], ['Softest touch that plays it', '40', /: 40\./], ['Hardest touch that plays it', '90', /: 90\./]] as const) {
+    await typed(page, name, to)
+    await expect(knob(name)).toHaveAccessibleName(reads)
+  }
+  // The hardest never comes under the softest.
+  await typed(page, 'Hardest touch that plays it', '10')
+  await expect(knob('Hardest touch that plays it')).toHaveAccessibleName(/: 40\./)
+  const zones = await zoneList(page), pick = box(page).getByRole('group', { name: 'Several on one key' })
+  await box(page).getByLabel('Name', { exact: true }).fill('Knock')
+  await page.keyboard.press('Enter')
+  await expect(zones).toContainText('Knock')
+  await expect(pick).toHaveCount(0)
+  await addRecording(page)
+  await button(page, 'Add hits').click()
+  await expect((await zoneList(page)).locator('li')).toHaveCount(2)
+  // Both are given the same key.
+  for (let i = 0; i < 2; i++) {
+    await zones.locator('.ed-zone').nth(i).click()
+    await box(page).getByLabel('Highest key', { exact: true }).selectOption('60')
+    await box(page).getByLabel('Lowest key', { exact: true }).selectOption('60')
+    await expect(zones.locator('li').nth(i)).toContainText(/C[34]/)
+  }
+  await pick.getByRole('button', { name: 'By chance' }).click()
+  await expect(pick.getByRole('button', { name: 'By chance' })).toHaveAttribute('aria-pressed', 'true')
+  await undo(page)
+  await expect(pick.getByRole('button', { name: 'In turn' })).toHaveAttribute('aria-pressed', 'true')
 })

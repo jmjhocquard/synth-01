@@ -9,11 +9,11 @@ export const PANELS = {
   stage: { name: 'Instrument', w: 420, h: 110 },
   screen: { name: 'Display and controls', w: 560, h: 178 },
   sounds: { name: 'Sounds', w: 300, h: 300 },
-  shape: { name: 'Shape', w: 600, h: 240 },
-  diagram: { name: 'Patch', w: 560, h: 260 },
+  shape: { name: 'Modules', w: 600, h: 240 },
+  diagram: { name: 'Diagram', w: 560, h: 260 },
   cables: { name: 'Cables', w: 300, h: 200 },
-  steps: { name: 'Steps', w: 600, h: 240 },
-  roll: { name: 'Piano roll', w: 520, h: 260 },
+  steps: { name: 'Rows', w: 600, h: 240 },
+  roll: { name: 'Roll', w: 520, h: 260 },
   mixer: { name: 'Mixer', w: 520, h: 200 },
   lanes: { name: 'Automation', w: 520, h: 220 },
   song: { name: 'Song', w: 520, h: 200 },
@@ -36,7 +36,7 @@ export const DEFAULTS: Record<ViewId, Layout> = {
   shape: { columns: [col(1, cell(1, 'shape'))], floats: [], max: null },
   patch: { columns: [col(0.76, cell(1, 'diagram')), col(0.24, cell(1, 'cables'))], floats: [], max: null },
   sequence: { columns: [col(1, cell(0.52, 'steps'), cell(0.48, 'roll', 'mixer', 'lanes', 'song'))], floats: [], max: null },
-  studio: { columns: [col(0.24, cell(1, 'sounds', 'cables')), col(0.76, cell(0.54, 'shape', 'stage', 'diagram'), cell(0.46, 'roll', 'steps', 'mixer', 'lanes', 'song'))], floats: [], max: null },
+  studio: { columns: [col(0.76, cell(0.5, 'shape', 'stage', 'diagram'), cell(0.5, 'roll', 'steps', 'mixer', 'lanes', 'song')), col(0.24, cell(1, 'sounds', 'cables'))], floats: [], max: null },
 }
 export const VIEW_IDS = Object.keys(DEFAULTS) as ViewId[]
 
@@ -106,6 +106,24 @@ export function show(l: Layout, p: PanelId): Layout {
   let best: Cell | null = null, most = 0
   for (const c of l.columns) for (const x of c.cells) if (!x.folded && c.size * x.size > most) { most = c.size * x.size; best = x }
   return best ? dock(l, p, best.tabs[0], 'tab') : mend({ ...l, columns: [col(1, cell(1, p))] })
+}
+/** What one chooses from stands at the right in every view, what is written in time along the foot. */
+const RIGHT: PanelId[] = ['sounds', 'cables'], FOOT: PanelId[] = ['roll', 'steps', 'mixer', 'lanes', 'song']
+/** Adds a panel to a view, where its kind has its place, or brings it to the front there. */
+export function beside(l: Layout, p: PanelId): Layout {
+  if (isOpen(l, p)) return show(l, p)
+  const right = RIGHT.includes(p), like = l.columns.flatMap((c) => c.cells).findLast((x) => x.tabs.some((t) => (right ? RIGHT : FOOT).includes(t)))?.tabs[0]
+  if (like) return dock(l, p, like, 'tab')
+  const less = <T extends { size: number }>(all: T[], by: number) => all.map((x) => ({ ...x, size: x.size * by }))
+  if (right) return mend({ ...l, columns: [...less(l.columns, 0.76), col(0.24, cell(1, p))], max: null })
+  const most = l.columns.reduce((a, c, i) => (c.size > l.columns[a].size ? i : a), 0)
+  return mend({ ...l, columns: l.columns.map((c, i) => (i === most ? { ...c, cells: [...less(c.cells, 0.54), cell(0.46, p)] } : c)), max: null })
+}
+/** A key that adds a panel to a view and takes it away again. What belongs to the view from the start goes behind its neighbour, if it has one. */
+export function latch(l: Layout, p: PanelId, first: Layout): Layout {
+  if (!isShown(l, p)) return beside(l, p)
+  const next = isOpen(first, p) && l.columns.flatMap((c) => c.cells).find((x) => x.tabs.includes(p))?.tabs.find((x) => x !== p)
+  return next ? show(l, next) : close(l, p)
 }
 /** One place over, for hands on a keyboard or a finger on a menu. Sideways, a panel first gets a column of its own, then joins the next one, so every place can be reached. */
 export function nudge(l: Layout, p: PanelId, way: 'left' | 'right' | 'up' | 'down'): Layout {

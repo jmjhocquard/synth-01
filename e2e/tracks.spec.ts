@@ -1,13 +1,16 @@
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
-import { expect, heard, menu, openFlat, silent, tab, test, turnOn, view } from './app.ts'
+import { cap, expect, heard, instruments, menu, notes, openFlat, silent, test, turnOn, view, word } from './app.ts'
 
-const row = (page: Page) => page.locator('.parts-list .part'), letters = (page: Page) => page.locator('.parts-list .part b').evaluateAll((all) => all.map((b) => b.textContent!.replace(/Instrument |, /g, '')).join(''))
+const row = (page: Page) => page.locator('.voices .line-pick'), letters = (page: Page) => page.locator('.voices .line-pick b').evaluateAll((all) => all.map((b) => b.textContent!.replace(/Instrument |, /g, '')).join(''))
 const add = async (page: Page, family: string) => {
-  await page.locator('.parts').getByRole('button', { name: 'Add instrument', exact: true }).click()
-  await page.locator('.parts .pop').getByRole('button', { name: family, exact: true }).click()
+  // Under 360 px the head has no room for the sign: the mixer has it.
+  const sign = instruments(page).getByRole('button', { name: 'Add instrument', exact: true }), here = await sign.isVisible() || (page.viewportSize()!.width >= 360), place = here ? page.locator('.voices') : page.locator('.mixer')
+  if (!here) await view(page, 'Mix')
+  await place.getByRole('button', { name: 'Add instrument', exact: true }).click()
+  await place.locator('.pop:popover-open').getByRole('button', { name: family, exact: true }).click()
 }
-const chosen = (page: Page) => page.locator('.part[aria-pressed="true"]')
+const chosen = (page: Page) => page.locator('.line-pick[aria-pressed="true"]')
 const act = async (page: Page, letter: string, what: string) => {
   await page.locator('.mixer').getByRole('button', { name: `Instrument ${letter}, actions` }).click()
   await page.locator('.mixer .pop:popover-open').getByRole('button', { name: what, exact: true }).click()
@@ -23,7 +26,7 @@ test('a new project has one instrument, and grows to eight', async ({ page }) =>
     await expect(row(page)).toHaveCount(i + 2)
     await expect(chosen(page)).toContainText('BCDEFGH'[i])
   }
-  await expect(page.locator('.parts').getByRole('button', { name: 'Add instrument', exact: true })).toHaveCount(0)
+  await expect(instruments(page).getByRole('button', { name: 'Add instrument', exact: true })).toHaveCount(0)
   // The focus is not lost with the button that went.
   await expect(chosen(page)).toBeFocused()
   await page.keyboard.press('Digit3')
@@ -31,17 +34,16 @@ test('a new project has one instrument, and grows to eight', async ({ page }) =>
   await page.keyboard.press('Digit8')
   await expect(chosen(page)).toContainText('H')
   await expect(page.locator('.saved, .proj')).toContainText('Untitled')
-  await expect(page.locator('.kept svg')).toHaveCount(1)
+  await expect(page.locator('.proj small')).toHaveText('Saved')
   await page.waitForTimeout(1500)
   await page.reload()
   await expect(row(page)).toHaveCount(8)
 })
 test('the mixer renames, moves, duplicates and deletes, while the song plays', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Sequence')
-  await tab(page, 'Mixer')
+  await view(page, 'Mix')
   await turnOn(page)
-  await page.getByRole('button', { name: 'Play', exact: true }).first().click()
+  await cap(page, 'Play').click()
   await heard(page)
   const strips = page.locator('.mixer .inst'), name = (i: number) => strips.nth(i).locator('.part-pick span'), was = await name(0).textContent()
   await expect(strips.nth(0)).toContainText('Plays and records')
@@ -62,13 +64,13 @@ test('the mixer renames, moves, duplicates and deletes, while the song plays', a
   await heard(page)
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(name(0)).toHaveText(was!)
-  await page.getByRole('button', { name: 'Stop', exact: true }).first().click()
+  await cap(page, 'Stop').click()
   await silent(page)
 })
 test('patterns are made as they are needed, named, moved and deleted', async ({ page }) => {
   await openFlat(page)
   await add(page, 'Bass')
-  await view(page, 'Sequence')
+  await notes(page, 'Rows')
   const bar = page.locator('.pattern-bar'), pats = bar.locator('.pat')
   await expect(pats).toHaveCount(1)
   await expect(pats.first()).toHaveAccessibleName('Pattern 1, empty')
@@ -90,8 +92,8 @@ test('patterns are made as they are needed, named, moved and deleted', async ({ 
 })
 test('a selection ends with its pattern, and Delete never takes the notes of the next one', async ({ page }) => {
   await openFlat(page)
-  await view(page, 'Sequence')
-  const bar = page.locator('.pattern-bar'), notes = page.locator('.roll [data-id] .nt'), chosen = page.locator('.roll .nt.sel'), roll = page.getByRole('application')
+  await notes(page, 'Roll')
+  const bar = page.locator('.pattern-bar'), there = page.locator('.roll [data-id] .nt'), chosen = page.locator('.roll .nt.sel'), roll = page.getByRole('application')
   await bar.locator('.pat').first().click()
   await roll.focus()
   await page.keyboard.press('Control+a')
@@ -100,11 +102,11 @@ test('a selection ends with its pattern, and Delete never takes the notes of the
   await bar.locator('.pop:popover-open').getByRole('button', { name: /^Delete/ }).click()
   await expect(bar.locator('.pat').first()).toHaveAttribute('aria-pressed', 'true')
   await expect(chosen).toHaveCount(0)
-  const n = await notes.count()
+  const n = await there.count()
   expect(n).toBeGreaterThan(0)
   await roll.focus()
   await page.keyboard.press('Delete')
-  await expect(notes).toHaveCount(n)
+  await expect(there).toHaveCount(n)
   await roll.focus()
   await page.keyboard.press('Control+a')
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
@@ -117,7 +119,7 @@ test('chosen instruments and one file for each are exported, and a project of si
   await menu(page, 'Export and record')
   const box = page.getByRole('dialog'), files: string[] = []
   page.on('download', (d) => files.push(d.suggestedFilename()))
-  await box.getByLabel('What').selectOption('stems')
+  await word(box, 'What', 'A file per instrument')
   for (const n of ['C', 'D']) await box.getByRole('checkbox', { name: new RegExp(`^${n} `) }).uncheck()
   await box.getByRole('button', { name: 'Export WAV' }).click()
   await expect(box.locator('p[role=status]')).toContainText('Instrument F would be silent and was left out', { timeout: 50000 })

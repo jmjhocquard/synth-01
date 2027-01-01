@@ -1,4 +1,4 @@
-import { BAY, BODY, MODULES, PARAMS } from '../spec/instrument.ts'
+import { BAY, BODY, LEAD, MODULES, PARAMS } from '../spec/instrument.ts'
 import { SOLID } from './solids.ts'
 
 /** Radius of a patch lead, mm. */
@@ -43,7 +43,7 @@ export class Bed {
     const { base } = this
     for (const p of PARAMS) {
       switch (p.kind) {
-        case 'knobL': case 'knob': case 'selector': this.disc(base, p.x, p.y, SOLID[p.kind].r, SOLID[p.kind].top); break
+        case 'knobL': case 'knob': case 'selector': { const s = SOLID[LEAD.has(p.id) ? 'knobL' : p.kind]; this.disc(base, p.x, p.y, s.r, s.top); break }
         // Faders and switches are cleared over their whole travel.
         case 'fader': case 'switch': case 'button': this.box(base, p.x, p.y, SOLID[p.kind].rx, SOLID[p.kind].ry, SOLID[p.kind].top); break
       }

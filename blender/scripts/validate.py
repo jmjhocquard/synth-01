@@ -21,7 +21,7 @@ MIN_LABEL_GAP = .3               # mm between any label and any control, jack, t
 MIN_CONTROL_GAP = .5
 MIN_VISIBLE = {'cam:front': .90, 'cam:hero': .75}     # share of every label the controls must leave open
 MIN_CONTRAST = 7.0
-MIN_CAP = {'title': 4.2, 'control': 2.9, 'jack': 2.6, 'mark': 2.2, 'group': 2.6, 'brand': 2.6}
+MIN_CAP = {'stage': 5.0, 'title': 4.2, 'control': 2.9, 'jack': 2.6, 'mark': 2.2, 'group': 2.6, 'brand': 2.6}
 MAX_TRIS, MAX_BYTES, MAX_MATERIALS, TARGET_PRIMS = 350_000, 3_200_000, 16, 66
 fails, notes = [], []
 
@@ -92,7 +92,7 @@ def main():
         want[f"deck:{b['id']}"] = D(b['x'], b['y'])
     for b in DECK['buttons']:
         if b['id'] != 'stop':
-            want[f"led:{b['id']}"] = D(b['x'], b['y'] - key_size(b)[1] / 2 + LAMP_IN, DECK_BTN_H + LAMP_Z)
+            want[f"led:{b['id']}"] = D(b['x'], b['y'] - key_size(b)[1] / 2 + LAMP_IN, key_h(b) + LAMP_Z)
     for i in range(DECK['steps']['count']):
         x = DECK['steps']['x'] + i * DECK['steps']['pitch']
         want[f'step:{i}'] = D(x, DECK['steps']['y'])
@@ -101,6 +101,11 @@ def main():
         want[f"wheel:{w['id']}"] = D(w['x'], w['y'], WHEEL_AXLE_Z)
     for k in keys():
         want[f"key:{k['midi']}"] = D(k['x'], KEY_REAR_Y, KEY_PIVOT_Z)
+        if k['midi'] % 12 == 0:                                                      # the name of the octave goes down with its key
+            want[f"print_{k['midi']}"] = want[f"key:{k['midi']}"]
+    for i, x, y in pads():
+        want[f'pad:{i}'] = D(x, y)
+        want[f'led:pad:{i}'] = D(x, y - PAD[1] / 2 + LAMP_IN, PAD_H + LAMP_Z)
     want['screen:main'] = P(*SCREEN_C, -.5)
 
     yup = (lambda v: v) if raw else (lambda v: (v[0], v[2], -v[1]))
@@ -121,7 +126,7 @@ def main():
     extra = sorted(n for n in world if n not in want and not n.startswith(('static.', 'screen:')))
     check(not extra, f'unexpected nodes {extra[:5]}')
     # the display quad must fill its rectangle's centre with 0..1 UVs
-    kinds = ('ctl:', 'step:', 'deck:', 'key:', 'wheel:', 'led:', 'jackhw:')
+    kinds = ('ctl:', 'step:', 'pad:', 'deck:', 'key:', 'wheel:', 'led:', 'jackhw:')
     for n in world:
         if n.startswith(kinds):
             check('mesh' in world[n][1], f'{n} has no mesh')
@@ -161,12 +166,12 @@ def main():
     if raw:
         geometry(g, blob)
 
-    gaps = dict(zip(('panel', 'deck'), layout.check()))
+    gaps = dict(zip(('panel', 'deck', 'pads'), layout.check()))
     for surf, rows in gaps.items():
         for gap, a, b in rows:
             lim = MIN_LABEL_GAP if a.startswith('text:') else MIN_CONTROL_GAP
             check(gap >= lim, f'{surf}: {a} is {gap:.2f} mm from {b}')
-    caps = [t['cap'] for f in (layout.panel_print, layout.deck_print) for t in f()[0] if not t['text'].startswith('~')]
+    caps = [t['cap'] for f in (layout.panel_print, layout.deck_print, layout.pad_print) for t in f()[0] if not t['text'].startswith('~')]
     lab = min(r[0] for rows in gaps.values() for r in rows if r[1].startswith('text:'))
     ctl = min((r for rows in gaps.values() for r in rows if not r[1].startswith('text:')), key=lambda r: r[0])
     print(json.dumps({

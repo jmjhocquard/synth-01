@@ -5,10 +5,11 @@ import { DRUMS, isKit } from '../music/kit.ts'
 import { degree, inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
 import { PIANO, typedBase } from '../input/keyboard.ts'
 import { legends, useLearned } from '../input/layout.ts'
+import { DECK } from '../spec/plan.ts'
 import { noteOff, noteOn, onKeys, releaseSources } from '../state/engine.ts'
 import { state, useStore } from '../state/store.ts'
 import { useSolid } from './gesture.ts'
-import { useCoarse, useLow, useUi } from './ui.ts'
+import { useCoarse, useUi } from './ui.ts'
 
 const BLACK = new Set([1, 3, 6, 8, 10])
 let press = 0
@@ -16,7 +17,7 @@ let press = 0
  * Everything keys and pads have in common: several fingers, sliding, holding, and how hard. The surface keeps each finger until it is lifted, wherever it
  * goes, so the end of a touch can never be missed. Outside the keys a finger is silent; when it comes back, it plays again.
  */
-function Surface({ label, className, width, box, notes, up, first, children }: { label: string; className: string; width?: string; /** In the order of the page. */ notes: readonly number[]; /** How many places further the one above is. */ up: number; /** Where Tab comes in the first time. */ first?: number; box: React.RefObject<HTMLDivElement | null>; children: (on: ReadonlySet<number>, touch: (n: number) => React.ButtonHTMLAttributes<HTMLButtonElement>) => ReactNode }) {
+function Surface({ label, className, box, notes, up, first, children }: { label: string; className: string; /** In the order of the page. */ notes: readonly number[]; /** How many places further the one above is. */ up: number; /** Where Tab comes in the first time. */ first?: number; box: React.RefObject<HTMLDivElement | null>; children: (on: ReadonlySet<number>, touch: (n: number) => React.ButtonHTMLAttributes<HTMLButtonElement>) => ReactNode }) {
   const [on, setOn] = useState<ReadonlySet<number>>(new Set())
   /** Every finger that started here, with the note it plays now, if any. */
   const held = useRef(new Map<number, { note: number; src: string; finger: boolean }>())
@@ -41,7 +42,7 @@ function Surface({ label, className, width, box, notes, up, first, children }: {
   const lift = (id: number) => { const h = held.current.get(id); held.current.delete(id); if (h && h.note >= 0) noteOff(h.src) }
   const end = (e: React.PointerEvent) => lift(e.pointerId)
   return (
-    <div ref={box} className={className} style={width ? { width } : undefined} role="group" aria-label={label}
+    <div ref={box} className={className} role="group" aria-label={label}
       onPointerDown={(e) => {
         const x = under(e)
         if (!x || e.button) return
@@ -79,6 +80,8 @@ const useScale = () => {
 }
 /** Semitones from a C to each of its white keys. */
 const WHITE = [0, 2, 4, 5, 7, 9, 11]
+/** A cap, as a part of its pitch: the same for both rows, on the page and on the instrument. */
+const CAP = DECK.keys.blackW / DECK.keys.whitePitch
 /** How wide a white key should be: a fingertip on a touch screen, less for a mouse. */
 const KEY = { touch: 43, mouse: 35 }
 /** More keys that are narrower, or fewer that are wider, for those who want that. */
@@ -95,6 +98,11 @@ export function span(width: number, octave: number, touch: boolean, size: KeySiz
 }
 /** Which keys are on the screen, for those who name them. */
 export const useShown = create<{ from: number; count: number }>()(() => ({ from: 48, count: 15 }))
+/** The row above another. It never runs out of keys: near the top it starts lower and ends on the last note, so both rows share some. */
+export function higher(below: { from: number; count: number }, step: number) {
+  const last = 128 - below.count, top = BLACK.has(last % 12) ? last - 1 : last, from = Math.min(below.from + step, top)
+  return { from, count: from === top ? 128 - from : below.count }
+}
 /** The same for the large keyboard, whose two rows count as one range. */
 export const useRange = create<{ from: number; count: number }>()(() => ({ from: 48, count: 24 }))
 /** Flat keyboard for touch screens and for browsers without WebGL. Fingers can slide across it. */
@@ -110,29 +118,30 @@ export function Keys({ row = 0, full }: { row?: number; full?: boolean }) {
   // Views leave different room for the keys. The observer alone answers one frame late, and that frame showed the old number of keys squeezed or stretched.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the view is the reason to measure again
   useLayoutEffect(() => setWidth((full ? box.current?.parentElement : box.current)?.clientWidth ?? 0), [mode])
+  // The first note of the key always has its sign. The others are marked while the keys are held to them.
+  const lock = useStore((s) => s.lock)
   const { key, scale } = useScale(), size = useUi((u) => u.keySize), typing = useUi((u) => u.typing), layout = useUi((u) => u.layout), learned = useLearned((s) => s.names)
-  const first = span(width || 390, octave, touch, size), rowStep = Math.max(12, Math.floor((first.count + 1) / 12) * 12), from = first.from + row * rowStep, count = Math.max(0, Math.min(first.count, 128 - from))
+  const first = span(width || 390, octave, touch, size), rowStep = Math.max(12, Math.floor((first.count + 1) / 12) * 12)
+  const { from, count } = row ? higher(first, rowStep) : { from: first.from, count: Math.max(0, Math.min(first.count, 128 - first.from)) }
   useLayoutEffect(() => { if (!full) useShown.setState({ from, count }); else if (!row) useRange.setState({ from, count: rowStep + first.count }) }, [full, row, from, count, rowStep, first.count])
   // Which letter plays which key, where there is a computer keyboard to play with.
   const base = typedBase(octave), names = typing && !touch ? legends(layout, learned, navigator.language) : null, letter = new Map(names ? Object.entries(PIANO).map(([code, n]) => [base + n, names[code]]) : [])
   const notes = Array.from({ length: count }, (_, i) => from + i), whites = notes.filter((n) => !BLACK.has(n % 12))
   if (!count) return <div ref={box} />
-  // At the top of the range a row has fewer keys, not wider ones.
-  const part = row && first.count > count ? `${(whites.length / Array.from({ length: first.count }, (_, i) => first.from + i).filter((n) => !BLACK.has(n % 12)).length) * 100}%` : undefined
-  return <Surface label={row ? 'Keyboard, higher keys' : 'Keyboard'} className="keys" width={part} box={box} notes={notes} up={12} first={notes.find((n) => n >= 60 && n % 12 === 0)}>{(on, touch) => notes.map((n) => {
-    const black = BLACK.has(n % 12), w = whites.filter((x) => x < n).length, fits = scale !== 'chromatic' && inScale(n, key, scale)
+  return <Surface label={row ? 'Keyboard, higher keys' : 'Keyboard'} className="keys" box={box} notes={notes} up={12} first={notes.find((n) => n >= 60 && n % 12 === 0)}>{(on, touch) => notes.map((n) => {
+    const black = BLACK.has(n % 12), w = whites.filter((x) => x < n).length, fits = lock && scale !== 'chromatic' && inScale(n, key, scale)
     return (
       <button key={n} {...touch(n)} className={`${black ? 'bk' : 'wk'}${on.has(n) ? ' on' : ''}${fits ? ' fits' : ''}${(n - key + 120) % 12 === 0 ? ' root' : ''}`}
-        style={{ left: `${((black ? w - 0.3 : w) / whites.length) * 100}%`, width: `${((black ? 0.6 : 1) / whites.length) * 100}%` }}>
+        style={{ left: `${((black ? w - CAP / 2 : w) / whites.length) * 100}%`, width: `${((black ? CAP : 1) / whites.length) * 100}%` }}>
         {letter.has(n) && <i className="kb" data-key={letter.get(n)} />}
         {n % 12 === 0 && <span>{noteName(n)}</span>}
       </button>
     )
   })}</Surface>
 }
-/** Sixteen notes of the project's scale, or the twelve drums when the sound is the kit. Low notes are at the bottom. Two rows on a phone on its side, four elsewhere. */
+/** Sixteen notes of the project's scale, or the twelve drums when the sound is the kit. Low notes are at the bottom. In two rows, each going up from left to right, as the front edge is low and wide. */
 export function Pads({ from }: { from: number }) {
-  const { key, scale } = useScale(), kit = useStore((s) => isKit(s.project.parts[s.focus])), box = useRef<HTMLDivElement>(null), low = useLow(), wide = low ? (kit ? 6 : 8) : 4
+  const { key, scale } = useScale(), kit = useStore((s) => isKit(s.project.parts[s.focus])), box = useRef<HTMLDivElement>(null), wide = kit ? 6 : 8
   const root = from + ((key - from) % 12 + 12) % 12
   const notes = kit ? Array.from({ length: 12 }, (_, i) => 60 + i) : Array.from({ length: 16 }, (_, i) => degree(root, i, key, scale))
   const rows = Array.from({ length: Math.ceil(notes.length / wide) }, (_, r) => notes.slice(r * wide, r * wide + wide)).reverse()

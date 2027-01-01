@@ -1,7 +1,8 @@
 import { noteOff, noteOn, panic, pause, play, record, releaseSources, saveByHand, toggle } from '../state/engine.ts'
 import { LETTERS } from '../dsp/score.ts'
-import { aloud, called, type Mode, redo, say, setFocus, setState, state, undo, unplug } from '../state/store.ts'
+import { aloud, called, redo, say, setFocus, setState, state, undo, unplug } from '../state/store.ts'
 import { isNarrow, setUi, tapTempo, useUi, view } from '../ui/ui.ts'
+import { PLACES, goPlace } from '../ui/line.ts'
 import { unfill } from '../ui/work.ts'
 import { askLayout, learn } from './layout.ts'
 
@@ -9,7 +10,6 @@ import { askLayout, learn } from './layout.ts'
 export const PIANO: Record<string, number> = {
   KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16,
 }
-const MODES: [Mode, string][] = [['perform', 'Perform'], ['shape', 'Shape'], ['patch', 'Patch'], ['sequence', 'Sequence'], ['studio', 'Studio']]
 /** Far enough that every note from 0 to 127 can be played, with the letters and on the smallest screen. */
 export const OCTAVES = { min: -5, max: 6 }
 export const typedBase = (octave = state().octave) => Math.max(0, Math.min(120, 60 + octave * 12))
@@ -100,11 +100,11 @@ export function listenKeyboard() {
       if (e.code === 'KeyC') return setUi((u) => ({ click: { ...u.click, on: !u.click.on } }))
     }
     if (e.code === 'Period' && e.shiftKey) return panic()
-    if (/^Digit[1-8]$/.test(e.code) && (!e.shiftKey || e.code < (isNarrow() ? 'Digit5' : 'Digit6'))) {
-      const i = Number(e.code[5]) - 1
+    if (/^Digit\d$/.test(e.code)) {
+      const i = (Number(e.code[5]) + 9) % 10
       if (e.shiftKey) {
-        setState({ mode: MODES[i][0] })
-        say(`${MODES[i][1]} view`)
+        if (i === 9 && isNarrow()) return
+        goPlace(i === 9 ? 'studio' : i === 8 ? 'cables' : PLACES[i].id)
         // The control that had the focus may have gone with the old view.
         requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById('main')?.focus() })
       } else {

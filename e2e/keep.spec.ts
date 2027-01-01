@@ -52,7 +52,7 @@ test('a backup brings everything back on an empty device, and an earlier version
 })
 test('instruments are muted and put on solo beside the patterns in Perform', async ({ page }, info) => {
   await openFlat(page)
-  await view(page, 'Perform')
+  await view(page, 'Play')
   await page.getByRole('button', { name: 'Patterns', exact: true }).first().click()
   await page.getByRole('button', { name: 'Mute and solo' }).click()
   const b = page.getByRole('group', { name: /^Instrument B/ }).last()

@@ -17,11 +17,13 @@ try {
     const Real = window.AudioContext
     window.AudioContext = class extends Real { constructor(...a) { super(...a); window.ctx = this } }
   })
+  // The keys of the camera stand behind VIEW, so they are pressed where they are.
+  const press = (name) => page.evaluate((name) => [...document.querySelectorAll('.cam button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent).startsWith(name)).click(), name)
   const start = Date.now()
   await page.goto(`${SITE}#demo`)
-  await page.getByRole('button', { name: 'Play', exact: true }).waitFor()
+  await page.locator('button.go').waitFor()
   const ui = Date.now() - start
-  await page.locator('.cam').waitFor({ timeout: 60000 })
+  await page.locator('.cam').waitFor({ state: 'attached', timeout: 60000 })
   const full = Date.now() - start
   const load = await page.evaluate(() => {
     const r = [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')]
@@ -55,7 +57,7 @@ try {
       if (performance.now() - t0 > 3000) clearInterval(id)
     }, 25)
   })
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.locator('button.go').click()
   await page.waitForTimeout(3100)
   console.log('start of the sound', await page.evaluate(() => window.gapsInSound))
   await frames('first three seconds after play')
@@ -92,13 +94,14 @@ try {
     await page.mouse.up()
     // Turning the camera there and back hundreds of times moves it a little in the end. Set right, the knob must be found again.
     if (said.startsWith('Filter, Cutoff:')) values.add(said)
-    else { missed.push(`round ${turn}: ${said || 'nothing'}`); await page.getByRole('button', { name: 'Reset the camera' }).click(); await page.waitForTimeout(900) }
+    else { missed.push(`round ${turn}: ${said || 'nothing'}`); await press('Reset the camera'); await page.waitForTimeout(900) }
     await page.mouse.move(box.x + 20, box.y + box.height - 30)
     await page.mouse.down()
     for (let i = 0; i < 24; i++) await page.mouse.move(box.x + 20 + 80 * Math.sin(((i + 1) / 24) * Math.PI * 2), box.y + box.height - 30)
     await page.mouse.up()
+    // The camera comes to rest within half a second. Before that the knob is not under the pointer.
     for (const k of ['a', 'd', 'g']) await page.keyboard.down(k)
-    await page.waitForTimeout(180)
+    await page.waitForTimeout(600)
     for (const k of ['a', 'd', 'g']) await page.keyboard.up(k)
     turn++
   }
@@ -114,7 +117,7 @@ try {
   console.log('pointer to drawn frame', { medianMs: +quantile(latency, 0.5).toFixed(1), p95Ms: +quantile(latency, 0.95).toFixed(1) })
   const audio = await page.evaluate(() => ({ rate: window.ctx.sampleRate, baseMs: +(window.ctx.baseLatency * 1000).toFixed(1), outputMs: +(window.ctx.outputLatency * 1000).toFixed(1) }))
   console.log('audio', audio, 'before', s0, 'after', await stats())
-  await page.getByRole('button', { name: 'Look inside' }).click()
+  await press('Look inside')
   await page.waitForTimeout(1500)
   console.log('engine', (await page.locator('.stats dt, .stats dd').allTextContents()).join(' '))
   console.log('memory', { startMB: heap0, endMB: await heap() })

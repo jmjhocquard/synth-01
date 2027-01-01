@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, heard, menu, openFlat, settled, test, turnOn, view } from './app.ts'
+import { expect, heard, menu, openFlat, openSounds, settled, station, test, turnOn, view } from './app.ts'
 
 const box = (page: Page) => page.getByRole('dialog')
 const places = (page: Page) => box(page).getByRole('navigation', { name: 'Library' })
@@ -11,7 +11,8 @@ const TITLES = { Sounds: 'Sounds for instrument A', Samples: 'Samples for instru
 test('every place is one press from every other and says what choosing does', async ({ page }) => {
   await openFlat(page)
   // From the panel beside the instrument straight to another place.
-  await page.getByRole('button', { name: 'More of the library' }).click()
+  await openSounds(page)
+  await page.locator('.browser').getByRole('button', { name: 'Library', exact: true }).click()
   await page.getByRole('navigation', { name: 'Library, other places' }).getByRole('button', { name: 'Rhythms' }).click()
   for (const [name, title] of Object.entries(TITLES)) {
     await to(page, name)
@@ -92,9 +93,9 @@ test('drums on a sound that is no kit: the kit comes along, and leaving it says 
   await expect(box(page).locator('.effects')).toContainText('Late stage piano is not a drum kit')
   await bring.check()
   await box(page).getByRole('button', { name: /^Replace pattern 1/ }).click()
-  await expect(page.locator('.part[aria-pressed=true]')).toContainText('kit')
+  await expect(page.locator('.line-pick[aria-pressed=true]')).toContainText('kit')
   await undo(page)
-  await expect(page.locator('.part[aria-pressed=true]')).toContainText('Late stage piano')
+  await expect(page.locator('.line-pick[aria-pressed=true]')).toContainText('Late stage piano')
 })
 test('a movement is written where it says, warns before it takes the place of something, and goes with Undo', async ({ page }) => {
   await openFlat(page)
@@ -112,7 +113,7 @@ test('a movement is written where it says, warns before it takes the place of so
   await m('Wobble in time').click()
   await box(page).getByRole('button', { name: /to instrument A$/ }).click()
   // The cable can be seen where it was put.
-  await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Patch' })).toHaveAttribute('aria-current', 'page')
+  await expect(station(page, 'Cables')).toHaveAttribute('aria-current', 'page')
   await undo(page)
   await undo(page)
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled()
@@ -125,7 +126,7 @@ test('a new project from a template is silent and complete, and the one before i
   await to(page, 'New')
   await box(page).getByRole('button', { name: /^Beat, bass and chords/ }).click()
   await expect(box(page)).toHaveCount(0)
-  await expect(page.locator('.part').first()).toContainText('Desk kit')
+  await expect(page.locator('.voices .line-pick').first()).toContainText('Desk kit')
   await menu(page, 'Projects')
   const kept = box(page).getByRole('list', { name: 'Projects on this device' })
   await expect(kept).toContainText('Paper Lanterns')
@@ -136,6 +137,7 @@ test('a new project from a template is silent and complete, and the one before i
 test('a sound: details open with the arrow keys, a change is marked, and its former name still finds it', async ({ page }) => {
   await openFlat(page)
   const list = page.locator('.browser')
+  await openSounds(page)
   await page.locator('#find').fill('Ship hull')
   const row = list.locator('.sound').first()
   await expect(row).toContainText('Steel hull drone')
@@ -204,5 +206,5 @@ test('whoever works in Studio stays there, with the panel of the result in front
   await box(page).getByRole('button', { name: /^Bite and slide/ }).click()
   await box(page).getByRole('button', { name: 'Add to pattern 1' }).click()
   await front('Steps')
-  await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Studio' })).toHaveAttribute('aria-current', 'page')
+  await expect(station(page, 'Studio')).toHaveAttribute('aria-current', 'page')
 })

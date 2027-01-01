@@ -5,19 +5,34 @@
 Everything you see is new; what you hear and what you have saved is not. Projects, sounds, MIDI settings and arrangements of the panels from 2.4.0 open as they were, and go back to 2.4.0 without loss.
 
 ### One instrument, on the page and in 3D
-- SYNTH-01 is a new object: a low aluminium case with printed plates, a graphite patch bay and effects plate, a long glass, and a keyboard over its whole width. Lines printed across the plates show the way of the sound from the sources to the output.
-- The page is drawn from it: the same plates, keys, knobs, faders, glass and lettering. Our own signs and two alphabets of our own take the place of an icon library and two typefaces.
+- SYNTH-01 is a new object: a low case of brushed aluminium with one light plate, a black glass, a dark front edge and a keyboard over its whole width. One yellow line printed across the plate shows the way of the sound from the sources to the output.
+- The page is made of it: the same brushed metal under one lamp, the same keys, knobs, faders, glass and lettering, in windows and menus too, and also where there is no 3D. Our own signs and two alphabets of our own take the place of an icon library and two typefaces.
 - Colour has one meaning everywhere: yellow for sound and for what runs, blue for what moves something else, green for notes and MIDI, red for recording and faults. Jacks differ in shape as well.
 - A new cable has the colour of what runs in it. The six colours of before can still be chosen, and cables you have already keep theirs, in the diagram and in 3D.
 - The five skins are now five finishes: Aluminium, Bone, Graphite, Field and Cobalt. Your choice is kept.
 
-### Room to work
-- Views and instruments are keys at the left edge; transport, place, tempo and level share one plate at the top; settings of the keyboard stand beside the keys. At 1440 by 900 the work gains about 70 pixels of height.
-- **Shape** numbers the four stages and shows under every module where its signal comes from, where it goes, and which cables are in it.
-- Library, projects, samples, sample editor, mixer, piano roll, automation, song, MIDI, export, settings and help are laid out anew. Lists are lists, and only what can be pressed looks like a key.
-- On phones the whole window of a dialog is used, and views, Play and Stop stay under the thumb.
+### Ten places
+- Changed: the five views Perform, Shape, Patch, Sequence and Studio give way to ten places: **Play, Notes, Source, Tone, Motion, Effects, Mix, Song**, then **Cables** and **Studio**. Their keys stand right above the keyboard, each one press away on every screen, and Shift with 1 to 0 on a keyboard. A yellow trace joins the places the sound passes.
+- The instruments stand in a strip at the top with their notes, level, mute and solo. On a phone they are letters. The work has the whole width of the page.
+- Source, Tone, Motion and Effects are a rack: one module large, the others beside it with their display and all their knobs. Every module has a display that shows what it does.
+- Play has the front panel of the instrument over the whole width, and under it a display, the four main controls, and macros, pad, snapshots or patterns. Where a window is too small for the panel, the display takes its place and **3D** opens the instrument over the page.
+- Keys, pads and the sixteen steps of the open pattern share the front edge, next to the transport. They fold away to give the place above more room.
+- A key tells what it does by its form: keys in one black bed choose one of a few, a key with a slit stays on, a key without one acts once, and a word with an arrow opens something. Library, projects, samples, sample editor, mixer, piano roll, automation, song, MIDI, export, settings and help are laid out anew in the same way.
+- Changed: panels that can be moved are in Studio only, with its arrangements for playing, sound design and composing. Arrangements saved in 2.4.0 are kept.
+- Changed: on an upright tablet the list of sounds opens with a press on the name of the sound and no longer stands beside the knobs.
+- In the strip of instruments one press of Tab leads to all of them; the arrow keys go from one to the next. Before, every level, mute and solo was a stop of its own.
+- **Compare** and **Undo changes** come only when a sound has been changed, behind **Changed** where there is less room.
+- The mixer shows levels in decibels, with fader and lamps on one printed scale.
 
 ### Hands
+- Changed: the keyboard is no longer a small piano. Its keys are separate caps in two rows, the natural notes in front and the five others behind, on the page and on the instrument in 3D alike. The order of the notes, the letters of your own keyboard and a connected MIDI keyboard stay as they were. At 1181 pixels a finger or pointer had 12 pixels of a white key between two black ones; now every key has its whole width.
+- Lists to choose from are a glass window with a wheel at its edge. They open and are used as before, with keys too.
+- In Cables every jack is a socket, with a plug where a cable ends.
+- Boxes to tick are small keys that latch, scrollbars are a slot with a cap, pads and steps are rubber with a lamp each. A field for notes grows with what you write.
+- Sampler and grains show their sound over real seconds, like every other display.
+- Resting on a control shows what it does on a small label of the instrument, in place of the browser's grey box. Knobs say their help the same way where a page has no room for it.
+- Mixer: with many instruments only whole strips stand side by side, and the chosen one stays in sight. Pan reads 20 R or 12 L.
+- On a phone held sideways the pages have one row more: with the keys away, only the key that brings them back stays.
 - Changed: a knob turns sideways first; up and down still works. With a finger, a movement up or down that starts on a knob now scrolls where the page can scroll. Turning in a circle stays a setting.
 - A glass beside the knob shows value, ends and default while you turn.
 - Changed: a knob needs a longer way for its whole range (320 pixels with a mouse, 190 before), so it is easier to stop where you want.

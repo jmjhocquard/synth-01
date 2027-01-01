@@ -17,6 +17,10 @@ beforeEach(() => {
     bend: (v, to) => said.push(`bend ${r(v)}${to < 0 ? '' : ` to ${to}`}`),
     wheel: (v, to) => said.push(`wheel ${r(v)}${to < 0 ? '' : ` to ${to}`}`),
     range: (st, to) => said.push(`range ${st}${to < 0 ? '' : ` to ${to}`}`),
+    ride: (line, what, v, to) => said.push(`ride ${line} ${what} ${r(v)}${to < 0 ? '' : ` to ${to}`}`),
+    unride: (line, to) => said.push(`unride ${line}${to === undefined ? '' : ` to ${to}`}`),
+    // As the store does it: the assignment is another object from then on.
+    endless: (number, how) => { config = { ...config, mappings: config.mappings.map((m) => (m.number === number ? { ...m, how } : m)) }; said.push(`endless ${number} ${how}`) },
     drop: (prefix, cut) => said.push(`drop ${prefix}${cut ? ' at once' : ''}`),
     // Some controls have a few places only, and read back as one of them.
     set: (to, v) => { place[to] = steps ? Math.round(v * steps) / steps : v; said.push(`set ${to} ${r(place[to])}`) },
@@ -345,5 +349,75 @@ describe('what an independent review found before 2.4', () => {
     map({ number: 21, to: 'a' }); config = { ...config, device: 'old', devices: [{ id: 'old', name: 'Keys', maker: '' }] }
     const now = adopt(config, [{ id: 'new', name: 'Keys', maker: '' }])
     expect([now.device, now.mappings[0] === config.mappings[0]]).toEqual(['new', true])
+  })
+})
+describe('volume, pan and expression without an assignment', () => {
+  it('ride on the instrument the line plays, and go back with reset controllers and with the device', () => {
+    send(CC | 2, 7, 127); send(CC | 2, 11, 0); send(CC | 2, 10, 64); send(CC | 2, 10, 0); send(CC | 2, 10, 127)
+    expect(take()).toEqual(['ride k:2: volume 1', 'ride k:2: expression 0', 'ride k:2: pan 0', 'ride k:2: pan -1', 'ride k:2: pan 1'])
+    send(CC, 121, 0)
+    expect(take()).toEqual(['bend 0', 'wheel 0'])
+    send(CC | 2, 121, 0)
+    expect(take()).toEqual(['unride k:2:', 'bend 0', 'wheel 0'])
+    send(CC | 2, 7, 3); take()
+    midi.release('k')
+    expect(take()).toEqual(['unride k:'])
+  })
+  it('follow the rows, also when one of them goes', () => {
+    const was = config.routes = [route({ id: 1, to: 0 }), route({ id: 2, to: 3 })]
+    send(CC, 7, 0)
+    expect(take()).toEqual(['ride k:0: volume 0 to 0', 'ride k:0: volume 0 to 3'])
+    config = { ...config, routes: [was[1]] }
+    midi.rerouted(was)
+    expect(take()).toEqual(['unride k:0: to 0'])
+  })
+  it('an assignment of the same number wins, in 7 and in 14 bits, and only where it applies', () => {
+    map({ number: 7, to: 'a', channel: 1 }); map({ source: 'cc14', number: 11, to: 'b' })
+    send(CC, 7, 127); send(CC, 11, 127); send(CC, 43, 127); send(CC | 1, 7, 0)
+    expect(take()).toEqual(['set a 1', 'set b 0.992', 'set b 1', 'ride k:1: volume 0'])
+  })
+  it('a finger of an MPE zone speaks for the zone', () => {
+    config = { ...config, mpe: { ...config.mpe, on: true } }
+    send(CC | 3, 7, 0); send(CC, 121, 0)
+    expect(take().slice(0, 2)).toEqual(['ride k:0: volume 0', 'unride k:0:'])
+  })
+  it('bank select and the rest of what nothing answers to changes nothing', () => {
+    for (let cc = 0; cc < 120; cc++) if (![1, 7, 10, 11, 64, 66, 67].includes(cc)) send(CC, cc, 99)
+    expect(take()).toEqual([])
+    send(CC, 0, 1); send(CC, 32, 1); send(0xc0, 5)
+    expect(take()).toEqual(['program 5'])
+  })
+})
+describe('a knob without an end is known by what it says', () => {
+  // Turned to the right first, each of the three is understood from the start; the last one turned left first goes the wrong way until it turns back.
+  /** Learns CC 21 for `a`, which stands in the middle, from the first of these values, and sends the rest. */
+  const turn = (...v: [number, number][]) => {
+    place.a = 0.5; aim = 'a'; learning = true
+    v.forEach(([x, ms], i) => { midi.receive('k', [CC, 21, x], ms); if (!i) { map({ number: 21, to: 'a' }); learning = false } })
+  }
+  it.each([
+    ['twos', [1, 1, 1, 127, 127], 0.5], ['twos', [127, 127, 126, 1, 1], 0.5 - 1 / 127], ['offset', [65, 65, 65, 63, 63], 0.5], ['offset', [63, 63, 63, 65, 65], 0.5],
+    ['sign', [1, 1, 1, 65, 65], 0.5], ['sign', [65, 65, 65, 1, 1], 0.5],
+  ] as const)('%s, from %j', (how, values, end) => {
+    turn(...values.map((v, i) => [v, i * 20] as [number, number]))
+    expect(config.mappings[0].how).toBe(how)
+    expect(Math.abs(place.a - end)).toBeLessThan(4.5 / 127)
+  })
+  it('a control is back where it stood when the first clicks had looked like a knob at its end', () => {
+    turn([1, 0], [2, 20], [2, 40])
+    expect(config.mappings[0].how).toBe('twos')
+    expect(place.a).toBeCloseTo(0.5 + 2 / 127, 6)
+  })
+  it.each([
+    ['a knob with ends', [[1, 0], [2, 10], [3, 20], [4, 30], [3, 40], [2, 50]]], ['a button', [[127, 0], [0, 90], [127, 400], [0, 480]]], ['a button that only says when it is pressed', [[127, 0], [127, 300], [127, 700]]],
+    ['a slider held in the middle', [[40, 0], [40, 10], [41, 20], [1, 30], [1, 40]]],
+  ] as [string, [number, number][]][])('%s stays what it is', (_, v) => {
+    turn(...v)
+    expect(config.mappings[0].how).toBe('absolute')
+  })
+  it('the coarse half of a slider of 14 bits says the same again too, and is not taken for one', () => {
+    place.a = 0.5; learning = true; midi.receive('k', [CC, 21, 1], 0); map({ number: 21, to: 'a' }); learning = false
+    for (let i = 0; i < 9; i++) { midi.receive('k', [CC, 53, i * 9], i * 5); midi.receive('k', [CC, 21, 1], i * 5) }
+    expect(config.mappings[0].how).toBe('absolute')
   })
 })

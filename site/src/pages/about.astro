@@ -1,8 +1,21 @@
 ---
-import { Picture } from 'astro:assets'
+import { Picture, getImage } from 'astro:assets'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { CSP } from '../../../scripts/csp.ts'
-import { FACTS as F, LINKS, plate } from '../facts.ts'
-import { PAGES, SCENES } from '../story.ts'
+import { DEMOS, songFacts } from '../../../src/content/demos.ts'
+import { LETTERS, songSteps } from '../../../src/dsp/score.ts'
+import { paramById } from '../../../src/spec/instrument.ts'
+import { formatValue, fromNorm } from '../../../src/spec/values.ts'
+import { Glyph, PICTURES } from '../../../src/ui/Glyph.tsx'
+import { Matter } from '../../../src/ui/Matter.tsx'
+import { classic, response } from '../../../src/ui/graphs.ts'
+import { FACTS as F, LIMITS, LINKS, plate } from '../facts.ts'
+import print from '../../../src/ui/fonts/synth01-engraved.woff2?url'
+import letters from '../../../src/ui/fonts/synth01-text.woff2?url'
+import { face } from '../scripts/dial.ts'
+import { hand } from '../scripts/hand.ts'
+import { PAGES, PORTS, STATIONS, WORDS, scene } from '../story.ts'
 import '../styles/site.css'
 
 const shots = import.meta.glob<{ default: ImageMetadata }>('../pictures/*.{png,webp}', { eager: true })
@@ -11,6 +24,35 @@ const need = (name: string) => { const s = shot(name); if (!s) throw new Error(`
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 const title = 'SYNTH-01 MK II, a modular synthesizer for the browser'
 const text = 'A free modular synthesizer with a working 3D instrument, a patch bay, a sequencer and a sampler. It runs in the browser and keeps your music on your device.'
+const drawn = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el)
+const glyph = (name: string, size = 24) => drawn(createElement(Glyph, { name, size }))
+const page = (id: string) => PAGES.find((p) => p.id === id)!
+const ratio = (id: string) => scene(id).ratio.join(' / ')
+
+/** The first picture, upright for a phone that is held upright. */
+const made = async (name: string, widths: number[], format: 'avif' | 'webp') => (await Promise.all(widths.map((width) => getImage({ src: need(name), width, format, quality: 72 })))).map((i, k) => `${i.src} ${widths[k]}w`).join(', ')
+const wide = [800, 1200, 1800, 2400], tall = [480, 800, 1200]
+const hero = { avif: await made('hero', wide, 'avif'), webp: await made('hero', wide, 'webp'), tallAvif: await made('hero-tall', tall, 'avif'), tallWebp: await made('hero-tall', tall, 'webp'), src: (await getImage({ src: need('hero'), width: 1200, format: 'webp', quality: 72 })).src }
+
+// ---- keys: three octaves less one, of which a phone shows one. `i` counts the white ones.
+const BLACK = new Set([1, 3, 6, 8, 10]), LETTER = ['A', 'W', 'S', 'E', 'D', 'F', 'T', 'G', 'Y', 'H', 'U', 'J', 'K', 'O', 'L', 'P', ';'], NAME = ['C', 'C sharp', 'D', 'D sharp', 'E', 'F', 'F sharp', 'G', 'G sharp', 'A', 'A sharp', 'B']
+let white = 0
+const keys = Array.from({ length: 29 }, (_, k) => { const n = 48 + k, black = BLACK.has(n % 12), i = black ? white : white++; return { n, black, i, far: n < 60 || n > 72, name: `${NAME[n % 12]} ${Math.floor(n / 12) - 1}`, letter: LETTER[n - 60] } })
+
+// ---- steps: a line in D dorian for the third instrument of the song
+const PITCHES = [81, 77, 74, 77, 84, 81, 77, 72, 79, 76, 74, 76, 81, 79, 76, 72], SET = new Set([0, 3, 4, 7, 8, 10, 12, 14])
+const low = Math.min(...PITCHES) - 1, high = Math.max(...PITCHES) + 1
+
+// ---- a song as it is stored: every pattern once, and where each instrument plays it
+const song = DEMOS[0].build(), facts = songFacts(song), total = songSteps(song)
+const patterns = song.parts.map((p) => p.patterns.map((q) => { const all = p.patterns.flatMap((x) => x.notes.map((n) => n.pitch)), lo = Math.min(...all), hi = Math.max(...all, lo + 4); return { length: q.length, d: q.notes.map((n) => `M${+n.start.toFixed(2)} ${(2 + ((hi - n.pitch) / (hi - lo)) * 16).toFixed(1)}h${Math.max(0.5, +(n.length * 0.94).toFixed(2))}`).join('') } }))
+let run = 0
+const scenes = song.scenes.map((s) => { const at = run; run += s.steps; return { ...s, at } })
+const time = `${Math.floor(facts.seconds / 60)}:${String(facts.seconds % 60).padStart(2, '0')}`
+
+const cutoff = paramById.get('filter.cutoff')!, depth = paramById.get('lfo1.depth')!
+const knob = (p: typeof cutoff, n: number, mod = false) => ({ html: face(n, mod), text: formatValue(p, fromNorm(p, n)), n })
+const yellow = knob(cutoff, hand.cutoff), blue = knob(depth, hand.depth, true)
 ---
 <!doctype html>
 <html lang="en" data-skin="signal">
@@ -20,7 +62,7 @@ const text = 'A free modular synthesizer with a working 3D instrument, a patch b
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={text} />
-    <meta name="theme-color" content="#cfd1ce" />
+    <meta name="theme-color" content="#e2e3e0" />
     <link rel="canonical" href={`${LINKS.page}about.html`} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
@@ -30,88 +72,169 @@ const text = 'A free modular synthesizer with a working 3D instrument, a patch b
     <meta property="og:image:alt" content="SYNTH-01, a flat aluminium synthesizer with a patch bay, seen from the front" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href={`${base}/icon.svg`} type="image/svg+xml" />
+    {[print, letters].map((f) => <link rel="preload" href={f} as="font" type="font/woff2" crossorigin />)}
+    <noscript><style is:inline>.touch, .tabs-here { display: none !important; } .head .open { visibility: visible !important; } .st::before { content: ''; position: absolute; left: var(--x); top: 0; bottom: 0; width: var(--w); translate: -50%; background: var(--yellow-0); }</style></noscript>
   </head>
   <body>
+    <Fragment set:html={drawn(createElement(Matter))} />
     <a class="skip" href="#main">Skip to the content</a>
-    <header class="bar">
+    <header class="head">
       <a class="name" href="#top">SYNTH-01</a>
-      <nav aria-label="On this page"><a href="#instrument">Instrument</a><a href="#studio">Studio</a><a href="#sheet">Data sheet</a></nav>
-      <a class="key play" href={`${base}/`}>Play it</a>
+      <nav class="stations" aria-label="On this page">{STATIONS.map((s) => <a class={s === 'cables' ? 'blue' : undefined} href={`#${s}`}><i aria-hidden="true"></i>{s}</a>)}</nav>
+      <div>
+        <button type="button" id="stop" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6h12v12H6z" fill="currentColor" /></svg>Stop</button>
+        <a class="key open" href={`${base}/`} aria-label="Open the studio">Open<span>&nbsp;the studio</span></a>
+      </div>
     </header>
     <main id="main" tabindex="-1">
-      <section class="hero" id="top">
-        <h1>SYNTH-01 <span>MK II</span></h1>
-        <div class="lead">
-          <p>A modular synthesizer you play in the browser. Every knob, key and jack on it works.</p>
-          <p class="keys"><a class="key play large" href={`${base}/`}>Play it</a><a class="plain" href={`${base}/#demo`}>Take a song apart</a></p>
+      <section class="first" id="top" data-line>
+        <div class="object">
+          <picture>
+            <source media="(max-width: 759px) and (orientation: portrait)" type="image/avif" srcset={hero.tallAvif} sizes="100vw" width="1000" height="1120" />
+            <source media="(max-width: 759px) and (orientation: portrait)" type="image/webp" srcset={hero.tallWebp} sizes="100vw" width="1000" height="1120" />
+            <source type="image/avif" srcset={hero.avif} sizes="(max-width: 1000px) 100vw, 92vw" />
+            <source type="image/webp" srcset={hero.webp} sizes="(max-width: 1000px) 100vw, 92vw" />
+            <img src={hero.src} width="2000" height="1000" alt={scene('hero').alt} fetchpriority="high" decoding="async" />
+          </picture>
+          <i class="out" aria-hidden="true"></i>
         </div>
-        <Picture class="hero-picture" src={need('hero')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[760, 1200, 1800, 2400]} sizes="100vw" quality={72} loading="eager" fetchpriority="high" alt="The instrument from the front: a flat aluminium case with light and dark plates, a black display, a patch bay along the rear and three octaves of keys" />
+        <div class="says">
+          <h1>SYNTH-01 <span>MK II</span></h1>
+          <div>
+            <p>A modular synthesizer you play in the browser. Every knob, key and jack on it works.</p>
+            <p><a class="key go-in" href={`${base}/`}>Open the studio</a></p>
+          </div>
+        </div>
+        <i class="exit" aria-hidden="true"></i>
       </section>
 
-      <section class="story" id="instrument" aria-label="The instrument">
-        <div class="stage" id="stage" aria-hidden="true"></div>
-        <div class="way" aria-hidden="true"><i></i></div>
-        {SCENES.map((s) => (
-          <article class="scene" id={s.id} data-scene={s.id}>
-            <div class="words">
-              <h2>{s.tab && <b class="tab" aria-hidden="true">{s.tab}</b>}{s.title}</h2>
-              <p>{s.text}</p>
-              {s.of && <ul class="of">{s.of.map((m) => <li>{plate(m)}</li>)}</ul>}
-              {s.id === 'wired' && <ul class="jacks"><li class="audio">Sound</li><li class="cv">Modulation</li><li class="gate">Gate</li><li class="pitch">Pitch</li></ul>}
-              {s.id === 'inside' && <p class="keys free" hidden><button type="button" class="key" id="free">Turn it yourself</button></p>}
-            </div>
-            <Picture class="still" src={need(s.id)} formats={['avif', 'webp']} fallbackFormat="webp" widths={[640, 1100, 1700]} sizes="(max-width: 900px) 100vw, 66vw" quality={70} alt={s.alt} />
-          </article>
-        ))}
-        <dialog class="viewer" id="viewer" aria-label="The instrument, to turn">
-          <div class="room" id="room"></div>
-          <p><span>Drag to turn, scroll or pinch to come closer. Arrow keys, + and − do it too.</span><button type="button" class="key" id="reset">Reset</button><button type="button" class="key" id="leave">Back to the page</button></p>
-        </dialog>
+      <section class="st at-l" id="play" data-line>
+        <div class="words"><h2><i class="dot" aria-hidden="true"></i>Play</h2><p>{WORDS.play.text}</p><p class="small touch">Press a key. What you hear is the instrument itself: the page runs the engine of the studio.</p></div>
+        <div class="room whole hands" data-scene="hands" style={`aspect-ratio: ${ratio('hands')}`}><Picture class="still" src={need('hands')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[640, 1100, 1700, 2200]} sizes="(max-width: 759px) 150vw, 88vw" quality={70} alt={scene('hands').alt} /></div>
+        <div class="edge touch"><div class="keys" id="keys" role="group" aria-label="Keys. Arrow keys walk along them, the letters on them play">
+          {keys.map((k) => <button type="button" class:list={[k.black ? 'bk' : 'wk', k.far && 'far']} data-note={k.n} aria-label={k.name} tabindex={k.n === 60 ? 0 : -1} style={`--i: ${k.i}`}>{k.letter && <span class="kb" data-key={k.letter} aria-hidden="true"></span>}</button>)}
+        </div></div>
       </section>
 
-      <section class="studio" id="studio" aria-labelledby="studio-h">
-        <div class="head"><h2 id="studio-h">A whole studio behind the same panel</h2><p>It speaks the language of the instrument: the same print, the same knobs, the same colours for sound, modulation and notes.</p></div>
-        <div class="pages">
-          {PAGES.map((p) => (
-            <figure id={`page-${p.id}`} data-page={p.name}>
-              <figcaption><b>{p.name}</b> {p.text}</figcaption>
-              <Picture class="slim" src={need(`phone-${p.id}`)} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="270px" quality={74} alt={`${p.name} on a phone`} />
-              <Picture class="full" src={need(`ui-${p.id}`)} formats={['avif', 'webp']} fallbackFormat="webp" widths={[720, 1200, 1800]} sizes="(max-width: 900px) 96vw, 1180px" quality={72} alt={p.alt} />
-            </figure>
-          ))}
-        </div>
-        <div class="phone">
-          <div><h3>The same in one hand</h3><p>On a phone you get one page at a time, with knobs for a thumb and keys as wide as a finger. Turn it on its side for more of them.</p></div>
-          <Picture src={need('phone-perform')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="(max-width: 900px) 44vw, 270px" quality={74} alt="Perform on a phone: display, four knobs and the keys" />
-          <Picture src={need('phone-shape')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="(max-width: 900px) 44vw, 270px" quality={74} alt="The filter on a phone, with its curve and five knobs" />
+      <section class="st at-r" id="notes" data-line>
+        <div class="shot"><Picture class="full" src={need('ui-sequence')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[720, 1200, 1800]} sizes="(max-width: 759px) 1px, 54vw" quality={74} alt={page('sequence').alt} /><Picture class="slim" src={need('phone-sequence')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="270px" quality={74} alt={`${page('sequence').name} on a phone`} /></div>
+        <div class="words"><h2><i class="dot" aria-hidden="true"></i>Notes</h2><p>{WORDS.notes.text}</p><p class="small">A pattern has up to 64 steps, with ties, swing, chance and automation. An instrument has up to {LIMITS.patterns} patterns.</p></div>
+        <div class="wide touch">
+          <svg class="glass" id="tape" viewBox={`0 0 160 ${(high - low) * 2.4}`} preserveAspectRatio="none" aria-hidden="true">{PITCHES.map((p, i) => <rect class={SET.has(i) ? 'on' : undefined} x={i * 10 + 0.5} y={(high - p - 0.5) * 2.4} width="9" height="2.1" />)}</svg>
+          <div class="sixteen" id="steps" role="group" aria-label="Sixteen steps">{PITCHES.map((p, i) => <button type="button" data-pitch={p} aria-pressed={SET.has(i) ? 'true' : 'false'} aria-label={`Step ${i + 1}`}><span aria-hidden="true">{i + 1}</span></button>)}</div>
+          <button type="button" class="go" data-run="notes" aria-pressed="false" aria-label="Play the steps"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4.5v15L19.5 12z" fill="currentColor" /></svg></button>
         </div>
       </section>
 
-      <section class="stays" aria-labelledby="stays-h">
-        <h2 id="stays-h">What you make stays with you</h2>
-        <p>The sound is made on your device while you play. Projects and recordings are kept in your browser, and you can save them as files. There is no account and nobody is counting.</p>
+      <section class="st at-l" id="source" data-line>
+        <div class="words"><h2><i class="dot" aria-hidden="true"></i>Source</h2><p>{WORDS.source.text}</p>
+          <div class="wave touch">
+            <svg class="glass" id="wave" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d={classic(hand.wave, 0.5)} /></svg>
+            <fieldset class="pictures"><legend class="sr">Wave of oscillator A</legend>{paramById.get('oscA.wave')!.options!.map((o, i) => <label title={o}><input class="sr" type="radio" name="wave" value={i} checked={i === hand.wave} /><Fragment set:html={glyph(PICTURES['oscA.wave'][i], 26)} /><span class="sr">{o}</span></label>)}</fieldset>
+          </div>
+          <ul class="of">{scene('source').of!.map((m) => <li><Fragment set:html={glyph(m, 20)} />{plate(m)}</li>)}</ul>
+        </div>
+        <div class="room photo" data-scene="source" style={`aspect-ratio: ${ratio('source')}`}><Picture class="still" src={need('source')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[640, 1100, 1700]} sizes="(max-width: 759px) 100vw, 58vw" quality={70} alt={scene('source').alt} /></div>
       </section>
 
-      <section class="sheet" id="sheet" aria-labelledby="sheet-h">
-        <h2 id="sheet-h">Data sheet</h2>
-        <dl>
-          <div><dt>Panel</dt><dd>{F.modules} modules, {F.controls} controls, {F.jacks} jacks</dd></div>
-          <div><dt>Voices</dt><dd>{F.voices} for each instrument, up to 8 instruments</dd></div>
-          <div><dt>To start from</dt><dd>{F.sounds} sounds, {F.songs} songs, {F.phrases} phrases, {F.rhythms} rhythms, {F.lessons} lessons</dd></div>
-          <div><dt>Patterns</dt><dd>4 to 64 steps, with ties, swing, chance and automation</dd></div>
-          <div><dt>Audio in</dt><dd>WAV, AIFF, CAF, FLAC, MP3, Ogg, the microphone, and M4A in most browsers</dd></div>
-          <div><dt>Audio out</dt><dd>WAV, AIFF, FLAC and MP3: the mix, a closed loop, or a file for each instrument</dd></div>
-          <div><dt>MIDI</dt><dd>Files in and out. Keyboards and controllers in Chrome, Edge and Firefox; Safari has no Web MIDI</dd></div>
-          <div><dt>Browsers</dt><dd>Chrome, Edge, Firefox and Safari. Tested in Chromium, Firefox and WebKit, not in Safari itself or on a real phone or tablet</dd></div>
-          <div><dt>Without 3D</dt><dd>A flat panel with the same controls, for keyboards, screen readers and older devices</dd></div>
-          <div><dt>Price</dt><dd>Free. The code is under the MIT licence; sounds, songs and pictures under CC BY 4.0</dd></div>
-        </dl>
+      <section class="st at-c" id="tone" data-line>
+        <div class="words"><h2><i class="dot" aria-hidden="true"></i>Tone</h2><p>{WORDS.tone.text}</p></div>
+        <div class="turn touch">
+          <div class="dial dial-main" data-param="filter.cutoff"><div class="dial-face"><Fragment set:html={yellow.html} /><input type="range" min="0" max="1" step="0.001" value={yellow.n} aria-label="Cutoff" aria-valuetext={yellow.text} /></div><span class="dial-label" aria-hidden="true">{cutoff.label}</span><output class="dial-read" aria-hidden="true">{yellow.text}</output></div>
+          <svg class="glass" id="curve" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d={response({ 'filter.mode': 0, 'filter.res': 0.15, 'filter.cutoff': fromNorm(cutoff, hand.cutoff) })} /></svg>
+        </div>
+        <div class="room photo" data-scene="tone" style={`aspect-ratio: ${ratio('tone')}`}><Picture class="still" src={need('tone')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[640, 1100, 1700, 2300]} sizes="(max-width: 759px) 160vw, 100vw" quality={70} alt={scene('tone').alt} /></div>
+        <div class="shot same"><Picture class="full" src={need('ui-shape')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[720, 1200, 1800]} sizes="(max-width: 759px) 1px, 60vw" quality={74} alt={page('shape').alt} /><Picture class="slim" src={need('phone-shape')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="270px" quality={74} alt={`${page('shape').name} on a phone`} /><p class="small">The same filter on the screen of the studio. {page('shape').text}</p></div>
       </section>
 
-      <section class="last" aria-label="Open the instrument">
-        <a class="key play huge" href={`${base}/`}>Play it</a>
-        <p>Nothing to install. Turn your speakers on.</p>
+      <section class="st at-r" id="motion" data-line>
+        <div class="room photo" data-scene="motion" style={`aspect-ratio: ${ratio('motion')}`}><Picture class="still" src={need('motion')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[640, 1100, 1700]} sizes="(max-width: 759px) 100vw, 46vw" quality={70} alt={scene('motion').alt} /></div>
+        <div class="words"><h2><i class="dot" aria-hidden="true"></i>Motion</h2><p>{WORDS.motion.text}</p></div>
+        <div class="swing" aria-hidden="true"></div>
+        <div class="turn touch">
+          <div class="dial dial-mod" data-param="lfo1.depth"><div class="dial-face"><Fragment set:html={blue.html} /><input type="range" min="0" max="1" step="0.001" value={blue.n} aria-label="Depth of LFO 1" aria-valuetext={blue.text} /></div><span class="dial-label" aria-hidden="true">{depth.label}</span><output class="dial-read" aria-hidden="true">{blue.text}</output></div>
+          <p class="small">How far the slow oscillator sways. It moves the filter, and this line.</p>
+        </div>
       </section>
+
+      <section class="st at-l graphite" id="effects" data-line>
+        <div class="words"><h2><i class="dot" aria-hidden="true"></i>Effects</h2><p>{WORDS.effects.text}</p></div>
+        <ul class="row-of touch">{scene('effects').of!.filter((m) => m !== 'master').map((m) => <li><label><Fragment set:html={glyph(m, 40)} /><span>{plate(m)}</span><input type="checkbox" role="switch" data-effect={m} /></label></li>)}</ul>
+        <div class="room" data-scene="effects" style={`aspect-ratio: ${ratio('effects')}`}><Picture class="still" src={need('effects')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[640, 1100, 1700, 2300]} sizes="(max-width: 759px) 160vw, 100vw" quality={70} alt={scene('effects').alt} /></div>
+      </section>
+
+      <section class="st at-r" id="mix" data-line>
+        <ol class="voices">{song.parts.map((p, i) => <li data-joins={i || undefined} data-bend={i ? undefined : ''}><b aria-hidden="true">{LETTERS[i]}</b><span>{p.name}</span><button type="button" class="voice touch" data-part={i} aria-pressed="false" aria-label={`Mute ${LETTERS[i]}, ${p.name}`}>Mute</button></li>)}</ol>
+        <div class="words"><h2><i class="dot" aria-hidden="true"></i>Mix</h2><p>{WORDS.mix.text}</p><p class="small">Up to {LIMITS.instruments} instruments in a project. A muted one stops before the mix.</p>
+          <p class="touch"><button type="button" class="go" data-run="mix" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4.5v15L19.5 12z" fill="currentColor" /></svg>Play all four</button></p></div>
+        <div class="shot"><Picture class="full" src={need('ui-mix')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[720, 1200, 1800]} sizes="(max-width: 759px) 1px, 54vw" quality={74} alt={page('mix').alt} /><Picture class="slim" src={need('phone-mix')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="270px" quality={74} alt={`${page('mix').name} on a phone`} /></div>
+      </section>
+
+      <section class="st at-l" id="song" data-line>
+        <div class="words"><h2><i class="dot" aria-hidden="true"></i>Song</h2><p>{WORDS.song.text} There are {F.songs} to take apart.</p></div>
+        <figure class="map">
+          <div class="roll glass" tabindex="0" role="group" aria-label="Map of the song"><svg data-glide id="map" data-steps={total} viewBox={`0 0 ${total} 100`} preserveAspectRatio="none" role="img" aria-label={`The song ${song.name}: ${scenes.length} scenes of four instruments, every note in its place`}>
+            <defs>{patterns.map((p, i) => p.map((q, k) => <path id={`q${i}-${k}`} d={q.d} vector-effect="non-scaling-stroke" />))}</defs>
+            {scenes.map((s, n) => <g transform={`translate(${s.at} 0)`}>{n % 2 === 0 && <rect class="shade" width={s.steps} height="100" />}{s.patterns.map((q, i) => q >= 0 && patterns[i][q] && Array.from({ length: Math.ceil(s.steps / patterns[i][q].length) }, (_, r) => <use href={`#q${i}-${q}`} x={r * patterns[i][q].length} y={4 + i * 24} />))}</g>)}
+            <path class="head-line" d="M0 0V100" />
+          </svg></div>
+          <figcaption><span><b>{song.name}</b> {DEMOS[0].about} {facts.key}, {facts.tempo} BPM, {time}.</span><span class="does"><button type="button" class="go touch" data-run="song" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4.5v15L19.5 12z" fill="currentColor" /></svg>Play it</button><a class="link" href={`${base}/#demo`}>Take a song apart</a></span></figcaption>
+        </figure>
+      </section>
+
+      <section class="st at-l off" id="cables" data-line>
+        <div class="words"><h2><i class="dot blue" aria-hidden="true"></i>Cables</h2><p>{WORDS.cables.text}</p><ul class="jacks"><li class="audio">Sound</li><li class="cv">Modulation</li><li class="trig">Gate</li><li class="pitch">Pitch</li></ul></div>
+        <i class="plug" aria-hidden="true"></i>
+        <div class="room photo" data-scene="wired" style={`aspect-ratio: ${ratio('wired')}`}><Picture class="still" src={need('wired')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[640, 1100, 1700, 2200]} sizes="(max-width: 759px) 150vw, 100vw" quality={70} alt={scene('wired').alt} /></div>
+        <div class="shot same"><Picture class="full" src={need('ui-patch')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[720, 1200, 1800]} sizes="(max-width: 759px) 1px, 60vw" quality={74} alt={page('patch').alt} /><Picture class="slim" src={need('phone-patch')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="270px" quality={74} alt={`${page('patch').name} on a phone`} /><p class="small">{page('patch').text}</p></div>
+      </section>
+
+      <section class="st at-l close ports" id="ports" data-line aria-labelledby="ports-h">
+        <div class="room whole" data-scene="back" style={`aspect-ratio: ${ratio('back')}`}><Picture class="still" src={need('back')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[640, 1100, 1700, 2200]} sizes="(max-width: 759px) 100vw, 88vw" quality={70} alt={scene('back').alt} /></div>
+        <div class="behind" data-tabs="What goes in and out">
+          <h2 class="plain" id="ports-h">What goes in and comes out</h2>
+          <div class="tabs-here"></div>
+          {PORTS.map(page).map((p) => <div id={`page-${p.id}`} data-page={p.name}><p class="of-page"><b>{p.name}</b><span>{p.text}</span></p><Picture class="full" src={need(`ui-${p.id}`)} formats={['avif', 'webp']} fallbackFormat="webp" widths={[720, 1200, 1800]} sizes="(max-width: 759px) 1px, 64vw" quality={74} alt={p.alt} /><Picture class="slim" src={need(`phone-${p.id}`)} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="270px" quality={74} alt={`${p.name} on a phone`} /></div>)}
+        </div>
+      </section>
+
+      <section class="st at-l close hand" aria-labelledby="hand-h" data-line>
+        <div class="words"><h2 class="plain" id="hand-h">The same in one hand</h2><p>On a phone you get one place at a time, with keys as wide as a finger. Play and record lie under your thumb.</p></div>
+        <div class="phones">{['perform', 'song'].map(page).map((p) => <Picture src={need(`phone-${p.id}`)} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="(max-width: 759px) 44vw, 300px" quality={74} alt={`${p.name} on a phone`} />)}</div>
+      </section>
+
+      <section class="st at-l sheet" id="sheet" aria-labelledby="sheet-h" data-line>
+        <div class="apart"><div class="room whole" data-scene="inside" style={`aspect-ratio: ${ratio('inside')}`}><Picture class="still" src={need('inside')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[640, 1100, 1600]} sizes="(max-width: 999px) 100vw, 48vw" quality={70} alt={scene('inside').alt} /></div>
+          <p class="small">Drawn for the screen, and no plan for building one. But every part has its place.</p>
+          <p class="free" hidden><button type="button" id="free">Turn it yourself</button></p></div>
+        <div>
+          <h2 class="plain" id="sheet-h">Data sheet</h2>
+          <dl>
+            <div><dt>Panel</dt><dd>{F.modules} modules, {F.controls} controls, {F.jacks} jacks</dd></div>
+            <div><dt>Voices</dt><dd>{F.voices} for each instrument, up to {LIMITS.instruments} instruments</dd></div>
+            <div><dt>To start from</dt><dd>{F.sounds} sounds, {F.songs} songs, {F.phrases} phrases, {F.rhythms} rhythms, {F.lessons} lessons</dd></div>
+            <div><dt>Audio in</dt><dd>WAV, AIFF, CAF, FLAC, MP3, Ogg, the microphone, and M4A in most browsers</dd></div>
+            <div><dt>Audio out</dt><dd>WAV, AIFF, FLAC and MP3: the mix, a closed loop, or a file for each instrument</dd></div>
+            <div><dt>MIDI</dt><dd>Files in and out. Keyboards and controllers in Chrome, Edge and Firefox; Safari has no Web MIDI</dd></div>
+            <div><dt>Browsers</dt><dd>Chrome, Edge, Firefox and Safari. Tested in Chromium, Firefox and WebKit, not in Safari itself or on a real phone or tablet</dd></div>
+            <div><dt>Without 3D</dt><dd>A flat panel with the same controls, for keyboards, screen readers and older devices</dd></div>
+            <div><dt>Yours</dt><dd>No account and no tracking. Your music stays on your device, and you can save it as files</dd></div>
+            <div><dt>Price</dt><dd>Free. The code is under the MIT licence; sounds, songs and pictures under CC BY 4.0</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="last" id="open" aria-labelledby="open-h" data-line>
+        <h2 class="sr" id="open-h">Open the studio</h2>
+        <a class="into" href={`${base}/`} tabindex="-1" aria-hidden="true"><Picture class="full" src={need('ui-perform')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[720, 1200, 1800, 2160]} sizes="(max-width: 759px) 1px, 84vw" quality={74} alt="" /><Picture class="slim" src={need('phone-perform')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="300px" quality={74} alt="" /></a>
+        <p class="enter"><a class="key go-in" href={`${base}/`}>Open the studio</a><span>Nothing to install. Turn your speakers on.</span></p>
+      </section>
+
+      <dialog class="viewer" id="viewer" aria-label="The instrument, to turn">
+        <div class="inspect" id="room"></div>
+        <p><span>Drag to turn, scroll or pinch to come closer. Arrow keys, + and − do it too.</span><button type="button" id="reset">Reset</button><button type="button" id="leave">Back to the page</button></p>
+      </dialog>
+      <p id="heard" role="status"></p>
     </main>
     <footer>
       <ul><li><a href={LINKS.guide}>User guide</a></li><li><a href={LINKS.changes}>What is new</a></li><li><a href={LINKS.github}>Source code</a></li><li><a href={LINKS.problem}>Report a problem</a></li><li><a href={`${base}/third-party-notices.txt`}>Licences</a></li></ul>

@@ -1,15 +1,18 @@
 import {
-  Box3, type BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, type Group, InstancedMesh, LinearMipmapLinearFilter, type Material, Matrix4, Mesh,
-  MeshBasicMaterial, type MeshStandardMaterial, type Object3D, Quaternion, SRGBColorSpace, type Texture, Vector3,
+  AdditiveBlending, Box3, type BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, type Group, InstancedMesh, LinearMipmapLinearFilter, type Material, Matrix4, Mesh,
+  MeshBasicMaterial, type MeshStandardMaterial, type Object3D, Quaternion, type Scene, SRGBColorSpace, type Texture, Vector3,
 } from 'three'
 import { PARAMS, mustParam } from '../spec/instrument.ts'
 import { toNorm } from '../spec/values.ts'
 import { DISPLAY_H, DISPLAY_W } from '../spec/plan.ts'
-import { MAKES, wearSurface } from './surface.ts'
+import { LIGHT, brushedRoom } from './room.ts'
+import { MAKES, SPLIT, brushed, printed, wearSurface } from './surface.ts'
 
 /** Half the travel of a knob, radians. */
 export const SWEEP = (135 * Math.PI) / 180
 const PRESS = 0.0012
+/** Way of a key of the keyboard, straight down, metres. */
+const KEY_TRAVEL = 0.0026
 /** Half the way of a fader and of a slide switch, metres. */
 const FADER = 0.012, SLIDE = 0.00305
 const LAYERS = ['keys', 'deck', 'panel', 'board', 'deckboard', 'power', 'chassis'] as const
@@ -40,8 +43,11 @@ interface Item {
 const nameOf = (o: Object3D): string => (o.userData.name as string | undefined) ?? o.name
 const within = (o: Object3D, name: RegExp): boolean => name.test(nameOf(o)) || (!!o.parent && within(o.parent, name))
 
+/** Which of the two front edges a part belongs to. The lamps of the pads are the only ones on their layer, so no mesh is shared between both. */
+const frontOf = (n: string) => (/^(pad:|led:pad:|static\.pads)/.test(n) ? 'pads' : /^(key:|static\.keybed)/.test(n) ? 'keys' : null)
+
 /** An unlit lamp, linear. */
-const DARK = 0.02
+const DARK = 0.02, lit = new Color()
 const Z = new Vector3(0, 0, 1), X = new Vector3(1, 0, 0)
 const q = new Quaternion(), t = new Vector3(), one = new Vector3(1, 1, 1), pose = new Matrix4(), full = new Matrix4()
 
@@ -92,6 +98,8 @@ export class InstrumentModel {
     this.screen.generateMipmaps = true
     this.screen.minFilter = LinearMipmapLinearFilter
     this.instance(scene)
+    for (const [n, o] of named) if (n.startsWith('static.')) { const front = frontOf(n); if (front) this.fronts[front].push(o) }
+    this.form(false)
     for (const it of this.items.values()) if (it.kind === 'press') {
       const lamp = this.items.get(`led:${it.id.replace(/^(ctl|deck):/, '')}`)
       if (lamp) { lamp.kind = 'press'; it.lamp = lamp }
@@ -104,27 +112,36 @@ export class InstrumentModel {
         o.material = new MeshBasicMaterial({ map: this.screen, toneMapped: false })
         this.owned.push(o.material as Material)
       } else if (m.name === 'Glass') {
+        // Glass has no colour of its own: what it reflects is added to what lies under it. Held back, so that no value drowns in it.
+        m.color.set(0)
         m.transparent = true
-        m.opacity = 0.1
-        m.roughness = 0.06
+        m.blending = AdditiveBlending
+        m.roughness = 0.1
+        m.opacity = 0.2
         m.depthWrite = false
       }
       const print = m.name.startsWith('Ink')
       o.castShadow = !print && m.name !== 'Glass' && m.name !== 'Led' && m.name !== 'Screen'
       o.receiveShadow = m.name !== 'Glass'
     })
-    // The print on the case and the print on the light plates are one material in the file. A finish tells them apart.
-    let shell: MeshStandardMaterial | null = null
+    // One material in the file, more than one in the hand: print on the case and on the plates, and barrels, sharps, their bed and wheels of one dark plastic.
+    const own = new Map<string, MeshStandardMaterial>()
     scene.traverse((o) => {
       if (!(o instanceof Mesh)) return
       const m = o.material as MeshStandardMaterial
-      if (m.name === 'Ink' && within(o, /^static\.(chassis|deck)$/)) {
-        if (!shell) { shell = m.clone(); shell.name = 'InkShell'; this.owned.push(shell) }
-        o.material = shell
+      for (const [name, from, where, roughness] of SPLIT) if (m.name === from && within(o, where)) {
+        let x = own.get(name)
+        if (!x) { x = m.clone(); x.name = name; x.roughness = roughness; own.set(name, x); this.owned.push(x) }
+        o.material = x
       }
       const x = o.material as MeshStandardMaterial
       if (x.color && !this.finish.has(x.name)) this.finish.set(x.name, { material: x, modelled: x.color.clone() })
     })
+    for (const [name, x] of this.finish) if (name.startsWith('Ink')) printed(x.material)
+    const metal = [...this.finish].filter(([name]) => name === 'Shell' || name === 'Plate' || name === 'Graphite').map(([, f]) => f.material)
+    metal.forEach(brushed)
+    // Brushed metal sees the room in its own way. It is dressed as soon as it stands in one.
+    scene.addEventListener('added', () => { const room = brushedRoom((scene.parent as Scene | null)?.environment ?? null); if (room) for (const m of metal) { m.envMap = room; m.envMapIntensity = LIGHT.metal; m.needsUpdate = true } })
     this.bounds.setFromObject(scene)
     this.explode(1)
     scene.updateMatrixWorld(true)
@@ -181,7 +198,11 @@ export class InstrumentModel {
         if (led) im.setColorAt(i, new Color(DARK, DARK, DARK))
         mesh.removeFromParent()
       })
+      // It is told apart by where it came from, as the single parts are.
+      im.name = nameOf(u.nodes[0].owner)
       u.layer.add(im)
+      const front = frontOf(im.name)
+      if (front) this.fronts[front].push(im)
       this.owned.push(im)
     }
   }
@@ -229,6 +250,18 @@ export class InstrumentModel {
     for (const s of it.slots) { s.mesh.setColorAt(s.index, c); s.mesh.instanceColor!.needsUpdate = true }
     return true
   }
+  /** Lights a whole part from within, as a pad or a key that is down: its cap takes `color`. */
+  glow(id: string, color: Color | null) {
+    const it = this.items.get(id)
+    for (const s of it?.slots ?? []) {
+      const m = s.mesh.material as MeshStandardMaterial, own = m.color
+      if (m.name.startsWith('Ink')) continue
+      // The colour of an instance multiplies the one of the finish.
+      if (color) lit.setRGB(color.r / own.r, color.g / own.g, color.b / own.b); else lit.setRGB(1, 1, 1)
+      s.mesh.setColorAt(s.index, lit)
+      s.mesh.instanceColor!.needsUpdate = true
+    }
+  }
   /** Separates the layers, 0 closed to 1 open. */
   /** Shows one layer alone, or all of them. The closed case hides what is inside it, so that is not drawn either. */
   show(alone = this.alone) {
@@ -236,6 +269,13 @@ export class InstrumentModel {
     for (const [id, o] of this.layers) o.visible = alone ? id === alone : this.apart > 0 || !INNER.has(id)
   }
   private alone: LayerId | null = null
+  /** Puts the keys or the pads in the front edge. Both are in the file, and only one is drawn. */
+  form(pads: boolean) {
+    for (const o of this.fronts.keys) o.visible = !pads
+    for (const o of this.fronts.pads) o.visible = pads
+    this.moved = true
+  }
+  private fronts: { keys: Object3D[]; pads: Object3D[] } = { keys: [], pads: [] }
   private apart = 0
   explode(f: number) {
     for (const [id, o] of this.layers) {
@@ -261,7 +301,7 @@ export function posed(kind: Item['kind'], v: number): Matrix4 {
     case 'fader': t.y = (v - 0.5) * 2 * FADER; break
     case 'slide': t.x = (v - 0.5) * 2 * SLIDE; break
     case 'press': t.z = -PRESS * v; break
-    case 'key': q.setFromAxisAngle(X, (3 * Math.PI * v) / 180); break
+    case 'key': t.z = -KEY_TRAVEL * v; break
     case 'wheel': q.setFromAxisAngle(X, -v * 0.5); break
   }
   return pose.compose(t, q, one)
@@ -271,7 +311,7 @@ const KIND = new Map(PARAMS.map((p) => [`ctl:${p.id}`, p.kind]))
 export function kindOf(id: string): Item['kind'] {
   if (id.startsWith('key:')) return 'key'
   if (id.startsWith('wheel:')) return 'wheel'
-  if (id.startsWith('step:')) return 'press'
+  if (id.startsWith('step:') || id.startsWith('pad:')) return 'press'
   if (id === 'deck:tempo' || id === 'deck:swing') return 'turn'
   if (id.startsWith('deck:')) return 'press'
   switch (KIND.get(id)) {

@@ -8,12 +8,12 @@ import { editMacro, editPart, endGesture, gone, letterOf, macroOf, part, partMac
 import { useSolid } from './gesture.ts'
 import { Dial, ParamDial } from './Knob.tsx'
 import { Launcher } from './Patterns.tsx'
-import { Dialog, Field, Pop, Slide } from './parts.tsx'
-import { GROUPS, landOn, openDialog, refocus, setUi, useNarrow, useUi, useTight } from './ui.ts'
+import { Act, Dialog, Field, Opt, Pop, Slide } from './parts.tsx'
+import { GROUPS, landOn, openDialog, refocus, setUi, usePhone, useUi } from './ui.ts'
 
 /** What lies under the hands beside the display. */
 import { Learn } from './midi/Learn.tsx'
-import { ArrowsLeftRight, PencilSimple, Trash } from './signs.tsx'
+import { ArrowCounterClockwise, ArrowsClockwise, ArrowsLeftRight, PencilSimple, Trash } from './signs.tsx'
 const PAGES = { knobs: 'Knobs', macros: 'Macros', pad: 'Pad', snaps: 'Snapshots', patterns: 'Patterns' } as const
 export type LivePage = keyof typeof PAGES
 const OWNER: Record<string, string> = { env1: 'Filter', lfo1: 'LFO 1', lfo2: 'LFO 2', drive: 'Drive', phaser: 'Phaser', chorus: 'Chorus', delay: 'Delay', reverb: 'Reverb', arp: 'Arp', oscA: 'A', oscB: 'B', grains: 'Grain', sampler: 'Sample' }
@@ -22,13 +22,14 @@ const quickLabel = (id: string) => {
   const p = mustParam(id), who = OWNER[p.module], name = p.name.replace(/ amount$/, '')
   return !who || name.startsWith(who) ? name : `${who} ${/^[A-Z]{2}/.test(name) ? name : name.toLowerCase()}`
 }
-/** Four real controls of the current sound, large. Any of them can be swapped for another control. */
-function Knobs() {
+/** Four real controls of the current sound, large. Any of them can be swapped for another control. `small`: in the line of the sound, at any other place. What is on the surface of that place already is not there twice, and its seat stays free, so that the others keep theirs. */
+export function Knobs({ small, at }: { small?: boolean; at?: string }) {
+  const here = GROUPS.find((g) => g.id === at)?.of as readonly string[] | undefined
   const p = useStore((s) => s.project.parts[s.focus]), ids = useMemo(() => quickFor(p), [p]), editing = useUi((u) => u.swapping)
   const swap = (i: number, id: string) => editPart('', (x) => { const now = quickFor(x), next = now.map((v, k) => (k === i ? id : v === id ? now[i] : v)); return { ...x, quick: next } })
-  return <div className="quick-dials">{ids.map((id, i) => { const d = mustParam(id); return <div key={i} className="quick-one">
-      <ParamDial p={d} size="l" label={quickLabel(id)} />
-      {editing && <select aria-label={`Quick control ${i + 1}`} value={id} onChange={(e) => swap(i, e.target.value)}>{MODULES.map((m) => <optgroup key={m.id} label={m.name}>{m.params.filter((x) => !x.options).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}</select>}
+  return <div className={small ? 'line-dials' : 'quick-dials'}>{ids.map((id, i) => { const d = mustParam(id); return here?.includes(d.module) ? <div key={i} className="quick-one" /> : <div key={i} className="quick-one">
+      <ParamDial p={d} size={small ? 's' : 'l'} label={quickLabel(id)} short={small && quickLabel(id).length > 8 ? OWNER[d.module] ?? d.label : undefined} turn={small} />
+      {editing && !small && <select aria-label={`Quick control ${i + 1}`} value={id} onChange={(e) => swap(i, e.target.value)}>{MODULES.map((m) => <optgroup key={m.id} label={m.name}>{m.params.filter((x) => !x.options).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}</select>}
     </div> })}</div>
 }
 
@@ -63,32 +64,31 @@ function Pad() {
 const TIMES = [[0, 'at once'], [1, 'over a beat'], [4, 'over 4 beats'], [16, 'over 16 beats'], [32, 'over 32 beats']] as const
 /** States of the sound to jump or glide to while playing. */
 function Snaps() {
-  const p = useStore((s) => s.project.parts[s.focus]), over = useUi((u) => u.glideTo), snaps = p.snaps ?? []
+  const p = useStore((s) => s.project.parts[s.focus]), over = useUi((u) => u.glideTo), snaps = p.snaps ?? [], [picked, pick] = useState(-1)
+  // Several may be the same sound: then only the one that was chosen, or kept last, is lit.
+  const same = snaps.flatMap((s, i) => (s.params === p.params || (Object.keys(s.params).every((k) => s.params[k] === p.params[k]) && s.cables.length === p.cables.length) ? [i] : [])), lit = same.includes(picked) ? picked : same.at(-1)
   return <div className="snaps">
-    <div className="snap-row">{snaps.map((s, i) => <button key={i} type="button" aria-pressed={s.params === p.params || (Object.keys(s.params).every((k) => s.params[k] === p.params[k]) && s.cables.length === p.cables.length)} title={`${s.name}, from ${s.sound}`} onClick={() => recall(i, over)}>{s.name}</button>)}
-      {snaps.length < SNAPS && <button type="button" onClick={() => keepSnap()}><span>Keep this sound<span className="as-it-is"> as it is now</span></span></button>}</div>
+    <div className="snap-row">{snaps.map((s, i) => <button key={i} type="button" aria-pressed={i === lit} title={`${s.name}, from ${s.sound}`} onClick={() => { pick(i); recall(i, over) }}><span>{/^Snapshot \d+$/.test(s.name) ? <><span className="as-it-is">Snapshot </span>{s.name.slice(9)}</> : s.name}</span></button>)}
+      {snaps.length < SNAPS && <button type="button" onClick={() => { pick(-1); keepSnap() }}><span>Keep<span className="as-it-is"> this sound as it is now</span></span></button>}</div>
     {snaps.length > 0 ? <Field label="Arrive">{(id) => <select id={id} value={over} onChange={(e) => setUi({ glideTo: Number(e.target.value) })}>{TIMES.map(([n, t]) => <option key={n} value={n}>{t}</option>)}</select>}</Field>
       : <p className="help">Keep a few states of a sound, then move between them while you play, at once or over some beats.</p>}
   </div>
 }
+/** Where there is room the four knobs are always there, and one of the other four things lies below them. On a small screen each has the place in turn. */
 export function Quick() {
-  const page = useUi((u) => u.live), narrow = useNarrow()
-  return <section className={`quick quick-${page}`} aria-label="Quick controls">
-    {page === 'knobs' ? <Knobs /> : page === 'macros' ? <Macros /> : page === 'pad' ? <Pad /> : page === 'snaps' ? <Snaps /> : <Launcher />}
-    {!narrow && <div className="quick-bar"><div className="seg" role="group" aria-label="Under your hands">{Object.entries(PAGES).map(([k, n]) => <button key={k} type="button" aria-pressed={k === page} onClick={() => setUi({ live: k as LivePage, swapping: false })}>{n}</button>)}</div><Change /></div>}
+  const live = useUi((u) => u.live), both = !usePhone(), page: LivePage = both && live === 'knobs' ? 'macros' : live
+  return <section className={`quick quick-${page}${both ? ' quick-both' : ''}`} aria-label="Quick controls">
+    {both && <div className="quick-first"><Knobs /><Change page="knobs" /></div>}
+    <div className="quick-page">{page === 'knobs' ? <Knobs /> : page === 'macros' ? <Macros /> : page === 'pad' ? <Pad /> : page === 'snaps' ? <Snaps /> : <Launcher />}</div>
+    <div className="quick-bar"><div className="seg" role="group" aria-label="Under your hands">{Object.entries(PAGES).filter(([k]) => !both || k !== 'knobs').map(([k, n]) => <button key={k} type="button" aria-pressed={k === page} onClick={() => setUi({ live: k as LivePage, swapping: false })} aria-label={n}>{k === 'snaps' ? <span>Snap<span className="rest">shot</span>s</span> : n}</button>)}</div><Change page={page} /></div>
   </section>
 }
 /** Opens what the page is made of: other knobs, what a macro reaches, the names of snapshots. */
-function Change() {
-  const page = useUi((u) => u.live), on = useUi((u) => u.swapping), some = useStore((s) => !!s.project.parts[s.focus].snaps?.length), narrow = useTight()
+function Change({ page }: { page: LivePage }) {
+  const on = useUi((u) => u.swapping), some = useStore((s) => !!s.project.parts[s.focus].snaps?.length)
   const text = page === 'knobs' ? (on ? 'Done' : 'Swap knobs') : page === 'macros' ? 'Edit macros' : 'Edit snapshots'
   if (page === 'pad' || page === 'patterns' || (page === 'snaps' && !some)) return null
-  return <button type="button" className={narrow ? 'icon' : 'quick-edit'} aria-label={text} aria-pressed={page === 'knobs' ? on : undefined} onClick={() => (page === 'knobs' ? setUi({ swapping: !on }) : openDialog(page === 'macros' ? 'macros' : 'snaps'))}>{narrow ? <PencilSimple size={18} /> : <><PencilSimple size={17} /><span>{text}</span></>}</button>
-}
-/** The same choice where there is no room for a row of buttons. */
-export function LiveChoice() {
-  const page = useUi((u) => u.live)
-  return <><select aria-label="Under your hands" value={page} onChange={(e) => setUi({ live: e.target.value as LivePage, swapping: false })}>{Object.entries(PAGES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select><Change /></>
+  return <button type="button" className="icon" aria-label={text} title={text} aria-pressed={page === 'knobs' ? on : undefined} onClick={() => (page === 'knobs' ? setUi({ swapping: !on }) : openDialog(page === 'macros' ? 'macros' : 'snaps'))}><PencilSimple size={18} /></button>
 }
 
 export function MacroDialog() {
@@ -103,34 +103,38 @@ export function MacroDialog() {
     editMacro(n, { to: [...m.to, { param: id, from: now, to: d.options?.length === 2 ? 1 - now : now > 0.7 ? now - 0.3 : now + 0.3 }] })
     say(`${m.name} now moves ${d.name} too`)
   }
-  return <Dialog title="Macros">
-    <p className="help">A macro is one knob for several controls. They belong to the sound of instrument {letterOf()} and are saved with it.</p>
-    <div className="seg wrap" role="group" aria-label="Macro">{all.map((x, i) => <button key={i} type="button" aria-pressed={i === n} onClick={() => setN(i)}>{x.name || `Macro ${i + 1}`}</button>)}</div>
-    <div className="grid2"><Field label="Name">{(id) => <input id={id} value={m.name} maxLength={24} onChange={(e) => editMacro(n, { name: e.target.value }, `macro-name${n}`)} onBlur={() => { if (!m.name.trim()) editMacro(n, { name: `Macro ${n + 1}` }); endGesture() }} />}</Field>
-      <Slide label="Where it stands" value={m.value} min={0} max={1} step={0.01} text={`${Math.round(m.value * 100)}%`} def={0} onChange={(v) => setMacro(n, v)} /></div>
-    <ul className="reaches" ref={list} tabIndex={-1} aria-label={`What ${m.name} moves`}>{m.to.map((d, i) => { const name = spotName(p, d.param); return <li key={d.param}>
-      <b>{name}</b>
-      <Slide label="At 0%" value={d.from} min={0} max={1} step={0.01} text={place(d.param, d.from)} onChange={(from) => change(i, { from }, `macro-from${i}`)} />
-      <Slide label="At 100%" value={d.to} min={0} max={1} step={0.01} text={place(d.param, d.to)} onChange={(to) => change(i, { to }, `macro-to${i}`)} />
-      <span className="row"><button type="button" className="icon" aria-label={`Turn ${name} the other way`} title="The other way round" onClick={() => change(i, { from: d.to, to: d.from })}><ArrowsLeftRight size={18} /></button>
-        <button type="button" className="icon" aria-label={`Take ${name} out of ${m.name}`} title="Take it out" onClick={() => { editMacro(n, { to: m.to.filter((_, k) => k !== i) }); refocus(list.current, 'button', i * 2) }}><Trash size={18} /></button></span>
-    </li> })}</ul>
-    {m.to.length === 0 && <p>It moves nothing yet. Choose a control below.</p>}
-    <div className="row"><Field label="Add a control">{(id) => <select id={id} value="" disabled={m.to.length >= REACH} onChange={(e) => e.target.value && (m.to.some((d) => d.param === e.target.value) ? say('It moves that already') : add(e.target.value))}><option value="">{m.to.length >= REACH ? `${REACH} is the most` : 'Choose'}</option><Controls /></select>}</Field>
-      <button type="button" disabled={!p.macros} onClick={() => { editPart('', ({ macros: _, ...x }) => x); say('The suggested macros are back') }}>Back to the suggested four</button></div>
+  return <Dialog title="Macros" kind="macros" lead={<>
+    <div className="macro-names seg" role="group" aria-label="Macro">{all.map((x, i) => <button key={i} type="button" aria-pressed={i === n} onClick={() => setN(i)}>{x.name || `Macro ${i + 1}`}</button>)}</div>
+    <Dial id={`macro:${n}`} name={m.name} label="Where it stands" norm={m.value} text={`${Math.round(m.value * 100)}%`} size="l" help={m.to.length ? `Moves ${reach(m)}` : 'Moves nothing yet'} onNorm={(v) => setMacro(n, v)}
+      onReset={() => { endGesture(); setMacro(n, 0); endGesture(); say(`${m.name} back to 0%`) }} onType={(t) => { const v = Number.parseFloat(t.replace(',', '.')); if (!Number.isFinite(v)) return false; endGesture(); setMacro(n, v / 100); endGesture(); return true }} />
+    <Field label="Name">{(id) => <input id={id} value={m.name} maxLength={24} onChange={(e) => editMacro(n, { name: e.target.value }, `macro-name${n}`)} onBlur={() => { if (!m.name.trim()) editMacro(n, { name: `Macro ${n + 1}` }); endGesture() }} />}</Field>
+  </>}>
+    <div className="macro-moves">
+      <ul className="moves" ref={list} tabIndex={-1} aria-label={`What ${m.name} moves`}>{m.to.map((d, i) => { const name = spotName(p, d.param); return <li key={d.param}>
+        <b>{name}</b>
+        <span><button type="button" className="icon" aria-label={`Turn ${name} the other way`} title="The other way round" onClick={() => change(i, { from: d.to, to: d.from })}><ArrowsLeftRight size={20} /></button>
+          <button type="button" className="icon" aria-label={`Take ${name} out of ${m.name}`} title="Take it out" onClick={() => { editMacro(n, { to: m.to.filter((_, k) => k !== i) }); refocus(list.current, 'button', i * 2) }}><Trash size={20} /></button></span>
+        <Slide label="At 0%" value={d.from} min={0} max={1} step={0.01} text={place(d.param, d.from)} onChange={(from) => change(i, { from }, `macro-from${i}`)} />
+        <Slide label="At 100%" value={d.to} min={0} max={1} step={0.01} text={place(d.param, d.to)} onChange={(to) => change(i, { to }, `macro-to${i}`)} />
+      </li> })}</ul>
+      {m.to.length === 0 && <p className="help">It moves nothing yet. Choose a control below.</p>}
+      <Opt label="Add a control">{(id) => <select id={id} value="" disabled={m.to.length >= REACH} onChange={(e) => e.target.value && (m.to.some((d) => d.param === e.target.value) ? say('It moves that already') : add(e.target.value))}><option value="">{m.to.length >= REACH ? `${REACH} is the most` : 'Choose'}</option><Controls /></select>}</Opt>
+      <div className="acts"><Act icon={<ArrowCounterClockwise size={20} />} disabled={!p.macros} onClick={() => { editPart('', ({ macros: _, ...x }) => x); say('The suggested macros are back') }}>Back to the suggested four</Act></div>
+      <p className="help">A macro is one knob for several controls. They belong to the sound of instrument {letterOf()} and are saved with it.</p>
+    </div>
   </Dialog>
 }
 export function SnapDialog() {
   const p = useStore((s) => s.project.parts[s.focus]), snaps = p.snaps ?? [], list = useRef<HTMLUListElement>(null)
-  return <Dialog title="Snapshots">
+  return <Dialog title="Snapshots" foot={<button type="button" className="primary" disabled={snaps.length >= SNAPS} onClick={() => keepSnap()}>Keep this sound as it is now</button>}>
+    {snaps.length > 0 && <ul className="kept-snaps glass" ref={list} tabIndex={-1} aria-label="Snapshots">{snaps.map((s, i) => <li key={i}>
+      <b aria-hidden="true">{i + 1}</b>
+      <span><input aria-label={`Name of snapshot ${i + 1}`} value={s.name} maxLength={40} onChange={(e) => editPart(`snap${i}`, (x) => ({ ...x, snaps: x.snaps!.map((o, k) => (k === i ? { ...o, name: e.target.value } : o)) }))} onBlur={() => { if (!s.name.trim()) editPart('', (x) => ({ ...x, snaps: x.snaps!.map((o, k) => (k === i ? { ...o, name: `Snapshot ${i + 1}` } : o)) })); endGesture() }} />{s.sound !== s.name && <small>from {s.sound}</small>}</span>
+      <button type="button" className="icon" aria-label={`Replace ${s.name} with the sound as it is now`} title="Replace it with the sound as it is now" onClick={() => keepSnap(i)}><ArrowsClockwise size={20} /></button>
+      <button type="button" className="icon" aria-label={`Delete ${s.name}`} title="Delete" onClick={(e) => { endGesture(); editPart('', (x) => ({ ...x, snaps: x.snaps!.filter((_, k) => k !== i) })); gone(`${s.name} deleted.`); if (snaps.length > 1) refocus(list.current, 'button.icon', i * 2); else landOn(e, 'dialog[open] .dialog-foot button') }}><Trash size={20} /></button>
+    </li>)}</ul>}
+    {!snaps.length && <p className="none-yet">None yet. Turn the sound into something you want to come back to, and keep it here.</p>}
     <p className="help">Each one holds every knob and cable of the sound of instrument {letterOf()}. They are saved with the project.</p>
-    <ul className="snap-list" ref={list} tabIndex={-1} aria-label="Snapshots">{snaps.map((s, i) => <li key={i}>
-      <input aria-label={`Name of snapshot ${i + 1}`} value={s.name} maxLength={40} onChange={(e) => editPart(`snap${i}`, (x) => ({ ...x, snaps: x.snaps!.map((o, k) => (k === i ? { ...o, name: e.target.value } : o)) }))} onBlur={() => { if (!s.name.trim()) editPart('', (x) => ({ ...x, snaps: x.snaps!.map((o, k) => (k === i ? { ...o, name: `Snapshot ${i + 1}` } : o)) })); endGesture() }} />
-      <button type="button" aria-label={`Replace ${s.name} with the sound as it is now`} onClick={() => keepSnap(i)}>Replace</button>
-      <button type="button" className="icon" aria-label={`Delete ${s.name}`} onClick={(e) => { endGesture(); editPart('', (x) => ({ ...x, snaps: x.snaps!.filter((_, k) => k !== i) })); gone(`${s.name} deleted.`); if (snaps.length > 1) refocus(list.current, 'button.icon', i); else landOn(e, 'dialog[open] header button') }}><Trash size={18} /></button>
-    </li>)}</ul>
-    {!snaps.length && <p>This instrument has none yet.</p>}
-    <button type="button" disabled={snaps.length >= SNAPS} onClick={() => keepSnap()}>Keep this sound as it is now</button>
   </Dialog>
 }
 

@@ -9,26 +9,26 @@
   },
   "panel": {
    "w": 636,
-   "h": 270.79999999999995,
+   "h": 271,
    "rakeDeg": 7
   },
   "display": {
-   "x": 5,
-   "y": 131.2,
-   "w": 232,
-   "h": 50,
-   "bezel": 5
+   "x": 15.6,
+   "y": 6.4,
+   "w": 213.44,
+   "h": 46,
+   "bezel": 1.6
   }
  },
  "seam": 1.6,
  "bay": {
   "x": 0,
-  "y": 187.79999999999998,
+  "y": 201.99999999999997,
   "w": 636,
-  "h": 80,
-  "out": 252.29999999999998,
-  "in": 203.29999999999998,
-  "track": 3,
+  "h": 66,
+  "out": 253.79999999999995,
+  "in": 216.19999999999996,
+  "track": 2.1,
   "traces": [
    {
     "from": "reverb.out",
@@ -40,7 +40,7 @@
       "x": 626.78
      }
     ],
-    "y": 241.3
+    "y": 244.45
    },
    {
     "from": "delay.out",
@@ -52,7 +52,7 @@
       "x": 610.03
      }
     ],
-    "y": 241.3
+    "y": 244.45
    },
    {
     "from": "chorus.out",
@@ -64,7 +64,7 @@
       "x": 593.28
      }
     ],
-    "y": 241.3
+    "y": 244.45
    },
    {
     "from": "phaser.out",
@@ -76,7 +76,7 @@
       "x": 576.53
      }
     ],
-    "y": 241.3
+    "y": 244.45
    },
    {
     "from": "drive.out",
@@ -88,7 +88,7 @@
       "x": 559.78
      }
     ],
-    "y": 241.3
+    "y": 244.45
    },
    {
     "from": "vca.out",
@@ -100,7 +100,7 @@
       "x": 543.03
      }
     ],
-    "y": 241.3
+    "y": 244.45
    },
    {
     "from": "filter.out",
@@ -112,7 +112,7 @@
       "x": 400.78
      }
     ],
-    "y": 241.3
+    "y": 244.45
    },
    {
     "from": "mixer.out",
@@ -124,7 +124,7 @@
       "x": 320.43
      }
     ],
-    "y": 241.3
+    "y": 244.45
    },
    {
     "from": "grains.out",
@@ -136,7 +136,7 @@
       "x": 303.68
      }
     ],
-    "y": 241.3
+    "y": 244.45
    },
    {
     "from": "oscA.out",
@@ -148,7 +148,7 @@
       "x": 228.43
      }
     ],
-    "y": 241.3
+    "y": 244.45
    },
    {
     "from": "sampler.out",
@@ -160,7 +160,7 @@
       "x": 288.63
      }
     ],
-    "y": 238.3
+    "y": 242.35
    },
    {
     "from": "env1.out",
@@ -176,7 +176,7 @@
       "x": 526.28
      }
     ],
-    "y": 238.3
+    "y": 242.35
    },
    {
     "from": "noise.out",
@@ -192,7 +192,7 @@
       "x": 273.58
      }
     ],
-    "y": 235.3
+    "y": 240.25
    },
    {
     "from": "env2.out",
@@ -204,7 +204,7 @@
       "x": 415.83
      }
     ],
-    "y": 235.3
+    "y": 240.25
    },
    {
     "from": "oscA.sub",
@@ -216,7 +216,7 @@
       "x": 258.53
      }
     ],
-    "y": 232.3
+    "y": 238.15
    },
    {
     "from": "oscB.out",
@@ -232,7 +232,7 @@
       "x": 243.48
      }
     ],
-    "y": 229.3
+    "y": 236.05
    },
    {
     "from": "lfo1.out",
@@ -248,7 +248,7 @@
       "x": 511.23
      }
     ],
-    "y": 226.3
+    "y": 233.95
    },
    {
     "from": "lfo2.out",
@@ -260,7 +260,7 @@
       "x": 101.22
      }
     ],
-    "y": 223.3
+    "y": 231.85
    },
    {
     "from": "control.gate",
@@ -280,7 +280,7 @@
       "x": 384.03
      }
     ],
-    "y": 220.3
+    "y": 229.75
    },
    {
     "from": "control.clock",
@@ -292,7 +292,7 @@
       "x": 133.02
      }
     ],
-    "y": 217.3
+    "y": 227.65
    },
    {
     "from": "control.pitch",
@@ -316,7 +316,7 @@
       "x": 196.63
      }
     ],
-    "y": 214.3
+    "y": 225.55
    }
   ]
  },
@@ -326,119 +326,148 @@
    "count": 37,
    "x": 118,
    "y": 5,
+   "depth": 104,
    "whitePitch": 23.5,
-   "whiteW": 22.7,
-   "whiteL": 104,
-   "blackW": 12.6,
-   "blackL": 63
-  },
-  "wheelPlate": {
-   "x": 59,
-   "y": 54,
-   "w": 92,
-   "h": 60
+   "whiteW": 21.85,
+   "whiteL": 60,
+   "blackW": 21.85,
+   "blackL": 41.5
   },
   "wheels": [
    {
     "id": "bend",
     "label": "BEND",
-    "x": 36.5,
-    "y": 58
+    "x": 27,
+    "y": 69
    },
    {
     "id": "mod",
     "label": "MOD",
-    "x": 81.5,
-    "y": 58
+    "x": 79,
+    "y": 69
    }
   ],
   "buttons": [
    {
     "id": "play",
     "label": "PLAY",
-    "x": 36.5,
-    "y": 122.2
+    "x": 27,
+    "y": 19,
+    "w": 38,
+    "h": 20
    },
    {
     "id": "stop",
     "label": "STOP",
-    "x": 59,
-    "y": 122.2
+    "x": 64,
+    "y": 19,
+    "w": 26,
+    "h": 20
    },
    {
     "id": "record",
     "label": "REC",
-    "x": 81.5,
-    "y": 122.2
+    "x": 94,
+    "y": 19,
+    "w": 26,
+    "h": 20
    },
    {
     "id": "part0",
     "label": "A",
     "x": 506,
-    "y": 122.2
+    "y": 122,
+    "w": 12.7,
+    "h": 11
    },
    {
     "id": "part1",
     "label": "B",
     "x": 521.8,
-    "y": 122.2
+    "y": 122,
+    "w": 12.7,
+    "h": 11
    },
    {
     "id": "part2",
     "label": "C",
     "x": 537.6,
-    "y": 122.2
+    "y": 122,
+    "w": 12.7,
+    "h": 11
    },
    {
     "id": "part3",
     "label": "D",
     "x": 553.4,
-    "y": 122.2
+    "y": 122,
+    "w": 12.7,
+    "h": 11
    },
    {
     "id": "page0",
     "label": "1",
     "x": 574.6,
-    "y": 122.2
+    "y": 122,
+    "w": 12.7,
+    "h": 11
    },
    {
     "id": "page1",
     "label": "17",
     "x": 590.4,
-    "y": 122.2
+    "y": 122,
+    "w": 12.7,
+    "h": 11
    },
    {
     "id": "page2",
     "label": "33",
     "x": 606.2,
-    "y": 122.2
+    "y": 122,
+    "w": 12.7,
+    "h": 11
    },
    {
     "id": "page3",
     "label": "49",
     "x": 622,
-    "y": 122.2
+    "y": 122,
+    "w": 12.7,
+    "h": 11
    }
   ],
   "knobs": [
    {
     "id": "tempo",
     "label": "TEMPO",
-    "x": 36.5,
-    "y": 103
+    "x": 27,
+    "y": 101.6
    },
    {
     "id": "swing",
     "label": "SWING",
-    "x": 81.5,
-    "y": 103
+    "x": 79,
+    "y": 101.6
    }
   ],
+  "pads": {
+   "count": 16,
+   "across": 8,
+   "x": 149.75,
+   "y": 27.5,
+   "pitchX": 64.2,
+   "pitchY": 50,
+   "w": 58,
+   "h": 41
+  },
   "steps": {
    "count": 16,
    "x": 129.75,
-   "y": 122.2,
-   "pitch": 23.5
+   "y": 122,
+   "pitch": 23.5,
+   "w": 18,
+   "h": 11
   }
  },
  "capMod": [
@@ -456,155 +485,119 @@
   "phaser.depth",
   "chorus.depth"
  ],
+ "signals": {
+  "yellow": "#f6b800",
+  "red": "#dd2e1b",
+  "blue": "#2e62d9",
+  "green": "#167a4e",
+  "onDark": {
+   "yellow": "#f6b800",
+   "red": "#ff6a55",
+   "blue": "#7fa6ff",
+   "green": "#62d29a"
+  }
+ },
+ "lead": [
+  "oscA.tune",
+  "lfo1.rate",
+  "drive.amount"
+ ],
+ "face": {
+  "x": 0,
+  "y": 3,
+  "w": 636,
+  "h": 197.39999999999998,
+  "line": 57,
+  "stage": 62.4,
+  "title": 50.5,
+  "titles": {
+   "control": 15,
+   "oscA": 71.26,
+   "oscB": 213.53,
+   "noise": 317.8,
+   "sampler": 350.06,
+   "grains": 430.33,
+   "mixer": 510.6,
+   "lfo1": 15,
+   "lfo2": 109.08,
+   "util": 165.17,
+   "arp": 221.25,
+   "env1": 300.34,
+   "env2": 381.63,
+   "vca": 462.91,
+   "filter": 519,
+   "drive": 254.36,
+   "phaser": 328.09,
+   "chorus": 387.82,
+   "delay": 447.54,
+   "reverb": 531.27,
+   "master": 591
+  }
+ },
  "ways": [
   {
    "type": "audio",
+   "r": 9,
    "pts": [
     [
-     67.6,
-     66.3
+     0,
+     191.6
     ],
     [
-     633.6,
-     66.3
+     630.4,
+     191.6
     ],
     [
-     633.6,
-     60.9
+     630.4,
+     125.8
     ],
     [
-     2.4,
-     60.9
+     5.6,
+     125.8
     ],
     [
-     2.4,
-     4.7
+     5.6,
+     60
     ],
     [
-     283.2,
-     4.7
-    ],
-    [
-     283.2,
-     127.9
-    ],
-    [
-     633.6,
-     127.9
-    ],
-    [
-     633.6,
-     203.29999999999998
-    ],
-    [
-     631.38,
-     203.29999999999998
+     606,
+     60
     ]
-   ]
-  },
-  {
-   "type": "pitch",
-   "pts": [
-    [
-     6,
-     122.5
-    ],
-    [
-     2.4,
-     122.5
-    ],
-    [
-     2.4,
-     252.29999999999998
-    ],
-    [
-     11.15,
-     252.29999999999998
-    ]
-   ]
-  }
- ],
- "arrows": [
-  {
-   "at": [
-    495.6,
-    66.3
-   ],
-   "dir": [
-    1,
-    0
-   ]
-  },
-  {
-   "at": [
-    2.4,
-    33
-   ],
-   "dir": [
-    0,
-    -1
-   ]
-  },
-  {
-   "at": [
-    274.8,
-    4.7
-   ],
-   "dir": [
-    1,
-    0
-   ]
-  },
-  {
-   "at": [
-    283.2,
-    94.6
-   ],
-   "dir": [
-    0,
-    1
-   ]
-  },
-  {
-   "at": [
-    581.6,
-    127.9
-   ],
-   "dir": [
-    1,
-    0
    ]
   }
  ],
  "stages": [
   {
-   "n": 1,
    "name": "SOURCE",
-   "at": "control"
+   "at": "oscA",
+   "x": 86.26,
+   "y": 191.6
   },
   {
-   "n": 2,
-   "name": "TONE",
-   "at": "filter"
-  },
-  {
-   "n": 3,
    "name": "MOTION",
-   "at": "lfo1"
+   "at": "lfo1",
+   "x": 30,
+   "y": 125.8
   },
   {
-   "n": 4,
+   "name": "TONE",
+   "at": "filter",
+   "x": 534,
+   "y": 125.8
+  },
+  {
    "name": "EFFECTS",
-   "at": "drive"
+   "at": "drive",
+   "x": 269.36,
+   "y": 60
+  },
+  {
+   "name": "OUTPUT",
+   "at": "master",
+   "x": 606,
+   "y": 60
   }
  ],
- "bracket": {
-  "from": "filter.cutoff",
-  "to": [
-   "filter.env",
-   "filter.track"
-  ]
- },
  "modules": [
   {
    "id": "oscA",
@@ -612,10 +605,10 @@
    "name": "Oscillator A",
    "domain": "voice",
    "help": "The classic waves, from sine to pulse. Other modules can shake its pitch or its width, and a sub plays along below.",
-   "x": 61.6,
-   "y": 64.6,
-   "w": 108,
-   "h": 60,
+   "x": 63.13,
+   "y": 134.6,
+   "w": 142.27,
+   "h": 65.8,
    "params": [
     {
      "id": "oscA.wave",
@@ -630,8 +623,8 @@
      "def": 2,
      "unit": "",
      "help": "Sine, triangle, saw or pulse.",
-     "x": 78.1,
-     "y": 103,
+     "x": 117.26,
+     "y": 170.5,
      "index": 0,
      "options": [
       "Sine",
@@ -653,8 +646,8 @@
      "def": 2,
      "unit": "oct",
      "help": "Shifts the oscillator by whole octaves.",
-     "x": 103.1,
-     "y": 103,
+     "x": 141.26,
+     "y": 170.5,
      "index": 1,
      "options": [
       "-2",
@@ -677,8 +670,8 @@
      "def": 0,
      "unit": "st",
      "help": "Transposes in semitones.",
-     "x": 128.1,
-     "y": 103,
+     "x": 86.26,
+     "y": 161.2,
      "index": 2
     },
     {
@@ -694,8 +687,8 @@
      "def": 0,
      "unit": "ct",
      "help": "Detunes in cents.",
-     "x": 153.1,
-     "y": 103,
+     "x": 165.26,
+     "y": 170.5,
      "index": 3
     },
     {
@@ -711,8 +704,8 @@
      "def": 0.5,
      "unit": "%",
      "help": "Duty cycle of the pulse wave.",
-     "x": 78.1,
-     "y": 79.7,
+     "x": 117.26,
+     "y": 147.5,
      "index": 4
     },
     {
@@ -728,8 +721,8 @@
      "def": 0,
      "unit": "%",
      "help": "How far the PWM input moves the width.",
-     "x": 103.1,
-     "y": 79.7,
+     "x": 141.26,
+     "y": 147.5,
      "index": 5
     },
     {
@@ -745,8 +738,8 @@
      "def": 0,
      "unit": "%",
      "help": "Depth of linear through-zero FM.",
-     "x": 128.1,
-     "y": 79.7,
+     "x": 165.26,
+     "y": 147.5,
      "index": 6
     },
     {
@@ -762,8 +755,8 @@
      "def": 0,
      "unit": "",
      "help": "Shape and depth of the sub oscillator.",
-     "x": 153.1,
-     "y": 79.7,
+     "x": 189.26,
+     "y": 147.5,
      "index": 7,
      "options": [
       "-1 Sine",
@@ -782,7 +775,7 @@
      "dir": "in",
      "type": "pitch",
      "x": 9.22,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 0,
      "normal": "control.pitch"
     },
@@ -795,7 +788,7 @@
      "dir": "in",
      "type": "audio",
      "x": 24.27,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 1,
      "normal": "oscB.out"
     },
@@ -808,7 +801,7 @@
      "dir": "in",
      "type": "cv",
      "x": 39.32,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 2,
      "normal": "lfo1.out"
     },
@@ -821,7 +814,7 @@
      "dir": "in",
      "type": "audio",
      "x": 54.37,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 3
     }
    ],
@@ -835,7 +828,7 @@
      "dir": "out",
      "type": "audio",
      "x": 109.6,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 0
     },
     {
@@ -847,7 +840,7 @@
      "dir": "out",
      "type": "audio",
      "x": 125.5,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 1
     }
    ]
@@ -858,10 +851,10 @@
    "name": "Oscillator B",
    "domain": "voice",
    "help": "Moves through a row of related waves, from plain to rich.",
-   "x": 171.2,
-   "y": 64.6,
-   "w": 108,
-   "h": 60,
+   "x": 205.4,
+   "y": 134.6,
+   "w": 104.27,
+   "h": 65.8,
    "params": [
     {
      "id": "oscB.table",
@@ -876,8 +869,8 @@
      "def": 0,
      "unit": "",
      "help": "The family of spectra.",
-     "x": 187.7,
-     "y": 103,
+     "x": 293.53,
+     "y": 170.5,
      "index": 8,
      "options": [
       "Prism",
@@ -901,8 +894,8 @@
      "def": 2,
      "unit": "oct",
      "help": "Shifts the oscillator by whole octaves.",
-     "x": 212.7,
-     "y": 103,
+     "x": 269.53,
+     "y": 170.5,
      "index": 9,
      "options": [
       "-2",
@@ -925,8 +918,8 @@
      "def": 0,
      "unit": "st",
      "help": "Transposes in semitones.",
-     "x": 237.7,
-     "y": 103,
+     "x": 221.53,
+     "y": 170.5,
      "index": 10
     },
     {
@@ -942,8 +935,8 @@
      "def": 6,
      "unit": "ct",
      "help": "Detunes in cents.",
-     "x": 262.7,
-     "y": 103,
+     "x": 245.53,
+     "y": 170.5,
      "index": 11
     },
     {
@@ -959,8 +952,8 @@
      "def": 0.3,
      "unit": "%",
      "help": "Position in the wavetable.",
-     "x": 187.7,
-     "y": 79.7,
+     "x": 293.53,
+     "y": 147.5,
      "index": 12
     },
     {
@@ -976,8 +969,8 @@
      "def": 0,
      "unit": "%",
      "help": "How far the scan input moves the position.",
-     "x": 212.7,
-     "y": 79.7,
+     "x": 269.53,
+     "y": 147.5,
      "index": 13
     },
     {
@@ -993,8 +986,8 @@
      "def": 0,
      "unit": "%",
      "help": "Depth of linear through-zero FM.",
-     "x": 237.7,
-     "y": 79.7,
+     "x": 221.53,
+     "y": 147.5,
      "index": 14
     },
     {
@@ -1010,8 +1003,8 @@
      "def": 0,
      "unit": "",
      "help": "Restarts B on every cycle of A.",
-     "x": 262.7,
-     "y": 79.7,
+     "x": 245.53,
+     "y": 147.5,
      "index": 15,
      "options": [
       "Off",
@@ -1029,7 +1022,7 @@
      "dir": "in",
      "type": "pitch",
      "x": 71.12,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 4,
      "normal": "control.pitch"
     },
@@ -1042,7 +1035,7 @@
      "dir": "in",
      "type": "audio",
      "x": 86.17,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 5
     },
     {
@@ -1054,7 +1047,7 @@
      "dir": "in",
      "type": "cv",
      "x": 101.22,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 6,
      "normal": "lfo2.out"
     }
@@ -1069,7 +1062,7 @@
      "dir": "out",
      "type": "audio",
      "x": 141.4,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 2
     }
    ]
@@ -1080,10 +1073,10 @@
    "name": "Noise",
    "domain": "voice",
    "help": "Three colours of noise, and a sample-and-hold that keeps one value until the next trigger.",
-   "x": 280.8,
-   "y": 64.6,
-   "w": 36,
-   "h": 60,
+   "x": 309.67,
+   "y": 134.6,
+   "w": 32.27,
+   "h": 65.8,
    "params": [
     {
      "id": "noise.color",
@@ -1098,8 +1091,8 @@
      "def": 1,
      "unit": "",
      "help": "White is bright, pink is even, brown is deep.",
-     "x": 298.8,
-     "y": 103,
+     "x": 325.8,
+     "y": 170.5,
      "index": 16,
      "options": [
       "White",
@@ -1120,8 +1113,8 @@
      "def": 0,
      "unit": "%",
      "help": "Smooths the steps of the sample-and-hold.",
-     "x": 298.8,
-     "y": 79.7,
+     "x": 325.8,
+     "y": 147.5,
      "index": 17
     }
    ],
@@ -1135,7 +1128,7 @@
      "dir": "in",
      "type": "cv",
      "x": 117.97,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 7,
      "normal": "noise.out"
     },
@@ -1148,7 +1141,7 @@
      "dir": "in",
      "type": "gate",
      "x": 133.02,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 8,
      "normal": "control.clock"
     }
@@ -1163,7 +1156,7 @@
      "dir": "out",
      "type": "cv",
      "x": 157.3,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 3
     },
     {
@@ -1175,7 +1168,7 @@
      "dir": "out",
      "type": "audio",
      "x": 172.35,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 4
     }
    ]
@@ -1186,10 +1179,10 @@
    "name": "Sampler",
    "domain": "voice",
    "help": "Plays a built-in sample or an audio file from your device.",
-   "x": 318.4,
-   "y": 64.6,
-   "w": 84,
-   "h": 60,
+   "x": 341.93,
+   "y": 134.6,
+   "w": 80.27,
+   "h": 65.8,
    "params": [
     {
      "id": "sampler.sample",
@@ -1204,8 +1197,8 @@
      "def": 0,
      "unit": "",
      "help": "The sound held in memory. The grain cloud shares it.",
-     "x": 335.4,
-     "y": 103,
+     "x": 406.06,
+     "y": 170.5,
      "index": 18,
      "options": [
       "Felt",
@@ -1229,8 +1222,8 @@
      "def": 0,
      "unit": "st",
      "help": "Transposes in semitones.",
-     "x": 385.4,
-     "y": 103,
+     "x": 358.06,
+     "y": 170.5,
      "index": 19
     },
     {
@@ -1246,8 +1239,8 @@
      "def": 0,
      "unit": "",
      "help": "How the sample plays.",
-     "x": 360.4,
-     "y": 103,
+     "x": 382.06,
+     "y": 170.5,
      "index": 20,
      "options": [
       "Once",
@@ -1269,8 +1262,8 @@
      "def": 0,
      "unit": "%",
      "help": "Where playback begins.",
-     "x": 335.4,
-     "y": 79.7,
+     "x": 382.06,
+     "y": 147.5,
      "index": 21
     },
     {
@@ -1286,8 +1279,8 @@
      "def": 1,
      "unit": "%",
      "help": "How much of the sample is used.",
-     "x": 360.4,
-     "y": 79.7,
+     "x": 406.06,
+     "y": 147.5,
      "index": 22
     },
     {
@@ -1303,8 +1296,8 @@
      "def": 0.8,
      "unit": "%",
      "help": "Output level before the mixer.",
-     "x": 385.4,
-     "y": 79.7,
+     "x": 358.06,
+     "y": 147.5,
      "index": 23
     }
    ],
@@ -1318,7 +1311,7 @@
      "dir": "in",
      "type": "pitch",
      "x": 149.77,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 9,
      "normal": "control.pitch"
     },
@@ -1331,7 +1324,7 @@
      "dir": "in",
      "type": "gate",
      "x": 164.83,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 10,
      "normal": "control.gate"
     },
@@ -1344,7 +1337,7 @@
      "dir": "in",
      "type": "cv",
      "x": 179.88,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 11
     }
    ],
@@ -1358,7 +1351,7 @@
      "dir": "out",
      "type": "audio",
      "x": 204.15,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 5
     }
    ]
@@ -1369,10 +1362,10 @@
    "name": "Grains",
    "domain": "voice",
    "help": "Breaks the sample into many small grains that overlap.",
-   "x": 404,
-   "y": 64.6,
-   "w": 84,
-   "h": 60,
+   "x": 422.2,
+   "y": 134.6,
+   "w": 80.27,
+   "h": 65.8,
    "params": [
     {
      "id": "grains.position",
@@ -1387,8 +1380,8 @@
      "def": 0.25,
      "unit": "%",
      "help": "Where grains are read from.",
-     "x": 421,
-     "y": 103,
+     "x": 438.33,
+     "y": 170.5,
      "index": 24
     },
     {
@@ -1404,8 +1397,8 @@
      "def": 0.12,
      "unit": "s",
      "help": "Length of each grain.",
-     "x": 446,
-     "y": 103,
+     "x": 462.33,
+     "y": 170.5,
      "index": 25
     },
     {
@@ -1421,8 +1414,8 @@
      "def": 18,
      "unit": "grains/s",
      "help": "Grains started per second.",
-     "x": 471,
-     "y": 103,
+     "x": 486.33,
+     "y": 170.5,
      "index": 26
     },
     {
@@ -1438,8 +1431,8 @@
      "def": 0.2,
      "unit": "%",
      "help": "Random spread of the read position.",
-     "x": 421,
-     "y": 79.7,
+     "x": 438.33,
+     "y": 147.5,
      "index": 27
     },
     {
@@ -1455,8 +1448,8 @@
      "def": 0,
      "unit": "st",
      "help": "Transposes grains in semitones.",
-     "x": 471,
-     "y": 79.7,
+     "x": 486.33,
+     "y": 147.5,
      "index": 28
     },
     {
@@ -1472,8 +1465,8 @@
      "def": 0,
      "unit": "%",
      "help": "Random detune, up to an octave each way.",
-     "x": 446,
-     "y": 79.7,
+     "x": 462.33,
+     "y": 147.5,
      "index": 29
     }
    ],
@@ -1487,7 +1480,7 @@
      "dir": "in",
      "type": "pitch",
      "x": 196.63,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 12,
      "normal": "control.pitch"
     },
@@ -1500,7 +1493,7 @@
      "dir": "in",
      "type": "cv",
      "x": 211.68,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 13
     }
    ],
@@ -1514,7 +1507,7 @@
      "dir": "out",
      "type": "audio",
      "x": 235.95,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 6
     }
    ]
@@ -1525,10 +1518,10 @@
    "name": "Mixer",
    "domain": "voice",
    "help": "Balances the six sound sources before the filter.",
-   "x": 489.6,
-   "y": 64.6,
-   "w": 146.4,
-   "h": 60,
+   "x": 502.47,
+   "y": 134.6,
+   "w": 126.67,
+   "h": 65.8,
    "params": [
     {
      "id": "mixer.a",
@@ -1543,8 +1536,8 @@
      "def": 0.75,
      "unit": "%",
      "help": "Level of oscillator A.",
-     "x": 507.8,
-     "y": 92.6,
+     "x": 520,
+     "y": 159.2,
      "index": 30
     },
     {
@@ -1560,8 +1553,8 @@
      "def": 0,
      "unit": "%",
      "help": "Level of oscillator B.",
-     "x": 529.8,
-     "y": 92.6,
+     "x": 539,
+     "y": 159.2,
      "index": 31
     },
     {
@@ -1577,8 +1570,8 @@
      "def": 0,
      "unit": "%",
      "help": "Level of the sub oscillator.",
-     "x": 551.8,
-     "y": 92.6,
+     "x": 558,
+     "y": 159.2,
      "index": 32
     },
     {
@@ -1594,8 +1587,8 @@
      "def": 0,
      "unit": "%",
      "help": "Level of the noise source.",
-     "x": 573.8,
-     "y": 92.6,
+     "x": 577,
+     "y": 159.2,
      "index": 33
     },
     {
@@ -1611,8 +1604,8 @@
      "def": 0,
      "unit": "%",
      "help": "Level of the sampler.",
-     "x": 595.8,
-     "y": 92.6,
+     "x": 596,
+     "y": 159.2,
      "index": 34
     },
     {
@@ -1628,8 +1621,8 @@
      "def": 0,
      "unit": "%",
      "help": "Level of the grain cloud.",
-     "x": 617.8,
-     "y": 92.6,
+     "x": 615,
+     "y": 159.2,
      "index": 35
     }
    ],
@@ -1643,7 +1636,7 @@
      "dir": "in",
      "type": "audio",
      "x": 228.43,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 14,
      "normal": "oscA.out"
     },
@@ -1656,7 +1649,7 @@
      "dir": "in",
      "type": "audio",
      "x": 243.48,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 15,
      "normal": "oscB.out"
     },
@@ -1669,7 +1662,7 @@
      "dir": "in",
      "type": "audio",
      "x": 258.53,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 16,
      "normal": "oscA.sub"
     },
@@ -1682,7 +1675,7 @@
      "dir": "in",
      "type": "audio",
      "x": 273.58,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 17,
      "normal": "noise.out"
     },
@@ -1695,7 +1688,7 @@
      "dir": "in",
      "type": "audio",
      "x": 288.63,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 18,
      "normal": "sampler.out"
     },
@@ -1708,7 +1701,7 @@
      "dir": "in",
      "type": "audio",
      "x": 303.68,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 19,
      "normal": "grains.out"
     }
@@ -1723,7 +1716,7 @@
      "dir": "out",
      "type": "audio",
      "x": 312.05,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 7
     }
    ]
@@ -1734,10 +1727,10 @@
    "name": "Filter",
    "domain": "voice",
    "help": "Takes the high or the low part of the tone away. With a lot of resonance it sings on its own.",
-   "x": 0,
-   "y": 3,
-   "w": 134.8,
-   "h": 60,
+   "x": 510.96,
+   "y": 68.8,
+   "w": 118.09,
+   "h": 65.8,
    "params": [
     {
      "id": "filter.cutoff",
@@ -1752,8 +1745,8 @@
      "def": 2400,
      "unit": "Hz",
      "help": "The corner frequency.",
-     "x": 27,
-     "y": 30.5,
+     "x": 534,
+     "y": 95.4,
      "index": 36
     },
     {
@@ -1769,8 +1762,8 @@
      "def": 0,
      "unit": "",
      "help": "The filter response.",
-     "x": 90,
-     "y": 41.4,
+     "x": 589,
+     "y": 104.7,
      "index": 37,
      "options": [
       "Low 24",
@@ -1793,8 +1786,8 @@
      "def": 0.15,
      "unit": "%",
      "help": "Emphasis at the cutoff.",
-     "x": 117,
-     "y": 41.4,
+     "x": 613,
+     "y": 104.7,
      "index": 38
     },
     {
@@ -1810,8 +1803,8 @@
      "def": 0.3,
      "unit": "%",
      "help": "How far the envelope moves the cutoff, up to six octaves.",
-     "x": 61,
-     "y": 41.4,
+     "x": 565,
+     "y": 104.7,
      "index": 39
     },
     {
@@ -1827,8 +1820,8 @@
      "def": 0.3,
      "unit": "%",
      "help": "How closely the cutoff follows the keyboard.",
-     "x": 61,
-     "y": 18.1,
+     "x": 565,
+     "y": 81.7,
      "index": 40
     },
     {
@@ -1844,8 +1837,8 @@
      "def": 0.1,
      "unit": "%",
      "help": "Saturation inside the filter.",
-     "x": 117,
-     "y": 18.1,
+     "x": 613,
+     "y": 81.7,
      "index": 41
     }
    ],
@@ -1859,7 +1852,7 @@
      "dir": "in",
      "type": "audio",
      "x": 320.43,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 20,
      "normal": "mixer.out"
     },
@@ -1872,7 +1865,7 @@
      "dir": "in",
      "type": "cv",
      "x": 335.48,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 21,
      "normal": "env1.out"
     },
@@ -1885,7 +1878,7 @@
      "dir": "in",
      "type": "cv",
      "x": 350.53,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 22
     }
    ],
@@ -1899,7 +1892,7 @@
      "dir": "out",
      "type": "audio",
      "x": 358.9,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 8
     }
    ]
@@ -1910,10 +1903,10 @@
    "name": "Envelope 1",
    "domain": "voice",
    "help": "Shapes the filter by default.",
-   "x": 136.4,
-   "y": 3,
-   "w": 70.6,
-   "h": 60,
+   "x": 292.3,
+   "y": 68.8,
+   "w": 81.29,
+   "h": 65.8,
    "params": [
     {
      "id": "env1.attack",
@@ -1928,8 +1921,8 @@
      "def": 0.004,
      "unit": "s",
      "help": "Time to rise from silence to full level.",
-     "x": 146.8,
-     "y": 31,
+     "x": 309.74,
+     "y": 93.4,
      "index": 42
     },
     {
@@ -1945,8 +1938,8 @@
      "def": 0.5,
      "unit": "s",
      "help": "Time to fall from full level to sustain.",
-     "x": 163.4,
-     "y": 31,
+     "x": 326.34,
+     "y": 93.4,
      "index": 43
     },
     {
@@ -1962,8 +1955,8 @@
      "def": 0.35,
      "unit": "%",
      "help": "Level held while the key is down.",
-     "x": 180,
-     "y": 31,
+     "x": 342.94,
+     "y": 93.4,
      "index": 44
     },
     {
@@ -1979,8 +1972,8 @@
      "def": 0.35,
      "unit": "s",
      "help": "Time to fall to silence after the key is lifted.",
-     "x": 196.6,
-     "y": 31,
+     "x": 359.54,
+     "y": 93.4,
      "index": 45
     }
    ],
@@ -1994,7 +1987,7 @@
      "dir": "in",
      "type": "gate",
      "x": 367.28,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 23,
      "normal": "control.gate"
     }
@@ -2009,7 +2002,7 @@
      "dir": "out",
      "type": "cv",
      "x": 375.65,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 9
     }
    ]
@@ -2020,10 +2013,10 @@
    "name": "Envelope 2",
    "domain": "voice",
    "help": "Shapes loudness by default.",
-   "x": 208.6,
-   "y": 3,
-   "w": 70.6,
-   "h": 60,
+   "x": 373.59,
+   "y": 68.8,
+   "w": 81.29,
+   "h": 65.8,
    "params": [
     {
      "id": "env2.attack",
@@ -2038,8 +2031,8 @@
      "def": 0.004,
      "unit": "s",
      "help": "Time to rise from silence to full level.",
-     "x": 219,
-     "y": 31,
+     "x": 391.03,
+     "y": 93.4,
      "index": 46
     },
     {
@@ -2055,8 +2048,8 @@
      "def": 0.6,
      "unit": "s",
      "help": "Time to fall from full level to sustain.",
-     "x": 235.6,
-     "y": 31,
+     "x": 407.63,
+     "y": 93.4,
      "index": 47
     },
     {
@@ -2072,8 +2065,8 @@
      "def": 0.7,
      "unit": "%",
      "help": "Level held while the key is down.",
-     "x": 252.2,
-     "y": 31,
+     "x": 424.23,
+     "y": 93.4,
      "index": 48
     },
     {
@@ -2089,8 +2082,8 @@
      "def": 0.3,
      "unit": "s",
      "help": "Time to fall to silence after the key is lifted.",
-     "x": 268.8,
-     "y": 31,
+     "x": 440.83,
+     "y": 93.4,
      "index": 49
     }
    ],
@@ -2104,7 +2097,7 @@
      "dir": "in",
      "type": "gate",
      "x": 384.03,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 24,
      "normal": "control.gate"
     }
@@ -2119,7 +2112,7 @@
      "dir": "out",
      "type": "cv",
      "x": 392.4,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 10
     }
    ]
@@ -2130,10 +2123,10 @@
    "name": "VCA",
    "domain": "voice",
    "help": "The amplifier: how loud each voice is, and where it sits between the speakers.",
-   "x": 280.8,
-   "y": 3,
-   "w": 60,
-   "h": 60,
+   "x": 454.87,
+   "y": 68.8,
+   "w": 56.09,
+   "h": 65.8,
    "params": [
     {
      "id": "vca.level",
@@ -2148,8 +2141,8 @@
      "def": 0.7,
      "unit": "%",
      "help": "Voice loudness.",
-     "x": 310.8,
-     "y": 41.4,
+     "x": 470.91,
+     "y": 104.7,
      "index": 50
     },
     {
@@ -2165,8 +2158,8 @@
      "def": 0.5,
      "unit": "%",
      "help": "How strongly velocity changes loudness.",
-     "x": 298.3,
-     "y": 18.1,
+     "x": 470.91,
+     "y": 81.7,
      "index": 51
     },
     {
@@ -2182,8 +2175,8 @@
      "def": 0.3,
      "unit": "%",
      "help": "Places voices left and right.",
-     "x": 323.3,
-     "y": 18.1,
+     "x": 494.91,
+     "y": 81.7,
      "index": 52
     }
    ],
@@ -2197,7 +2190,7 @@
      "dir": "in",
      "type": "audio",
      "x": 400.78,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 25,
      "normal": "filter.out"
     },
@@ -2210,7 +2203,7 @@
      "dir": "in",
      "type": "cv",
      "x": 415.83,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 26,
      "normal": "env2.out"
     },
@@ -2223,7 +2216,7 @@
      "dir": "in",
      "type": "cv",
      "x": 430.88,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 27
     }
    ],
@@ -2237,7 +2230,7 @@
      "dir": "out",
      "type": "audio",
      "x": 439.25,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 11
     }
    ]
@@ -2248,10 +2241,10 @@
    "name": "LFO 1",
    "domain": "global",
    "help": "A slow wave for vibrato, sweeps and rhythm.",
-   "x": 342.4,
-   "y": 3,
-   "w": 70,
-   "h": 60,
+   "x": 6.96,
+   "y": 68.8,
+   "w": 94.09,
+   "h": 65.8,
    "params": [
     {
      "id": "lfo1.shape",
@@ -2266,8 +2259,8 @@
      "def": 0,
      "unit": "",
      "help": "The shape of the movement.",
-     "x": 364.9,
-     "y": 41.4,
+     "x": 61,
+     "y": 104.7,
      "index": 53,
      "options": [
       "Sine",
@@ -2290,8 +2283,8 @@
      "def": 2.2,
      "unit": "Hz",
      "help": "Speed. In sync mode this picks a note division.",
-     "x": 389.9,
-     "y": 41.4,
+     "x": 30,
+     "y": 95.4,
      "index": 54
     },
     {
@@ -2307,8 +2300,8 @@
      "def": 1,
      "unit": "%",
      "help": "Output level.",
-     "x": 364.9,
-     "y": 18.1,
+     "x": 61,
+     "y": 81.7,
      "index": 55
     },
     {
@@ -2324,8 +2317,8 @@
      "def": 0,
      "unit": "",
      "help": "Locks the rate to the sequencer tempo.",
-     "x": 389.9,
-     "y": 18.1,
+     "x": 85,
+     "y": 81.7,
      "index": 56,
      "options": [
       "Free",
@@ -2343,7 +2336,7 @@
      "dir": "in",
      "type": "cv",
      "x": 447.63,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 28
     },
     {
@@ -2355,7 +2348,7 @@
      "dir": "in",
      "type": "gate",
      "x": 462.68,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 29
     }
    ],
@@ -2369,7 +2362,7 @@
      "dir": "out",
      "type": "cv",
      "x": 455.15,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 12
     }
    ]
@@ -2380,10 +2373,10 @@
    "name": "LFO 2",
    "domain": "global",
    "help": "A slow wave for vibrato, sweeps and rhythm.",
-   "x": 414,
-   "y": 3,
-   "w": 70,
-   "h": 60,
+   "x": 101.04,
+   "y": 68.8,
+   "w": 56.09,
+   "h": 65.8,
    "params": [
     {
      "id": "lfo2.shape",
@@ -2398,8 +2391,8 @@
      "def": 0,
      "unit": "",
      "help": "The shape of the movement.",
-     "x": 436.5,
-     "y": 41.4,
+     "x": 141.08,
+     "y": 104.7,
      "index": 57,
      "options": [
       "Sine",
@@ -2422,8 +2415,8 @@
      "def": 0.35,
      "unit": "Hz",
      "help": "Speed. In sync mode this picks a note division.",
-     "x": 461.5,
-     "y": 41.4,
+     "x": 117.08,
+     "y": 104.7,
      "index": 58
     },
     {
@@ -2439,8 +2432,8 @@
      "def": 1,
      "unit": "%",
      "help": "Output level.",
-     "x": 436.5,
-     "y": 18.1,
+     "x": 117.08,
+     "y": 81.7,
      "index": 59
     },
     {
@@ -2456,8 +2449,8 @@
      "def": 0,
      "unit": "",
      "help": "Locks the rate to the sequencer tempo.",
-     "x": 461.5,
-     "y": 18.1,
+     "x": 141.08,
+     "y": 81.7,
      "index": 60,
      "options": [
       "Free",
@@ -2475,7 +2468,7 @@
      "dir": "in",
      "type": "cv",
      "x": 479.43,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 30
     },
     {
@@ -2487,7 +2480,7 @@
      "dir": "in",
      "type": "gate",
      "x": 494.48,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 31
     }
    ],
@@ -2501,7 +2494,7 @@
      "dir": "out",
      "type": "cv",
      "x": 486.95,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 13
     }
    ]
@@ -2512,10 +2505,10 @@
    "name": "Utility",
    "domain": "voice",
    "help": "Makes control signals larger or smaller, turns them over, shifts and adds them.",
-   "x": 485.6,
-   "y": 3,
-   "w": 64,
-   "h": 60,
+   "x": 157.13,
+   "y": 68.8,
+   "w": 56.09,
+   "h": 65.8,
    "params": [
     {
      "id": "util.a",
@@ -2530,8 +2523,8 @@
      "def": 0.5,
      "unit": "%",
      "help": "Scales or inverts input A.",
-     "x": 505.1,
-     "y": 41.4,
+     "x": 173.17,
+     "y": 104.7,
      "index": 61
     },
     {
@@ -2547,8 +2540,8 @@
      "def": 0.5,
      "unit": "%",
      "help": "Scales or inverts input B.",
-     "x": 530.1,
-     "y": 41.4,
+     "x": 197.17,
+     "y": 104.7,
      "index": 62
     },
     {
@@ -2564,8 +2557,8 @@
      "def": 0,
      "unit": "%",
      "help": "A constant added to the sum.",
-     "x": 517.6,
-     "y": 18.1,
+     "x": 173.17,
+     "y": 81.7,
      "index": 63
     }
    ],
@@ -2579,7 +2572,7 @@
      "dir": "in",
      "type": "cv",
      "x": 511.23,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 32,
      "normal": "lfo1.out"
     },
@@ -2592,7 +2585,7 @@
      "dir": "in",
      "type": "cv",
      "x": 526.28,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 33,
      "normal": "env1.out"
     }
@@ -2607,7 +2600,7 @@
      "dir": "out",
      "type": "cv",
      "x": 502.85,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 14
     },
     {
@@ -2619,7 +2612,7 @@
      "dir": "out",
      "type": "cv",
      "x": 518.75,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 15
     },
     {
@@ -2631,7 +2624,7 @@
      "dir": "out",
      "type": "cv",
      "x": 534.65,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 16
     }
    ]
@@ -2642,10 +2635,10 @@
    "name": "Control",
    "domain": "voice",
    "help": "Turns keys, sequencer and MIDI into signals the other modules can use.",
-   "x": 0,
-   "y": 64.6,
-   "w": 60,
-   "h": 60,
+   "x": 6.87,
+   "y": 134.6,
+   "w": 56.27,
+   "h": 65.8,
    "params": [
     {
      "id": "control.mode",
@@ -2660,8 +2653,8 @@
      "def": 2,
      "unit": "",
      "help": "One voice, sliding legato, chords, or stacked unison.",
-     "x": 17.5,
-     "y": 103,
+     "x": 23,
+     "y": 170.5,
      "index": 64,
      "options": [
       "Mono",
@@ -2683,8 +2676,8 @@
      "def": 0,
      "unit": "s",
      "help": "Time to slide between notes.",
-     "x": 42.5,
-     "y": 103,
+     "x": 47,
+     "y": 170.5,
      "index": 65
     },
     {
@@ -2700,8 +2693,8 @@
      "def": 0.2,
      "unit": "%",
      "help": "Spread of the stacked voices.",
-     "x": 17.5,
-     "y": 79.7,
+     "x": 23,
+     "y": 147.5,
      "index": 66
     },
     {
@@ -2717,8 +2710,8 @@
      "def": 2,
      "unit": "st",
      "help": "Travel of the pitch wheel.",
-     "x": 42.5,
-     "y": 79.7,
+     "x": 47,
+     "y": 147.5,
      "index": 67
     }
    ],
@@ -2733,7 +2726,7 @@
      "dir": "out",
      "type": "pitch",
      "x": 16.75,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 17
     },
     {
@@ -2745,7 +2738,7 @@
      "dir": "out",
      "type": "gate",
      "x": 31.8,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 18
     },
     {
@@ -2757,7 +2750,7 @@
      "dir": "out",
      "type": "cv",
      "x": 46.85,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 19
     },
     {
@@ -2769,7 +2762,7 @@
      "dir": "out",
      "type": "cv",
      "x": 62.75,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 20
     },
     {
@@ -2781,7 +2774,7 @@
      "dir": "out",
      "type": "cv",
      "x": 78.65,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 21
     },
     {
@@ -2793,7 +2786,7 @@
      "dir": "out",
      "type": "gate",
      "x": 93.7,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 22
     }
    ]
@@ -2804,10 +2797,10 @@
    "name": "Arpeggiator",
    "domain": "global",
    "help": "Plays held notes one after another in time.",
-   "x": 551.2,
-   "y": 3,
-   "w": 84.8,
-   "h": 60,
+   "x": 213.21,
+   "y": 68.8,
+   "w": 67.09,
+   "h": 65.8,
    "params": [
     {
      "id": "arp.on",
@@ -2822,8 +2815,8 @@
      "def": 0,
      "unit": "",
      "help": "Starts the arpeggiator.",
-     "x": 625.5,
-     "y": 55.6,
+     "x": 266.25,
+     "y": 119.3,
      "index": 68,
      "options": [
       "Off",
@@ -2843,8 +2836,8 @@
      "def": 0,
      "unit": "",
      "help": "The order notes are played in. Chord strikes them together.",
-     "x": 578.1,
-     "y": 41.4,
+     "x": 237.25,
+     "y": 104.7,
      "index": 69,
      "options": [
       "Up",
@@ -2869,8 +2862,8 @@
      "def": 2,
      "unit": "",
      "help": "Note division.",
-     "x": 609.1,
-     "y": 41.4,
+     "x": 264.25,
+     "y": 104.7,
      "index": 70,
      "options": [
       "1/32",
@@ -2898,8 +2891,8 @@
      "def": 1,
      "unit": "oct",
      "help": "How many octaves the pattern climbs.",
-     "x": 578.1,
-     "y": 18.1,
+     "x": 237.25,
+     "y": 81.7,
      "index": 71
     },
     {
@@ -2915,8 +2908,8 @@
      "def": 0.5,
      "unit": "%",
      "help": "How long each note is held.",
-     "x": 609.1,
-     "y": 18.1,
+     "x": 264.25,
+     "y": 81.7,
      "index": 72
     }
    ],
@@ -2929,10 +2922,10 @@
    "name": "Drive",
    "domain": "global",
    "help": "Adds overtones: warmth at first, then grit.",
-   "x": 243.6,
-   "y": 126.2,
-   "w": 60,
-   "h": 60,
+   "x": 244.5,
+   "y": 3,
+   "w": 73.73,
+   "h": 65.8,
    "params": [
     {
      "id": "drive.on",
@@ -2947,8 +2940,8 @@
      "def": 0,
      "unit": "",
      "help": "Switches the effect in or out.",
-     "x": 293.1,
-     "y": 178.8,
+     "x": 302.36,
+     "y": 53.5,
      "index": 73,
      "options": [
       "Off",
@@ -2968,8 +2961,8 @@
      "def": 0.35,
      "unit": "%",
      "help": "How hard the signal is pushed.",
-     "x": 261.1,
-     "y": 164.6,
+     "x": 269.36,
+     "y": 29.6,
      "index": 74
     },
     {
@@ -2985,8 +2978,8 @@
      "def": 0.6,
      "unit": "%",
      "help": "Dark to bright.",
-     "x": 286.1,
-     "y": 164.6,
+     "x": 300.36,
+     "y": 38.9,
      "index": 75
     },
     {
@@ -3002,8 +2995,8 @@
      "def": 1,
      "unit": "%",
      "help": "Balance of dry and processed sound.",
-     "x": 273.6,
-     "y": 141.3,
+     "x": 300.36,
+     "y": 15.9,
      "index": 76
     }
    ],
@@ -3017,7 +3010,7 @@
      "dir": "in",
      "type": "audio",
      "x": 543.03,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 34,
      "normal": "vca.out"
     }
@@ -3032,7 +3025,7 @@
      "dir": "out",
      "type": "audio",
      "x": 551.4,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 23
     }
    ]
@@ -3043,10 +3036,10 @@
    "name": "Phaser",
    "domain": "global",
    "help": "Notches that sweep through the sound and make it swirl.",
-   "x": 305.2,
-   "y": 126.2,
-   "w": 60,
-   "h": 60,
+   "x": 318.23,
+   "y": 3,
+   "w": 59.73,
+   "h": 65.8,
    "params": [
     {
      "id": "phaser.on",
@@ -3061,8 +3054,8 @@
      "def": 0,
      "unit": "",
      "help": "Switches the effect in or out.",
-     "x": 354.7,
-     "y": 178.8,
+     "x": 362.09,
+     "y": 53.5,
      "index": 77,
      "options": [
       "Off",
@@ -3082,8 +3075,8 @@
      "def": 0.25,
      "unit": "Hz",
      "help": "Sweep speed.",
-     "x": 322.7,
-     "y": 164.6,
+     "x": 336.09,
+     "y": 38.9,
      "index": 78
     },
     {
@@ -3099,8 +3092,8 @@
      "def": 0.7,
      "unit": "%",
      "help": "Sweep width.",
-     "x": 347.7,
-     "y": 164.6,
+     "x": 360.09,
+     "y": 38.9,
      "index": 79
     },
     {
@@ -3116,8 +3109,8 @@
      "def": 0.4,
      "unit": "%",
      "help": "Sharpens the notches.",
-     "x": 322.7,
-     "y": 141.3,
+     "x": 336.09,
+     "y": 15.9,
      "index": 80
     },
     {
@@ -3133,8 +3126,8 @@
      "def": 0.5,
      "unit": "%",
      "help": "Balance of dry and processed sound.",
-     "x": 347.7,
-     "y": 141.3,
+     "x": 360.09,
+     "y": 15.9,
      "index": 81
     }
    ],
@@ -3148,7 +3141,7 @@
      "dir": "in",
      "type": "audio",
      "x": 559.78,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 35,
      "normal": "drive.out"
     }
@@ -3163,7 +3156,7 @@
      "dir": "out",
      "type": "audio",
      "x": 568.15,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 24
     }
    ]
@@ -3174,10 +3167,10 @@
    "name": "Chorus",
    "domain": "global",
    "help": "Detuned copies that widen the sound.",
-   "x": 366.8,
-   "y": 126.2,
-   "w": 60,
-   "h": 60,
+   "x": 377.96,
+   "y": 3,
+   "w": 59.73,
+   "h": 65.8,
    "params": [
     {
      "id": "chorus.on",
@@ -3192,8 +3185,8 @@
      "def": 0,
      "unit": "",
      "help": "Switches the effect in or out.",
-     "x": 416.3,
-     "y": 178.8,
+     "x": 421.82,
+     "y": 53.5,
      "index": 82,
      "options": [
       "Off",
@@ -3213,8 +3206,8 @@
      "def": 0.6,
      "unit": "Hz",
      "help": "Speed of the drift.",
-     "x": 384.3,
-     "y": 164.6,
+     "x": 395.82,
+     "y": 38.9,
      "index": 83
     },
     {
@@ -3230,8 +3223,8 @@
      "def": 0.45,
      "unit": "%",
      "help": "Amount of the drift.",
-     "x": 409.3,
-     "y": 164.6,
+     "x": 419.82,
+     "y": 38.9,
      "index": 84
     },
     {
@@ -3247,8 +3240,8 @@
      "def": 0.5,
      "unit": "%",
      "help": "Balance of dry and processed sound.",
-     "x": 396.8,
-     "y": 141.3,
+     "x": 419.82,
+     "y": 15.9,
      "index": 85
     }
    ],
@@ -3262,7 +3255,7 @@
      "dir": "in",
      "type": "audio",
      "x": 576.53,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 36,
      "normal": "phaser.out"
     }
@@ -3277,7 +3270,7 @@
      "dir": "out",
      "type": "audio",
      "x": 584.9,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 25
     }
    ]
@@ -3288,10 +3281,10 @@
    "name": "Delay",
    "domain": "global",
    "help": "Ping-pong echoes, free or locked to tempo.",
-   "x": 428.4,
-   "y": 126.2,
-   "w": 84,
-   "h": 60,
+   "x": 437.68,
+   "y": 3,
+   "w": 83.73,
+   "h": 65.8,
    "params": [
     {
      "id": "delay.on",
@@ -3306,8 +3299,8 @@
      "def": 0,
      "unit": "",
      "help": "Switches the effect in or out.",
-     "x": 501.9,
-     "y": 178.8,
+     "x": 505.54,
+     "y": 53.5,
      "index": 86,
      "options": [
       "Off",
@@ -3327,8 +3320,8 @@
      "def": 0.36,
      "unit": "s",
      "help": "Echo spacing. In sync mode this picks a note division.",
-     "x": 445.4,
-     "y": 164.6,
+     "x": 455.54,
+     "y": 38.9,
      "index": 87
     },
     {
@@ -3344,8 +3337,8 @@
      "def": 0.42,
      "unit": "%",
      "help": "How long the echoes last.",
-     "x": 470.4,
-     "y": 164.6,
+     "x": 479.54,
+     "y": 38.9,
      "index": 88
     },
     {
@@ -3361,8 +3354,8 @@
      "def": 1,
      "unit": "",
      "help": "Locks the echoes to tempo.",
-     "x": 495.4,
-     "y": 164.6,
+     "x": 503.54,
+     "y": 38.9,
      "index": 89,
      "options": [
       "Free",
@@ -3382,8 +3375,8 @@
      "def": 0.55,
      "unit": "%",
      "help": "Each echo gets darker below the middle.",
-     "x": 457.9,
-     "y": 141.3,
+     "x": 455.54,
+     "y": 15.9,
      "index": 90
     },
     {
@@ -3399,8 +3392,8 @@
      "def": 0.3,
      "unit": "%",
      "help": "Balance of dry and processed sound.",
-     "x": 482.9,
-     "y": 141.3,
+     "x": 503.54,
+     "y": 15.9,
      "index": 91
     }
    ],
@@ -3414,7 +3407,7 @@
      "dir": "in",
      "type": "audio",
      "x": 593.28,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 37,
      "normal": "chorus.out"
     }
@@ -3429,7 +3422,7 @@
      "dir": "out",
      "type": "audio",
      "x": 601.65,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 26
     }
    ]
@@ -3440,10 +3433,10 @@
    "name": "Reverb",
    "domain": "global",
    "help": "A space around the sound, from a room to a hall.",
-   "x": 514,
-   "y": 126.2,
-   "w": 60,
-   "h": 60,
+   "x": 521.41,
+   "y": 3,
+   "w": 59.73,
+   "h": 65.8,
    "params": [
     {
      "id": "reverb.on",
@@ -3458,8 +3451,8 @@
      "def": 0,
      "unit": "",
      "help": "Switches the effect in or out.",
-     "x": 563.5,
-     "y": 178.8,
+     "x": 565.27,
+     "y": 53.5,
      "index": 92,
      "options": [
       "Off",
@@ -3479,8 +3472,8 @@
      "def": 0.55,
      "unit": "%",
      "help": "Decay time and scale of the space.",
-     "x": 531.5,
-     "y": 164.6,
+     "x": 539.27,
+     "y": 38.9,
      "index": 93
     },
     {
@@ -3496,8 +3489,8 @@
      "def": 0.45,
      "unit": "%",
      "help": "How quickly high frequencies fade.",
-     "x": 556.5,
-     "y": 164.6,
+     "x": 563.27,
+     "y": 38.9,
      "index": 94
     },
     {
@@ -3513,8 +3506,8 @@
      "def": 0.02,
      "unit": "s",
      "help": "Gap before the space answers.",
-     "x": 531.5,
-     "y": 141.3,
+     "x": 539.27,
+     "y": 15.9,
      "index": 95
     },
     {
@@ -3530,8 +3523,8 @@
      "def": 0.25,
      "unit": "%",
      "help": "Balance of dry and processed sound.",
-     "x": 556.5,
-     "y": 141.3,
+     "x": 563.27,
+     "y": 15.9,
      "index": 96
     }
    ],
@@ -3545,7 +3538,7 @@
      "dir": "in",
      "type": "audio",
      "x": 610.03,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 38,
      "normal": "delay.out"
     }
@@ -3560,7 +3553,7 @@
      "dir": "out",
      "type": "audio",
      "x": 618.4,
-     "y": 252.29999999999998,
+     "y": 253.79999999999995,
      "index": 27
     }
    ]
@@ -3571,10 +3564,10 @@
    "name": "Output",
    "domain": "global",
    "help": "The final level. A limiter protects your ears and speakers.",
-   "x": 575.6,
-   "y": 126.2,
-   "w": 60.4,
-   "h": 60,
+   "x": 581.14,
+   "y": 3,
+   "w": 49.73,
+   "h": 65.8,
    "params": [
     {
      "id": "master.volume",
@@ -3589,8 +3582,8 @@
      "def": 0.7,
      "unit": "%",
      "help": "Level of this part.",
-     "x": 605.8,
-     "y": 153.7,
+     "x": 606,
+     "y": 29.6,
      "index": 97
     }
    ],
@@ -3604,7 +3597,7 @@
      "dir": "in",
      "type": "audio",
      "x": 626.78,
-     "y": 203.29999999999998,
+     "y": 216.19999999999996,
      "index": 39,
      "normal": "reverb.out"
     }
@@ -3615,16 +3608,20 @@
  "finish": {
   "Shell": "#cfd1ce",
   "Plate": "#e2e3e0",
-  "Raised": "#eeefec",
   "Graphite": "#2a2c2d",
   "Dark": "#2a2c2d",
+  "KeyBlack": "#4c4e4f",
+  "KeyBed": "#0d0e0f",
+  "Rubber": "#2a2c2d",
   "Ink": "#17191a",
   "InkShell": "#17191a",
   "InkLight": "#eceeea",
+  "Raised": "#eeefec",
   "KeyWhite": "#eeefec",
+  "InkKey": "#17191a",
   "Yellow": "#f6b800",
   "Red": "#dd2e1b",
-  "Blue": "#2e62d9",
+  "Cap": "#4c4e4f",
   "BlueLight": "#7fa6ff",
   "GreenLight": "#62d29a"
  }

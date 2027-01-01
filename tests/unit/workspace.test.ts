@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BAR, DEFAULTS, type Layout, PANELS, PANEL_IDS, type PanelId, type Side, VERSION, VIEW_IDS, close, dock, float, fold, isOpen, isShown, land, maximise, mend, nudge, panelsOf, pull, readKept, readLayout, show, solve } from '../../src/workspace/layout.ts'
+import { BAR, DEFAULTS, type Layout, PANELS, PANEL_IDS, type PanelId, type Side, VERSION, VIEW_IDS, beside, close, dock, float, fold, isOpen, isShown, land, latch, maximise, mend, nudge, panelsOf, pull, readKept, readLayout, show, solve } from '../../src/workspace/layout.ts'
 
 const sum = (all: { size: number }[]) => all.reduce((s, x) => s + x.size, 0)
 /** What must hold whatever was done. */
@@ -39,6 +39,23 @@ describe('a layout of panels', () => {
   })
   it('a closed panel can always be opened again, in front', () => {
     for (const v of VIEW_IDS) for (const p of PANEL_IDS) { const l = show(close(DEFAULTS[v], p), p); expect(isOpen(l, p)).toBe(true); expect(isShown(l, p), `${p} in ${v}`).toBe(true) }
+  })
+  it('a key adds a panel to every view at the place of its kind, and takes it away again', () => {
+    for (const v of VIEW_IDS) for (const p of ['sounds', 'roll', 'mixer'] as const) {
+      const first = DEFAULTS[v], on = latch(isShown(first, p) ? close(first, p) : first, p, first)
+      sound(on)
+      fits(on, 1344, 780)
+      expect(isShown(on, p), `${p} in ${v}`).toBe(true)
+      const c = on.columns.findIndex((x) => x.cells.some((y) => y.tabs.includes(p)))
+      if (p === 'sounds') expect(c, v).toBe(on.columns.length - 1); else expect(on.columns[c].cells.at(-1)!.tabs, v).toContain(p)
+      const off = latch(on, p, first)
+      sound(off)
+      expect(isShown(off, p), `${p} away from ${v}`).toBe(false)
+    }
+    // Notes and mixer share one place, and what the view began with is only put behind its neighbour.
+    const both = beside(beside(DEFAULTS.shape, 'roll'), 'mixer')
+    expect(both.columns[0].cells[1].tabs).toEqual(['roll', 'mixer'])
+    expect(isOpen(latch(DEFAULTS.sequence, 'roll', DEFAULTS.sequence), 'roll')).toBe(true)
   })
   it('the last panel cannot be closed', () => {
     let l = DEFAULTS.studio

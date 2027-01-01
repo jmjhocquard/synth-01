@@ -30,6 +30,13 @@ export const isStepped = (p: ParamDef) => p.curve === 'int' || p.curve === 'enum
 /** Sync-mode controls reuse their travel to choose a division. */
 export const divisionFromNorm = (norm: number) => Math.round(clamp(norm, 0, 1) * (DIVISIONS.length - 1))
 
+/** What a fader all the way up adds to an instrument, and to the whole mix. The sound engine squares the way of the fader and multiplies by this. */
+export const FADER_TOP = 1.25, MASTER_TOP = 1.4
+/** The way of a fader as what it does to the level: `−1.9 dB`, or `Off` at its foot. */
+export function decibels(way: number, top: number): string {
+  const db = 20 * Math.log10(way * way * top)
+  return way < 0.005 ? 'Off' : `${db < -0.05 ? '−' : db > 0.05 ? '+' : ''}${Math.abs(db).toFixed(Math.abs(db) < 9.95 ? 1 : 0)} dB`
+}
 export function formatValue(p: ParamDef, value: number, synced = false): string {
   if (synced) return DIVISIONS[divisionFromNorm(toNorm(p, value))] ?? ''
   if (p.options) return p.options[Math.round(value) - p.min] ?? String(value)

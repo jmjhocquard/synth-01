@@ -431,6 +431,12 @@ export function toggleStep(step: number, pitch: number) {
   if (at.length) removeNotes(new Set(at.map((n) => n.id)))
   else addNote({ start: step, pitch, length: 0.8 })
 }
+/** One step of one row: the other notes that sound there stay. */
+export function toggleStepOf(step: number, pitch: number) {
+  const pat = pattern(), mine = pat.notes.filter((n) => n.pitch === pitch && cellOf(n.start, pat.length) === step)
+  if (mine.length) removeNotes(new Set(mine.map((n) => n.id)))
+  else addNote({ start: step, pitch, length: 0.8 })
+}
 export function setPatternLength(length: number) {
   editPattern('len', (p) => ({ ...p, length }))
   if (get().page * 16 >= length) set({ page: 0 })

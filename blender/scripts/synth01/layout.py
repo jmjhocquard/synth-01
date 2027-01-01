@@ -1,5 +1,5 @@
 """Everything printed on the instrument, as text and strokes in surface millimetres, plus the clearance checker."""
-from math import cos, hypot, pi, sin
+from math import cos, dist, hypot, pi, sin
 
 from . import font
 from .spec import *
@@ -8,7 +8,7 @@ LIGHT, DARK = 'InkLight', 'Ink'
 
 
 def _text(t, x, y, cap, ink=DARK, anchor='c', weight=WEIGHT, track=0.0, owner='', kind='control'):
-    """kind: title, control, jack, mark (positions of a selector), group (modules on the bay) or brand."""
+    """kind: stage, title, control, jack, mark (positions of a selector), group (modules on the bay) or brand."""
     return dict(text=t, x=x, y=y, cap=cap, ink=ink, anchor=anchor, weight=weight, track=track, owner=owner, kind=kind)
 
 
@@ -27,12 +27,7 @@ def text_box(t):
 
 def finish_at(surface, x, y):
     """The finish a label is printed on."""
-    if surface == 'panel':
-        for _, px, py, w, h, mat in plates():
-            if px <= x <= px + w and py <= y <= py + h:
-                return mat
-    p = WHEEL_PLATE
-    return 'Graphite' if surface == 'deck' and abs(x - p['x']) < p['w'] / 2 and abs(y - p['y']) < p['h'] / 2 else 'Shell'
+    return 'Plate' if surface == 'panel' else 'Graphite'
 
 
 # What stands round a selector: a pictogram of font.py where one says it at a glance, a short word otherwise.
@@ -69,7 +64,7 @@ def marks(p, ink):
 
 
 def scale(x, y, n, ink, large=False, bipolar=False, mod=False):
-    """The tick marks round a knob."""
+    """The tick marks round a knob: where it begins and ends, zero where there is one, and short ones between."""
     L = []
     for i in range(n + 1):
         major = i in (0, n) or (bipolar and i * 2 == n) or (large and i % 5 == 0)
@@ -83,118 +78,67 @@ def scale(x, y, n, ink, large=False, bipolar=False, mod=False):
 def panel_print():
     """(texts, lines, discs, rings). lines: (ink, pts, width); discs: (ink, x, y, r); rings: (ink, x, y, r0, r1)."""
     T, L, D, R = [], [], [], []
+    for s in S['stages']:
+        side = -1 if s['x'] > W - 60 else 1                                           # the last name ends at its station
+        T.append(_text(s['name'], s['x'] + (STATION[0] + 2) * side, s['y'] + FACE['stage'] - FACE['line'], CAP_STAGE, DARK, 'l' if side > 0 else 'r', weight=.19, track=.1, owner=s['at'], kind='stage'))
     for m in MODULES:
-        ink = LIGHT if m['id'] in DARK_MODULES else DARK
-        stage = next((s for s in S['stages'] if s['at'] == m['id']), None)
-        T.append(_text(m['title'], m['x'] + TITLE_X + (TAB[0] + 2.2 if stage else 0), m['y'] + TITLE_Y, CAP_TITLE, ink, 'l', owner=m['id'], kind='title'))
+        ink = DARK
+        if m['id'] != 'master':                                                      # its station says it
+            T.append(_text(TITLES.get(m['title'], m['title']), FACE['titles'][m['id']], m['y'] + TITLE_Y, CAP_TITLE, ink, 'l', track=.05, owner=m['id'], kind='title'))
         for p in m['params']:
             x, y, k = p['x'], p['y'], p['kind']
             if k == 'button':                                                        # its slide says what it is
                 continue
-            dy = {'knobL': LABELL_DY, 'fader': FADER_LABEL_DY, 'selector': LABEL_DY if k == 'selector' and len(positions(p)) == 3 else SELECTOR_DY}.get(k, LABEL_DY)
-            T.append(_text(p['label'], x, y + dy, CAP_LARGE if k == 'knobL' else CAP_LABEL, ink, owner=p['id']))
+            big = p['id'] in LARGE
+            dy = LABELL_DY if big else {'fader': FADER_LABEL_DY, 'selector': SELECTOR_DY if k == 'selector' and len(positions(p)) > 6 else LABEL_DY}.get(k, LABEL_DY)
+            T.append(_text(p['label'], x, y + dy, CAP_LARGE if big else CAP_LABEL, ink, owner=p['id']))
             if k == 'switch':
                 continue
             if k == 'fader':
-                for i in range(11):
-                    q = y - FADER_TRAVEL + i * FADER_TRAVEL / 5
-                    a = 2.3 if i % 5 == 0 else 1.4
-                    L.append((ink, [(x + FADER_X - a, q), (x + FADER_X, q)], .5 if i % 5 == 0 else .32))
+                for i in range(7):
+                    q = y - FADER_TRAVEL + i * FADER_TRAVEL / 3
+                    a = 2.3 if i % 3 == 0 else 1.4
+                    L.append((ink, [(x + FADER_X - a, q), (x + FADER_X, q)], .5 if i % 3 == 0 else .34))
             elif k == 'selector':
                 T += marks(p, ink)
             else:
-                L += scale(x, y, 20 if k == 'knobL' else 10, ink, k == 'knobL', p['min'] < 0, p['id'] in MOD_KNOBS)
+                L += scale(x, y, 10, ink, big, p['min'] < 0, p['id'] in MOD_KNOBS)
         for js, ly, gy in ((m['inputs'], IN_LABEL_DY, IN_GROUP_DY), (m['outputs'], OUT_LABEL_DY, OUT_GROUP_DY)):
             if not js:
                 continue
             for j in js:
-                T.append(_text(j['label'], j['x'], j['y'] + ly, CAP_JACK, LIGHT, owner='jack:' + j['id'], kind='jack'))
+                T.append(_text(j['label'], j['x'], j['y'] + ly, CAP_JACK, DARK, owner='jack:' + j['id'], kind='jack'))
             # the group: its name, and a line on both sides of it that spans the jacks
             a, b, y = js[0]['x'] - COLLAR_R, js[-1]['x'] + COLLAR_R, js[0]['y'] + gy
-            t = _text(SHORT.get(m['title'], m['title']), (a + b) / 2, y, CAP_GROUP, LIGHT, owner=m['id'], kind='group')
+            t = _text(SHORT.get(m['title'], m['title']), (a + b) / 2, y, CAP_GROUP, DARK, owner=m['id'], kind='group')
             T.append(t)
             x0, _, x1, _ = text_box(t)
             if x0 - a > 3:
-                L += [(LIGHT, [(a, y), (x0 - 1.6, y)], .3), (LIGHT, [(x1 + 1.6, y), (b, y)], .3)]
-    L += bracket()
+                L += [(DARK, [(a, y), (x0 - 1.6, y)], .34), (DARK, [(x1 + 1.6, y), (b, y)], .34)]
     return T, L, D, R
 
 
-TAB = (5.4, 6.0)                 # number of a stage: a filled label before the first title
-
-
-def tabs():
-    """(ink, number, x, y) of the four stages: a label in the ink of the plate, its number left open in the other one."""
-    by = {m['id']: m for m in MODULES}
-    return [(LIGHT if s['at'] in DARK_MODULES else DARK, str(s['n']), by[s['at']]['x'] + TITLE_X + TAB[0] / 2 - .4, by[s['at']]['y'] + TITLE_Y) for s in S['stages']]
-
-
-def bracket():
-    """Ties the knobs that move the large one to it."""
-    at = {p['id']: p for p in PARAMS}
-    a, to = at[S['bracket']['from']], sorted((at[i] for i in S['bracket']['to']), key=lambda p: p['y'])
-    x1 = to[0]['x'] - TICK_MAJOR - 1.3
-    x0 = (a['x'] + TICKL_MAJOR + 1.3 + x1) / 2
-    return [(DARK, font._bend([(x1, to[0]['y']), (x0, to[0]['y']), (x0, to[-1]['y']), (x1, to[-1]['y'])], BEND_R), .5), (DARK, [(a['x'] + TICKL_MAJOR + 1.3, a['y']), (x0, a['y'])], .5)]
+STATION = (3.4, 2.0)             # a station on the line: a ring of ink this far out, open this far
+TITLES = {'ARPEGGIATOR': 'ARP'}  # the title of a narrow group, as the studio writes it
 
 
 SHORT = {'OSCILLATOR A': 'OSC A', 'OSCILLATOR B': 'OSC B', 'ENVELOPE 1': 'ENV 1', 'ENVELOPE 2': 'ENV 2', 'PHASER': 'PHAS', 'CHORUS': 'CHOR', 'DELAY': 'DLY', 'REVERB': 'REV', 'OUTPUT': 'OUT'}
-TRACE_W, WAY_W, BEND_R, BRIDGE = .5, .75, 1.6, .75
+TRACE_W, WAY_W, BEND_R, BRIDGE = .42, 2.2, 1.4, .75
 
 
 def ways():
-    """The line of the sound (and the one of the pitch) over the plates: (signal type, polyline). Print ends at the edge of a plate and goes on
-    at the next one."""
-    out = []
-    for w in S['ways']:
-        p = [tuple(q) for q in w['pts']]
-        runs = [_bend_all(p)]
-        for (x0, y0), (x1, y1) in zip(p, p[1:]):                                       # where the line crosses itself, the level run gives way
-            if y0 == y1:
-                cuts = [x for (x, a), (x_, c) in zip(p, p[1:]) if x == x_ and min(a, c) < y0 < max(a, c) and min(x0, x1) < x < max(x0, x1)]
-                runs = [r for q in runs for r in _bridge(q, y0, cuts)]
-        out += [(w['type'], r) for q in runs for r in _on_plates(q)]
-    return out
+    """The line of the sound: (signal type, polyline). One stroke from the left edge of the plate to the last station."""
+    return [(w['type'], _turned([tuple(q) for q in w['pts']], w['r'])) for w in S['ways']]
 
 
-def _bend_all(p):
-    return font._bend(p, BEND_R)
-
-
-def _on_plates(pts, inset=.35):
-    """Cuts a line at the edges of the plates."""
-    boxes, out = [(x + inset, y + inset, x + w - inset, y + h - inset) for _, x, y, w, h, _ in plates()], []
-    for x0, y0, x1, y1 in boxes:
-        cur = []
-        for a, b in zip(pts, pts[1:]):
-            t0, t1 = 0.0, 1.0
-            for p, d, lo, hi in ((a[0], b[0] - a[0], x0, x1), (a[1], b[1] - a[1], y0, y1)):
-                if abs(d) < 1e-9:
-                    if not lo <= p <= hi:
-                        t1 = -1
-                    continue
-                u, v = (lo - p) / d, (hi - p) / d
-                t0, t1 = max(t0, min(u, v)), min(t1, max(u, v))
-            if t1 - t0 < 1e-9:
-                continue
-            at = lambda t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-            p, q = at(t0), at(t1)
-            if cur and hypot(cur[-1][0] - p[0], cur[-1][1] - p[1]) < 1e-6:
-                cur.append(q)
-            else:
-                out += [cur] if cur else []
-                cur = [p, q]
-        out += [cur] if cur else []
-    return out
-
-
-def arrows():
-    """Triangles in that line, before each plate that does something to the sound."""
-    out = []
-    for a in S['arrows']:
-        (x, y), (u, v) = a['at'], a['dir']
-        out.append([(x + u * 2.6, y + v * 2.6), (x - u * 1.0 - v * 1.5, y - v * 1.0 + u * 1.5), (x - u * 1.0 + v * 1.5, y - v * 1.0 - u * 1.5)])
-    return out
+def _turned(p, r, n=14):
+    """A line of level and upright runs, its corners quarter circles of one radius."""
+    out = [p[0]]
+    for a, b, c in zip(p, p[1:], p[2:]):
+        u, v = ((b[0] - a[0]) / dist(a, b), (b[1] - a[1]) / dist(a, b)), ((c[0] - b[0]) / dist(b, c), (c[1] - b[1]) / dist(b, c))
+        m = (b[0] - u[0] * r + v[0] * r, b[1] - u[1] * r + v[1] * r)
+        out += [(m[0] - v[0] * r * cos(t) + u[0] * r * sin(t), m[1] - v[1] * r * cos(t) + u[1] * r * sin(t)) for t in (pi / 2 * i / n for i in range(n + 1))]
+    return out + [p[-1]]
 
 
 def collar(kind):
@@ -243,24 +187,30 @@ def _bridge(pts, y, cuts):
 
 
 def deck_print():
+    """The front edge is graphite, so everything on it is printed light."""
     T, L, D, R = [], [], [], []
-    T.append(_text('SYNTH-01', 7, 13.5, 8.6, weight=.15, track=.06, anchor='l', owner='brand', kind='brand'))
+    st = DECK['steps']
+    T.append(_text('SYNTH-01', 8, st['y'], 7.4, LIGHT, weight=.15, track=.08, anchor='l', owner='brand', kind='brand'))
     for w in DECK['wheels']:
-        T.append(_text(w['label'], w['x'], w['y'] - WHEEL_SLOT[1] / 2 - 6, CAP_DECK, LIGHT, owner=w['id']))
+        T.append(_text(w['label'], w['x'], w['y'] - WHEEL_SLOT[1] / 2 - 5, CAP_DECK, LIGHT, owner=w['id']))
         L.append((LIGHT, [(w['x'] + WHEEL_SLOT[0] / 2 + 1.8, w['y']), (w['x'] + WHEEL_SLOT[0] / 2 + 4.2, w['y'])], .42))      # the wheel at rest
     for b in DECK['buttons']:
-        T.append(_text(b['label'], b['x'], b['y'] + key_size(b)[1] / 2 + LABEL_RISE + POCKET, CAP_DECK, owner=b['id']))
+        T.append(_text(b['label'], b['x'], b['y'] + key_size(b)[1] / 2 + LABEL_RISE + POCKET + (key_h(b) - DECK_BTN_H) * 1.4, CAP_DECK, LIGHT, owner=b['id']))
     for k in DECK['knobs']:
-        T.append(_text(k['label'], k['x'], k['y'] + LABEL_DY, CAP_DECK, owner=k['id']))
-        L += scale(k['x'], k['y'], 10, DARK)
-    st = DECK['steps']
+        T.append(_text(k['label'], k['x'], k['y'] + LABEL_DY, CAP_DECK, LIGHT, owner=k['id']))
+        L += scale(k['x'], k['y'], 10, LIGHT)
     w, h = pocket(STEP_BTN)
     for i in range(st['count']):
         x, y = st['x'] + i * st['pitch'], st['y'] + h / 2 + LABEL_RISE
-        T.append(_text(str(i + 1), x, y, CAP_DECK, owner=f'step{i}'))
+        T.append(_text(str(i + 1), x, y, CAP_DECK, LIGHT, owner=f'step{i}'))
         if i % 4 == 0 and i:                             # a stroke between two beats
-            L.append((DARK, [(x - st['pitch'] / 2, y - 1.8), (x - st['pitch'] / 2, y + 1.8)], .5))
+            L.append((LIGHT, [(x - st['pitch'] / 2, y - 1.8), (x - st['pitch'] / 2, y + 1.8)], .5))
     return T, L, D, R
+
+
+def pad_print():
+    """The tray with the pads: a number over each, as over the steps."""
+    return [_text(str(i + 1), x, y + PAD[1] / 2 + POCKET + LABEL_RISE, CAP_DECK, LIGHT, owner=f'pad{i}') for i, x, y in pads()], [], [], []
 
 
 REAR_MID = 31.0                  # the one line on which everything on the back stands, world z
@@ -286,17 +236,15 @@ def panel_keepouts():
     rect = lambda x, y, wh, i: ('r', x - wh[0] / 2, y - wh[1] / 2, x + wh[0] / 2, y + wh[1] / 2, i)
     for p in PARAMS:
         x, y, k = p['x'], p['y'], p['kind']
-        if k in ('knob', 'selector'):
-            out.append(('c', x, y, KNOB_R, p['id']))
-        elif k == 'knobL':
-            out.append(('c', x, y, KNOBL_R, p['id']))
+        if k in ('knob', 'selector', 'knobL'):
+            out.append(('c', x, y, KNOBL_R if p['id'] in LARGE else KNOB_R, p['id']))
         elif k == 'fader':
             w, l, _ = FADER_CAP
             out.append(rect(x, y, (w, l + 2 * FADER_TRAVEL), p['id']))
         else:
             out.append(rect(x, y, SWITCH_SLOT, p['id']))
-    for ink, n, x, y in tabs():
-        out.append(rect(x, y, TAB, 'tab' + n))
+    for s in S['stages']:
+        out.append(('c', s['x'], s['y'], STATION[0], 'station ' + s['name']))
     for j in PORTS:
         out.append(('c', j['x'], j['y'], COLLAR_R, 'jack:' + j['id']))
         if j['dir'] == 'out':
@@ -372,9 +320,13 @@ def check():
     p = sorted(clearances(T, L + [(DARK, q, WAY_W) for _, pts in ways() for q in zip(pts, pts[1:])], D, panel_keepouts(), (W, PANEL_H)) + plate_edges())
     T, L, D, _ = deck_print()
     d = clearances(T, L, D, deck_keepouts(), (W, DECK_D))
-    return p, d
+    T, L, D, _ = pad_print()
+    w, h = pocket(PAD)
+    k = DECK['keys']
+    q = clearances(T, L, D, [('r', x - w / 2, y - h / 2, x + w / 2, y + h / 2, f'pad{i}') for i, x, y in pads()], (W, KEY_REAR_Y))
+    return p, d, q
 
 
 if __name__ == '__main__':
-    for name, c in zip(('panel', 'deck'), check()):
+    for name, c in zip(('panel', 'deck', 'pads'), check()):
         print(name, len(c), *(f'  {g:6.2f}  {a}  <>  {b}' for g, a, b in c[:26]), sep='\n')

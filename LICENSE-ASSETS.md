@@ -12,10 +12,13 @@ and say so if you changed something. Music you make with SYNTH-01 is yours: play
 
 | Assets | Where |
 |---|---|
-| 3D model, its textures and loading picture | `public/models/`, `blender/synth01.blend`, `blender/scripts/textures/` |
+| 3D model, its textures and loading pictures | `public/models/`, `blender/synth01.blend`, `blender/scripts/textures/` |
 | Renders and pictures | `renders/`, `docs/images/`, `public/social.jpg`, `public/icon.svg` |
 | Sounds, songs, phrases and lessons | the settings and notes in `src/content/` |
 
+The strokes of the brushed metal on the page (`src/ui/brush.png`) and on the 3D model
+(`blender/scripts/textures/brush.webp` and `relief.webp`, inside `public/models/synth01.glb`) are made from
+[Metal009 by ambientCG](https://ambientcg.com/a/Metal009), which is in the public domain (CC0 1.0).
 Everything else, including the programs that make these assets, is source code under the [MIT licence](LICENSE).
 Work by others keeps its own licence: see [third-party-notices.txt](public/third-party-notices.txt).
 Bach's Prelude in C major is in the public domain; only its arrangement here is covered.

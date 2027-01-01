@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
-import { expect, menu, openFlat, test, turnOn, view } from './app.ts'
+import { cap, expect, instruments, menu, notes, openFlat, openSounds, test, turnOn, view } from './app.ts'
 
 /** Quieter than -80 dBFS counts as silence. */
 const SILENT = 1e-4
@@ -53,8 +53,8 @@ const go = (page: Page) => page.locator('.go:visible')
 async function begin(page: Page) {
   const late = page.getByText('The sound took too long to start. Press Play again.')
   await go(page).click()
-  await expect.poll(async () => (await late.count()) > 0 || (await go(page).innerText()) === 'Pause', { message: 'Play starts, or says why not', timeout: 20000 }).toBe(true)
-  if ((await go(page).innerText()) !== 'Pause') await go(page).click()
+  await expect.poll(async () => (await late.count()) > 0 || (await go(page).textContent()) === 'Pause', { message: 'Play starts, or says why not', timeout: 20000 }).toBe(true)
+  if ((await go(page).textContent()) !== 'Pause') await go(page).click()
   await expect(go(page)).toHaveText('Pause')
 }
 const sound = (page: Page, name: string) => page.locator('.browser .sound', { has: page.getByText(name, { exact: true }) })
@@ -71,6 +71,7 @@ test.beforeEach(async ({ page }) => {
     }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-sound', 'class'] })
   })
   await openFlat(page)
+  await openSounds(page)
 })
 test.afterEach(async ({ page }, info) => {
   if (info.status !== info.expectedStatus) await info.attach('story', { body: await page.evaluate(() => (window as unknown as { ears: Ears }).ears.sent.join('\n')), contentType: 'text/plain' })
@@ -82,7 +83,7 @@ test('loading, turning the sound on, moving about and choosing sounds are silent
   await turnOn(page)
   await quiet(page, 2500, 'after turning the sound on')
   const from = await now(page)
-  for (const v of ['Shape', 'Patch', 'Sequence', 'Perform']) await view(page, v)
+  for (const v of ['Notes', 'Source', 'Tone', 'Motion', 'Effects', 'Mix', 'Song', 'Cables', 'Studio', 'Play'] as const) await view(page, v)
   for (const name of ['Plain saw', 'Cellar door', 'Wet cardboard acid', 'Girder']) await sound(page, name).first().click()
   const all = page.locator('.browser .sound')
   for (const i of [3, 30, 50, 60, 70, 80]) await all.nth(i).click()
@@ -93,7 +94,7 @@ test('loading, turning the sound on, moving about and choosing sounds are silent
 })
 test('a preview is heard, ends by itself, and leaves the project as it was', async ({ page }) => {
   await turnOn(page)
-  const before = await page.locator('.parts').innerText()
+  const before = await instruments(page).innerText()
   const names = (await page.locator('.browser .sound b').allInnerTexts()).slice(1, 6)
   // Four in a hurry; only the last may go on.
   for (const n of names) await hear(page, n).click()
@@ -102,7 +103,7 @@ test('a preview is heard, ends by itself, and leaves the project as it was', asy
   await expect(page.locator('.browser .hear.on')).toHaveCount(0, { timeout: 15000 })
   await page.waitForTimeout(500)
   await quiet(page, 3000, 'after the preview')
-  expect(await page.locator('.parts').innerText()).toBe(before)
+  expect(await instruments(page).innerText()).toBe(before)
   await hear(page, names[0]).click()
   await sounds(page, 'the second preview')
   await page.getByRole('button', { name: `Stop the preview of ${names[0]}` }).click()
@@ -112,7 +113,7 @@ test('a preview is heard, ends by itself, and leaves the project as it was', asy
 test('Stop ends the song, its echoes die away, and Panic is silent at once', async ({ page }) => {
   await begin(page)
   await sounds(page, 'the song')
-  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await cap(page, 'Stop').click()
   await expect.poll(async () => { const from = await now(page); await page.waitForTimeout(900); return (await since(page, from)).top }, { timeout: 30000 }).toBeLessThan(SILENT)
   await quiet(page, 2000, 'long after Stop')
   await go(page).click()
@@ -228,7 +229,7 @@ async function dies(page: Page, what: string) {
   await expect.poll(async () => { const from = await now(page); await page.waitForTimeout(900); return (await since(page, from)).top }, { message: what, timeout: 30000 }).toBeLessThan(SILENT)
   await quiet(page, 2000, what)
 }
-const held = (page: Page) => page.locator('.flat-wrap .keys .on')
+const held = (page: Page) => page.locator('.edge .keys .on')
 type Plug = { send: (...data: number[]) => void; unplug: (how: 'marked' | 'gone') => void }
 for (const how of ['marked', 'gone'] as const) {
   test(`a MIDI keyboard pulled out with keys and pedal down goes silent, ${how === 'marked' ? 'marked as disconnected' : 'dropped from the list'}`, async ({ page }) => {
@@ -242,6 +243,7 @@ for (const how of ['marked', 'gone'] as const) {
       Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async () => access })
     })
     await openFlat(page)
+    await openSounds(page)
     await turnOn(page)
     await menu(page, 'MIDI')
     await page.getByRole('button', { name: 'Connect MIDI' }).click()
@@ -370,11 +372,11 @@ test('the whole way: a silent new project, a sample imported, played, recorded, 
   await page.keyboard.down('KeyA')
   await sounds(page, 'the key that is recorded')
   await page.keyboard.up('KeyA')
-  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await cap(page, 'Stop').click()
   await expect(rec).toHaveAttribute('aria-pressed', 'false')
   await page.waitForTimeout(3000)
   await quiet(page, 1500, 'after Stop')
-  await view(page, 'Sequence')
+  await notes(page, 'Roll')
   await expect(page.locator('.roll [data-id]')).toHaveCount(1)
   await menu(page, 'Export and record')
   const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), box.getByRole('button', { name: 'Export WAV', exact: true }).click()])
