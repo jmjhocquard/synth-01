@@ -469,7 +469,12 @@ test('one arrow press moves a dial with many steps by one step', async ({ page }
 test('a button or step under the pointer still shows whether it is on', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
-  const paint = (e: Element) => getComputedStyle(e).backgroundColor
+  // Once it is drawn and has faded all the way: halfway there a colour says nothing.
+  const paint = async (e: Element) => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    await Promise.all(e.getAnimations().map((a) => a.finished.catch(() => {})))
+    return getComputedStyle(e).backgroundColor
+  }
   const step = page.locator('.step[data-on="0"]:not([data-held])').first(), id = await step.evaluate((e) => [...document.querySelectorAll('.step')].indexOf(e)), same = page.locator('.step').nth(id)
   await same.hover()
   const empty = await same.evaluate(paint)
