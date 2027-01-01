@@ -1,7 +1,8 @@
-import { expect, heard, look, menu, openFlat, scrolled, section, test, view } from './app.ts'
+import { expect, heard, look, menu, openFlat, scrolled, section, test, turnOn, view } from './app.ts'
 
 test('a phone can play notes, start the song and reach every view', async ({ page }) => {
   await openFlat(page)
+  await turnOn(page)
   for (const v of ['Shape', 'Patch', 'Sequence', 'Perform']) {
     await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: v, exact: true }).tap()
     await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: v, exact: true })).toHaveAttribute('aria-current', 'page')
@@ -37,6 +38,7 @@ test('the 3D instrument loads on a phone and its keys answer a finger', async ({
 })
 test('the bottom bar plays the song from anywhere on the page', async ({ page }) => {
   await openFlat(page)
+  await turnOn(page)
   await view(page, 'Sequence')
   await page.evaluate(() => document.querySelector('#main')!.scrollTo(0, 1e6))
   await page.getByRole('button', { name: 'Play', exact: true }).tap()

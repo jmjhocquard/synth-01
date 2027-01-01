@@ -4,6 +4,7 @@ import { fakeMidi } from './midi-fake.ts'
 
 test('every shortcut listed in Help does what it says', async ({ page }) => {
   await openFlat(page)
+  await turnOn(page)
   const mode = page.getByRole('navigation', { name: 'Views' }).locator('[aria-current="page"]'), said = page.locator('[aria-live="polite"]').first()
   for (const [i, name] of ['Perform', 'Shape', 'Patch', 'Sequence'].entries()) {
     await page.keyboard.press(`Shift+Digit${i + 1}`)
@@ -129,6 +130,7 @@ test('deleting a project keeps the focus in its list', async ({ page }) => {
 })
 test('Space plays after a click, and edits only once the keyboard has moved', async ({ page }) => {
   await openFlat(page)
+  await turnOn(page)
   await view(page, 'Sequence')
   const step = page.locator('.step[data-on="0"]:not([disabled])').first(), cell = await step.getAttribute('data-cell'), same = page.locator(`[data-cell="${cell}"]`)
   await step.click()

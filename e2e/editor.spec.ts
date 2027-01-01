@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
-import { expect, menu, openFlat, test, view } from './app.ts'
+import { expect, menu, openFlat, test, turnOn, view } from './app.ts'
 
 /** Chromium brings a microphone for tests, which beeps, and allows it without asking. */
 test.use({ launchOptions: [async ({ browserName }, use) => use(browserName === 'chromium' ? { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } : {}), { scope: 'worker' }] })
@@ -182,6 +182,7 @@ test('cuts a loop into slices, writes them as a phrase, and warns before notes w
   expect(await at(page, 'Marker 4')).toBeGreaterThan(was)
   // While the pattern plays, the picture shows where in the recording it is.
   await button(page, 'Close').click()
+  await turnOn(page)
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
   await page.getByRole('button', { name: 'Edit the recording' }).first().click()
   const head = box(page).locator('.ed-wave-head'), seen = new Set<string>()

@@ -1,8 +1,9 @@
-import { expect, openFlat, tab, test, view } from './app.ts'
+import { expect, openFlat, tab, test, turnOn, view } from './app.ts'
 
 test('the editors go along with the music, and keep still under a hand', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await openFlat(page)
+  await turnOn(page)
   await view(page, 'Sequence')
   await page.getByLabel('Steps', { exact: true }).first().selectOption('64')
   await page.getByRole('spinbutton', { name: 'Tempo' }).or(page.locator('.tempo input')).first().fill('240')
@@ -29,6 +30,7 @@ test('the editors go along with the music, and keep still under a hand', async (
 })
 test('a song plays from any scene, and bars of its time signature can be made', async ({ page }) => {
   await openFlat(page)
+  await turnOn(page)
   await view(page, 'Sequence')
   await tab(page, 'Song')
   await page.getByRole('button', { name: 'Loop patterns' }).click()

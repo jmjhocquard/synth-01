@@ -102,6 +102,8 @@ test('notes and clock go out, but never back to where they came from', async ({ 
   await midi.send('k', 0x90, 60, 100); await midi.send('k', 0x80, 60, 0)
   await midi.send('s', 0x90, 64, 100); await midi.send('s', 0x80, 64, 0)
   await expect.poll(async () => (await midi.sent()).map((x) => x.data)).toEqual([[0x90, 60, 100], [0x80, 60, 0]])
+  // The notes that came in have turned the sound on.
+  await expect(page.locator('.mute').first()).toHaveAttribute('data-sound', 'running')
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
   await page.waitForTimeout(2500)
   await page.getByRole('button', { name: 'Stop', exact: true }).first().click()

@@ -169,6 +169,7 @@ test('says so when MIDI is refused or missing', async ({ page }) => {
 })
 test('the pattern a song plays is marked, and the editor shows the place', async ({ page }) => {
   await openFlat(page)
+  await turnOn(page)
   await view(page, 'Sequence')
   const third = page.getByRole('button', { name: 'Pattern 3', exact: true }), place = page.locator('.steps-head')
   await expect(page.getByRole('button', { name: 'Pattern 1', exact: true })).toHaveAttribute('aria-pressed', 'true')
