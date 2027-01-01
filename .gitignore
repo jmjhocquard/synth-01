@@ -14,3 +14,7 @@ blender/**/__pycache__/
 
 # Intermediate, rebuilt by blender/scripts/run.sh
 blender/scripts/build/
+
+# Built by Astro, joined into dist by scripts/join-site.ts
+dist-site/
+.astro/

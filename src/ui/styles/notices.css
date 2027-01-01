@@ -1,0 +1,35 @@
+/* What the instrument says by itself: messages, the line that turns the sound on, the line of a lesson, and the page that is left when nothing else can be drawn. Dark strips, so that none is taken for a part of the panel; a lamp at the left says what kind it is. */
+@layer surfaces {
+  .notices { position: fixed; z-index: 40; left: 18px; bottom: 84px; display: grid; gap: var(--s6); width: max-content; max-width: min(440px, 100vw - 36px); }
+  .notice { position: relative; display: flex; align-items: center; gap: var(--s6) var(--s8); min-height: 46px; padding: var(--s4) var(--s4) var(--s4) var(--s16); overflow: hidden; border: 1px solid #000; border-radius: var(--r); background: var(--graphite); color: var(--on-dark); font-size: 14.5px; line-height: 1.3; } .notice p { flex: 1; min-width: 0; overflow-wrap: anywhere; padding-block: var(--s6); } .notice b { font-weight: 600; }
+  .notice::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--ink-2); } .notice.err::before, .notice.taping::before { background: var(--red-0); }
+  .notice button { min-height: 36px; } .notice button.icon { border-color: transparent; background: transparent; box-shadow: none; } @media (hover: hover) { .notice button.icon:hover { background: #ffffff1f; } } @media (pointer: coarse) { .notice button { min-height: 44px; } }
+  .notice.nothing { display: grid; grid-template-columns: auto auto 1fr; } .notice.nothing p { grid-column: 1 / -1; padding: var(--s6) var(--s48) var(--s2) 0; } .notice.nothing > .icon { position: absolute; top: 4px; right: 4px; } .notice.nothing > button:not(.icon) { margin-bottom: var(--s6); }
+  .taping .lamp { background: var(--red-lit); animation: taping 1.2s steps(2, jump-none) infinite; } @keyframes taping { to { opacity: .3; } } .taped { margin-left: var(--s4); font: 17px/1 var(--digits); color: var(--red-lit); }
+  /* In a window they lie over its strip: neither what it says nor its actions are covered. */
+  .dialog > .notices { grid-area: 1 / 1; align-self: start; justify-self: end; position: sticky; z-index: 4; inset: 4px auto auto; height: 0; grid-template-rows: max-content; align-content: start; width: auto; max-width: min(430px, 100% - 150px); margin: var(--s4) calc(48px + var(--s8)) 0 0; }
+  /* One at a time, the newest, but a fault before anything else. The one before it is back when it goes. */ .dialog > .notices > * { grid-area: 1 / 1; } .dialog > .notices:not(:has(> .err)) > :has(~ *), .dialog > .notices:has(> .err) > :not(.err), .dialog > .notices > :has(~ .err) { visibility: hidden; }
+
+  .notices > * { transition: opacity var(--up) ease-out, translate var(--open) var(--ease); } @starting-style { .notices > * { opacity: 0; translate: 0 8px; } }
+
+  /* Both stand in rows of the page of their own, between the header and the work. */
+  @media (min-width: 901px) and (min-height: 481px) { .gate, .lesson { grid-column: 2; } }
+  .gate { grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s8) var(--s12); padding: var(--s8) var(--s16); background: var(--graphite); color: var(--on-dark); --focus: var(--on-dark); } .gate p { font-weight: 500; } .gate button { --face: color-mix(in srgb, var(--graphite) 84%, #fff); --edge: color-mix(in srgb, var(--graphite) 52%, #000); --lit: #ffffff2b; --ink: var(--on-dark); --under: #0009; }
+  .gate button.primary { --ink: var(--on-yellow); background: var(--yellow-0); border-color: #0008; color: var(--on-yellow); font-weight: 600; } @media (hover: hover) { .gate button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--yellow-0) 86%, #fff); } } .gate.on { grid-row: 4; align-self: start; z-index: 30; justify-content: flex-start; } .gate.on p { margin-right: auto; } .slot > .gate.on { align-self: stretch; } .gate.on.float { flex-wrap: nowrap; position: fixed; right: 18px; bottom: 84px; border: 1px solid #000; border-radius: var(--r); padding: var(--s4) var(--s4) var(--s4) var(--s16); }
+
+  #root:has(.assigning) .lesson:not(.assigning) { display: none; }
+  .lesson { grid-row: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--s8) var(--s20); padding: var(--s8) var(--s12) var(--s8) var(--s16); border-top: 1px solid #000; background: var(--graphite); color: var(--on-dark); --focus: var(--on-dark); } .lesson button { --face: color-mix(in srgb, var(--graphite) 84%, #fff); --edge: color-mix(in srgb, var(--graphite) 52%, #000); --lit: #ffffff2b; --ink: var(--on-dark); --under: #0009; } .lesson p { margin: 0; max-width: 78ch; } .lesson .row { flex: none; }
+
+  /* What is said about the last step, and the control this one is about. */
+  .well { display: inline-flex; align-items: center; gap: var(--s4); margin-left: var(--s12); font-weight: 600; color: var(--yellow-0); } .pointed { outline: 3px solid var(--yellow-0); outline-offset: 4px; border-radius: 4px; }
+
+  .rescue { display: grid; align-content: center; justify-items: start; gap: var(--s16); max-width: 600px; min-height: 100dvh; margin: 0 auto; padding: var(--s24); } .rescue h1 { font-size: 30px; font-weight: 420; letter-spacing: -.01em; } .rescue h1::before { content: ''; display: block; width: 46px; height: 5px; margin-bottom: var(--s24); background: var(--red-0); } .rescue p { max-width: 58ch; } .rescue button { min-height: 44px; }
+
+  @media (max-width: 900px), (max-height: 480px) {
+    .notices { bottom: calc(66px + env(safe-area-inset-bottom)); }
+    /* Over the wave, away from the keys: some of them ask for a press on a key. */
+    #root > .notices { bottom: auto; top: calc(150px + env(safe-area-inset-top)); left: 8px; right: 8px; width: auto; margin-inline: auto; max-width: 480px; }
+  }
+  @media (max-height: 480px) { #root > .notices { top: calc(100px + env(safe-area-inset-top)); } }
+  @media (max-width: 599px) { .dialog > .notices { max-width: none; justify-self: stretch; margin: var(--s2) calc(48px + var(--s8)) 0 var(--s8); } }
+}

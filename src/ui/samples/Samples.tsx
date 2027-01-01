@@ -1,15 +1,3 @@
-import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { Check } from '@phosphor-icons/react/dist/csr/Check'
-import { DownloadSimple } from '@phosphor-icons/react/dist/csr/DownloadSimple'
-import { FileAudio } from '@phosphor-icons/react/dist/csr/FileAudio'
-import { Microphone } from '@phosphor-icons/react/dist/csr/Microphone'
-import { PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple'
-import { Play } from '@phosphor-icons/react/dist/csr/Play'
-import { Star } from '@phosphor-icons/react/dist/csr/Star'
-import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
-import { Tag } from '@phosphor-icons/react/dist/csr/Tag'
-import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
-import { X } from '@phosphor-icons/react/dist/csr/X'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { READS } from '../../files/formats.ts'
 import { noteName } from '../../music/theory.ts'
@@ -30,6 +18,7 @@ import { AUDIO, bring, bringOlder, changed, giveRecordings, hear, hearId, older,
 import { editRecording, playedBy } from './editing.ts'
 import { Wave } from './Wave.tsx'
 import { count, rate, sides, size, time } from './words.ts'
+import { CaretDown, Check, DownloadSimple, FileAudio, MagnifyingGlass, Microphone, PencilSimple, Play, Star, Stop, Tag, Trash, X } from '../signs.tsx'
 
 /** Chooses audio files on the device, several at once. */
 export function ImportAudio({ primary, label = 'Import audio' }: { primary?: boolean; label?: string }) {
@@ -88,15 +77,15 @@ function Row({ r, at, on, by, beside }: { r: Recording; /** Its place among the 
   useEffect(() => { if (more) inner.current?.scrollIntoView({ block: 'nearest' }) }, [more])
   // A preview ends when the button that stops it goes away.
   useEffect(() => () => { if (state().previewing === hearId(r.key)) stopPreview() }, [r.key])
-  return <li className={at ? 'chosen' : ''}>
-    <button type="button" className="icon hear" aria-pressed={playing} aria-label={playing ? `Stop ${r.name}` : `Hear ${r.name}`} title={playing ? 'Stop' : 'Hear it as it is'} onClick={() => void hear(r)}>{playing ? <Stop size={16} weight="fill" /> : <Play size={16} weight="fill" />}</button>
-    <button type="button" className="rec" aria-pressed={at > 0} onClick={() => pressed(r.key)}>
+  return <li className={at ? 'chosen on graphite' : undefined}>
+    <button type="button" className={playing ? 'icon hear on' : 'icon hear'} aria-pressed={playing} aria-label={playing ? `Stop ${r.name}` : `Hear ${r.name}`} title={playing ? 'Stop' : 'Hear it as it is'} onClick={() => void hear(r)}>{playing ? <Stop size={16} weight="fill" /> : <Play size={16} weight="fill" />}</button>
+    <button type="button" className="line rec" aria-pressed={at > 0} onClick={() => pressed(r.key)}>
       <span className="rec-pic"><Wave shape={r.shape} />{at > 0 && <i>{at}</i>}</span>
       <span className="rec-text"><b>{r.name}</b><small>{facts(r)}</small>{(on || r.tags.length > 0) && <small>{on && <span className="there"><Check size={14} weight="bold" /> In instrument {letter(focus)}{r.tags.length > 0 && <span className="sr">, </span>}</span>}{r.tags.join(', ')}</small>}</span>
     </button>
     <button type="button" className="icon star" aria-pressed={r.star} aria-label={`${r.name}, favourite`} onClick={() => void save({ star: !r.star })}><Star size={18} weight={r.star ? 'fill' : 'regular'} /></button>
     <button type="button" className="icon" aria-expanded={more} aria-controls={id} aria-label={`Name and words of ${r.name}`} title="Name, words, delete" onClick={() => setMore(!more)}><CaretDown size={18} className="turn" /></button>
-    {more && <div id={id} ref={inner} className="rec-more">
+    {more && <div id={id} ref={inner} className="line-more rec-more">
       <Field label="Name">{(x) => <input id={x} value={name} maxLength={80} autoComplete="off" onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === 'Enter') rename() }} />}</Field>
       <Field label="Words to find it by">{(x) => <input id={x} value={tags} maxLength={300} autoComplete="off" placeholder="rain, field, low" onChange={(e) => setTags(e.target.value)} onBlur={retag} onKeyDown={(e) => { if (e.key === 'Enter') retag() }} />}</Field>
       <p>{by.length ? `Used by ${by.join('; and by ')}.` : 'No project and no sound uses it.'} Added {new Date(r.added).toLocaleDateString()}.{r.channels === 2 ? ' It is kept in stereo and plays in mono for now.' : ''}{!on && was ? ` To be edited it takes the place of ${was} in instrument ${letter(focus)}; Undo brings that back.` : ''}</p>
@@ -113,8 +102,8 @@ function Report() {
   const report = useBring((s) => s.report)
   if (!report) return null
   const { problems, notes } = report
-  return <section className={problems.length ? 'warning said' : 'said'} aria-label="About the last import" role={problems.length ? 'alert' : 'status'}>
-    <button type="button" className="icon" aria-label="Close this message" onClick={() => useBring.setState({ report: null })}><X size={18} /></button>
+  return <section className={problems.length ? 'warning said glass' : 'said glass'} aria-label="About the last import" role={problems.length ? 'alert' : 'status'}>
+    <button type="button" className="icon" aria-label="Close this message" onClick={(e) => { useBring.setState({ report: null }); landOn(e, 'dialog[open] .rec-top > button', 'dialog[open] .no-recs button') }}><X size={18} /></button>
     {problems.length > 0 && <><p><b>{count(problems.length, 'file')} could not be imported</b></p><ul>{problems.map((p, i) => <li key={i}><b>{p.name}</b> {p.text}</li>)}</ul></>}
     {notes.length > 0 && <ul>{notes.map((p, i) => <li key={i}><b>{p.name}</b> {p.text}</li>)}</ul>}
   </section>
@@ -123,7 +112,7 @@ function Report() {
 function Missing({ all }: { all: readonly Wanted[] }) {
   const input = useRef<HTMLInputElement>(null), [at, setAt] = useState<Wanted | null>(null)
   if (!all.length) return null
-  return <section className="warning said" aria-label="Missing recordings">
+  return <section className="warning said glass" aria-label="Missing recordings">
     <p><b>{count(all.length, 'recording')} of the open project {all.length === 1 ? 'is' : 'are'} not on this device</b></p>
     <p>Choose the file {all.length === 1 ? 'it' : 'each'} came from, or another one to play in its place. Opening the project from a file made with Export also brings its recordings.</p>
     <ul className="gone">{all.map((w) => <li key={w.key}><span>{w.name}</span><button type="button" aria-label={`Choose a file for ${w.name}`} onClick={() => { setAt(w); input.current?.click() }}>Choose a file</button></li>)}</ul>
@@ -182,12 +171,13 @@ export function Samples() {
     useBring.setState({ back: '' })
   }, [back, found])
   // With the last recording gone, the way to another one comes next.
+  const nothing = q || tag || shelf === 'All' ? 'No sample fits all of this.' : shelf === 'Favourites' ? 'No favourites yet. Press the star beside a sample to keep it here.' : 'Every sample is used by a project or a sound.'
   const had = useRef(false)
   useEffect(() => {
     if (had.current && !rows.length && document.activeElement === document.body) document.querySelector<HTMLElement>('dialog[open] .no-recs button')?.focus()
     had.current = rows.length > 0
   }, [rows])
-  if (blocked) return <div className="warning" role="alert"><p>{blocked}</p></div>
+  if (blocked) return <div className="warning said glass" role="alert"><p>{blocked}</p></div>
   if (!known) return <p role="status">Reading your samples</p>
   const byMic = <button type="button" className="by-mic" aria-label="Record with the microphone" onClick={() => setMic(true)}><Microphone size={18} /><span>Record</span></button>
   if (mic) return <><Target /><MicPage onBack={() => { setMic(false); landOn({ detail: 0 }, 'dialog[open] .by-mic') }} onKept={(r, use) => {
@@ -199,28 +189,29 @@ export function Samples() {
   return <>
     <Target />
     <Report /><Missing all={gone} />
-    {known.older > 0 && <div className="said"><p>{count(known.older, 'sample')} you imported before version 2.3 {known.older === 1 ? 'is' : 'are'} not in this list yet. Projects play {known.older === 1 ? 'it' : 'them'} all the same.</p><button type="button" onClick={() => void bringOlder()}>Add {known.older === 1 ? 'it' : 'them'} to the list</button></div>}
+    {known.older > 0 && <div className="said glass"><p>{count(known.older, 'sample')} you imported before version 2.3 {known.older === 1 ? 'is' : 'are'} not in this list yet. Projects play {known.older === 1 ? 'it' : 'them'} all the same.</p><button type="button" onClick={() => void bringOlder()}>Add {known.older === 1 ? 'it' : 'them'} to the list</button></div>}
     {!rows.length ? <div className="no-recs">
-      <div className="drop-here" aria-hidden="true"><b>Drop audio here</b></div>
+      <div className="drop-here glass" aria-hidden="true"><b>Drop audio here</b></div>
       <h3>No samples yet</h3>
       <p>Import audio files, or record something. It reads {READS}. Everything stays on this device.</p>
       <div className="row"><ImportAudio primary />{byMic}</div>
       <ul className="then"><li><b>One recording</b> plays over the whole keyboard, at the pitch of each key.</li><li><b>Several at once</b> lie on the pads as a kit, one on each.</li><li><b>A loop</b> can be cut into slices, each on a key of its own.</li></ul>
     </div> : <>
       <div className="rec-top">
+        <div className="find glass">
+          <MagnifyingGlass size={18} />
+          <input type="search" autoComplete="off" aria-label="Search samples" placeholder="Name or word" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className={found.length ? 'count' : 'count none'}><span role="status">{found.length ? count(found.length, 'sample') : nothing}</span>{narrowed && <button type="button" title={found.length ? 'Show all' : undefined} onClick={(e) => { all(); landOn(e, 'dialog[open] .rec-top [type="search"]') }}>{found.length ? <><X size={16} /><span className="sr">Show all</span></> : 'Show all'}</button>}</div>
+        </div>
         <ImportAudio primary={!picked.length} />{byMic}
-        <input type="search" autoComplete="off" aria-label="Search samples" placeholder="Name or word" value={q} onChange={(e) => setQ(e.target.value)} />
-        {tags.length > 0 && <select aria-label="Word" value={tags.includes(tag) ? tag : ''} onChange={(e) => setTag(e.target.value)}><option value="">Any word</option>{tags.map((t) => <option key={t}>{t}</option>)}</select>}
+        {found.length > 1 && found.some((r) => !chosen.includes(r.key)) && <button type="button" onClick={(e) => { useBring.setState({ chosen: [...picked.map((r) => r.key), ...found.filter((r) => !chosen.includes(r.key)).map((r) => r.key)] }); landOn(e, 'dialog[open] .picked .primary') }}>Choose all</button>}
       </div>
       <div className="rec-shelves">
-        <div className="shelves" role="group" aria-label="Collection">{(['All', 'Favourites', 'Unused'] as const).map((s) => <button key={s} type="button" className="small" aria-pressed={s === shelf} onClick={() => setShelf(s)}>{s}</button>)}</div>
+        <div className="seg" role="group" aria-label="Collection">{(['All', 'Favourites', 'Unused'] as const).map((s) => <button key={s} type="button" className="small" aria-pressed={s === shelf} onClick={() => setShelf(s)}>{s}</button>)}</div>
         <select aria-label="Order" value={order} onChange={(e) => setOrder(e.target.value as Order)}><option value="newest">Newest first</option><option value="name">By name</option><option value="longest">Longest first</option></select>
-        <span role="status">{count(found.length, 'sample')}</span>
-        {found.length > 1 && found.some((r) => !chosen.includes(r.key)) && <button type="button" className="small" onClick={(e) => { useBring.setState({ chosen: [...picked.map((r) => r.key), ...found.filter((r) => !chosen.includes(r.key)).map((r) => r.key)] }); landOn(e, 'dialog[open] .picked .primary') }}>Choose all</button>}
-        {narrowed && <button type="button" className="small" onClick={(e) => { all(); landOn(e, 'dialog[open] .rec-top [type="search"]') }}>Show all</button>}
+        {tags.length > 0 && <select aria-label="Word" value={tags.includes(tag) ? tag : ''} onChange={(e) => setTag(e.target.value)}><option value="">Any word</option>{tags.map((t) => <option key={t}>{t}</option>)}</select>}
       </div>
-      <ul className="recs" ref={list} tabIndex={-1} aria-label="Samples">{found.map((r, i) => <Row key={r.key} r={r} at={chosen.indexOf(r.key) + 1} on={mine.has(r.key)} by={usedBy([r.key], known.by, open)} beside={() => list.current?.children[i + 1 < found.length ? i + 1 : i - 1]?.querySelector<HTMLElement>('.rec')} />)}</ul>
-      {!found.length && <p className="help">{shelf === 'Favourites' && !q && !tag ? 'No favourites yet. Press the star beside a sample to keep it here.' : shelf === 'Unused' && !q && !tag ? 'Every sample is used by a project or a sound.' : 'No sample fits all of this.'}</p>}
+      <ul className="lines recs" ref={list} tabIndex={-1} aria-label="Samples">{found.map((r, i) => <Row key={r.key} r={r} at={chosen.indexOf(r.key) + 1} on={mine.has(r.key)} by={usedBy([r.key], known.by, open)} beside={() => list.current?.children[i + 1 < found.length ? i + 1 : i - 1]?.querySelector<HTMLElement>('.rec')} />)}</ul>
       <details className="rec-foot"><summary>Space and volume</summary>
         <p>{count(rows.length, 'sample')} {rows.length === 1 ? 'takes' : 'take'} {size(rows.reduce((n, r) => n + r.size, 0))}.{Number.isFinite(known.free) ? ` This browser has room for about ${size(known.free)} more.` : ''} Everything stays on this device. Clearing site data removes it, so export the projects you want to keep: their files bring their recordings along.</p>
         <Slide label="Volume of listening" value={loud} min={0.1} max={1} step={0.05} text={`${Math.round(loud * 100)}%`} onChange={(v) => setUi({ previewLevel: v })} />
@@ -248,10 +239,11 @@ function Chosen({ picked, none, leave }: { picked: Recording[]; none: () => void
   }
   const most = picked.length > room ? `first ${room} of ${picked.length}` : ''
   const brief = [most, same ? `${one ? 'plays' : 'play'} in ${letter(focus)}` : was ? `replaces ${was}` : one ? 'over the whole keyboard' : `a key each from ${noteName(FIRST_KEY)} up`].filter(Boolean).join(', ')
-  return <section className={one ? 'picked one' : 'picked'} aria-label="Chosen samples">
+  return <section className={one ? 'picked one graphite' : 'picked graphite'} aria-label="Chosen samples">
     <p><b>{one ? picked[0].name : `${picked.length} chosen`}</b> <span className="full">{same ? `Instrument ${letter(focus)} plays ${most ? `the ${most}` : one ? 'it' : 'them'}.` : <>{one ? `Plays over the whole keyboard, and as it was recorded on ${noteName(picked[0].marks?.root ?? 60)}.${picked[0].marks?.loop ? ' It goes round in the loop its file came with.' : ''}` : `Each gets a key of its own from ${noteName(FIRST_KEY)} up, in the order you chose them.`}{picked.length > room ? ` There are keys for the first ${room}.` : ''}{was ? ` It takes the place of ${was}; Undo brings that back.` : ''}</>}</span><span className="brief">{brief}</span></p>
     <div className="row">
       <button type="button" className="primary" aria-disabled={same || undefined} onClick={put}>{one ? `Play it in instrument ${letter(focus)}` : `Make a kit in instrument ${letter(focus)}`}</button>
+      {one && <button type="button" aria-label={`Edit and cut ${picked[0].name}`} title="Start, end, loop and slices" onClick={() => { put(); editRecording(picked[0].key, () => useBring.setState({ back: picked[0].key })) }}><PencilSimple size={18} /><span>Edit and cut</span></button>}
       {!one && <><button type="button" aria-label="Save the chosen samples as files" title="All of them as WAV files, in one ZIP" onClick={() => void giveRecordings(picked)}><DownloadSimple size={18} /><span>Save</span></button>
         <button type="button" aria-label="Add words to the chosen samples" aria-expanded={words !== null} onClick={() => setWords(words === null ? '' : null)}><Tag size={18} /><span>Words</span></button></>}
       <button type="button" className="bin" aria-label="Delete the chosen samples" onClick={(e) => { const keys = !e.detail; void remove(picked).then((gone) => { if (gone && keys) leave(true) }) }}><Trash size={18} /><span>Delete</span></button>

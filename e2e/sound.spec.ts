@@ -157,8 +157,8 @@ test('a context with a frozen clock is replaced on a tap, and the song waits for
   await expect(trouble(page)).toHaveText('Bring the sound back')
   // One repair without a tap comes first; it cannot help here.
   await page.waitForTimeout(2600)
-  // Beside the knobs, where there is nothing to press and no notice lies: they go where they cover the least.
-  const spot = await page.locator('.quick').evaluate((q) => {
+  // Somewhere with nothing to press and no notice: they go where they cover the least.
+  const spot = await page.locator('#main').evaluate((q) => {
     const r = q.getBoundingClientRect()
     for (let y = r.top + 6; y < r.bottom - 4; y += 6) for (let x = r.left + 6; x < r.right - 4; x += 6) { const el = document.elementFromPoint(x, y); if (el && q.contains(el) && !el.closest('button, input, select, label, .dial')) return { x, y } }
     return null

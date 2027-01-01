@@ -1,0 +1,29 @@
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+  /* Browsers give buttons and fields a hint of their own, which spaces small letters unevenly. */
+  button, input, select, textarea { text-rendering: inherit; }
+  :root { text-rendering: geometricPrecision; font: 430 15px/1.42 var(--text); font-variant-numeric: tabular-nums; word-spacing: .06em; color: var(--ink); background: var(--shell); accent-color: var(--ink); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+  ::selection { background: var(--yellow-0); color: #17191a; }
+  body, h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
+  ul, ol { list-style: none; } fieldset { border: 0; min-width: 0; }
+  p, li, h2 { overflow-wrap: break-word; } p, dd { text-wrap: pretty; } label, output { overflow-wrap: normal; }
+  h1, h2, h3, b, strong { font-family: inherit; font-weight: 600; } h1, h2, h3 { line-height: 1.18; text-wrap: balance; }
+  h2 { font-size: 20px; font-weight: 500; letter-spacing: -.005em; } h3 { font-size: 15px; margin: var(--s16) 0 var(--s8); }
+  /* The size holds against the rules for fields: a hidden radio button as wide as a field would make its panel scroll sideways. */
+  .sr { position: absolute; width: 1px !important; height: 1px !important; min-height: 0 !important; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .skip { position: fixed; left: 12px; top: -60px; z-index: 50; background: var(--on); color: var(--on-dark); padding: var(--s8) var(--s12); border-radius: var(--r); } .skip:focus { top: 12px; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; } main:focus { outline: none; }
+  html, body { height: 100%; } body { overflow: hidden; } .wait { padding: var(--s32); }
+  /* What is played and turned by hand is an instrument, not a text. Words to read stay selectable. */
+  :where(button, nav, label, legend, output, .top, .rail, .dock, .deck, .strip, .ctl, .dial, .seg, .chips, .groups, .graph) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  :is(input:not([type='range']), textarea, .about-sound, .help) { user-select: text; -webkit-user-select: text; }
+  .help { max-width: 62ch; margin: var(--s8) 0 var(--s12); color: var(--ink-2); text-wrap: pretty; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); }
+  summary { min-height: 28px; list-style: none; font-weight: 600; cursor: pointer; } summary::-webkit-details-marker { display: none; } summary::before { content: '+' / ''; display: inline-block; width: 1.1em; font-weight: 600; } details[open] > summary::before { content: '\2212' / ''; }
+  @media (pointer: coarse) { summary { min-height: 44px; align-content: center; } }
+  [aria-disabled='true'], :disabled { cursor: not-allowed; }
+  /* What arrives comes up a little; a message from a MIDI device makes its lamp jump. */
+  @keyframes arrive { from { opacity: 0; translate: 0 6px; } } @keyframes midi-hit { from { opacity: 1; scale: 1.5; } }
+  .sign, .glyph { flex: none; } .sign path, .glyph path { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .sign .solid { fill: currentColor; stroke: none; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+}

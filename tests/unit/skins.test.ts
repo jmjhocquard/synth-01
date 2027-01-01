@@ -1,13 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { FINISH } from '../../src/three/skins.ts'
+import { FINISHES, type Finish, SIGNALS } from '../../src/spec/finish.ts'
+import { finishCss } from '../../scripts/write-tokens.ts'
 import { SKINS } from '../../src/ui/ui.ts'
 
-const css = readFileSync(new URL('../../src/ui/skins.css', import.meta.url), 'utf8')
-const read = (id: string) => {
-  const at = css.indexOf(`[data-skin='${id}'] {`)
-  return Object.fromEntries([...css.slice(at, css.indexOf('}', at)).matchAll(/--([\w-]+): (#[0-9a-f]+)/g)].map((m) => [m[1], m[2]]))
-}
 const rgb = (h: string) => (h.length === 4 ? [...h.slice(1)].map((c) => c + c) : h.slice(1).match(/../g)!).map((c) => Number.parseInt(c, 16))
 const mix = (a: string, share: number, b: string) => `#${rgb(a).map((v, i) => Math.round(v * share + rgb(b)[i] * (1 - share)).toString(16).padStart(2, '0')).join('')}`
 const light = (h: string) => rgb(h).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0)
@@ -20,30 +17,30 @@ const modelled = (() => {
   return Object.fromEntries(j.materials.map((m: { name: string; pbrMetallicRoughness: { baseColorFactor?: number[] } }) => [m.name, `#${(m.pbrMetallicRoughness.baseColorFactor ?? [0, 0, 0]).slice(0, 3).map(hex).join('')}`])) as Record<string, string>
 })()
 test.each(SKINS)('the instrument in $name can be read', ({ id }) => {
-  const own = FINISH[id], c: Record<string, string> = { ...modelled, Case: modelled.Cream, CaseInk: modelled.PrintDark, Ink: modelled.PrintDark, ...own }
-  // A name that no material has would change nothing and say nothing.
-  expect(Object.keys(own).filter((k) => !(k in modelled) && !['Case', 'CaseInk', 'Ink'].includes(k))).toEqual([])
-  const pairs = [['CaseInk', 'Case'], ['Ink', 'Cream'], ['Ink', 'CreamDark'], ['PrintLight', 'Graphite'], ['PrintLight', 'Charcoal']]
+  const own = FINISH[id], c: Record<string, string> = { ...modelled, ...own }, lights = ['BlueLight', 'GreenLight']
+  // A name that no material has would change nothing and say nothing. The print on the case is told apart in the browser, and two colours are for the renders.
+  expect(Object.keys(own).filter((k) => !(k in modelled) && k !== 'InkShell' && !lights.includes(k))).toEqual([])
+  const pairs = [['InkShell', 'Shell'], ['Ink', 'Plate'], ['InkLight', 'Graphite'], ['InkLight', 'Dark']]
   expect(pairs.filter(([a, b]) => contrast(c[a], c[b]) < 4.5).map(([a, b]) => `${a} on ${b} ${contrast(c[a], c[b]).toFixed(2)}`)).toEqual([])
 })
+test('the style sheet has the colours of the specification', () => {
+  expect(readFileSync(new URL('../../src/ui/styles/finish.css', import.meta.url), 'utf8')).toBe(finishCss())
+})
 test.each(SKINS)('$name can be read', ({ id, head }) => {
-  const c = read(id)
-  expect(c.head, 'the browser bar follows the header').toBe(head)
-  const stages = ['source', 'tone', 'motion', 'effects']
+  const f: Finish = FINISHES[id], s = f.dark ? SIGNALS.onDark : SIGNALS, glass = '#0b0c0d', night = '#17191a'
+  expect(f.shell, 'the browser bar follows the top plate').toBe(head)
+  // The mixtures are those of styles/tokens.css.
+  const face = mix(f.graphite, 0.84, '#ffffff'), on = f.dark ? '#0f1011' : f.graphite, quiet = mix(f.onDark, 0.76, f.graphite)
   const text: [string, string, string][] = [
-    ...['surface', 'surface-2', 'raised'].flatMap((b): [string, string, string][] => [[`ink on ${b}`, c.ink, c[b]], [`ink-2 on ${b}`, c['ink-2'], c[b]]]),
-    ...stages.flatMap((b): [string, string, string][] => [[`ink on ${b}`, c.ink, c[b]], [`ink-2 on ${b}`, mix(c.ink, 0.86, c[b]), c[b]]]),
-    ['pressed', c.surface, c.ink], ['pressed, quiet', mix(c.surface, 0.74, c.ink), c.ink],
-    ['main button', c['on-accent'], c.accent], ['playing', c['on-signal'], c.signal], ['playing in the header', c['on-signal'], c['head-signal']],
-    ['header', c['on-head'], c.head], ['editor', c['on-frame'], c.frame], ['editor, quiet', mix(c['on-frame'], 0.74, c.frame), c.frame],
-    ['alarm', c.alarm, c.surface], ['trace', c.trace, c.glass], ['second trace', c['trace-2'], c.glass],
+    ...(['plate', 'raised'] as const).flatMap((b): [string, string, string][] => [[`ink on ${b}`, f.ink, f[b]], [`quiet ink on ${b}`, f.ink2, f[b]]]),
+    ['lettering on the shell', f.onShell, f.shell], ['graphite plate', f.onDark, f.graphite], ['graphite plate, quiet', quiet, f.graphite], ['key on graphite', f.onDark, face], ['chosen key', f.onDark, on],
+    ['glass', f.onDark, glass], ['glass, quiet', '#aeb4b0', glass], ['yellow key', night, SIGNALS.yellow], ['red key', '#ffffff', SIGNALS.red], ['error', f.dark ? SIGNALS.onDark.red : '#a91f0f', f.plate], ['error on graphite', SIGNALS.onDark.red, f.graphite],
   ]
   expect(text.filter(([, a, b]) => contrast(a, b) < 4.5).map(([n, a, b]) => `${n} ${contrast(a, b).toFixed(2)}`)).toEqual([])
   // Marks that carry meaning, against what lies next to them.
   const marks: [string, string, string][] = [
-    ['focus', c.focus, c.surface], ['focus in the header', c['head-focus'], c.head], ['focus in an editor', mix(c.signal, 0.5, c['on-frame']), c.frame],
-    ['notes', c.mod, c.frame], ['accents', c.signal, c.frame], ['field border', mix(c.surface, 0.45, c.ink), c.raised], ['dial', c.accent, c.surface],
-    ...stages.map((b): [string, string, string] => [`focus on ${b}`, c.focus, c[b]]),
+    ['lamp of a chosen key', SIGNALS.yellow, on], ['record', s.red, f.raised], ['scale of a knob', f.ink2, f.plate], ['value of a knob', f.ink, f.plate], ['edge of a key', mix(f.plate, 0.45, f.ink), f.plate], ['notes of the scale', SIGNALS.green, '#f1f2ef'],
+    ...Object.entries(SIGNALS.onDark).flatMap(([n, c]): [string, string, string][] => [[`${n} on glass`, c, glass], [`${n} on graphite`, c, f.graphite]]),
   ]
   expect(marks.filter(([, a, b]) => contrast(a, b) < 3).map(([n, a, b]) => `${n} ${contrast(a, b).toFixed(2)}`)).toEqual([])
 })

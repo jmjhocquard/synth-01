@@ -1,10 +1,7 @@
 import type * as React from 'react'
-import { CornersOut } from '@phosphor-icons/react/dist/csr/CornersOut'
-import { Question } from '@phosphor-icons/react/dist/csr/Question'
-import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
-import { CABLE_COLORS, CABLE_NAMES, wireColor } from '../patch/colors.ts'
+import { BY_SIGNAL, CABLE_NAMES, cableColor } from '../patch/colors.ts'
 import { checkConnection } from '../patch/rules.ts'
 import { INPUTS, MODULES, OUTPUTS, inputById, moduleById, outputById } from '../spec/instrument.ts'
 import type { ModuleDef, PortDef } from '../spec/types.ts'
@@ -12,10 +9,11 @@ import { aloud, editPart, plug, say, setCable, setState, state, touchJack, unplu
 import { Glyph } from './Glyph.tsx'
 import { Field, Pop, Slide, portName } from './parts.tsx'
 import { GROUPS, SHORT, landOn, refocus, setUi, useNarrow, useSlim, useUi } from './ui.ts'
+import { CornersOut, Question, Trash } from './signs.tsx'
 
 const useCables = () => useStore((s) => s.project.parts[s.focus].cables)
 /** As short as on the panel, for the diagram. */
-const tiny = (p: PortDef) => { const n = shortName(p).replace(' channel', '').replace('Channel ', '').replace('Sample-and-hold trigger', 'Trigger').replace('Sample-and-hold input', 'Input').replace('Sample-and-hold', 'Hold').replace('Amplitude modulation', 'AM').replace('Sixteenth clock', 'Clock').replace('Random per note', 'Random'); return n === 'output' ? 'Out' : n }
+const tiny = (p: PortDef) => { const n = shortName(p).replace(/^Input (?=[AB]$)/, 'In ').replace(/^Output (?=[AB]$)/, 'Out ').replace(' channel', '').replace('Channel ', '').replace('Sample-and-hold trigger', 'Trigger').replace('Sample-and-hold input', 'Input').replace('Sample-and-hold', 'Hold').replace('Amplitude modulation', 'AM').replace('Sixteenth clock', 'Clock').replace('Random per note', 'Random'); return n === 'output' ? 'Out' : n }
 /** The full name, with the word that is written beside the jack in it. */
 const spoken = (p: PortDef) => { const full = portName(p.name).replace(/, output$/, ', Out'), short = tiny(p); return ` ${full.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `.includes(` ${short.toLowerCase()} `) ? full : `${full}, ${short}` }
 const shortName = (p: PortDef) => portName(p.name).split(', ')[1]
@@ -60,31 +58,46 @@ const bow = (a: Spot, b: Spot) => {
   const dx = b.x - a.x, pull = dx > 24 ? Math.min(90, dx * 0.5) : 46 + Math.min(80, Math.abs(dx) * 0.18), sag = Math.min(26, Math.hypot(dx, b.y - a.y) * 0.08)
   return `M${a.x} ${a.y}C${a.x + pull} ${a.y + sag} ${b.x - pull} ${b.y + sag} ${b.x} ${b.y}`
 }
+/** What is wired in inside is drawn as the print on the panel is: straight, with cut corners, each output in a lane of its own. */
+const trace = (a: Spot, b: Spot, lane: number) => {
+  // Back to a module on the left: out, along behind the modules, and in again.
+  if (b.x < a.x + 24) { if (b.x < a.x - 200 && b.y > a.y + 60) return bow(a, b); const out = a.x + 11 + lane * 4, back = b.x - 12 - lane * 4, y = b.y + (a.y < b.y ? -14 : 14); return `M${a.x} ${a.y}H${out}V${y}H${back}V${b.y}H${b.x}` }
+  const x = Math.max(a.x + 10, b.x - 12 - lane * 5), down = Math.sign(b.y - a.y), cut = Math.min(6, Math.abs(b.y - a.y) / 2)
+  return `M${a.x} ${a.y}H${x - cut}L${x} ${a.y + down * cut}V${b.y - down * cut}L${x + cut} ${b.y}H${b.x}`
+}
 function Port({ p, dir, onDrag }: { p: PortDef; dir: 'in' | 'out'; onDrag?: (e: React.PointerEvent, id: string) => void }) {
   const pending = useStore((s) => s.pending), cables = useCables(), cable = dir === 'in' ? cables.find((c) => c.to === p.id) : undefined
   const verdict = useMemo(() => (dir === 'in' && pending ? checkConnection(pending, p.id, cables) : null), [dir, pending, p.id, cables])
   const fed = cable ? `from ${portName(outputById.get(cable.from)!.name)}` : p.normal ? `built in, from ${portName(outputById.get(p.normal)!.name)}` : 'free'
   return <button type="button" className={`port ${dir} sig-${p.type}${pending === p.id ? ' held' : ''}${verdict ? (verdict.ok ? ' fits' : ' no') : ''}${cable ? ' wired' : ''}`} data-port={`${dir}:${p.id}`}
     title={verdict && !verdict.ok ? verdict.reason : undefined} aria-pressed={dir === 'out' ? pending === p.id : undefined} aria-label={`${spoken(p)}, ${dir === 'out' ? 'take a cable from here' : fed}`}
-    onPointerDown={dir === 'out' ? (e) => onDrag?.(e, p.id) : undefined} onClick={() => touchJack(dir, p.id)}><i />{tiny(p)}</button>
+    onPointerDown={dir === 'out' ? (e) => onDrag?.(e, p.id) : undefined} onClick={() => touchJack(dir, p.id)}><i /><span>{tiny(p)}</span></button>
 }
+/** How small the diagram is drawn before it scrolls instead. */
+const LEAST = 0.78
 /** The whole patch as a flow diagram. Built-in connections are thin lines; cables are thick, coloured, and brighten with the signal in them. */
 export function Diagram() {
   const cables = useCables(), pending = useStore((s) => s.pending), chosen = useStore((s) => s.cable), module = useStore((s) => s.module), focus = useStore((s) => s.focus)
   const box = useRef<HTMLDivElement>(null), svg = useRef<SVGSVGElement>(null), ghost = useRef<SVGPathElement>(null), quit = useRef(() => {}), [spots, setSpots] = useState<ReadonlyMap<string, Spot>>(new Map()), [over, setOver] = useState('')
   const off = useStore((s) => MODULES.filter((m) => s.project.parts[s.focus].params[`${m.id}.on`] === 0).map((m) => m.id).join()).split(','), near = over || module
-  const narrow = useNarrow(), fit = useUi((u) => u.fit)
+  const narrow = useNarrow(), fit = useUi((u) => u.fit), scale = useRef(1)
   useLayoutEffect(() => {
     const el = box.current!, wrap = el.parentElement!, read = () => {
       // Fitted, the whole is drawn at its own size and shrunk, so that every jack keeps its place among the others.
-      el.style.width = ''
+      el.style.width = el.style.minHeight = el.style.marginRight = el.style.marginBottom = ''
       const main = document.getElementById('main')!, r = wrap.getBoundingClientRect()
       // On a small screen the page scrolls and the frame is as high as what is in it, so the room is what the page leaves below its top.
       const room = narrow ? Math.max(180, main.clientHeight - (r.top - main.getBoundingClientRect().top + main.scrollTop)) : wrap.clientHeight
-      const by = fit ? Math.min(1, wrap.clientWidth / el.offsetWidth, room / el.offsetHeight) : 1
+      // On a wide page it shrinks a little before it is cut; names stay readable down to four fifths.
+      const own = el.offsetWidth, by = fit ? Math.min(1, wrap.clientWidth / own, room / el.offsetHeight) : narrow ? 1 : Math.max(LEAST, Math.min(1, wrap.clientWidth / own))
+      scale.current = by
       // Where the height decides, the modules spread over the whole width.
-      if (fit) el.style.width = `${Math.floor(wrap.clientWidth / by)}px`
-      el.style.transform = fit ? `scale(${by})` : ''
+      if (fit || by < 1) el.style.width = `${fit ? Math.floor(wrap.clientWidth / by) : own}px`
+      // What shrinking leaves free is not scrolled through.
+      el.style.marginRight = !fit && by < 1 ? `${Math.floor(own * (by - 1))}px` : ''
+      el.style.minHeight = !fit && by < 1 ? `${100 / by}%` : ''
+      el.style.transform = fit || by < 1 ? `scale(${by})` : ''
+      el.style.marginBottom = !fit && by < 1 ? `${Math.floor(el.offsetHeight * (by - 1))}px` : ''
       wrap.style.height = fit && narrow ? `${Math.ceil(el.offsetHeight * by)}px` : ''
       if (!fit) setUi({ wide: wrap.scrollWidth > wrap.clientWidth + 2 })
       const o = el.getBoundingClientRect(), m = new Map<string, Spot>()
@@ -98,6 +111,11 @@ export function Diagram() {
     void document.fonts.ready.then(read)
     return () => w.disconnect()
   }, [fit, narrow])
+  // Where not all of it fits, it opens at the module that is being worked on.
+  useEffect(() => {
+    const wrap = box.current!.parentElement!, at = box.current!.querySelector(`[data-node="${state().module}"]`)?.getBoundingClientRect(), r = wrap.getBoundingClientRect()
+    if (!narrow && at && at.right > r.right) wrap.scrollLeft = at.right - r.right + 16
+  }, [narrow])
   /** From the overview to the module that was pressed, at a size a finger can use. */
   const goTo = (id: string) => {
     setState({ module: id })
@@ -147,7 +165,7 @@ export function Diagram() {
       if (!moved) setState({ pending: from })
       moved = true
       const o = box.current!.getBoundingClientRect()
-      ghost.current?.setAttribute('d', bow(a, { x: q.clientX - o.left, y: q.clientY - o.top }))
+      ghost.current?.setAttribute('d', bow(a, { x: (q.clientX - o.left) / scale.current, y: (q.clientY - o.top) / scale.current }))
     }
     const drop = () => {
       window.removeEventListener('pointermove', move)
@@ -173,7 +191,7 @@ export function Diagram() {
   return <div className={fit ? 'diagram-wrap fitted' : 'diagram-wrap'}>
     <div className={`diagram${pending ? ' choosing' : ''}${fit ? ' fit' : ''}`} ref={box} role="group" aria-label="Patch diagram, arrow keys go from jack to jack" onKeyDown={walk} onFocus={enter}>
       <svg ref={svg} className="wires" aria-hidden="true">
-        {built.map((i) => { const a = spots.get(`out:${i.normal}`), b = spots.get(`in:${i.id}`); return a && b && <path key={i.id} className={[i.id, i.normal!].some((x) => x.startsWith(`${near}.`)) ? 'built near' : 'built'} d={bow(a, b)} /> })}
+        {built.map((i) => { const a = spots.get(`out:${i.normal}`), b = spots.get(`in:${i.id}`); return a && b && <path key={i.id} className={`built sig-${i.type}${[i.id, i.normal!].some((x) => x.startsWith(`${near}.`)) ? ' near' : ''}`} d={trace(a, b, OUTPUTS.findIndex((o) => o.id === i.normal) % 5)} /> })}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse; the list beside it does the same from the keyboard */}
         {cables.map((c) => { const a = spots.get(`out:${c.from}`), b = spots.get(`in:${c.to}`), d = a && b && bow(a, b); return d && <g key={`${focus}${c.id}`} className={chosen === c.id ? 'wire on' : 'wire'} onClick={() => setState({ cable: c.id })}><path className="hit" d={d} /></g> })}
       </svg>
@@ -183,7 +201,7 @@ export function Diagram() {
       </div> })}</div>)}
       {/* Your own cables lie over the modules, as they do on the instrument, so that each can be followed from end to end. Pressing goes through them. */}
       <svg className="wires over" aria-hidden="true">
-        {cables.map((c) => { const a = spots.get(`out:${c.from}`), b = spots.get(`in:${c.to}`), d = a && b && bow(a, b); return d && <g key={`${focus}${c.id}`} className={chosen === c.id ? 'wire on' : 'wire'}><path className="seen" d={d} data-out={OUTPUTS.findIndex((o) => o.id === c.from)} style={{ stroke: wireColor(c.color), strokeWidth: 2 + Math.abs(c.amount) * 3 }} /></g> })}
+        {cables.map((c) => { const a = spots.get(`out:${c.from}`), b = spots.get(`in:${c.to}`), d = a && b && bow(a, b); return d && <g key={`${focus}${c.id}`} className={chosen === c.id ? 'wire on' : 'wire'}><path className="seen" d={d} data-out={OUTPUTS.findIndex((o) => o.id === c.from)} style={{ stroke: cableColor(c), strokeWidth: 2 + Math.abs(c.amount) * 3 }} /></g> })}
         <path ref={ghost} className="ghost" />
       </svg>
     </div>
@@ -237,10 +255,10 @@ export function PatchList() {
       <ul className="cables" ref={list} tabIndex={-1} aria-label="Cables">{cables.map((c, i) => {
         const a = portName(outputById.get(c.from)!.name), b = portName(inputById.get(c.to)!.name)
         return <li key={c.id} className={chosen === c.id ? 'on' : ''} onPointerEnter={() => { if (state().cable !== c.id) setState({ cable: c.id }) }} onFocus={() => setState({ cable: c.id })}>
-          <div className="cable-top"><i style={{ background: CABLE_COLORS[c.color % 6] }} /><span>{a}<br />to {b}</span>
+          <div className="cable-top"><i style={{ background: cableColor(c) }} /><span>{a}<br />to {b}</span>
             <button type="button" className="icon" aria-label={`Remove cable from ${a} to ${b}`} onClick={() => { unplug(c.id); refocus(list.current, '.cable-top button', i) }}><Trash size={18} /></button></div>
           <Slide label="Amount" value={c.amount} min={-1} max={1} step={0.01} text={`${Math.round(c.amount * 100)}%`} def={1} onChange={(amount) => setCable(c.id, { amount })} />
-          <Field label="Colour">{(id) => <select id={id} value={c.color % 6} onChange={(e) => setCable(c.id, { color: Number(e.target.value) })}>{CABLE_NAMES.map((n, k) => <option key={n} value={k}>{n}</option>)}</select>}</Field>
+          <Field label="Colour">{(id) => <select id={id} value={c.color === BY_SIGNAL ? BY_SIGNAL : c.color % 6} onChange={(e) => setCable(c.id, { color: Number(e.target.value) })}><option value={BY_SIGNAL}>As its signal</option>{CABLE_NAMES.map((n, k) => <option key={n} value={k}>{n}</option>)}</select>}</Field>
         </li>
       })}</ul>
       {cables.length > 0 && <button type="button" onClick={() => { editPart('', (p) => ({ ...p, cables: [] })); setState({ cable: null, announce: aloud('All cables removed') }); refocus(list.current, '.cable-top button', 0) }}>Remove all cables</button>}

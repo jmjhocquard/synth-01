@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PRESETS } from '../../src/content/presets.ts'
 import { checkConnection } from '../../src/patch/rules.ts'
-import { BODY, DECK, INPUTS, OUTPUTS, PARAMS, inputById, outputById } from '../../src/spec/instrument.ts'
+import { BAY, BODY, INPUTS, OUTPUTS, PARAMS, inputById, outputById } from '../../src/spec/instrument.ts'
 import { Bed, LEAD_R, PLUG_TOP, POINTS, type Spot } from '../../src/three/route.ts'
 
 type P = readonly [number, number, number]
@@ -15,27 +15,20 @@ const dense = (pts: P[]) => pts.slice(1).flatMap((b, i) => {
 const cylinder = (p: P, x: number, y: number, r: number, top: number) => Math.hypot(Math.max(0, Math.hypot(p[0] - x, p[1] - y) - r), Math.max(0, p[2] - top))
 const block = (p: P, x: number, y: number, rx: number, ry: number, top: number) => Math.hypot(Math.max(0, Math.abs(p[0] - x) - rx), Math.max(0, Math.abs(p[1] - y) - ry), Math.max(0, p[2] - top))
 
-const rake = (BODY.panel.rakeDeg * Math.PI) / 180
 /** The first thing a lead touches, with sizes taken from the Blender parts, or null. */
 function touches(path: P[], ends: Spot[], plugs: Spot[]): string | null {
   for (const p of dense(path)) {
-    if (p[0] < LEAD_R || p[0] > BODY.panel.w - LEAD_R) return 'cheek'
+    if (p[0] < LEAD_R || p[0] > BODY.panel.w - LEAD_R) return 'side of the case'
     if (p[2] < LEAD_R) return 'panel'
-    // Deck coordinates: d in front of the hinge, h above the deck.
-    const d = -p[1] * Math.cos(rake) + p[2] * Math.sin(rake), h = p[1] * Math.sin(rake) + p[2] * Math.cos(rake)
-    const y = BODY.deck.d - d
-    if (d > 0 && h < LEAD_R) return 'deck'
-    const keysEnd = DECK.keys.y + DECK.keys.whiteL
-    if (d > 0 && y < keysEnd + LEAD_R && h < 16.2 + LEAD_R) return 'keyboard'
-    if (d > 0 && y >= keysEnd + LEAD_R && h < 10 + LEAD_R) return 'deck controls'
+    // A lead lies in the bay or behind it. Over the plates in front of it, it would hang in the way of a hand.
+    if (p[1] < BAY.y + LEAD_R) return 'the plates below the bay'
     for (const k of PARAMS) {
-      const gap = k.kind === 'knobL' ? cylinder(p, k.x, k.y, 11, 13) : k.kind === 'fader' ? block(p, k.x, k.y, 4.7, 21.3, 8) : k.kind === 'switch' ? cylinder(p, k.x, k.y, 3.4, 10)
-        : k.kind === 'button' ? block(p, k.x, k.y, 3.5, 2.5, 2.4) : cylinder(p, k.x, k.y, 6, 10)
+      const gap = k.kind === 'knobL' ? cylinder(p, k.x, k.y, 12.3, 11) : k.kind === 'fader' ? block(p, k.x, k.y, 5.3, 15.5, 7) : k.kind === 'switch' ? block(p, k.x, k.y, 2.3, 5.1, 3.2)
+        : k.kind === 'button' ? block(p, k.x, k.y, 6.5, 3.7, 2.4) : cylinder(p, k.x, k.y, 5.9, 9)
       if (gap < LEAD_R) return k.id
     }
+    for (const j of [...INPUTS, ...OUTPUTS]) if (!ends.some((e) => e.x === j.x && e.y === j.y) && cylinder(p, j.x, j.y, 5, 2) < LEAD_R) return `the socket ${j.id}`
     for (const q of plugs) if (!ends.includes(q) && cylinder(p, q.x, q.y, 3.55, 27) < LEAD_R) return 'another plug'
-    const s = BODY.display
-    if (block(p, s.x + s.w / 2, s.y + s.h / 2, s.w / 2 + s.bezel, s.h / 2 + s.bezel, 6) < LEAD_R) return 'display'
   }
   return null
 }
@@ -93,7 +86,7 @@ const crowds = (rounds: number, size: number) => {
 }
 
 describe('patch leads', () => {
-  it('every possible connection clears the keys, the case and every control, at any slack', () => {
+  it('every possible connection stays in the bay and clears the case, every control and every other socket, at any slack', () => {
     const bed = new Bed(), bad: string[] = []
     expect(pairs.length).toBeGreaterThan(500)
     for (const [a, b] of pairs) for (const sag of [0.15, 1, 1.25]) {
@@ -109,7 +102,7 @@ describe('patch leads', () => {
       expect(Math.hypot(p[0][0] - a.x, p[0][1] - a.y, p[0][2] - PLUG_TOP)).toBeLessThan(1e-3)
       expect(Math.hypot(end[0] - b.x, end[1] - b.y, end[2] - PLUG_TOP)).toBeLessThan(1e-3)
       for (const [u, v] of [[p[0], p[1]], [end, p[POINTS - 2]]]) expect((v[2] - u[2]) / Math.hypot(v[0] - u[0], v[1] - u[1], v[2] - u[2]), `${a.id} > ${b.id}`).toBeGreaterThan(0.85)
-      // A lead is 3.3 mm thick. Neighbouring sockets leave room only for a small loop; any longer run must bend wide.
+      // A lead is 4.2 mm thick. Neighbouring sockets leave room only for a small loop; any longer run must bend wide.
       expect(tightest(p), `${a.id} > ${b.id}`).toBeGreaterThan(Math.hypot(a.x - b.x, a.y - b.y) < 60 ? 5 : 8)
     }
   })

@@ -4,7 +4,7 @@ import { type Figure, isRhythm } from '../content/phrasebook.ts'
 import { presetById } from '../content/presets.ts'
 import { type Note, type Pattern, swung } from '../dsp/score.ts'
 import { type ScaleId, inScale, isScale } from '../music/theory.ts'
-import { NEW_COLORS } from '../patch/colors.ts'
+import { BY_SIGNAL } from '../patch/colors.ts'
 import { cableId, checkConnection, connect } from '../patch/rules.ts'
 import { MAX_NOTES, MAX_PATTERNS, type Project, type ProjectPart } from '../project/schema.ts'
 import { preview, stopPreview } from '../state/engine.ts'
@@ -102,7 +102,7 @@ export function hearFigure(f: Figure, mine = false) {
 export const bedOf = (project: Project, focus: number): Bed => { const p = project.parts[focus]; return { params: p.params, cables: p.cables, pattern: p.patterns[p.active], tempo: project.tempo } }
 /** The sound of the selected part with a movement in it. */
 function moved(p: ProjectPart, m: Plan): Pick<ProjectPart, 'params' | 'cables'> {
-  return { params: { ...p.params, ...m.values }, cables: m.cable ? connect(p.cables, { ...m.cable, id: cableId(), color: NEW_COLORS[p.cables.length % NEW_COLORS.length] }) : p.cables }
+  return { params: { ...p.params, ...m.values }, cables: m.cable ? connect(p.cables, { ...m.cable, id: cableId(), color: BY_SIGNAL }) : p.cables }
 }
 /** Adds a movement to the selected part, and to its open pattern if it is a lane. Returns the plan that was carried out. */
 export function move(m: Movement): Plan | null {

@@ -1,9 +1,10 @@
 import { useEffect, useMemo } from 'react'
+import { setOctave } from '../../input/keyboard.ts'
 import { noteName } from '../../music/theory.ts'
 import { LOOPS, firstKey, guessSteps } from '../../sampling/slices.ts'
 import { wayOf } from '../../sampling/ways.ts'
 import { MAX_ZONES, type Sampling } from '../../sampling/zone.ts'
-import { patternName, placeOf, useStore } from '../../state/store.ts'
+import { patternName, placeOf, say, useStore } from '../../state/store.ts'
 import { isFree } from '../bring.ts'
 import { Field, Slide } from '../parts.tsx'
 import { type Cutting, marksFor, sliced, used, writePhrase } from './act.ts'
@@ -15,6 +16,9 @@ export const PLAN: Plan = { how: 'sound', sense: 0.5, parts: 8, steps: 4, long: 
 const EACH = [[16, 'One bar'], [8, 'Half a bar'], [4, 'One beat'], [2, 'Half a beat'], [1, 'A quarter of a beat']] as const
 /** So many sixteenths in the words of a musician. */
 export const inBars = (n: number) => (n % 16 === 0 ? `${n / 16} ${n === 16 ? 'bar' : 'bars'}` : n % 16 === 8 && n > 16 ? `${Math.floor(n / 16)} and a half bars` : `${n / 4} ${n === 4 ? 'beat' : 'beats'}`)
+
+/** The keyboard on the screen, and the letters, go to where the slices are: a cut that stays silent under the hand looks broken. */
+const toKeys = (first: number) => { setOctave(Math.floor(first / 12) - 5); say(`The keyboard begins at ${noteName(first)} now, where the slices are`) }
 
 interface Props extends At { plan: Plan; setPlan(p: Plan): void; setProposed(at: readonly number[]): void; /** Changes the slices, after asking when written notes would play others. */ change(to: Sampling, done: () => void): void }
 export function SlicePanel({ slot, s, z, x, plan, setPlan, setProposed, change }: Props) {
@@ -32,7 +36,7 @@ export function SlicePanel({ slot, s, z, x, plan, setPlan, setProposed, change }
       : plan.how === 'parts' ? <Slide label="Parts" value={plan.parts} min={2} max={MAX_ZONES} step={1} def={8} text={`${plan.parts}`} onChange={(parts) => set({ parts })} />
         : <Field label={`Each slice, at ${tempo} beats a minute`}>{(id) => <select id={id} value={plan.steps} onChange={(e) => set({ steps: Number(e.target.value) })}>{EACH.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>}</Field>}
     <p className="help" role="status">{open ? about : `Cut into ${n} slices. Move a marker by its number in the picture. To add one, press a place there, then Add marker.`}</p>
-    {open && <div className="row"><button type="button" className="primary" disabled={one} onClick={() => change(next(), shut)}>{one ? 'Cut' : `Cut into ${n} slices`}</button>{cut && <button type="button" onClick={shut}>Keep the slices as they are</button>}</div>}
+    {open && <div className="row"><button type="button" className="primary" disabled={one} onClick={() => change(next(), () => { shut(); toKeys(firstKey(n)) })}>{one ? 'Cut' : `Cut into ${n} slices`}</button>{cut && <button type="button" onClick={shut}>Keep the slices as they are</button>}</div>}
     <div className="ed-part">
       <h3>Play the loop from the pattern</h3>
       <p className="help">Writes one note for each slice, so that the loop follows the tempo of the project.</p>

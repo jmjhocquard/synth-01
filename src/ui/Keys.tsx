@@ -80,7 +80,7 @@ const useScale = () => {
 /** Semitones from a C to each of its white keys. */
 const WHITE = [0, 2, 4, 5, 7, 9, 11]
 /** How wide a white key should be: a fingertip on a touch screen, less for a mouse. */
-const KEY = { touch: 43, mouse: 41 }
+const KEY = { touch: 43, mouse: 35 }
 /** More keys that are narrower, or fewer that are wider, for those who want that. */
 export type KeySize = 'large' | 'normal' | 'small'
 const SIZES: Record<KeySize, number> = { large: 1.35, normal: 1, small: 0.68 }

@@ -1,0 +1,9 @@
+/* Written by scripts/write-tokens.ts from src/spec/finish.ts. Do not edit by hand. */
+@layer tokens {
+  :root { --yellow-0: #f6b800; --red-0: #dd2e1b; --blue-0: #2e62d9; --green-0: #167a4e; --yellow-lit: #f6b800; --red-lit: #ff6a55; --blue-lit: #7fa6ff; --green-lit: #62d29a; }
+  :root, [data-skin='signal'] { color-scheme: light; --shell: #cfd1ce; --on-shell: #17191a; --plate-0: #e2e3e0; --raised-0: #eeefec; --recess-0: #b4b7b3; --graphite: #2a2c2d; --ink-0: #17191a; --ink-2-0: #4a4e4d; --on-dark: #eceeea; }
+  [data-skin='ivory'] { color-scheme: light; --shell: #d6d0c2; --on-shell: #1b1813; --plate-0: #e9e4d8; --raised-0: #f4f0e7; --recess-0: #bdb6a6; --graphite: #33302b; --ink-0: #1b1813; --ink-2-0: #514c41; --on-dark: #f0ebdf; }
+  [data-skin='graphite'] { color-scheme: dark; --shell: #1d1f20; --on-shell: #eceeea; --plate-0: #2b2e30; --raised-0: #393d3f; --recess-0: #141516; --graphite: #111213; --ink-0: #eceeea; --ink-2-0: #b4b9b6; --on-dark: #eceeea; }
+  [data-skin='olive'] { color-scheme: light; --shell: #858b6b; --on-shell: #16180f; --plate-0: #dcddca; --raised-0: #ebecdd; --recess-0: #b6b89f; --graphite: #2b2e22; --ink-0: #16180f; --ink-2-0: #454936; --on-dark: #eeeddd; }
+  [data-skin='cobalt'] { color-scheme: light; --shell: #24345c; --on-shell: #eaeef8; --plate-0: #e0e4ea; --raised-0: #eff2f6; --recess-0: #b3bbc8; --graphite: #151f39; --ink-0: #0e1424; --ink-2-0: #3c465c; --on-dark: #eaeef8; }
+}

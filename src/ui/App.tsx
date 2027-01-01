@@ -1,5 +1,4 @@
 import { FullKeys } from './FullKeys.tsx'
-import { X } from '@phosphor-icons/react/dist/csr/X'
 import { type ReactNode, useEffect, useRef } from 'react'
 import { setState, useStore } from '../state/store.ts'
 import { Adjust, Reading } from './Adjust.tsx'
@@ -7,7 +6,7 @@ import { Ask } from './Ask.tsx'
 import { Browser } from './Browser.tsx'
 import { Dialogs } from './dialogs.tsx'
 import { LessonBar } from './Explore.tsx'
-import { Dock, Header } from './Header.tsx'
+import { Dock, Header, Rail } from './Header.tsx'
 import { Inside } from './Inside.tsx'
 import { Notices } from './notices.tsx'
 import { Diagram, PatchHead, PatchList } from './Patch.tsx'
@@ -20,7 +19,9 @@ import { StageView } from './StageView.tsx'
 import { Slot, Transport } from './Transport.tsx'
 import { Workspace } from './Workspace.tsx'
 import { Bringing } from './samples/Bringing.tsx'
+import { AssignBar } from './midi/Learn.tsx'
 import { setUi, useCoarse, useLow, useNarrow, useUi, useUpright } from './ui.ts'
+import { X } from './signs.tsx'
 
 /** A small screen gives itself over to the 3D instrument. A native modal, so the page behind it is out of reach meanwhile. */
 function Over({ children }: { children: ReactNode }) {
@@ -60,8 +61,10 @@ export function App() {
   return <>
     <a className="skip" href="#main">Skip to the instrument</a>
     <Header />
+    {!narrow && <Rail />}
     {!(narrow && ready && mode === 'perform') && <SoundGate />}
     <LessonBar />
+    <AssignBar />
     <main id="main" className={`main m-${mode}${narrow ? '' : ' wide'}`} tabIndex={-1}>
       {ready ? <Views /> : <p className="wait" role="status">Opening your last project</p>}
     </main>

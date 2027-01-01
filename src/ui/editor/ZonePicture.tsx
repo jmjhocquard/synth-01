@@ -1,9 +1,9 @@
-import { PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { useEffect, useState } from 'react'
 import { USER_SAMPLE } from '../../dsp/samples.ts'
 import { type Recording, SHAPE, recordings } from '../../state/recordings.ts'
 import { useStore } from '../../state/store.ts'
 import { openDialog } from '../ui.ts'
+import { PencilSimple } from '../signs.tsx'
 
 /** The small picture of a recording, from what is known of it without loading its sound: all of it, or what lies between two places from 0 to 100. */
 export function shapePath(shape: Int8Array, from = 0, to = 100): string {

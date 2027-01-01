@@ -1,6 +1,5 @@
-import { ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
-import { ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { redo, undo, useStore } from '../../state/store.ts'
+import { ArrowClockwise, ArrowCounterClockwise } from '../signs.tsx'
 
 /** Undo and Redo inside the window, which covers the ones in the top bar. */
 export function Again() {

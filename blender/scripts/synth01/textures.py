@@ -8,9 +8,12 @@ from .spec import *
 
 SW = dict(chip=(.055, .055, .06), tin=(.60, .60, .58), pot=(.16, .19, .21), jack=(.09, .10, .10), blue=(.14, .22, .28), film=(.62, .30, .12),
           ceramic=(.55, .47, .36), copper=(.40, .22, .13), connector=(.80, .77, .68), ribbon=(.50, .50, .48), carbon=(.08, .08, .085),
-          white=(.80, .78, .72), orange=(.78, .30, .08), black=(.03, .03, .03), gold=(.75, .58, .30), green=(.20, .30, .22))
-MASK = np.array((.265, .345, .290))        # sage solder mask, sRGB
-TRACE = np.array((.370, .455, .385))
+          white=(.80, .78, .72), orange=(.78, .30, .08), black=(.045, .047, .05), gold=(.75, .58, .30), green=(.20, .30, .22))
+_rgb = lambda h: tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+SW |= dict(audio=_rgb(F['Yellow']), cv=_rgb(F['BlueLight']), pitch=_rgb(F['GreenLight']), gate=_rgb(F['InkLight']))      # collars and the line of the sound
+SW |= {k + '-': tuple(.45 * a + .55 * b for a, b in zip(SW[k], _rgb(F['Graphite']))) for k in ('audio', 'cv', 'pitch', 'gate')}      # wires printed on the bay: there, but behind everything else
+MASK = np.array((.125, .190, .180))        # dark solder mask, sRGB
+TRACE = np.array((.215, .310, .290))
 PAD = np.array((.70, .60, .40))
 SILK = np.array((.78, .78, .72))
 
@@ -70,7 +73,7 @@ def draw_pcb():
     main = lambda x, y: ((3 + x) * s, (3 + y) * s)          # board mm -> px (rows run upward like UVs)
     deck = lambda x, y: ((3 + x) * s, (atlas.DECKB_V + y) * s)
     rng = np.random.default_rng(1)
-    B = lambda p: (p['x'] - 3, p['y'] - 3)                  # panel mm -> board mm
+    B = lambda p: (p['x'] - 3, p['y'] - BOARD_Y)                  # panel mm -> board mm
     # horizontal buses under each title band
     X, Y = atlas.MAIN
     for y0 in ROWS:
@@ -90,7 +93,7 @@ def draw_pcb():
                 c.dot(*main(x + k, y - 7.0), 1.3, MASK * .5)
         x0, y0 = m['x'] - 2.2, m['y'] - 2.2
         c.frame(*main(x0, y0), *main(x0 + m['w'] - 1.6, y0 + m['h'] - 1.6), 1.1, SILK * .62)
-    cx, cy = SCREEN_C[0] - 3, SCREEN_C[1] - 3
+    cx, cy = SCREEN_C[0] - 3, SCREEN_C[1] - BOARD_Y
     for i in range(26):                                     # memory bus fan-out
         o = (i - 12.5) * .9
         _route(c, (cx - 8, cy + 2 + o * .8), (cx + 2 + abs(o) * .4, cy + 2 + o * 1.4), 1.3, TRACE, main)

@@ -23,7 +23,7 @@ export function macrosFor(v: Params): Macro[] {
     { name: 'Harder', value: 0, to: [...(v['drive.on'] > 0.5 ? [up('drive.amount', 0.4)] : []), up('filter.drive', 0.6)] },
     { name: 'Longer', value: 0, to: [up('env2.decay', 0.2), up('env2.release', 0.3)] },
     // A reverb that was off is switched on by the first bit of travel.
-    { name: 'Further away', value: 0, to: [...(wet ? [] : [{ param: 'reverb.on', from: 0.49, to: 1 }]), { param: 'reverb.mix', from: wet ? n('reverb.mix') : 0, to: Math.min(1, (wet ? n('reverb.mix') : 0) + 0.45) }, up('reverb.size', 0.2)] },
+    { name: 'Farther', value: 0, to: [...(wet ? [] : [{ param: 'reverb.on', from: 0.49, to: 1 }]), { param: 'reverb.mix', from: wet ? n('reverb.mix') : 0, to: Math.min(1, (wet ? n('reverb.mix') : 0) + 0.45) }, up('reverb.size', 0.2)] },
   ]
 }
 /** Where a macro puts its controls. */

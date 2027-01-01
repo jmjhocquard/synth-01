@@ -1,0 +1,13 @@
+/* The drawing that stands in for the 3D view. Its print comes from the plan of the instrument; here is only how it lies on the page. */
+@layer surfaces {
+  .flat-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--s8); padding: var(--s12) var(--s16) var(--s8); overflow: auto; container-type: size; } .flat-scroll { flex: none; overflow-x: auto; }
+  .flat-note { padding: var(--s8) var(--s12); border: 1px solid var(--line); border-radius: var(--r); background: var(--plate); } .flat-note button { margin-left: var(--s8); }
+  .flat { position: relative; width: 100%; min-width: 760px; max-width: clamp(760px, (100cqh - 194px) * 2.35, 1700px); margin-inline: auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .flat svg { display: block; width: 100%; }
+  .fp-tip { position: absolute; z-index: 2; translate: -50% -100%; margin: 0; padding: var(--s4) var(--s8); border-radius: 4px; background: var(--glass); color: var(--on-glass); font-size: 14px; line-height: 1.2; white-space: nowrap; pointer-events: none; }
+  .fp-screen { position: absolute; border-radius: 2px; pointer-events: none; } .fp-screen canvas { display: block; width: 100%; height: 100%; }
+  .fp-ctl { cursor: pointer; touch-action: none; } .fp-t { text-anchor: middle; pointer-events: none; }
+  /* A low window shows the drawing whole above its keys, with one line for the note. */
+  @container (max-height: 490px) { .flat { min-width: 520px; max-width: clamp(520px, (100cqh - 158px) * 2.35, 1700px); } .flat-note { padding: var(--s2) var(--s8); font-size: 14px; } .flat-note button { min-height: 28px; font-size: 14px; } }
+  @media (min-width: 901px) and (min-height: 481px) { .flat-wrap:has(> .flat-note) .flat { min-width: 480px; max-width: clamp(480px, (100cqh - 192px) * 2.35, 1700px); } .flat-note { display: flex; align-items: center; justify-content: space-between; gap: var(--s12); padding-block: var(--s4); font-size: 14px; } }
+  @media (max-width: 900px), (max-height: 480px) { .flat-wrap { padding: var(--s12); } }
+}

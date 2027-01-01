@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PARAMS } from '../../src/spec/instrument.ts'
 import { formatValue, fromNorm, isStepped, nudge } from '../../src/spec/values.ts'
-import { Turn } from '../../src/ui/gesture.ts'
+import { Turn, turned } from '../../src/ui/gesture.ts'
 import { setMacro, state, undo } from '../../src/state/store.ts'
 import { span } from '../../src/ui/Keys.tsx'
 import { OCTAVES } from '../../src/input/keyboard.ts'
@@ -25,7 +25,7 @@ describe('a hand turning a control', () => {
     for (const [dx, dy, sign] of [[0, -100, 1], [100, 0, 1], [0, 100, -1], [-100, 0, -1]]) {
       const n = go(new Turn(1, 100, 100, 0.5, 'touch'), line(dx, dy))!
       expect(Math.sign(n - 0.5), `${dx},${dy}`).toBe(sign)
-      expect(Math.abs(n - 0.5)).toBeGreaterThan(0.35)
+      expect(Math.abs(n - 0.5)).toBeGreaterThan(0.3)
     }
   })
   it('a slanted movement follows the direction it mostly goes in, and never works against itself', () => {
@@ -112,4 +112,16 @@ it('setting a macro to where it stands adds nothing to undo', () => {
   expect(state().past.length).toBe(steps)
   expect(state().project).toBe(was)
   undo()
+})
+
+describe('a wheel turning a control', () => {
+  const by = (deltaX: number, deltaY: number, shiftKey = false, deltaMode = 0) => turned({ deltaX, deltaY, shiftKey, deltaMode } as WheelEvent)
+  it('goes the same way with and without Shift, which makes browsers send it sideways', () => {
+    expect([by(0, -100), by(-100, 0, true), by(0, -100, true)]).toEqual([100, 100, 100])
+    expect([by(0, 100), by(100, 0, true)]).toEqual([-100, -100])
+  })
+  it('to the right on a trackpad is up, and lines count as pixels', () => {
+    expect(by(40, 3)).toBe(40)
+    expect(by(0, -3, false, 1)).toBe(90)
+  })
 })

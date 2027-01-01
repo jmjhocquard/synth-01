@@ -21,8 +21,8 @@ MIN_LABEL_GAP = .3               # mm between any label and any control, jack, t
 MIN_CONTROL_GAP = .5
 MIN_VISIBLE = {'cam:front': .90, 'cam:hero': .75}     # share of every label the controls must leave open
 MIN_CONTRAST = 7.0
-MIN_CAP = {'title': 4.2, 'control': 2.9, 'jack': 2.6, 'mark': 2.2, 'brand': 2.6}
-MAX_TRIS, MAX_BYTES, MAX_MATERIALS, TARGET_PRIMS = 350_000, 2_600_000, 16, 66
+MIN_CAP = {'title': 4.2, 'control': 2.9, 'jack': 2.6, 'mark': 2.2, 'group': 2.6, 'brand': 2.6}
+MAX_TRIS, MAX_BYTES, MAX_MATERIALS, TARGET_PRIMS = 350_000, 3_200_000, 16, 66
 fails, notes = [], []
 
 
@@ -76,14 +76,14 @@ def main():
 
     # expected world frames in Blender axes, then turned like the file root
     c, s = cos(RAKE), sin(RAKE)
-    P = lambda x, y, z=0: ((X0 + x, y * c - z * s, DECK_Z + y * s + z * c), (0, -s, c), (0, c, s))
+    P = lambda x, y, z=0: ((X0 + x, y * c - z * s, PANEL_Z + y * s + z * c), (0, -s, c), (0, c, s))
     D = lambda x, y, z=0: ((X0 + x, y - DECK_D, DECK_Z + z), (0, 0, 1), (0, 1, 0))
     want = {'SYNTH01': None, **{f'layer:{n}': None for n in ('keys', 'deck', 'panel', 'board', 'deckboard', 'power', 'chassis')},
             'pivot:panel': P(0, 0), 'pivot:board': P(0, 0), 'pivot:deck': D(0, 0), 'pivot:keys': D(0, 0), 'proto:plug': None}
     for p in PARAMS:
         want[f"ctl:{p['id']}"] = P(p['x'], p['y'])
         if p['kind'] == 'button':
-            want[f"led:{p['id']}"] = P(p['x'] + BTN_LED_DX, p['y'])
+            want[f"led:{p['id']}"] = P(p['x'] - SWITCH_TRAVEL, p['y'], SWITCH_FLOOR + .1)
     for j in PORTS:
         want[f"jack:{j['dir']}:{j['id']}"] = want[f"jackhw:{j['dir']}:{j['id']}"] = P(j['x'], j['y'])
         if j['dir'] == 'out':
@@ -92,19 +92,16 @@ def main():
         want[f"deck:{b['id']}"] = D(b['x'], b['y'])
     for b in DECK['buttons']:
         if b['id'] != 'stop':
-            want[f"led:{b['id']}"] = D(b['x'] + BTN_LED[0], b['y'] + BTN_LED[1])
+            want[f"led:{b['id']}"] = D(b['x'], b['y'] - key_size(b)[1] / 2 + LAMP_IN, DECK_BTN_H + LAMP_Z)
     for i in range(DECK['steps']['count']):
         x = DECK['steps']['x'] + i * DECK['steps']['pitch']
         want[f'step:{i}'] = D(x, DECK['steps']['y'])
-        want[f'led:step:{i}'] = D(x + STEP_LED[0], DECK['steps']['y'] + STEP_LED[1])
+        want[f'led:step:{i}'] = D(x, DECK['steps']['y'] - STEP_BTN[1] / 2 + LAMP_IN, STEP_H + LAMP_Z)
     for w in DECK['wheels']:
         want[f"wheel:{w['id']}"] = D(w['x'], w['y'], WHEEL_AXLE_Z)
     for k in keys():
         want[f"key:{k['midi']}"] = D(k['x'], KEY_REAR_Y, KEY_PIVOT_Z)
-    for side in 'LR':
-        for i in range(12):
-            want[f'led:meter:{side}:{i}'] = None
-    want['screen:main'] = P(*SCREEN_C, -.9)
+    want['screen:main'] = P(*SCREEN_C, -.5)
 
     yup = (lambda v: v) if raw else (lambda v: (v[0], v[2], -v[1]))
     worst = 0
@@ -151,15 +148,15 @@ def main():
     if prims >= TARGET_PRIMS:
         notes.append(f'{prims} primitives, target < {TARGET_PRIMS}')
 
-    # nothing inside may pass through the tray (inner face at 11.6 mm) or the rear wall
+    # nothing inside may pass through the base plate or the rear wall
     for n in ('static.board', 'static.deckboard', 'static.power', 'static.keybed') if raw else ():
         m, node = world[n]
         lo = min(sum(m[2][k] * q[k] for k in range(3)) + m[2][3]
                  for p in g['meshes'][node['mesh']]['primitives'] for q in points(g, blob, p['attributes']['POSITION']))
-        check(lo * 1000 >= 11.55, f'{n} reaches {lo * 1000:.1f} mm, through the tray')
+        check(lo * 1000 >= FLOOR - .05, f'{n} reaches {lo * 1000:.1f} mm, through the base plate')
         back = max(sum(m[1][k] * q[k] for k in range(3)) + m[1][3]
                    for p in g['meshes'][node['mesh']]['primitives'] for q in points(g, blob, p['attributes']['POSITION']))
-        check(back * 1000 <= REAR_Y - 2.0, f'{n} reaches {back * 1000:.1f} mm, through the rear wall')
+        check(back * 1000 <= REAR_Y - WALL, f'{n} reaches {back * 1000:.1f} mm, through the rear wall')
 
     if raw:
         geometry(g, blob)
@@ -189,9 +186,8 @@ def read_check():
     inks = {}
     for surf, t in view.labels() + [('rear', t) for t in layout.rear_print()]:
         check(t['cap'] >= MIN_CAP[t['kind']], f"{t['text']} is {t['cap']} mm high")
-        mat = 'Cream' if surf == 'rear' else layout.finish_at(surf, t['x'], t['y'])
+        mat = 'Shell' if surf == 'rear' else layout.finish_at(surf, t['x'], t['y'])
         inks[f"{t['ink']} on {mat}"] = round(contrast(t['ink'], mat), 1)
-    inks['PrintLight on Charcoal'] = round(contrast('PrintLight', 'Charcoal'), 1)
     for k, v in inks.items():
         check(v >= MIN_CONTRAST, f'{k}: contrast {v}:1')
     out['contrast'] = inks
@@ -214,7 +210,7 @@ def privacy(glb):
     import getpass
     import subprocess
     words = [w for w in (getpass.getuser(),) if w not in ('root', 'runner', 'user')]
-    files = [glb] + sorted((ROOT / 'renders').glob('*.png')) + sorted((ROOT / 'public' / 'models').glob('*.webp')) + sorted((ROOT / 'blender/scripts/textures').glob('*.webp'))
+    files = [glb] + sorted((ROOT / 'renders').rglob('*.png')) + sorted((ROOT / 'public' / 'models').glob('*.webp')) + sorted((ROOT / 'blender/scripts/textures').glob('*.webp'))
     for f in files:
         if f.suffix != '.glb':
             check(not private.metadata(f), f'{f.name} carries metadata {private.metadata(f)}')

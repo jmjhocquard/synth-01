@@ -1,15 +1,22 @@
+import { SIGNAL_COLORS } from '../patch/colors.ts'
+import { type Finish, FINISHES, SIGNALS } from '../spec/finish.ts'
+import type { PortDef } from '../spec/types.ts'
 import type { Skin } from '../ui/ui.ts'
 
 /**
- * What the instrument is finished in, for each skin. Names are materials of the model; what is not listed stays as it was modelled.
- * `Case` and `CaseInk` are the body and what is printed on it, `Ink` the lettering of the two light plates, `Cream` and `CreamDark`
- * those plates, `Graphite` the plate of the effects, whose lettering is always light, `Orange` the coloured caps and `Charcoal` the dark ones.
+ * What the instrument is made of in each finish, by material of the model. Every value comes from `src/spec/finish.ts`, so the page
+ * and the instrument change together. What is not listed stays as it was modelled: metal, holes, glass, boards, the wires of the bay.
+ *
+ * `Shell` is the case, `Plate` the light tiles, `Graphite` the dark ones and the patch bay, `Raised` what stands proud of them (caps of
+ * the plain knobs, steps, keys of the effects), `Dark` the barrels, the dark keys and the sharps. `Ink` is the print on the light
+ * tiles, `InkShell` the print on the case, `InkLight` the print on dark tiles. The coloured ones mean something and are the same in every finish.
  */
-export const FINISH: Record<Skin, Readonly<Record<string, string>>> = {
-  signal: { Case: '#e9571a', CaseInk: '#120a05', Cream: '#d3d7d4', CreamDark: '#b3b9b6', Graphite: '#262928' },
-  ivory: {},
-  // Its plates stay light enough for dark lettering: the surround of the display and the meter are printed in the same ink.
-  graphite: { Case: '#1b1e20', CaseInk: '#e8ecea', Cream: '#8f979a', CreamDark: '#7b8386', Graphite: '#1c2022', Orange: '#ff7a3d', KeyWhite: '#d5dad9' },
-  olive: { Case: '#4f5a34', CaseInk: '#f3f1dc', Cream: '#d6d7c4', CreamDark: '#b2b698', Graphite: '#2b3021', Orange: '#dfa21c' },
-  cobalt: { Case: '#1c3f9c', CaseInk: '#ffffff', Cream: '#dde1e6', CreamDark: '#b0bccf', Graphite: '#17213f', Orange: '#f4bd1e' },
-}
+const make = (f: Finish) => ({
+  Shell: f.shell, Plate: f.plate, Raised: f.raised, Graphite: f.graphite, Dark: f.graphite, Ink: f.ink, InkShell: f.onShell, InkLight: f.onDark,
+  // The keyboard stays light: in the dark finish black and white keys could not be told apart.
+  KeyWhite: f.dark ? '#d9dbd7' : f.raised,
+  Yellow: SIGNALS.yellow, Red: SIGNALS.red, Blue: SIGNALS.blue, BlueLight: SIGNALS.onDark.blue, GreenLight: SIGNALS.onDark.green,
+})
+export const FINISH = Object.fromEntries(Object.entries(FINISHES).map(([id, f]) => [id, make(f)])) as Record<Skin, ReturnType<typeof make>>
+/** A lamp and a printed wire and a lead without a colour of its own say by their colour what runs through them. */
+export const SIGNAL: Readonly<Record<PortDef['type'], string>> = SIGNAL_COLORS

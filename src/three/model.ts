@@ -2,24 +2,26 @@ import {
   Box3, type BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, type Group, InstancedMesh, LinearMipmapLinearFilter, type Material, Matrix4, Mesh,
   MeshBasicMaterial, type MeshStandardMaterial, type Object3D, Quaternion, SRGBColorSpace, type Texture, Vector3,
 } from 'three'
-import { MODULES, PARAMS, mustParam } from '../spec/instrument.ts'
+import { PARAMS, mustParam } from '../spec/instrument.ts'
 import { toNorm } from '../spec/values.ts'
-import { DISPLAY_H, DISPLAY_W } from '../ui/display.ts'
+import { DISPLAY_H, DISPLAY_W } from '../spec/plan.ts'
 import { MAKES, wearSurface } from './surface.ts'
 
 /** Half the travel of a knob, radians. */
 export const SWEEP = (135 * Math.PI) / 180
 const PRESS = 0.0012
-const FADER = 0.017
+/** Half the way of a fader and of a slide switch, metres. */
+const FADER = 0.012, SLIDE = 0.00305
 const LAYERS = ['keys', 'deck', 'panel', 'board', 'deckboard', 'power', 'chassis'] as const
 export type LayerId = (typeof LAYERS)[number]
+
+/** Nothing of these can be seen from outside while the case is closed. */
+const INNER: ReadonlySet<LayerId> = new Set(['board', 'deckboard', 'power'])
 
 /** How far each layer goes when the instrument is taken apart, metres: x, back, up. */
 const LIFT: Record<LayerId, readonly [number, number, number]> = {
   keys: [0, -0.03, 0.18], deck: [0, -0.03, 0.26], panel: [0, 0.03, 0.33], board: [0, 0.01, 0.19], deckboard: [0, -0.02, 0.105], power: [0, 0, 0.09], chassis: [0, 0, 0],
 }
-/** Where each lamp of the output meter lights, as printed beside it: 0 at the top lamp, then -6, -18 and -36 dB. */
-export const METER_DB = [-48, -42, -36, -30, -24, -18, -14, -10, -6, -4, -2, 0]
 /** Where a layer is at `f`, 0 closed to 1 open. It rises first and moves aside later, so that nothing goes through the walls of the case. */
 export const lifted = (id: LayerId, f: number) => [LIFT[id][0] * f * f, LIFT[id][1] * f * f, LIFT[id][2] * f] as const
 
@@ -31,10 +33,15 @@ interface Item {
   rest: Matrix4
   value: number
   shown: number
-  kind: 'turn' | 'fader' | 'tilt' | 'press' | 'key' | 'wheel' | 'none'
+  kind: 'turn' | 'fader' | 'slide' | 'press' | 'key' | 'wheel' | 'none'
+  /** The lamp set into a key, which goes down with it. */
+  lamp?: Item
 }
 const nameOf = (o: Object3D): string => (o.userData.name as string | undefined) ?? o.name
+const within = (o: Object3D, name: RegExp): boolean => name.test(nameOf(o)) || (!!o.parent && within(o.parent, name))
 
+/** An unlit lamp, linear. */
+const DARK = 0.02
 const Z = new Vector3(0, 0, 1), X = new Vector3(1, 0, 0)
 const q = new Quaternion(), t = new Vector3(), one = new Vector3(1, 1, 1), pose = new Matrix4(), full = new Matrix4()
 
@@ -85,6 +92,10 @@ export class InstrumentModel {
     this.screen.generateMipmaps = true
     this.screen.minFilter = LinearMipmapLinearFilter
     this.instance(scene)
+    for (const it of this.items.values()) if (it.kind === 'press') {
+      const lamp = this.items.get(`led:${it.id.replace(/^(ctl|deck):/, '')}`)
+      if (lamp) { lamp.kind = 'press'; it.lamp = lamp }
+    }
     for (const [n, o] of named) if (n.startsWith('jack:')) this.jacks.set(n, o)
     scene.traverse((o) => {
       if (!(o instanceof Mesh)) return
@@ -94,30 +105,26 @@ export class InstrumentModel {
         this.owned.push(o.material as Material)
       } else if (m.name === 'Glass') {
         m.transparent = true
-        m.opacity = 0.08
-        m.roughness = 0.08
+        m.opacity = 0.1
+        m.roughness = 0.06
         m.depthWrite = false
       }
-      const print = m.name.startsWith('Print')
+      const print = m.name.startsWith('Ink')
       o.castShadow = !print && m.name !== 'Glass' && m.name !== 'Led' && m.name !== 'Screen'
       o.receiveShadow = m.name !== 'Glass'
     })
-    // The body and the plates share materials in the file, and so do their lettering and the bores of the jacks. A skin tells them apart.
-    const own = new Map<string, MeshStandardMaterial>()
+    // The print on the case and the print on the light plates are one material in the file. A finish tells them apart.
+    let shell: MeshStandardMaterial | null = null
     scene.traverse((o) => {
       if (!(o instanceof Mesh)) return
-      const m = o.material as MeshStandardMaterial, body = (() => { for (let p: Object3D | null = o; p; p = p.parent) if (nameOf(p) === 'static.chassis') return true; return false })()
-      const name = o instanceof InstancedMesh ? '' : m.name === 'PrintDark' ? (body ? 'CaseInk' : 'Ink') : m.name === 'Cream' && body ? 'Case' : ''
-      if (name) {
-        const c = own.get(name) ?? m.clone()
-        c.name = name
-        own.set(name, c)
-        o.material = c
+      const m = o.material as MeshStandardMaterial
+      if (m.name === 'Ink' && within(o, /^static\.(chassis|deck)$/)) {
+        if (!shell) { shell = m.clone(); shell.name = 'InkShell'; this.owned.push(shell) }
+        o.material = shell
       }
       const x = o.material as MeshStandardMaterial
       if (x.color && !this.finish.has(x.name)) this.finish.set(x.name, { material: x, modelled: x.color.clone() })
     })
-    this.owned.push(...own.values())
     this.bounds.setFromObject(scene)
     this.explode(1)
     scene.updateMatrixWorld(true)
@@ -171,7 +178,7 @@ export class InstrumentModel {
         }
         it.slots.push({ mesh: im, index: i })
         im.setMatrixAt(i, it.rest)
-        if (led) im.setColorAt(i, new Color(0x2a2b28))
+        if (led) im.setColorAt(i, new Color(DARK, DARK, DARK))
         mesh.removeFromParent()
       })
       u.layer.add(im)
@@ -182,7 +189,9 @@ export class InstrumentModel {
   /** Queues a control pose. Values are travel 0..1; wheels take -1..1, keys and buttons 0 or 1. */
   set(id: string, value: number) {
     const it = this.items.get(id)
-    if (it) it.value = value
+    if (!it) return
+    it.value = value
+    if (it.lamp) it.lamp.value = value
   }
   /** Moves parts toward their targets. Returns true while something is still travelling. */
   step(dt: number, instant: boolean): boolean {
@@ -211,9 +220,9 @@ export class InstrumentModel {
     const it = this.items.get(id)
     if (!it) return false
     const c = this.ledColor.get(id) ?? new Color(-1, 0, 0)
-    // Unlit lamps still read as small dark lenses.
+    // An unlit lamp is a dark slit: it shows that the key can light.
     const l = Math.round(level * 32) / 32
-    const r = 0.035 + color.r * l * 1.5, g = 0.036 + color.g * l * 1.5, b = 0.032 + color.b * l * 1.5
+    const r = DARK + (color.r - DARK) * l, g = DARK + (color.g - DARK) * l, b = DARK + (color.b - DARK) * l
     if (c.r === r && c.g === g && c.b === b) return false
     c.setRGB(r, g, b)
     this.ledColor.set(id, c)
@@ -221,11 +230,20 @@ export class InstrumentModel {
     return true
   }
   /** Separates the layers, 0 closed to 1 open. */
+  /** Shows one layer alone, or all of them. The closed case hides what is inside it, so that is not drawn either. */
+  show(alone = this.alone) {
+    this.alone = alone
+    for (const [id, o] of this.layers) o.visible = alone ? id === alone : this.apart > 0 || !INNER.has(id)
+  }
+  private alone: LayerId | null = null
+  private apart = 0
   explode(f: number) {
     for (const [id, o] of this.layers) {
       const h = this.home.get(id)!, d = lifted(id, f)
       o.position.set(h.x + d[0], h.y + d[1], h.z + d[2])
     }
+    this.apart = f
+    this.show()
     this.moved = true
   }
   dispose() {
@@ -241,7 +259,7 @@ export function posed(kind: Item['kind'], v: number): Matrix4 {
   switch (kind) {
     case 'turn': q.setFromAxisAngle(Z, SWEEP - v * 2 * SWEEP); break
     case 'fader': t.y = (v - 0.5) * 2 * FADER; break
-    case 'tilt': q.setFromAxisAngle(X, (0.5 - v) * 2 * ((14 * Math.PI) / 180)); break
+    case 'slide': t.x = (v - 0.5) * 2 * SLIDE; break
     case 'press': t.z = -PRESS * v; break
     case 'key': q.setFromAxisAngle(X, (3 * Math.PI * v) / 180); break
     case 'wheel': q.setFromAxisAngle(X, -v * 0.5); break
@@ -259,8 +277,8 @@ export function kindOf(id: string): Item['kind'] {
   switch (KIND.get(id)) {
     case 'knob': case 'knobL': case 'selector': return 'turn'
     case 'fader': return 'fader'
-    case 'switch': return 'tilt'
-    case 'button': return 'press'
+    // What the page switches on with a key is a slide here as well: one function, one form.
+    case 'switch': case 'button': return 'slide'
     default: return 'none'
   }
 }
@@ -268,4 +286,3 @@ export function kindOf(id: string): Item['kind'] {
 export function poseOf(id: string, value: number): number {
   return toNorm(mustParam(id), value)
 }
-export const MODULE_IDS = MODULES.map((m) => m.id)

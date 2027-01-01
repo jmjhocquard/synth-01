@@ -16,18 +16,17 @@ interface Make {
   /** Rings left by a lathe around the middle of the piece: how steep their sides are. */
   turned?: number
 }
-/** By material of the model. Paint has its relief in the model already. */
+/** By material of the model. Case and plates have the relief of their blasting in the model already. */
 export const MAKES: Readonly<Record<string, Make>> = {
-  Case: { tile: 0.03, fine: 0.1, deep: 0, broad: 0.16 },
-  Cream: { tile: 0.03, fine: 0.1, deep: 0, broad: 0.14 },
-  CreamDark: { tile: 0.03, fine: 0.1, deep: 0, broad: 0.14 },
-  Graphite: { tile: 0.03, fine: 0.12, deep: 0, broad: 0.18 },
-  Charcoal: { tile: 0.014, fine: 0.2, deep: 0.000022, broad: 0.14 },
-  Orange: { tile: 0.014, fine: 0.14, deep: 0.000014, broad: 0.12 },
-  Sage: { tile: 0.014, fine: 0.14, deep: 0.000014, broad: 0.12 },
-  KeyWhite: { tile: 0.05, fine: 0.05, deep: 0.000012, broad: 0.2 },
-  KeyBlack: { tile: 0.02, fine: 0.09, deep: 0.000008, broad: 0.16 },
-  Laminate: { tile: 0.02, fine: 0.2, deep: 0.00002, broad: 0.16 },
+  Shell: { tile: 0.03, fine: 0.1, deep: 0, broad: 0.14 },
+  Plate: { tile: 0.03, fine: 0.1, deep: 0, broad: 0.14 },
+  Graphite: { tile: 0.03, fine: 0.12, deep: 0, broad: 0.16 },
+  Dark: { tile: 0.014, fine: 0.16, deep: 0.000014, broad: 0.14 },
+  Raised: { tile: 0.014, fine: 0.12, deep: 0.00001, broad: 0.12 },
+  Yellow: { tile: 0.014, fine: 0.12, deep: 0.00001, broad: 0.12 },
+  Blue: { tile: 0.014, fine: 0.12, deep: 0.00001, broad: 0.12 },
+  Red: { tile: 0.014, fine: 0.12, deep: 0.00001, broad: 0.12 },
+  KeyWhite: { tile: 0.05, fine: 0.05, deep: 0.000012, broad: 0.18 },
   Steel: { tile: 0.02, fine: 0.06, deep: 0, broad: 0.12, turned: 0.3 },
 }
 const N = 256

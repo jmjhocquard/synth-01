@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { MeshStandardMaterial, ShaderLib, ShadowMaterial, Texture } from 'three'
 import { expect, it } from 'vitest'
-import { FINISH } from '../../src/three/skins.ts'
 import { MAKES, softGround, tile, wearSurface } from '../../src/three/surface.ts'
 
 const N = 256
@@ -22,7 +21,7 @@ it('the tile of the surfaces meets itself at its edges, leaves the average as mo
 })
 it('every surface named is a material of the model or of a skin', () => {
   const file = readFileSync('public/models/synth01.glb'), names = (JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString()).materials as { name: string }[]).map((m) => m.name)
-  for (const name of Object.keys(MAKES)) expect([...names, ...Object.keys(FINISH.signal)], name).toContain(name)
+  for (const name of Object.keys(MAKES)) expect(names, name).toContain(name)
 })
 it('finds every place of the shader it writes into', () => {
   const m = new MeshStandardMaterial(), s = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader }

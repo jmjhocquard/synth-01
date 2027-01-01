@@ -44,7 +44,7 @@ function gap(a: P[], b: P[]): number {
   return best
 }
 describe('moving parts of the 3D instrument', () => {
-  it('never touch a neighbour, wherever both are turned, pushed or tilted', () => {
+  it('never touch a neighbour, wherever both are turned, pushed or slid', () => {
     const own = parts.filter((p) => !p.id.startsWith('key:'))
     expect(own.length).toBeGreaterThan(120)
     const all = own.map((m) => ({ m, poses: (kindOf(m.id) === 'wheel' ? [-1, 0, 1] : kindOf(m.id) === 'turn' ? Array.from({ length: 9 }, (_, i) => i / 8) : [0, 0.5, 1]).map((v) => outline(m, v)) }))

@@ -94,6 +94,11 @@ export const scrolled = (page: Page) => page.evaluate(() => Math.max(document.qu
 export const level = (page: Page) => page.evaluate(() => Number(document.querySelector<HTMLCanvasElement>('.meter canvas')!.dataset.level ?? 0))
 export const heard = (page: Page) => expect.poll(() => level(page), { intervals: [50] }).toBeGreaterThan(0.004)
 export const silent = (page: Page) => expect.poll(() => level(page), { intervals: [100] }).toBeLessThan(0.002)
+/** Waits until what moves or changes its colour has arrived: before that, a contrast is not the real one. */
+export async function settled(page: Page) {
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))))
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).map((a) => a.finished.catch(() => {}))))
+}
 export const view = (page: Page, name: string) => page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name, exact: true }).click()
 /** Turns the sound on and waits for it: what is pressed earlier may be dropped when a machine is slow to start. */
 export async function turnOn(page: Page) {

@@ -1,0 +1,57 @@
+/* Samples: the recordings on this device, files on their way in, and the stretch of a long one. */
+@layer surfaces {
+  /* What comes from outside is dropped anywhere: the whole page turns to glass and says so. */
+  .drop-sign { position: fixed; inset: 0; width: auto; height: auto; margin: 0; padding: var(--s16); border: 0; background: color-mix(in srgb, var(--glass) 50%, transparent); pointer-events: none; } .drop-sign:popover-open { display: grid; }
+  .drop-sign > div { display: grid; place-content: center; justify-items: center; gap: var(--s12); padding: var(--s20); border: 2px solid var(--yellow-0); border-radius: 8px; background: color-mix(in srgb, var(--glass) 93%, transparent); text-align: center; } .drop-sign svg { color: var(--yellow-0); } .drop-sign b { font: 26px/1.2 var(--print); } .drop-sign span { max-width: 44ch; color: var(--ink-2); }
+
+  /* ---- what the machine says about files stands behind glass */
+  .said { position: relative; padding: var(--s12) var(--s16); border: 0; border-radius: 4px; background: var(--glass); font-size: 14px; line-height: 1.4; } .lib-page > .said { margin: 0; } .said p + :is(p, ul, button) { margin-top: var(--s8); } .said :is(ul, li) { margin: 0; padding: 0; list-style: none; } .said ul { display: grid; gap: var(--s6); } .said ul + ul { margin-top: var(--s8); } .said li { overflow-wrap: anywhere; color: var(--ink-2); } .said li b { color: var(--ink); } .warning.said { display: block; padding-left: var(--s20); } .warning.said > ul { padding: 0; list-style: none; } .warning.said > p > b { color: var(--red); }
+  .said button:not(.icon) { border-color: #ffffff55; } .said > .icon { float: right; margin: calc(var(--s8) * -1) calc(var(--s8) * -1) var(--s2) var(--s8); } .said .gone li { display: flex; align-items: center; gap: var(--s12); } .said .gone span { flex: 1; min-width: 0; color: var(--ink); }
+
+  /* ---- the head of the list: search, ways in, what is shown */
+  .rec-top, .rec-shelves { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); } .rec-top > .find { flex: 1 1 260px; } .rec-shelves .seg button { padding-inline: var(--s12); } .rec-shelves .seg button::after { content: none; } .rec-shelves select { width: auto; min-width: 136px; }
+  .no-recs { display: grid; justify-items: start; gap: var(--s12); } .no-recs > p { max-width: 68ch; line-height: 1.45; } .no-recs h3 { margin: var(--s6) 0 calc(var(--s6) * -1); font: 500 18px/1.2 var(--text); }
+  /* An empty tape: glass with a line that is at rest. */
+  .drop-here { position: relative; display: grid; place-items: center; width: 100%; height: clamp(120px, 26dvh, 230px); border-radius: 4px; background: linear-gradient(var(--yellow-0), var(--yellow-0)) 50% 50% / 100% 2px no-repeat, repeating-linear-gradient(90deg, #0000 0 calc(12.5% - 1px), #ffffff14 calc(12.5% - 1px) 12.5%), var(--glass); } .drop-here b { padding: var(--s6) var(--s16); background: var(--glass); font: 19px/1.2 var(--print); }
+  .then { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s12) var(--s24); width: 100%; margin-top: var(--s12); padding-top: var(--s16); border-top: 1px solid var(--line); line-height: 1.4; color: var(--ink-2); } .then b { display: block; color: var(--ink); }
+
+  /* ---- the recordings. Sound is yellow. Of several chosen ones the picture has the number in which they lie on the keys. */
+  .recs { border-top: 1px solid var(--line); outline-offset: 2px; } .recs > li { content-visibility: auto; contain-intrinsic-size: auto 64px; } .recs > li, .recs :is(button, input, .rec-more) { scroll-margin-block: 80px 130px; }
+  .recs .line { min-height: 62px; gap: var(--s16); } .recs .rec > * { color: var(--ink); } .rec-pic { position: relative; flex: none; } .rec-pic i { position: absolute; left: 0; top: 0; min-width: 20px; height: 20px; padding: 0 var(--s6); border-radius: 3px 0 3px 0; background: var(--yellow-0); color: var(--on-yellow); font: 600 13px/20px var(--text); text-align: center; }
+  .wave-pic { display: block; width: 132px; height: 46px; border-radius: 3px; background: var(--glass); } .wave-pic path { fill: var(--yellow-0); }
+  .rec-text { flex: 1; display: grid; min-width: 0; line-height: 1.3; } .rec-text b { font-size: 15px; } .rec-text .there { margin-right: var(--s12); color: var(--ink); }
+  .rec-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s12) var(--s16); padding: var(--s6) var(--s12) var(--s16) var(--s48); } .rec-more > :is(p, .row) { grid-column: 1 / -1; font-size: 14px; } .rec-more > p { color: var(--ink-2); } .rec-more .field { display: grid; gap: var(--s4); margin: 0; }
+  .rec-foot { font-size: 14px; } .rec-foot summary { display: inline-flex; align-items: center; min-height: 36px; } .rec-foot p { max-width: 70ch; margin-bottom: var(--s12); color: var(--ink-2); } .rec-foot .ctl { max-width: 340px; }
+
+  /* ---- what can be done with the chosen ones. It stays at the lower edge, however long the list is. */
+  .picked { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s12) var(--s20); padding: var(--s12) var(--s16); background: var(--on); box-shadow: 0 3px 0 var(--on); animation: arrive var(--open) var(--ease); } .picked p { flex: 1 1 260px; min-width: 0; font-size: 14px; line-height: 1.4; } .picked .full { color: var(--ink-2); } .picked p b { display: block; font-size: 15px; overflow-wrap: anywhere; } .picked .brief { display: none; }
+  .picked .primary { background: var(--on-dark); border-color: var(--on-dark); color: var(--on-yellow); } @media (hover: hover) { .picked .primary:hover:not(:disabled) { background: #fff; } }
+  /* The open row of the one that is chosen has its own Delete. */
+  :has(> .recs .chosen .rec-more) > .picked.one .bin { display: none; } .tag-all { flex: 1 0 100%; display: flex; align-items: end; gap: var(--s8); } .tag-all .field { flex: 1; display: grid; gap: var(--s4); min-width: 0; margin: 0; }
+
+  /* ---- a file may have a name of any length */
+  .sheet .dialog-top h2 { min-width: 0; overflow-wrap: anywhere; } .way-in { flex-wrap: nowrap; gap: var(--s12); } .way-in progress { flex: 1; min-width: 0; height: 14px; appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: var(--glass); } .way-in progress::-webkit-progress-bar { background: var(--glass); } .way-in progress::-webkit-progress-value { background: var(--yellow-0); } .way-in progress::-moz-progress-bar { background: var(--yellow-0); } .long-share { min-width: 42px; text-align: right; }
+  /* ---- a long file on black glass. What is left out lies in the dark; white handles stand outside both ends, so that they never lie on each other. */
+  .long-wave { padding: 0 var(--s24); border-radius: 4px; background: var(--glass); overflow: hidden; } .long-in { position: relative; height: 190px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .long-in:active { cursor: grabbing; } .long-in canvas { display: block; width: 100%; height: 100%; color: var(--yellow-0); }
+  .long-cut { position: absolute; inset: 0 auto; min-width: 2px; box-shadow: 0 0 0 4000px color-mix(in srgb, var(--glass) 72%, transparent); } .cut-grip { position: absolute; z-index: 1; top: 0; bottom: 0; width: 20px; background: var(--on-glass); cursor: ew-resize; touch-action: none; } .cut-grip.from { translate: -100%; border-radius: 4px 0 0 4px; } .cut-grip.to { border-radius: 0 4px 4px 0; }
+  .cut-grip::after { content: ''; position: absolute; inset: 40% 8px; border-inline: 1.5px solid var(--on-yellow); } .cut-grip::before { content: ''; position: absolute; inset: 0 -12px; } .cut-grip.from::before { right: 0; } .cut-grip.to::before { left: 0; } .cut-grip:focus-visible { outline: 3px solid var(--yellow-0); outline-offset: -3px; }
+  .long-foot { display: flex; justify-content: space-between; gap: var(--s12); min-height: 22px; font-size: 14px; color: var(--ink-2); } .dialog-in > .long-foot { margin-top: var(--s6); } .long-times { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 0 var(--s16); max-width: 460px; } .long-times .field { display: grid; gap: var(--s4); margin: 0; } .long-times p { min-width: 96px; line-height: 36px; }
+
+  @media (hover: none), (max-width: 900px), (max-height: 480px) { .drop-here { display: none; } }
+  @media (max-width: 900px), (max-height: 480px) { .rec-more { grid-template-columns: minmax(0, 1fr); padding-left: var(--s12); } .long-in { height: 140px; } .long-times p { line-height: 44px; } .rec-foot summary { min-height: 44px; } }
+  @media (max-width: 559px) {
+    .rec-top > .find { flex-basis: 100%; } .rec-top > button { flex: 1 1 auto; padding-inline: var(--s8); } .rec-shelves .seg { flex: 1 1 auto; } .rec-shelves .seg button { padding-inline: var(--s6); } .rec-shelves select { flex: 1 1 116px; min-width: 0; }
+    .wave-pic { width: 84px; } .recs .line { gap: var(--s12); padding-inline: var(--s2); } .picked p { flex-basis: 100%; }
+  }
+  /* On a phone the smaller buttons are their signs alone, and one line says the rest, so that the list keeps the screen. */
+  @media (max-width: 559px), (max-height: 480px) {
+    .picked { gap: var(--s8) var(--s16); padding: var(--s8) var(--s12) calc(var(--s8) + env(safe-area-inset-bottom)); } .picked .row { flex: 1 1 auto; flex-wrap: nowrap; gap: var(--s6); } .picked .row button:not(.primary) { flex: none; width: 44px; padding: 0; } .picked .row .primary { flex: 1 1 0; min-width: 0; padding-inline: var(--s8); white-space: normal; font-size: 14px; } .picked .row button:not(.primary) span, .picked .full { display: none; }
+    .picked p { display: flex; align-items: baseline; gap: 0 var(--s8); } .picked .brief { display: block; min-width: 0; overflow-wrap: anywhere; color: var(--ink-2); }
+    /* Only the name gives way: what would be lost, and how many find a key, is always said in full. */
+    .picked p b { flex: 1 1 0; min-width: 64px; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+  /* The smallest phones: the picture lies over the name, and the main button has a line to itself. */
+  @media (max-width: 379px) { .recs .rec { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--s6); padding-block: var(--s8); } .rec-pic, .rec-pic .wave-pic { width: 100%; } .rec-pic .wave-pic { height: 32px; } .rec-text { flex: none; } .picked .row { flex-wrap: wrap; } .picked .row .primary { flex: 1 0 100%; } .picked .row button:not(.primary) { flex: 1; } }
+  @media (max-height: 480px) and (min-width: 560px) { .long-in { height: 84px; } .picked p { flex-basis: 180px; } .picked .row { flex: 1 1 320px; } }
+  @media (pointer: coarse) { .rec-foot summary { min-height: 44px; } }
+}

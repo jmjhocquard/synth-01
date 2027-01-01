@@ -1,0 +1,2438 @@
+{
+ "modules": [
+  {
+   "id": "oscA",
+   "name": "Oscillator A",
+   "domain": "voice",
+   "params": [
+    "oscA.wave",
+    "oscA.octave",
+    "oscA.tune",
+    "oscA.fine",
+    "oscA.width",
+    "oscA.pwm",
+    "oscA.fm",
+    "oscA.sub"
+   ],
+   "inputs": [
+    "oscA.pitch",
+    "oscA.fm",
+    "oscA.pwm",
+    "oscA.sync"
+   ],
+   "outputs": [
+    "oscA.sub",
+    "oscA.out"
+   ]
+  },
+  {
+   "id": "oscB",
+   "name": "Oscillator B",
+   "domain": "voice",
+   "params": [
+    "oscB.table",
+    "oscB.octave",
+    "oscB.tune",
+    "oscB.fine",
+    "oscB.position",
+    "oscB.scan",
+    "oscB.fm",
+    "oscB.sync"
+   ],
+   "inputs": [
+    "oscB.pitch",
+    "oscB.fm",
+    "oscB.scan"
+   ],
+   "outputs": [
+    "oscB.out"
+   ]
+  },
+  {
+   "id": "noise",
+   "name": "Noise",
+   "domain": "voice",
+   "params": [
+    "noise.color",
+    "noise.slew"
+   ],
+   "inputs": [
+    "noise.in",
+    "noise.trig"
+   ],
+   "outputs": [
+    "noise.hold",
+    "noise.out"
+   ]
+  },
+  {
+   "id": "sampler",
+   "name": "Sampler",
+   "domain": "voice",
+   "params": [
+    "sampler.sample",
+    "sampler.tune",
+    "sampler.mode",
+    "sampler.start",
+    "sampler.length",
+    "sampler.level"
+   ],
+   "inputs": [
+    "sampler.pitch",
+    "sampler.gate",
+    "sampler.start"
+   ],
+   "outputs": [
+    "sampler.out"
+   ]
+  },
+  {
+   "id": "grains",
+   "name": "Grains",
+   "domain": "voice",
+   "params": [
+    "grains.position",
+    "grains.size",
+    "grains.density",
+    "grains.spray",
+    "grains.tune",
+    "grains.scatter"
+   ],
+   "inputs": [
+    "grains.pitch",
+    "grains.position"
+   ],
+   "outputs": [
+    "grains.out"
+   ]
+  },
+  {
+   "id": "mixer",
+   "name": "Mixer",
+   "domain": "voice",
+   "params": [
+    "mixer.a",
+    "mixer.b",
+    "mixer.sub",
+    "mixer.noise",
+    "mixer.sampler",
+    "mixer.grains"
+   ],
+   "inputs": [
+    "mixer.a",
+    "mixer.b",
+    "mixer.sub",
+    "mixer.noise",
+    "mixer.sampler",
+    "mixer.grains"
+   ],
+   "outputs": [
+    "mixer.out"
+   ]
+  },
+  {
+   "id": "filter",
+   "name": "Filter",
+   "domain": "voice",
+   "params": [
+    "filter.cutoff",
+    "filter.mode",
+    "filter.res",
+    "filter.env",
+    "filter.track",
+    "filter.drive"
+   ],
+   "inputs": [
+    "filter.in",
+    "filter.env",
+    "filter.cv"
+   ],
+   "outputs": [
+    "filter.out"
+   ]
+  },
+  {
+   "id": "env1",
+   "name": "Envelope 1",
+   "domain": "voice",
+   "params": [
+    "env1.attack",
+    "env1.decay",
+    "env1.sustain",
+    "env1.release"
+   ],
+   "inputs": [
+    "env1.gate"
+   ],
+   "outputs": [
+    "env1.out"
+   ]
+  },
+  {
+   "id": "env2",
+   "name": "Envelope 2",
+   "domain": "voice",
+   "params": [
+    "env2.attack",
+    "env2.decay",
+    "env2.sustain",
+    "env2.release"
+   ],
+   "inputs": [
+    "env2.gate"
+   ],
+   "outputs": [
+    "env2.out"
+   ]
+  },
+  {
+   "id": "vca",
+   "name": "VCA",
+   "domain": "voice",
+   "params": [
+    "vca.level",
+    "vca.velocity",
+    "vca.spread"
+   ],
+   "inputs": [
+    "vca.in",
+    "vca.cv",
+    "vca.am"
+   ],
+   "outputs": [
+    "vca.out"
+   ]
+  },
+  {
+   "id": "lfo1",
+   "name": "LFO 1",
+   "domain": "global",
+   "params": [
+    "lfo1.shape",
+    "lfo1.rate",
+    "lfo1.depth",
+    "lfo1.sync"
+   ],
+   "inputs": [
+    "lfo1.rate",
+    "lfo1.reset"
+   ],
+   "outputs": [
+    "lfo1.out"
+   ]
+  },
+  {
+   "id": "lfo2",
+   "name": "LFO 2",
+   "domain": "global",
+   "params": [
+    "lfo2.shape",
+    "lfo2.rate",
+    "lfo2.depth",
+    "lfo2.sync"
+   ],
+   "inputs": [
+    "lfo2.rate",
+    "lfo2.reset"
+   ],
+   "outputs": [
+    "lfo2.out"
+   ]
+  },
+  {
+   "id": "util",
+   "name": "Utility",
+   "domain": "voice",
+   "params": [
+    "util.a",
+    "util.b",
+    "util.offset"
+   ],
+   "inputs": [
+    "util.a",
+    "util.b"
+   ],
+   "outputs": [
+    "util.a",
+    "util.b",
+    "util.sum"
+   ]
+  },
+  {
+   "id": "control",
+   "name": "Control",
+   "domain": "voice",
+   "params": [
+    "control.mode",
+    "control.glide",
+    "control.detune",
+    "control.bend"
+   ],
+   "inputs": [],
+   "outputs": [
+    "control.pitch",
+    "control.gate",
+    "control.velocity",
+    "control.mod",
+    "control.random",
+    "control.clock"
+   ]
+  },
+  {
+   "id": "arp",
+   "name": "Arpeggiator",
+   "domain": "global",
+   "params": [
+    "arp.on",
+    "arp.mode",
+    "arp.rate",
+    "arp.octaves",
+    "arp.gate"
+   ],
+   "inputs": [],
+   "outputs": []
+  },
+  {
+   "id": "drive",
+   "name": "Drive",
+   "domain": "global",
+   "params": [
+    "drive.on",
+    "drive.amount",
+    "drive.tone",
+    "drive.mix"
+   ],
+   "inputs": [
+    "drive.in"
+   ],
+   "outputs": [
+    "drive.out"
+   ]
+  },
+  {
+   "id": "phaser",
+   "name": "Phaser",
+   "domain": "global",
+   "params": [
+    "phaser.on",
+    "phaser.rate",
+    "phaser.depth",
+    "phaser.feedback",
+    "phaser.mix"
+   ],
+   "inputs": [
+    "phaser.in"
+   ],
+   "outputs": [
+    "phaser.out"
+   ]
+  },
+  {
+   "id": "chorus",
+   "name": "Chorus",
+   "domain": "global",
+   "params": [
+    "chorus.on",
+    "chorus.rate",
+    "chorus.depth",
+    "chorus.mix"
+   ],
+   "inputs": [
+    "chorus.in"
+   ],
+   "outputs": [
+    "chorus.out"
+   ]
+  },
+  {
+   "id": "delay",
+   "name": "Delay",
+   "domain": "global",
+   "params": [
+    "delay.on",
+    "delay.time",
+    "delay.feedback",
+    "delay.sync",
+    "delay.tone",
+    "delay.mix"
+   ],
+   "inputs": [
+    "delay.in"
+   ],
+   "outputs": [
+    "delay.out"
+   ]
+  },
+  {
+   "id": "reverb",
+   "name": "Reverb",
+   "domain": "global",
+   "params": [
+    "reverb.on",
+    "reverb.size",
+    "reverb.damp",
+    "reverb.pre",
+    "reverb.mix"
+   ],
+   "inputs": [
+    "reverb.in"
+   ],
+   "outputs": [
+    "reverb.out"
+   ]
+  },
+  {
+   "id": "master",
+   "name": "Output",
+   "domain": "global",
+   "params": [
+    "master.volume"
+   ],
+   "inputs": [
+    "master.in"
+   ],
+   "outputs": []
+  }
+ ],
+ "params": [
+  {
+   "id": "oscA.wave",
+   "module": "oscA",
+   "key": "wave",
+   "name": "Waveform",
+   "curve": "enum",
+   "min": 0,
+   "max": 3,
+   "def": 2,
+   "unit": "",
+   "options": [
+    "Sine",
+    "Triangle",
+    "Saw",
+    "Pulse"
+   ],
+   "index": 0
+  },
+  {
+   "id": "oscA.octave",
+   "module": "oscA",
+   "key": "octave",
+   "name": "Octave",
+   "curve": "enum",
+   "min": 0,
+   "max": 4,
+   "def": 2,
+   "unit": "oct",
+   "options": [
+    "-2",
+    "-1",
+    "0",
+    "+1",
+    "+2"
+   ],
+   "index": 1
+  },
+  {
+   "id": "oscA.tune",
+   "module": "oscA",
+   "key": "tune",
+   "name": "Tune",
+   "curve": "int",
+   "min": -12,
+   "max": 12,
+   "def": 0,
+   "unit": "st",
+   "index": 2
+  },
+  {
+   "id": "oscA.fine",
+   "module": "oscA",
+   "key": "fine",
+   "name": "Fine tune",
+   "curve": "lin",
+   "min": -50,
+   "max": 50,
+   "def": 0,
+   "unit": "ct",
+   "index": 3
+  },
+  {
+   "id": "oscA.width",
+   "module": "oscA",
+   "key": "width",
+   "name": "Pulse width",
+   "curve": "lin",
+   "min": 0.05,
+   "max": 0.95,
+   "def": 0.5,
+   "unit": "%",
+   "index": 4
+  },
+  {
+   "id": "oscA.pwm",
+   "module": "oscA",
+   "key": "pwm",
+   "name": "Pulse-width modulation",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 5
+  },
+  {
+   "id": "oscA.fm",
+   "module": "oscA",
+   "key": "fm",
+   "name": "FM index",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 6
+  },
+  {
+   "id": "oscA.sub",
+   "module": "oscA",
+   "key": "sub",
+   "name": "Sub octave",
+   "curve": "enum",
+   "min": 0,
+   "max": 2,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "-1 Sine",
+    "-1 Square",
+    "-2 Square"
+   ],
+   "index": 7
+  },
+  {
+   "id": "oscB.table",
+   "module": "oscB",
+   "key": "table",
+   "name": "Wavetable",
+   "curve": "enum",
+   "min": 0,
+   "max": 5,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Prism",
+    "Vowel",
+    "Reed",
+    "Glass",
+    "Alloy",
+    "Drawbar"
+   ],
+   "index": 8
+  },
+  {
+   "id": "oscB.octave",
+   "module": "oscB",
+   "key": "octave",
+   "name": "Octave",
+   "curve": "enum",
+   "min": 0,
+   "max": 4,
+   "def": 2,
+   "unit": "oct",
+   "options": [
+    "-2",
+    "-1",
+    "0",
+    "+1",
+    "+2"
+   ],
+   "index": 9
+  },
+  {
+   "id": "oscB.tune",
+   "module": "oscB",
+   "key": "tune",
+   "name": "Tune",
+   "curve": "int",
+   "min": -12,
+   "max": 12,
+   "def": 0,
+   "unit": "st",
+   "index": 10
+  },
+  {
+   "id": "oscB.fine",
+   "module": "oscB",
+   "key": "fine",
+   "name": "Fine tune",
+   "curve": "lin",
+   "min": -50,
+   "max": 50,
+   "def": 6,
+   "unit": "ct",
+   "index": 11
+  },
+  {
+   "id": "oscB.position",
+   "module": "oscB",
+   "key": "position",
+   "name": "Scan position",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.3,
+   "unit": "%",
+   "index": 12
+  },
+  {
+   "id": "oscB.scan",
+   "module": "oscB",
+   "key": "scan",
+   "name": "Scan modulation",
+   "curve": "lin",
+   "min": -1,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 13
+  },
+  {
+   "id": "oscB.fm",
+   "module": "oscB",
+   "key": "fm",
+   "name": "FM index",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 14
+  },
+  {
+   "id": "oscB.sync",
+   "module": "oscB",
+   "key": "sync",
+   "name": "Sync to A",
+   "curve": "enum",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Off",
+    "On"
+   ],
+   "index": 15
+  },
+  {
+   "id": "noise.color",
+   "module": "noise",
+   "key": "color",
+   "name": "Noise colour",
+   "curve": "enum",
+   "min": 0,
+   "max": 2,
+   "def": 1,
+   "unit": "",
+   "options": [
+    "White",
+    "Pink",
+    "Brown"
+   ],
+   "index": 16
+  },
+  {
+   "id": "noise.slew",
+   "module": "noise",
+   "key": "slew",
+   "name": "Hold slew",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 17
+  },
+  {
+   "id": "sampler.sample",
+   "module": "sampler",
+   "key": "sample",
+   "name": "Sample",
+   "curve": "enum",
+   "min": 0,
+   "max": 5,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Felt",
+    "Choir",
+    "Bottle",
+    "Tape",
+    "Kit",
+    "User"
+   ],
+   "index": 18
+  },
+  {
+   "id": "sampler.tune",
+   "module": "sampler",
+   "key": "tune",
+   "name": "Tune",
+   "curve": "int",
+   "min": -24,
+   "max": 24,
+   "def": 0,
+   "unit": "st",
+   "index": 19
+  },
+  {
+   "id": "sampler.mode",
+   "module": "sampler",
+   "key": "mode",
+   "name": "Play mode",
+   "curve": "enum",
+   "min": 0,
+   "max": 3,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Once",
+    "Loop",
+    "Ping-pong",
+    "Reverse"
+   ],
+   "index": 20
+  },
+  {
+   "id": "sampler.start",
+   "module": "sampler",
+   "key": "start",
+   "name": "Start",
+   "curve": "lin",
+   "min": 0,
+   "max": 0.99,
+   "def": 0,
+   "unit": "%",
+   "index": 21
+  },
+  {
+   "id": "sampler.length",
+   "module": "sampler",
+   "key": "length",
+   "name": "Length",
+   "curve": "lin",
+   "min": 0.01,
+   "max": 1,
+   "def": 1,
+   "unit": "%",
+   "index": 22
+  },
+  {
+   "id": "sampler.level",
+   "module": "sampler",
+   "key": "level",
+   "name": "Level",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.8,
+   "unit": "%",
+   "index": 23
+  },
+  {
+   "id": "grains.position",
+   "module": "grains",
+   "key": "position",
+   "name": "Position",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.25,
+   "unit": "%",
+   "index": 24
+  },
+  {
+   "id": "grains.size",
+   "module": "grains",
+   "key": "size",
+   "name": "Grain size",
+   "curve": "exp",
+   "min": 0.01,
+   "max": 0.5,
+   "def": 0.12,
+   "unit": "s",
+   "index": 25
+  },
+  {
+   "id": "grains.density",
+   "module": "grains",
+   "key": "density",
+   "name": "Density",
+   "curve": "exp",
+   "min": 1,
+   "max": 60,
+   "def": 18,
+   "unit": "grains/s",
+   "index": 26
+  },
+  {
+   "id": "grains.spray",
+   "module": "grains",
+   "key": "spray",
+   "name": "Spray",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.2,
+   "unit": "%",
+   "index": 27
+  },
+  {
+   "id": "grains.tune",
+   "module": "grains",
+   "key": "tune",
+   "name": "Tune",
+   "curve": "int",
+   "min": -24,
+   "max": 24,
+   "def": 0,
+   "unit": "st",
+   "index": 28
+  },
+  {
+   "id": "grains.scatter",
+   "module": "grains",
+   "key": "scatter",
+   "name": "Pitch scatter",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 29
+  },
+  {
+   "id": "mixer.a",
+   "module": "mixer",
+   "key": "a",
+   "name": "Oscillator A level",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.75,
+   "unit": "%",
+   "index": 30
+  },
+  {
+   "id": "mixer.b",
+   "module": "mixer",
+   "key": "b",
+   "name": "Oscillator B level",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 31
+  },
+  {
+   "id": "mixer.sub",
+   "module": "mixer",
+   "key": "sub",
+   "name": "Sub level",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 32
+  },
+  {
+   "id": "mixer.noise",
+   "module": "mixer",
+   "key": "noise",
+   "name": "Noise level",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 33
+  },
+  {
+   "id": "mixer.sampler",
+   "module": "mixer",
+   "key": "sampler",
+   "name": "Sampler level",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 34
+  },
+  {
+   "id": "mixer.grains",
+   "module": "mixer",
+   "key": "grains",
+   "name": "Grains level",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 35
+  },
+  {
+   "id": "filter.cutoff",
+   "module": "filter",
+   "key": "cutoff",
+   "name": "Cutoff",
+   "curve": "exp",
+   "min": 20,
+   "max": 18000,
+   "def": 2400,
+   "unit": "Hz",
+   "index": 36
+  },
+  {
+   "id": "filter.mode",
+   "module": "filter",
+   "key": "mode",
+   "name": "Mode",
+   "curve": "enum",
+   "min": 0,
+   "max": 4,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Low 24",
+    "Low 12",
+    "Band",
+    "High",
+    "Notch"
+   ],
+   "index": 37
+  },
+  {
+   "id": "filter.res",
+   "module": "filter",
+   "key": "res",
+   "name": "Resonance",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.15,
+   "unit": "%",
+   "index": 38
+  },
+  {
+   "id": "filter.env",
+   "module": "filter",
+   "key": "env",
+   "name": "Envelope amount",
+   "curve": "lin",
+   "min": -1,
+   "max": 1,
+   "def": 0.3,
+   "unit": "%",
+   "index": 39
+  },
+  {
+   "id": "filter.track",
+   "module": "filter",
+   "key": "track",
+   "name": "Key tracking",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.3,
+   "unit": "%",
+   "index": 40
+  },
+  {
+   "id": "filter.drive",
+   "module": "filter",
+   "key": "drive",
+   "name": "Drive",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.1,
+   "unit": "%",
+   "index": 41
+  },
+  {
+   "id": "env1.attack",
+   "module": "env1",
+   "key": "attack",
+   "name": "Attack",
+   "curve": "exp",
+   "min": 0.001,
+   "max": 8,
+   "def": 0.004,
+   "unit": "s",
+   "index": 42
+  },
+  {
+   "id": "env1.decay",
+   "module": "env1",
+   "key": "decay",
+   "name": "Decay",
+   "curve": "exp",
+   "min": 0.002,
+   "max": 12,
+   "def": 0.5,
+   "unit": "s",
+   "index": 43
+  },
+  {
+   "id": "env1.sustain",
+   "module": "env1",
+   "key": "sustain",
+   "name": "Sustain",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.35,
+   "unit": "%",
+   "index": 44
+  },
+  {
+   "id": "env1.release",
+   "module": "env1",
+   "key": "release",
+   "name": "Release",
+   "curve": "exp",
+   "min": 0.002,
+   "max": 16,
+   "def": 0.35,
+   "unit": "s",
+   "index": 45
+  },
+  {
+   "id": "env2.attack",
+   "module": "env2",
+   "key": "attack",
+   "name": "Attack",
+   "curve": "exp",
+   "min": 0.001,
+   "max": 8,
+   "def": 0.004,
+   "unit": "s",
+   "index": 46
+  },
+  {
+   "id": "env2.decay",
+   "module": "env2",
+   "key": "decay",
+   "name": "Decay",
+   "curve": "exp",
+   "min": 0.002,
+   "max": 12,
+   "def": 0.6,
+   "unit": "s",
+   "index": 47
+  },
+  {
+   "id": "env2.sustain",
+   "module": "env2",
+   "key": "sustain",
+   "name": "Sustain",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.7,
+   "unit": "%",
+   "index": 48
+  },
+  {
+   "id": "env2.release",
+   "module": "env2",
+   "key": "release",
+   "name": "Release",
+   "curve": "exp",
+   "min": 0.002,
+   "max": 16,
+   "def": 0.3,
+   "unit": "s",
+   "index": 49
+  },
+  {
+   "id": "vca.level",
+   "module": "vca",
+   "key": "level",
+   "name": "Level",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.7,
+   "unit": "%",
+   "index": 50
+  },
+  {
+   "id": "vca.velocity",
+   "module": "vca",
+   "key": "velocity",
+   "name": "Velocity amount",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.5,
+   "unit": "%",
+   "index": 51
+  },
+  {
+   "id": "vca.spread",
+   "module": "vca",
+   "key": "spread",
+   "name": "Stereo spread",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.3,
+   "unit": "%",
+   "index": 52
+  },
+  {
+   "id": "lfo1.shape",
+   "module": "lfo1",
+   "key": "shape",
+   "name": "Shape",
+   "curve": "enum",
+   "min": 0,
+   "max": 4,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Sine",
+    "Triangle",
+    "Ramp",
+    "Square",
+    "Random"
+   ],
+   "index": 53
+  },
+  {
+   "id": "lfo1.rate",
+   "module": "lfo1",
+   "key": "rate",
+   "name": "Rate",
+   "curve": "exp",
+   "min": 0.02,
+   "max": 40,
+   "def": 2.2,
+   "unit": "Hz",
+   "index": 54
+  },
+  {
+   "id": "lfo1.depth",
+   "module": "lfo1",
+   "key": "depth",
+   "name": "Depth",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 1,
+   "unit": "%",
+   "index": 55
+  },
+  {
+   "id": "lfo1.sync",
+   "module": "lfo1",
+   "key": "sync",
+   "name": "Tempo sync",
+   "curve": "enum",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Free",
+    "Tempo"
+   ],
+   "index": 56
+  },
+  {
+   "id": "lfo2.shape",
+   "module": "lfo2",
+   "key": "shape",
+   "name": "Shape",
+   "curve": "enum",
+   "min": 0,
+   "max": 4,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Sine",
+    "Triangle",
+    "Ramp",
+    "Square",
+    "Random"
+   ],
+   "index": 57
+  },
+  {
+   "id": "lfo2.rate",
+   "module": "lfo2",
+   "key": "rate",
+   "name": "Rate",
+   "curve": "exp",
+   "min": 0.02,
+   "max": 40,
+   "def": 0.35,
+   "unit": "Hz",
+   "index": 58
+  },
+  {
+   "id": "lfo2.depth",
+   "module": "lfo2",
+   "key": "depth",
+   "name": "Depth",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 1,
+   "unit": "%",
+   "index": 59
+  },
+  {
+   "id": "lfo2.sync",
+   "module": "lfo2",
+   "key": "sync",
+   "name": "Tempo sync",
+   "curve": "enum",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Free",
+    "Tempo"
+   ],
+   "index": 60
+  },
+  {
+   "id": "util.a",
+   "module": "util",
+   "key": "a",
+   "name": "Amount A",
+   "curve": "lin",
+   "min": -1,
+   "max": 1,
+   "def": 0.5,
+   "unit": "%",
+   "index": 61
+  },
+  {
+   "id": "util.b",
+   "module": "util",
+   "key": "b",
+   "name": "Amount B",
+   "curve": "lin",
+   "min": -1,
+   "max": 1,
+   "def": 0.5,
+   "unit": "%",
+   "index": 62
+  },
+  {
+   "id": "util.offset",
+   "module": "util",
+   "key": "offset",
+   "name": "Offset",
+   "curve": "lin",
+   "min": -1,
+   "max": 1,
+   "def": 0,
+   "unit": "%",
+   "index": 63
+  },
+  {
+   "id": "control.mode",
+   "module": "control",
+   "key": "mode",
+   "name": "Voice mode",
+   "curve": "enum",
+   "min": 0,
+   "max": 3,
+   "def": 2,
+   "unit": "",
+   "options": [
+    "Mono",
+    "Legato",
+    "Poly",
+    "Unison"
+   ],
+   "index": 64
+  },
+  {
+   "id": "control.glide",
+   "module": "control",
+   "key": "glide",
+   "name": "Glide",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "s",
+   "index": 65
+  },
+  {
+   "id": "control.detune",
+   "module": "control",
+   "key": "detune",
+   "name": "Unison detune",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.2,
+   "unit": "%",
+   "index": 66
+  },
+  {
+   "id": "control.bend",
+   "module": "control",
+   "key": "bend",
+   "name": "Bend range",
+   "curve": "int",
+   "min": 0,
+   "max": 12,
+   "def": 2,
+   "unit": "st",
+   "index": 67
+  },
+  {
+   "id": "arp.on",
+   "module": "arp",
+   "key": "on",
+   "name": "Arpeggiator on",
+   "curve": "enum",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Off",
+    "On"
+   ],
+   "index": 68
+  },
+  {
+   "id": "arp.mode",
+   "module": "arp",
+   "key": "mode",
+   "name": "Order",
+   "curve": "enum",
+   "min": 0,
+   "max": 6,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Up",
+    "Down",
+    "Up-down",
+    "Played",
+    "Random",
+    "Down-up",
+    "Chord"
+   ],
+   "index": 69
+  },
+  {
+   "id": "arp.rate",
+   "module": "arp",
+   "key": "rate",
+   "name": "Rate",
+   "curve": "enum",
+   "min": 0,
+   "max": 9,
+   "def": 2,
+   "unit": "",
+   "options": [
+    "1/32",
+    "1/16T",
+    "1/16",
+    "1/8T",
+    "1/8",
+    "1/8D",
+    "1/4",
+    "1/4D",
+    "1/2",
+    "1 bar"
+   ],
+   "index": 70
+  },
+  {
+   "id": "arp.octaves",
+   "module": "arp",
+   "key": "octaves",
+   "name": "Octave range",
+   "curve": "int",
+   "min": 1,
+   "max": 4,
+   "def": 1,
+   "unit": "oct",
+   "index": 71
+  },
+  {
+   "id": "arp.gate",
+   "module": "arp",
+   "key": "gate",
+   "name": "Note length",
+   "curve": "lin",
+   "min": 0.05,
+   "max": 1,
+   "def": 0.5,
+   "unit": "%",
+   "index": 72
+  },
+  {
+   "id": "drive.on",
+   "module": "drive",
+   "key": "on",
+   "name": "Drive on",
+   "curve": "enum",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Off",
+    "On"
+   ],
+   "index": 73
+  },
+  {
+   "id": "drive.amount",
+   "module": "drive",
+   "key": "amount",
+   "name": "Drive",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.35,
+   "unit": "%",
+   "index": 74
+  },
+  {
+   "id": "drive.tone",
+   "module": "drive",
+   "key": "tone",
+   "name": "Tone",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.6,
+   "unit": "%",
+   "index": 75
+  },
+  {
+   "id": "drive.mix",
+   "module": "drive",
+   "key": "mix",
+   "name": "Mix",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 1,
+   "unit": "%",
+   "index": 76
+  },
+  {
+   "id": "phaser.on",
+   "module": "phaser",
+   "key": "on",
+   "name": "Phaser on",
+   "curve": "enum",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Off",
+    "On"
+   ],
+   "index": 77
+  },
+  {
+   "id": "phaser.rate",
+   "module": "phaser",
+   "key": "rate",
+   "name": "Rate",
+   "curve": "exp",
+   "min": 0.02,
+   "max": 8,
+   "def": 0.25,
+   "unit": "Hz",
+   "index": 78
+  },
+  {
+   "id": "phaser.depth",
+   "module": "phaser",
+   "key": "depth",
+   "name": "Depth",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.7,
+   "unit": "%",
+   "index": 79
+  },
+  {
+   "id": "phaser.feedback",
+   "module": "phaser",
+   "key": "feedback",
+   "name": "Feedback",
+   "curve": "lin",
+   "min": 0,
+   "max": 0.92,
+   "def": 0.4,
+   "unit": "%",
+   "index": 80
+  },
+  {
+   "id": "phaser.mix",
+   "module": "phaser",
+   "key": "mix",
+   "name": "Mix",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.5,
+   "unit": "%",
+   "index": 81
+  },
+  {
+   "id": "chorus.on",
+   "module": "chorus",
+   "key": "on",
+   "name": "Chorus on",
+   "curve": "enum",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Off",
+    "On"
+   ],
+   "index": 82
+  },
+  {
+   "id": "chorus.rate",
+   "module": "chorus",
+   "key": "rate",
+   "name": "Rate",
+   "curve": "exp",
+   "min": 0.05,
+   "max": 6,
+   "def": 0.6,
+   "unit": "Hz",
+   "index": 83
+  },
+  {
+   "id": "chorus.depth",
+   "module": "chorus",
+   "key": "depth",
+   "name": "Depth",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.45,
+   "unit": "%",
+   "index": 84
+  },
+  {
+   "id": "chorus.mix",
+   "module": "chorus",
+   "key": "mix",
+   "name": "Mix",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.5,
+   "unit": "%",
+   "index": 85
+  },
+  {
+   "id": "delay.on",
+   "module": "delay",
+   "key": "on",
+   "name": "Delay on",
+   "curve": "enum",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Off",
+    "On"
+   ],
+   "index": 86
+  },
+  {
+   "id": "delay.time",
+   "module": "delay",
+   "key": "time",
+   "name": "Time",
+   "curve": "exp",
+   "min": 0.01,
+   "max": 1.5,
+   "def": 0.36,
+   "unit": "s",
+   "index": 87
+  },
+  {
+   "id": "delay.feedback",
+   "module": "delay",
+   "key": "feedback",
+   "name": "Feedback",
+   "curve": "lin",
+   "min": 0,
+   "max": 0.98,
+   "def": 0.42,
+   "unit": "%",
+   "index": 88
+  },
+  {
+   "id": "delay.sync",
+   "module": "delay",
+   "key": "sync",
+   "name": "Tempo sync",
+   "curve": "enum",
+   "min": 0,
+   "max": 1,
+   "def": 1,
+   "unit": "",
+   "options": [
+    "Free",
+    "Tempo"
+   ],
+   "index": 89
+  },
+  {
+   "id": "delay.tone",
+   "module": "delay",
+   "key": "tone",
+   "name": "Tone",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.55,
+   "unit": "%",
+   "index": 90
+  },
+  {
+   "id": "delay.mix",
+   "module": "delay",
+   "key": "mix",
+   "name": "Mix",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.3,
+   "unit": "%",
+   "index": 91
+  },
+  {
+   "id": "reverb.on",
+   "module": "reverb",
+   "key": "on",
+   "name": "Reverb on",
+   "curve": "enum",
+   "min": 0,
+   "max": 1,
+   "def": 0,
+   "unit": "",
+   "options": [
+    "Off",
+    "On"
+   ],
+   "index": 92
+  },
+  {
+   "id": "reverb.size",
+   "module": "reverb",
+   "key": "size",
+   "name": "Size",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.55,
+   "unit": "%",
+   "index": 93
+  },
+  {
+   "id": "reverb.damp",
+   "module": "reverb",
+   "key": "damp",
+   "name": "Damping",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.45,
+   "unit": "%",
+   "index": 94
+  },
+  {
+   "id": "reverb.pre",
+   "module": "reverb",
+   "key": "pre",
+   "name": "Pre-delay",
+   "curve": "lin",
+   "min": 0,
+   "max": 0.2,
+   "def": 0.02,
+   "unit": "s",
+   "index": 95
+  },
+  {
+   "id": "reverb.mix",
+   "module": "reverb",
+   "key": "mix",
+   "name": "Mix",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.25,
+   "unit": "%",
+   "index": 96
+  },
+  {
+   "id": "master.volume",
+   "module": "master",
+   "key": "volume",
+   "name": "Volume",
+   "curve": "lin",
+   "min": 0,
+   "max": 1,
+   "def": 0.7,
+   "unit": "%",
+   "index": 97
+  }
+ ],
+ "inputs": [
+  {
+   "id": "oscA.pitch",
+   "module": "oscA",
+   "key": "pitch",
+   "name": "Oscillator A · Pitch",
+   "dir": "in",
+   "type": "pitch",
+   "normal": "control.pitch",
+   "index": 0
+  },
+  {
+   "id": "oscA.fm",
+   "module": "oscA",
+   "key": "fm",
+   "name": "Oscillator A · FM",
+   "dir": "in",
+   "type": "audio",
+   "normal": "oscB.out",
+   "index": 1
+  },
+  {
+   "id": "oscA.pwm",
+   "module": "oscA",
+   "key": "pwm",
+   "name": "Oscillator A · PWM",
+   "dir": "in",
+   "type": "cv",
+   "normal": "lfo1.out",
+   "index": 2
+  },
+  {
+   "id": "oscA.sync",
+   "module": "oscA",
+   "key": "sync",
+   "name": "Oscillator A · Hard sync",
+   "dir": "in",
+   "type": "audio",
+   "index": 3
+  },
+  {
+   "id": "oscB.pitch",
+   "module": "oscB",
+   "key": "pitch",
+   "name": "Oscillator B · Pitch",
+   "dir": "in",
+   "type": "pitch",
+   "normal": "control.pitch",
+   "index": 4
+  },
+  {
+   "id": "oscB.fm",
+   "module": "oscB",
+   "key": "fm",
+   "name": "Oscillator B · FM",
+   "dir": "in",
+   "type": "audio",
+   "index": 5
+  },
+  {
+   "id": "oscB.scan",
+   "module": "oscB",
+   "key": "scan",
+   "name": "Oscillator B · Scan",
+   "dir": "in",
+   "type": "cv",
+   "normal": "lfo2.out",
+   "index": 6
+  },
+  {
+   "id": "noise.in",
+   "module": "noise",
+   "key": "in",
+   "name": "Noise · Sample-and-hold input",
+   "dir": "in",
+   "type": "cv",
+   "normal": "noise.out",
+   "index": 7
+  },
+  {
+   "id": "noise.trig",
+   "module": "noise",
+   "key": "trig",
+   "name": "Noise · Sample-and-hold trigger",
+   "dir": "in",
+   "type": "gate",
+   "normal": "control.clock",
+   "index": 8
+  },
+  {
+   "id": "sampler.pitch",
+   "module": "sampler",
+   "key": "pitch",
+   "name": "Sampler · Pitch",
+   "dir": "in",
+   "type": "pitch",
+   "normal": "control.pitch",
+   "index": 9
+  },
+  {
+   "id": "sampler.gate",
+   "module": "sampler",
+   "key": "gate",
+   "name": "Sampler · Gate",
+   "dir": "in",
+   "type": "gate",
+   "normal": "control.gate",
+   "index": 10
+  },
+  {
+   "id": "sampler.start",
+   "module": "sampler",
+   "key": "start",
+   "name": "Sampler · Start CV",
+   "dir": "in",
+   "type": "cv",
+   "index": 11
+  },
+  {
+   "id": "grains.pitch",
+   "module": "grains",
+   "key": "pitch",
+   "name": "Grains · Pitch",
+   "dir": "in",
+   "type": "pitch",
+   "normal": "control.pitch",
+   "index": 12
+  },
+  {
+   "id": "grains.position",
+   "module": "grains",
+   "key": "position",
+   "name": "Grains · Position CV",
+   "dir": "in",
+   "type": "cv",
+   "index": 13
+  },
+  {
+   "id": "mixer.a",
+   "module": "mixer",
+   "key": "a",
+   "name": "Mixer · Channel A",
+   "dir": "in",
+   "type": "audio",
+   "normal": "oscA.out",
+   "index": 14
+  },
+  {
+   "id": "mixer.b",
+   "module": "mixer",
+   "key": "b",
+   "name": "Mixer · Channel B",
+   "dir": "in",
+   "type": "audio",
+   "normal": "oscB.out",
+   "index": 15
+  },
+  {
+   "id": "mixer.sub",
+   "module": "mixer",
+   "key": "sub",
+   "name": "Mixer · Sub channel",
+   "dir": "in",
+   "type": "audio",
+   "normal": "oscA.sub",
+   "index": 16
+  },
+  {
+   "id": "mixer.noise",
+   "module": "mixer",
+   "key": "noise",
+   "name": "Mixer · Noise channel",
+   "dir": "in",
+   "type": "audio",
+   "normal": "noise.out",
+   "index": 17
+  },
+  {
+   "id": "mixer.sampler",
+   "module": "mixer",
+   "key": "sampler",
+   "name": "Mixer · Sampler channel",
+   "dir": "in",
+   "type": "audio",
+   "normal": "sampler.out",
+   "index": 18
+  },
+  {
+   "id": "mixer.grains",
+   "module": "mixer",
+   "key": "grains",
+   "name": "Mixer · Grains channel",
+   "dir": "in",
+   "type": "audio",
+   "normal": "grains.out",
+   "index": 19
+  },
+  {
+   "id": "filter.in",
+   "module": "filter",
+   "key": "in",
+   "name": "Filter · Audio",
+   "dir": "in",
+   "type": "audio",
+   "normal": "mixer.out",
+   "index": 20
+  },
+  {
+   "id": "filter.env",
+   "module": "filter",
+   "key": "env",
+   "name": "Filter · Envelope",
+   "dir": "in",
+   "type": "cv",
+   "normal": "env1.out",
+   "index": 21
+  },
+  {
+   "id": "filter.cv",
+   "module": "filter",
+   "key": "cv",
+   "name": "Filter · Cutoff CV",
+   "dir": "in",
+   "type": "cv",
+   "index": 22
+  },
+  {
+   "id": "env1.gate",
+   "module": "env1",
+   "key": "gate",
+   "name": "Envelope 1 · Gate",
+   "dir": "in",
+   "type": "gate",
+   "normal": "control.gate",
+   "index": 23
+  },
+  {
+   "id": "env2.gate",
+   "module": "env2",
+   "key": "gate",
+   "name": "Envelope 2 · Gate",
+   "dir": "in",
+   "type": "gate",
+   "normal": "control.gate",
+   "index": 24
+  },
+  {
+   "id": "vca.in",
+   "module": "vca",
+   "key": "in",
+   "name": "VCA · Audio",
+   "dir": "in",
+   "type": "audio",
+   "normal": "filter.out",
+   "index": 25
+  },
+  {
+   "id": "vca.cv",
+   "module": "vca",
+   "key": "cv",
+   "name": "VCA · Level CV",
+   "dir": "in",
+   "type": "cv",
+   "normal": "env2.out",
+   "index": 26
+  },
+  {
+   "id": "vca.am",
+   "module": "vca",
+   "key": "am",
+   "name": "VCA · Amplitude modulation",
+   "dir": "in",
+   "type": "cv",
+   "index": 27
+  },
+  {
+   "id": "lfo1.rate",
+   "module": "lfo1",
+   "key": "rate",
+   "name": "LFO 1 · Rate CV",
+   "dir": "in",
+   "type": "cv",
+   "index": 28
+  },
+  {
+   "id": "lfo1.reset",
+   "module": "lfo1",
+   "key": "reset",
+   "name": "LFO 1 · Reset",
+   "dir": "in",
+   "type": "gate",
+   "index": 29
+  },
+  {
+   "id": "lfo2.rate",
+   "module": "lfo2",
+   "key": "rate",
+   "name": "LFO 2 · Rate CV",
+   "dir": "in",
+   "type": "cv",
+   "index": 30
+  },
+  {
+   "id": "lfo2.reset",
+   "module": "lfo2",
+   "key": "reset",
+   "name": "LFO 2 · Reset",
+   "dir": "in",
+   "type": "gate",
+   "index": 31
+  },
+  {
+   "id": "util.a",
+   "module": "util",
+   "key": "a",
+   "name": "Utility · Input A",
+   "dir": "in",
+   "type": "cv",
+   "normal": "lfo1.out",
+   "index": 32
+  },
+  {
+   "id": "util.b",
+   "module": "util",
+   "key": "b",
+   "name": "Utility · Input B",
+   "dir": "in",
+   "type": "cv",
+   "normal": "env1.out",
+   "index": 33
+  },
+  {
+   "id": "drive.in",
+   "module": "drive",
+   "key": "in",
+   "name": "Drive · Audio",
+   "dir": "in",
+   "type": "audio",
+   "normal": "vca.out",
+   "index": 34
+  },
+  {
+   "id": "phaser.in",
+   "module": "phaser",
+   "key": "in",
+   "name": "Phaser · Audio",
+   "dir": "in",
+   "type": "audio",
+   "normal": "drive.out",
+   "index": 35
+  },
+  {
+   "id": "chorus.in",
+   "module": "chorus",
+   "key": "in",
+   "name": "Chorus · Audio",
+   "dir": "in",
+   "type": "audio",
+   "normal": "phaser.out",
+   "index": 36
+  },
+  {
+   "id": "delay.in",
+   "module": "delay",
+   "key": "in",
+   "name": "Delay · Audio",
+   "dir": "in",
+   "type": "audio",
+   "normal": "chorus.out",
+   "index": 37
+  },
+  {
+   "id": "reverb.in",
+   "module": "reverb",
+   "key": "in",
+   "name": "Reverb · Audio",
+   "dir": "in",
+   "type": "audio",
+   "normal": "delay.out",
+   "index": 38
+  },
+  {
+   "id": "master.in",
+   "module": "master",
+   "key": "in",
+   "name": "Output · Audio",
+   "dir": "in",
+   "type": "audio",
+   "normal": "reverb.out",
+   "index": 39
+  }
+ ],
+ "outputs": [
+  {
+   "id": "oscA.sub",
+   "module": "oscA",
+   "key": "sub",
+   "name": "Oscillator A · Sub",
+   "dir": "out",
+   "type": "audio",
+   "index": 0
+  },
+  {
+   "id": "oscA.out",
+   "module": "oscA",
+   "key": "out",
+   "name": "Oscillator A · Oscillator A",
+   "dir": "out",
+   "type": "audio",
+   "index": 1
+  },
+  {
+   "id": "oscB.out",
+   "module": "oscB",
+   "key": "out",
+   "name": "Oscillator B · Oscillator B",
+   "dir": "out",
+   "type": "audio",
+   "index": 2
+  },
+  {
+   "id": "noise.hold",
+   "module": "noise",
+   "key": "hold",
+   "name": "Noise · Sample-and-hold",
+   "dir": "out",
+   "type": "cv",
+   "index": 3
+  },
+  {
+   "id": "noise.out",
+   "module": "noise",
+   "key": "out",
+   "name": "Noise · Noise",
+   "dir": "out",
+   "type": "audio",
+   "index": 4
+  },
+  {
+   "id": "sampler.out",
+   "module": "sampler",
+   "key": "out",
+   "name": "Sampler · Sampler",
+   "dir": "out",
+   "type": "audio",
+   "index": 5
+  },
+  {
+   "id": "grains.out",
+   "module": "grains",
+   "key": "out",
+   "name": "Grains · Grains",
+   "dir": "out",
+   "type": "audio",
+   "index": 6
+  },
+  {
+   "id": "mixer.out",
+   "module": "mixer",
+   "key": "out",
+   "name": "Mixer · Mix",
+   "dir": "out",
+   "type": "audio",
+   "index": 7
+  },
+  {
+   "id": "filter.out",
+   "module": "filter",
+   "key": "out",
+   "name": "Filter · Filter",
+   "dir": "out",
+   "type": "audio",
+   "index": 8
+  },
+  {
+   "id": "env1.out",
+   "module": "env1",
+   "key": "out",
+   "name": "Envelope 1 · Envelope",
+   "dir": "out",
+   "type": "cv",
+   "index": 9
+  },
+  {
+   "id": "env2.out",
+   "module": "env2",
+   "key": "out",
+   "name": "Envelope 2 · Envelope",
+   "dir": "out",
+   "type": "cv",
+   "index": 10
+  },
+  {
+   "id": "vca.out",
+   "module": "vca",
+   "key": "out",
+   "name": "VCA · VCA",
+   "dir": "out",
+   "type": "audio",
+   "index": 11
+  },
+  {
+   "id": "lfo1.out",
+   "module": "lfo1",
+   "key": "out",
+   "name": "LFO 1 · LFO",
+   "dir": "out",
+   "type": "cv",
+   "index": 12
+  },
+  {
+   "id": "lfo2.out",
+   "module": "lfo2",
+   "key": "out",
+   "name": "LFO 2 · LFO",
+   "dir": "out",
+   "type": "cv",
+   "index": 13
+  },
+  {
+   "id": "util.a",
+   "module": "util",
+   "key": "a",
+   "name": "Utility · Output A",
+   "dir": "out",
+   "type": "cv",
+   "index": 14
+  },
+  {
+   "id": "util.b",
+   "module": "util",
+   "key": "b",
+   "name": "Utility · Output B",
+   "dir": "out",
+   "type": "cv",
+   "index": 15
+  },
+  {
+   "id": "util.sum",
+   "module": "util",
+   "key": "sum",
+   "name": "Utility · Sum",
+   "dir": "out",
+   "type": "cv",
+   "index": 16
+  },
+  {
+   "id": "control.pitch",
+   "module": "control",
+   "key": "pitch",
+   "name": "Control · Pitch",
+   "dir": "out",
+   "type": "pitch",
+   "index": 17
+  },
+  {
+   "id": "control.gate",
+   "module": "control",
+   "key": "gate",
+   "name": "Control · Gate",
+   "dir": "out",
+   "type": "gate",
+   "index": 18
+  },
+  {
+   "id": "control.velocity",
+   "module": "control",
+   "key": "velocity",
+   "name": "Control · Velocity",
+   "dir": "out",
+   "type": "cv",
+   "index": 19
+  },
+  {
+   "id": "control.mod",
+   "module": "control",
+   "key": "mod",
+   "name": "Control · Mod wheel",
+   "dir": "out",
+   "type": "cv",
+   "index": 20
+  },
+  {
+   "id": "control.random",
+   "module": "control",
+   "key": "random",
+   "name": "Control · Random per note",
+   "dir": "out",
+   "type": "cv",
+   "index": 21
+  },
+  {
+   "id": "control.clock",
+   "module": "control",
+   "key": "clock",
+   "name": "Control · Sixteenth clock",
+   "dir": "out",
+   "type": "gate",
+   "index": 22
+  },
+  {
+   "id": "drive.out",
+   "module": "drive",
+   "key": "out",
+   "name": "Drive · Drive",
+   "dir": "out",
+   "type": "audio",
+   "index": 23
+  },
+  {
+   "id": "phaser.out",
+   "module": "phaser",
+   "key": "out",
+   "name": "Phaser · Phaser",
+   "dir": "out",
+   "type": "audio",
+   "index": 24
+  },
+  {
+   "id": "chorus.out",
+   "module": "chorus",
+   "key": "out",
+   "name": "Chorus · Chorus",
+   "dir": "out",
+   "type": "audio",
+   "index": 25
+  },
+  {
+   "id": "delay.out",
+   "module": "delay",
+   "key": "out",
+   "name": "Delay · Delay",
+   "dir": "out",
+   "type": "audio",
+   "index": 26
+  },
+  {
+   "id": "reverb.out",
+   "module": "reverb",
+   "key": "out",
+   "name": "Reverb · Reverb",
+   "dir": "out",
+   "type": "audio",
+   "index": 27
+  }
+ ],
+ "lists": {
+  "OCTAVES": [
+   "-2",
+   "-1",
+   "0",
+   "+1",
+   "+2"
+  ],
+  "TABLES": [
+   "Prism",
+   "Vowel",
+   "Reed",
+   "Glass",
+   "Alloy",
+   "Drawbar"
+  ],
+  "SAMPLES": [
+   "Felt",
+   "Choir",
+   "Bottle",
+   "Tape",
+   "Kit",
+   "User"
+  ],
+  "DIVISIONS": [
+   "1/32",
+   "1/16T",
+   "1/16",
+   "1/8T",
+   "1/8",
+   "1/8D",
+   "1/4",
+   "1/4D",
+   "1/2",
+   "1 bar"
+  ],
+  "DIVISION_STEPS": [
+   0.5,
+   0.6666666666666666,
+   1,
+   1.3333333333333333,
+   2,
+   3,
+   4,
+   6,
+   8,
+   16
+  ]
+ },
+ "deck": {
+  "keys": {
+   "first": 48,
+   "count": 37
+  },
+  "steps": 16,
+  "buttons": [
+   "play",
+   "stop",
+   "record",
+   "part0",
+   "part1",
+   "part2",
+   "part3",
+   "page0",
+   "page1",
+   "page2",
+   "page3"
+  ],
+  "knobs": [
+   "tempo",
+   "swing"
+  ],
+  "wheels": [
+   "bend",
+   "mod"
+  ]
+ }
+}

@@ -1,91 +1,86 @@
 # SYNTH-01 industrial design
 
+The instrument as rebuilt for 2.5.0. The language it shares with the page is in [DESIGN.md](DESIGN.md); this file says how the object is made. Nothing of the raked orange wedge of 2.4.0 is left but the order of its modules and the names of its nodes.
+
 ## Intent
-A desktop instrument that reads as one wedge: a flat playing deck, and a module panel raked at 35° from the deck's rear edge. The default finish is an orange case with light grey plates; four more skins dress the same object. On the plates, colour is reserved for function.
+A low slab of sheet aluminium that lies on the table like a tool. Light comes off its plates evenly, every mark on it says something, and the way the signal takes is printed across it.
 
-- **Orange**: pointers, filter cutoff, record.
-- **Sage**: control-voltage and modulation amounts.
-- **Cables** take six muted colours in turn, so that crossing leads can be followed by eye. The player can change them. Plugs are always charcoal.
-- **Panel fields** follow the signal: a light plate for sources, a darker one for the shaping row, graphite for the five effects. They are flush, as in masked two-tone anodising. Engraved, paint-filled lines separate modules inside a field.
-- **Jacks**: a thin printed ring is an input, a solid ring is an output. The solid ring is 3.0 to 4.8 mm wide, so it stays visible round the nut and never looks like a plugged jack.
-- **Grips**: round fluted knobs are continuous, bar grips are stepped, so the two differ by touch as well as by sight.
-- **Cheeks**: 12 mm dark paper laminate in two leaves around a cream liner. The liner draws the side profile as a single line.
-- **Lettering**: an original single-stroke alphabet (`blender/scripts/synth01/font.py`), flat vertices and squared bowls, cut as if by one round engraving tool. It is geometry, not a texture.
+- **The panel is the map of its own signal.** A yellow line leaves the sources, runs along the foot of their plates into the mixer, back over the head of the second row into the filter, along its foot to the VCA, up between the plates to the effects, and out at the last jack of the patch bay. A green line takes the pitch from the keys up to the bay. Arrows stand where the line enters a plate that changes the sound, and tabs numbered 1 to 4 at the first plate of each stage: source, tone, motion, effects.
+- **The patch bay shows the wires that are there before anyone plugs a cable**, as fine, faint lines, grouped by signal and by where they end. A cable that takes the place of one dims it.
+- **The bay lies behind everything else.** A cable never hangs over a knob.
+- **Colour means something.** Yellow is sound and the one main control of a plate (cutoff, volume); blue is modulation, green pitch, white gate; red only records. The rest is aluminium, white and graphite.
+- **Shape says it too.** The collar of a jack is round for audio, six-sided for control voltage, square for a gate, a diamond for pitch. The knob for an amount of modulation stands on the same blue hexagon as the jacks that carry it.
+- **Each kind of control has one form.** Slim knurled barrel with an index line: continuous. Bar: positions, each of them printed. Short fader: envelopes and mixer. Slide with I and O: on or off. Rounded key with a lamp slot at its foot: latches. Key without a slot: an action.
+- **A bracket ties controls that act on one thing**: cutoff, envelope and key tracking.
 
-## The same parts on the page
-The flat controls of the page are drawings of the parts above, not a second set. `src/ui/Knob.tsx` and `src/ui/styles.css` follow these rules:
-- **Round and fluted** means continuous, a **bar grip** means positions. The scale round a knob has eleven lines, or one for each position; the two ends and the zero are longer.
-- **Light falls from above and stays there** while a knob turns: only the grooves and the pointer turn.
-- A key stands two pixels proud of its plate and lies in it while pressed or chosen. Nothing else casts a shadow, except knobs, fader caps and the black keys.
-- Colour is for function: the arc is the value, orange the hand that moves it and what sounds, sage a level or a note.
-- No picture files and no blur filters: everything is SVG and CSS, so it costs nothing while the sound engine works.
+## Build of the case
+- **Lid**: one sheet, 2 mm thick, and its edge shows it. It is bent by 7° along the line behind the keys and folded down 10 mm over the front with an outer radius of 2.6 mm. Corners have a radius of 10 mm in plan.
+- **Tray**: 1.6 mm sheet, standing back 2.2 mm under the lid, with a shadow line of 1.1 mm between the two. Its foot is drawn in, so that the body floats on four low feet. Four black M3 screws on each side hold it.
+- **Plates** stand 0.8 mm proud of the lid, 1.6 mm apart. The sources, tone and motion are light, the effects and the bay graphite.
+- **Glass**: one black pane, flush in a graphite plate beside the effects.
+- **Wheels** lie 45 mm apart in one recessed graphite plate. Above each of them stand a knob and the keys of the transport.
+- **Back**: one light plate carries the connectors on one line, between two fields of slots; a black label names voltage and model and claims no approval, because there is none.
+- **SYNTH-01** stands at the front left and on the back, nowhere else.
 
 ## Lettering you can read while playing
-The first build failed here: 2 mm labels, and knob rows so close that each row hid the names of the row behind it. The layout now starts from the lettering.
+An original single-stroke alphabet (`blender/scripts/synth01/font.py`), cut as if by one round engraving tool. It is geometry, not a texture, and `scripts/build-font.py` makes the web font of the page from it.
 
-- **A label sits on the player's side of its control**, so its own control never covers it. Step, page, part and transport names sit on the far side of their buttons, because the keys cover the near side.
-- **Rows are 28 mm apart and knobs are 10 mm tall**, on a panel raked at 35°. No knob reaches the label behind it, even from the lowest standard camera.
-- **Every title has a band of its own** across the top of its module.
-- Ink is near-black on cream and stone, near-white on graphite.
+- A label sits on the player's side of its control, so its own control never covers it. Names of keys on the deck sit on the far side, because hands cover the near side.
+- A flat panel is read from above: knobs are 9 mm high and lines of knobs 23 mm apart.
 
 | Print | Cap height (mm) |
 |---|---|
-| Module titles | 5.0 |
-| Controls / large knobs / deck | 3.5 / 3.9 / 4.0 |
-| Jacks | 3.0 |
-| Option and meter marks | 2.4 |
+| Module titles | 4.6 |
+| Controls / large knobs / deck | 3.5 / 4.1 / 3.6 |
+| Jacks / groups of jacks | 2.7 / 2.8 |
+| Positions and scales | 2.5 |
 
-Stroke weight is 0.19 of the cap height (pictograms 0.15, the SYNTH-01 mark 0.16). `validate.py` casts rays from every label to the front and hero cameras and fails if controls hide more than 10% (front) or 25% (hero) of any label. Faders and switches count over their whole travel. Option marks are only reported, not failed. Ink contrast must be at least 7:1, computed from the paint values. In a render at 1920 px the thinnest strokes are about one pixel wide, so their measured contrast is lower.
+`validate.py` casts rays from every label to the front and hero cameras and fails if controls hide more than 10% (front) or 25% (hero) of it. Faders and slides count over their whole travel. Ink contrast must be at least 7:1, computed from the paint values.
 
 ## Dimensions (mm)
-| Item | Value |
-|---|---|
-| Body width / over cheeks | 636 / 660 |
-| Deck | 636 x 210, top at 46 |
-| Panel | 636 x 280 at 35°, modules 88 high |
-| Overall depth x height, without controls | about 451 x 208 |
-| Knob: skirt radius, grip radius, height | 6.0, 5.05, 10 |
-| Large knob: skirt radius, grip radius, height | 11, 9.65, 13 |
-| Selector: skirt radius, height | 6.0, 9 |
-| Fader cap (w x l x h), travel | 9.4 x 8.6 x 8, ±17 |
-| Switch: collar radius, lever height, throw | 3.4, 10, ±14° |
-| Effect button (w x l x h) | 7 x 5 x 2.4 |
-| Jack nut radius, height | 3.9, 2.2 |
-| Deck button (w x l x h) | 15 x 11 x 2.1 |
-| Step button (w x l x h), pitch | 17 x 15 x 2.2, 23.5 |
-| White key (w x l), pitch, top above deck | 22.7 x 128, 23.5, 6.2 |
-| Black key (w x l), top above deck | 12.6 x 82, 16.2 |
-| Key travel | 3° about the rear hinge |
-| Wheel radius, width, height above deck | 20, 11, 8 |
-| Display window, housing | 172 x 64, 6 wide and 1.5 proud |
+| Item | 2.5.0 | 2.4.0 |
+|---|---|---|
+| Width | 648 | 660 |
+| Depth x height, without controls | 406 x 69 | 451 x 208 |
+| Deck, top at | 648 x 136, 36 | 636 x 210, 46 |
+| Panel | 636 x 271 at 7° | 636 x 280 at 35° |
+| Plates / patch bay, height | 60 / 80 | 88 |
+| Knob: flange radius, barrel radius, height | 5.9, 4.9, 9 | 6.0, 5.05, 10 |
+| Large knob | 12.3, 11, 11 | 11, 9.65, 13 |
+| Selector, height | 7.2 | 9 |
+| Fader cap (w x l x h), travel | 10.6 x 7 x 7, 24 | 9.4 x 8.6 x 8, 34 |
+| Slide: slot, block, throw | 12 x 5.8, 5.5 x 5, 6.1 | lever, ±14° |
+| Jack nut radius | 3.6 | 3.9 |
+| Key of transport / part and page / step | 18 x 11 / 12.7 x 11 / 18 x 11 | 15 x 11 / 15 x 11 / 17 x 15 |
+| White key (w x l), pitch, top above deck | 22.7 x 104, 23.5, 4.6 | 22.7 x 128, 23.5, 6.2 |
+| Black key (w x l), top above deck | 12.6 x 63, 13.1 | 12.6 x 82, 16.2 |
+| Key travel | 3° about the rear hinge | the same |
+| Visible glass | 232 x 50 | 172 x 64 |
+| Lead, diameter | 4.2 | 3.3 |
 
-Control and jack positions come from `src/spec/instrument.ts` through `blender/instrument.json`. Sizes the build adds are in `blender/scripts/synth01/spec.py`. Step buttons stand on the centre lines of the white keys.
+Where things stand is in `src/spec/plan.ts`, what exists in `src/spec/instrument.ts`; both reach Blender through `blender/instrument.json`. Sizes the build adds are in `blender/scripts/synth01/spec.py`. Steps stand on the centre lines of the white keys.
 
-Chosen here because the spec does not fix them: black-key offsets, LED and meter positions, tick layout, rear connectors, interior layout. `arp.octaves` has no options list, so its detents come from min to max.
+Chosen here because the specification does not fix them: black-key offsets, places of lamps, scales, rear connectors, interior.
 
 ## Compared with real instruments
 Checked on 25 December 2026 against figures shops publish. No product was copied; the comparison shows whether the instrument could stand on a table beside them.
 
 | | SYNTH-01 | Real |
 |---|---|---|
-| Whole instrument, 37 keys (w x d x h) | 660 x 451 x 208 | [Moog Subsequent 37](https://www.thomann.co.uk/moog_subsequent_37.htm): 679 x 375 x 171, 37 keys |
-| Patchable instrument | 68 jacks in 660 mm | [Moog Matriarch](https://www.thomann.co.uk/moog_matriarch.htm): 90 patch points in 813 x 362 x 140, 49 keys |
+| Whole instrument, 37 keys (w x d x h) | 648 x 406 x 69 | [Moog Subsequent 37](https://www.thomann.co.uk/moog_subsequent_37.htm): 679 x 375 x 171, 37 keys |
+| Patchable instrument | 68 jacks in 648 mm | [Moog Matriarch](https://www.thomann.co.uk/moog_matriarch.htm): 90 patch points in 813 x 362 x 140, 49 keys |
 | Octave | 164.5 | [164 to 165](https://en.wikipedia.org/wiki/Musical_keyboard) |
 | Black key width | 12.6 | [13.7 on average](https://en.wikipedia.org/wiki/Musical_keyboard) for pianos |
-| Least distance between knob centres | 21, with 9 of air between the skirts | [about 20](https://lookmumnocomputer.discourse.group/t/panel-layout-best-practices/6780) in modular systems |
-| Least distance between jacks / faders | 15.3 / 13.5, with 4.1 between the fader caps | no published figure found |
+| Least distance between knob centres | 23.3, with 11 of air | [about 20](https://lookmumnocomputer.discourse.group/t/panel-layout-best-practices/6780) in modular systems |
+| Least distance between jacks / faders | 15.05 / 16.6 | no published figure found |
 
-- **37 full-size keys stay.** 25 would leave the 636 mm panel wider than the keyboard and one hand without room; 49 would add 165 mm of width for a panel that does not need it.
-- **It is deeper than both.** Three rows of modules at 35° need the depth. A flatter rake would hide the names behind the knobs, a steeper one would make it a wall.
-- **Keys are 128 mm long and travel 3°, about 7 mm at the front.** That is shorter and shallower than a piano and belongs to a compact synthesizer action.
-
-`tests/unit/spec.test.ts` fails if knobs, jacks or faders move closer than this.
+Keys are 104 mm long and travel 3°, about 5 mm at the front. That is short and shallow, and belongs to a compact synthesizer. In exchange the whole depth stays within reach of a seated player. `tests/unit/spec.test.ts` and `clearance.test.ts` fail if knobs, jacks, faders or moving parts come closer than fingers need.
 
 ## Node contract
 `SYNTH01` > `layer:{keys,deck,panel,board,deckboard,power,chassis}`. Layers sit at the origin, unrotated. Below them:
 
-- `pivot:panel` and `pivot:board`: origin at the panel's lower-left corner, raked 35°. Child positions are spec mm / 1000.
-- `pivot:deck` and `pivot:keys`: origin at the deck's front-left corner, at deck height.
+- `pivot:panel` and `pivot:board`: origin at the panel's lower-left corner, raked 7°, on top of the plates. Child positions are spec mm / 1000.
+- `pivot:deck` and `pivot:keys`: origin at the deck's front-left corner, on the lid.
 - `ctl:*`, `deck:*`, `step:*`, `wheel:*`, `key:*`, `led:*`, `jack:in|out:*` (empty) > `jackhw:in|out:*` (mesh), `screen:main`, `screen:glass`, `proto:plug`, `static.*`.
 
 ### Axes in three.js
@@ -94,55 +89,51 @@ Node frames are stored exactly as authored: **local +Z leaves the surface, local
 | Motion | Local transform |
 |---|---|
 | Knob, selector: value 0..1 | `rotation.z` = +135° .. -135° |
-| Fader: value 0..1 | `position.y` = neutral -17 mm .. +17 mm |
-| Switch on (lever away from the player) | `rotation.x` = -14° |
+| Fader: value 0..1 | `position.y` = middle -12 mm .. +12 mm |
+| Slide, off to on | `position.x` = middle -3.05 mm .. +3.05 mm |
 | Key pressed | `rotation.x` = +3° |
-| Button pressed | `position.z` = neutral -1.2 mm |
+| Button pressed | `position.z` = neutral -1.2 mm, its lamp with it |
 
 - GLTFLoader strips `:` and `.` from `object.name`. Look nodes up by `object.userData.name`, which keeps the original.
 - Each `layer:*` has an `explode` extra: a suggested offset in metres for renders. The browser uses its own (`lifted` in `src/three/model.ts`): layers rise first and move aside later, and a test checks that none goes through a wall of the case.
-- Jack empties sit on the panel plane, the same plane as the plug's origin, so a plug instance takes the jack transform unchanged. The nut stands 2.2 mm proud; the cable leaves the plug at local z = +27 mm.
+- While the case is closed, the boards and the power supply cannot be seen, and the browser does not draw them.
+- Jack empties sit on the panel plane, the same plane as the plug's origin, so a plug instance takes the jack transform unchanged. The cable leaves the plug at local z = +27 mm.
 - `led:*` share one neutral material; colour them per instance.
-- `screen:main` fills the 172 x 64 mm display rectangle, UV 0..1; the housing stands around it. A `CanvasTexture` needs `flipY = false`, as for any glTF mesh.
-- `proto:plug` is parked about 0.2 m behind the instrument. Hide it and leave it out when fitting the camera.
+- `screen:main` fills the 232 x 50 mm glass, UV 0..1. A `CanvasTexture` needs `flipY = false`, as for any glTF mesh.
+- `proto:plug` is parked behind the instrument. Hide it and leave it out when fitting the camera.
 - The loader needs the meshopt decoder and WebP support.
 
 ## Materials
-`Cream CreamDark Graphite Charcoal Laminate Steel Orange Sage KeyWhite KeyBlack PrintDark PrintLight Led Screen Glass Pcb`
+`Shell Plate Graphite Raised KeyWhite Dark Steel Yellow Blue Red Ink InkLight Led Screen Glass Pcb`
 
-The model keeps the colours it was drawn in, cream and stone, which are the Ivory skin. `src/three/skins.ts` holds the finish of the others by material name. The default one is exported with the spec, and `materials.wear()` puts it on the `.blend` and the renders.
+Sixteen, and no more: each one costs draw calls. The five finishes change Shell, Plate, Graphite, Raised, Dark, the inks and the white keys; `src/spec/finish.ts` holds them for the page and the instrument alike, `src/three/skins.ts` puts them on the materials. In the browser the print on the case is split off from the print on the plates (`InkShell`), because a dark case can carry light plates. Yellow, blue and red are the same in every finish.
 
-Plain Principled values. The connector plate, display housing and wheel collars reuse Charcoal and PrintDark to save draw calls. White keys are glossier (roughness 0.25) than the paint (0.44 to 0.48), so the two creams read as different materials.
+Shell, Plate and Graphite are part metallic (0.62, 0.30, 0.30) with a roughness near 0.45, as bead-blasted and anodised sheet; caps and keys are plain plastic.
 
 Three WebP textures:
-- a 2048² occlusion atlas for Cream, CreamDark and Graphite. Fader caps are left out of the bake because they travel;
-- a 2048 x 1024 board map with routed traces and component colour swatches;
-- a small tiling normal map for the paint grain, fine and faint like powder coat, repeated through `KHR_texture_transform` at one scale on every painted part. The deck's folded front edge has its own unrolled patch in the atlas, so the grain does not stretch over the bend.
+- a 2048² occlusion atlas for the sheet parts. Fader caps and slides are left out of the bake because they travel;
+- a 2048 x 1024 board map with routed traces and swatches, which also colour the printed wires, the collars and the floors of the slides;
+- a small tiling normal map for the grain of the blasted surface, repeated through `KHR_texture_transform` at one scale on every painted part.
 
 ## Surfaces in the browser
 The model knows one roughness for each material. `src/three/surface.ts` adds what a real surface has, from one tile of 256 by 256 points that is made when the page starts, so the file does not grow:
-- a fine grain, with a relief of some hundredths of a millimetre on moulded parts, and broad soft patches where polish is uneven. `MAKES` holds the numbers for each material;
+- a fine grain, with a relief of some hundredths of a millimetre, and broad soft patches where the finish is uneven. `MAKES` holds the numbers for each material;
 - rings around the middle of each metal piece, two to the millimetre, as a lathe leaves them. They fade before a pixel holds a third of one, or they would draw patterns of their own.
 
-The tile is laid on by the place of a point on its own piece, along the side its face looks to, so no piece needs a chart. Pieces of one kind are shifted against each other. Seen from far, the tile is its own average, and a surface has the roughness it was modelled with. Without a graphics card none of this is drawn.
+The tile is laid on by the place of a point on its own piece, along the side its face looks to, so no piece needs a chart. Seen from far, the tile is its own average. Without a graphics card none of this is drawn. The Blender renders do not have these surfaces.
 
-The room that metal reflects (`studio()` in `stage.ts`) has two narrow bright strips with a dark one beside each. The table works out its own shadow (`softGround`): sharp at the case, and 17 cm softer for each metre away from it.
-
-The Blender renders do not have these surfaces: `materials.wear()` changes colours only.
+The room that metal reflects, the key light and the contact shadow are in `src/three/room.ts`, which knows nothing of the app, so that the presentation site stands the instrument in the same room. Its strengths (`LIGHT`) are set so that a light plate is as grey in the browser as in a render. The table works out its own shadow (`softGround`): sharp at the case, and 17 cm softer for each metre away from it.
 
 ## Colour in the browser
-Renders and browser share one view transform. Blender uses AgX with the Medium High Contrast look; `src/three/tone.ts` is a curve fitted to it, with a mean error of about 1.5 of 255 on the instrument's colours, checked by `tests/unit/tone.test.ts`. Three.js's own AgX is an older version that turns the orange pink. Its neutral transform keeps full saturation, which made the cream look yellow. The material colours are the same in both.
-
-## Back
-The rear wall is two sheets with a joint 1.4 mm wide at a height of 98 mm. Both are screwed to a strip behind it. The lower one carries the connectors and a riveted rating plate; the plate names no approval, because there is none. `enclosure.py` builds it, `layout.py` holds the lettering.
+Renders and browser share one view transform, Khronos PBR Neutral: in Blender by that name, in three.js as `NeutralToneMapping`. It leaves colours as they were chosen and only bends the brightest light. `tests/unit/tone.test.ts` compares both on the colours of the instrument.
 
 ## Interior
-Boards, power supply, keybed and wheel bracket stand on posts and rails fixed to the enclosure, with ribbon, mains and audio cables between them (`interior.py`, `wiring.py`). Sockets and vents have backs.
+Boards, power supply, key bed and wheel bracket stand on posts and rails fixed to the tray, with ribbon, mains and audio cables between them (`interior.py`, `wiring.py`). Sockets and vents have backs.
 
 ## Build
 `run.sh` uses `BLENDER_EXE`, or `blender` on PATH. The Blender process lowers its own priority to idle.
 ```
-blender/scripts/run.sh all      # spec, bake, GLB, .blend, renders, optimise, validate (about 25 minutes, most of it rendering)
+blender/scripts/run.sh all      # spec, bake, GLB, .blend, renders, optimise, validate (most of the time is rendering)
 ```
 Or step by step:
 ```
@@ -152,24 +143,25 @@ node scripts/optimize-glb.ts                                       # -> public/m
 python3 blender/scripts/validate.py [--raw]                        # contract, clearances, budgets
 blender/scripts/run.sh build.py render=hero:2400:384               # one render: <camera>[:width[:samples]]
 ```
-Cameras: `hero front detail keyboard side exploded rear`. Under 256 samples, renders are previews in `blender/scripts/build/`, which ignores itself in git.
+Cameras: `hero front detail keyboard side exploded rear top sockets`, and `site/*` for the stills of the presentation site, which go to `renders/site/`. Under 256 samples, renders are previews in `blender/scripts/build/`, which ignores itself in git.
 
 The picture shown while the 3D view loads, `public/models/poster.webp`, is the browser's own opening view (`scripts/shoot.mjs`), so that it lines up with what replaces it.
 
 `optimize-glb.ts` keeps positions as floats on a 0.004 mm grid. The usual quantisation writes a scale and offset into the node that owns a mesh, which would move every pivot.
 
 ## In the .blend
-Limit constraints on every moving part (wheels ±30°); `SYNTH01["explode"]` (0..1) drives the layers, with an `explode` action on frames 1-210; `SYNTH-01 Patch Cable` is a Geometry Nodes tool that takes any curve and adds the lead, a tapering strain relief and the plugs. The rendered patch is in `leads.py`, with a check that no lead crosses a module title or the filter knob, or covers more than 10% (front) or 25% (hero) of a control or jack label. Controls are posed as a patch: rotation 0 is neutral. Meshes are generated, so change the scripts rather than the meshes.
+Limit constraints on every moving part (wheels ±30°); `SYNTH01["explode"]` (0..1) drives the layers, with an `explode` action on frames 1-210; `SYNTH-01 Patch Cable` is a Geometry Nodes tool that takes any curve and adds the lead, a tapering strain relief and the plugs. The rendered patch is in `leads.py`, with a check that every lead stays inside the patch bay, bends wide, keeps clear of the panel and covers no name of a control. Which names of jacks it covers is only reported. Controls are posed as a patch: rotation 0 is neutral. Meshes are generated, so change the scripts rather than the meshes.
 
 ## Conventions that informed it
-3.5 mm jacks with round nuts, sources-to-output reading order, ±135° potentiometer travel, short-throw faders, hex-socket fasteners, a folded-sheet enclosure with end cheeks, and rear audio, MIDI DIN, USB and IEC connectors. No existing product was used as a model.
+3.5 mm jacks with round nuts, sources-to-output reading order, ±135° potentiometer travel, short faders, slide switches, folded sheet with M3 screws, and rear audio, MIDI DIN, USB and IEC connectors. No existing product was used as a model.
 
 ## Limitations
 - A visual design, not production CAD: no tolerances, draft, thermal, electrical or safety work.
 - The boards are plausible, not a schematic. The rear connectors are not in the instrument spec.
-- Below about 25° of camera elevation the deck buttons begin to cover the names printed behind them.
-- A plug stands 27 mm tall, so in the front view it covers part of the label of a knob directly above its jack. The rendered patch uses only jacks where this does not happen; a player's own patch can still do it.
-- The deck's front lip is a slender strip that relies on the chassis rail beneath it.
+- The printed line shows one way of the sound, not each of the forty wires: those are in the bay only, because glass and effects stand between it and the plates.
+- From a low camera, knobs cover names behind them, as on any flat panel. The page names what the pointer touches.
+- A plug stands 27 mm tall and covers names of jacks beside it from some sides; in the patch view the camera looks from above.
+- A lead has the colour of its signal. Colours stored with a cable by earlier versions stay in the project, but the instrument does not show them.
 
 ## Published files
 Renders and textures carry no metadata; the GLB names its author and licence. None holds a local path. The `.blend` is saved without its own path, with packed textures and relative paths. `validate.py` searches all of them for local paths and the current user name.

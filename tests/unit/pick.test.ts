@@ -20,25 +20,30 @@ const at = (s: Object3D, x: number, y: number, z: number, c: PerspectiveCamera) 
   const v = new Vector3(x / 1000, y / 1000, z / 1000).applyMatrix4(s.matrixWorld).project(c)
   return pick(panel, deck, c, v.x, v.y)
 }
-const K = DECK.keys, OFF: Record<number, number> = { 1: -2, 3: 2, 6: -2, 8: 0, 10: 2 }
+const K = DECK.keys, OFF: Record<number, number> = { 1: -1.6, 3: 1.6, 6: -1.8, 8: 0, 10: 1.8 }, WHITE = 4.6, BLACK = 13.1
 describe.each(cams.map((c, i) => [i, c] as const))('picking from view %i', (_, c) => {
   it('every key plays its own note', () => {
     let w = 0
     for (let i = 0; i < K.count; i++) {
       const note = K.first + i, off = OFF[note % 12]
-      if (off === undefined) for (const y of [6, 22, 36]) expect(at(deck, K.x + (w + 0.5) * K.whitePitch, K.y + y, 6.2, c), `white ${note}`).toMatchObject({ kind: 'key', note })
-      else for (const y of [6, 40, 76]) expect(at(deck, K.x + w * K.whitePitch + off, K.y + K.whiteL - K.blackL + y, 16.2, c), `black ${note}`).toMatchObject({ kind: 'key', note })
+      if (off === undefined) for (const y of [6, 22, 36]) expect(at(deck, K.x + (w + 0.5) * K.whitePitch, K.y + y, WHITE, c), `white ${note}`).toMatchObject({ kind: 'key', note })
+      else for (const y of [6, 36, 62]) expect(at(deck, K.x + w * K.whitePitch + off, K.y + K.whiteL - K.blackL + y, BLACK, c), `black ${note}`).toMatchObject({ kind: 'key', note })
       if (off === undefined) w++
     }
   })
   it('every control and jack answers at its own place', () => {
-    const top = { knob: 10, knobL: 13, selector: 9, fader: 8, switch: 8, button: 2.4 } as Record<string, number>
+    const top = { knob: 9, knobL: 11, selector: 7.2, fader: 7, switch: 3.2, button: 2.4 } as Record<string, number>
     for (const p of PARAMS) expect(at(panel, p.x, p.y, top[p.kind]!, c), p.id).toEqual({ kind: 'param', id: p.id })
-    for (const p of [...INPUTS, ...OUTPUTS]) expect(at(panel, p.x, p.y, 2.2, c), p.id).toMatchObject({ kind: 'jack', id: p.id })
+    for (const p of [...INPUTS, ...OUTPUTS]) expect(at(panel, p.x, p.y, 2, c), p.id).toMatchObject({ kind: 'jack', dir: p.dir, id: p.id })
   })
   it('every step and deck button answers', () => {
-    for (let i = 0; i < DECK.steps.count; i++) expect(at(deck, DECK.steps.x + i * DECK.steps.pitch, DECK.steps.y, 2.2, c)).toEqual({ kind: 'step', index: i })
-    for (const b of DECK.buttons) expect(at(deck, b.x, b.y, 2.1, c)).toEqual({ kind: 'deck', id: b.id })
+    for (let i = 0; i < DECK.steps.count; i++) expect(at(deck, DECK.steps.x + i * DECK.steps.pitch, DECK.steps.y, 2.6, c)).toEqual({ kind: 'step', index: i })
+    for (const b of DECK.buttons) {
+      const hit = at(deck, b.x, b.y, 2.6, c)
+      // A black key can really stand before the middle of a page button. Its rear half is free then.
+      if (hit?.kind === 'key') expect(OFF[hit.note % 12]).toBeDefined()
+      expect(hit?.kind === 'key' ? at(deck, b.x, b.y + 3.4, 2.6, c) : hit, b.id).toEqual({ kind: 'deck', id: b.id })
+    }
   })
 })
 
@@ -54,25 +59,36 @@ describe.each([['low, in front', [0.32, 0.16, 0.8]], ['lower, from the left', [-
       const note = K.first + i, off = OFF[note % 12]
       if (off === undefined) {
         const x = K.x + (w++ + 0.5) * K.whitePitch
-        expect(at(deck, x, K.y + 20, 6.2, c), `white ${note} top`).toMatchObject({ kind: 'key', note })
-        for (const z of [1, 5]) expect(at(deck, x, K.y, z, c), `white ${note} front`).toMatchObject({ kind: 'key', note })
-      } else for (const z of [8, 14]) expect(at(deck, K.x + w * K.whitePitch + off, K.y + K.whiteL - K.blackL, z, c), `black ${note} front`).toMatchObject({ kind: 'key', note })
+        expect(at(deck, x, K.y + 20, WHITE, c), `white ${note} top`).toMatchObject({ kind: 'key', note })
+        for (const z of [0.5, 4]) expect(at(deck, x, K.y, z, c), `white ${note} front`).toMatchObject({ kind: 'key', note })
+      } else for (const z of [6, 12]) expect(at(deck, K.x + w * K.whitePitch + off, K.y + K.whiteL - K.blackL, z, c), `black ${note} front`).toMatchObject({ kind: 'key', note })
     }
   })
   it('controls and steps still answer', () => {
-    for (const p of PARAMS.filter((q) => q.kind.startsWith('knob'))) expect(at(panel, p.x, p.y, p.kind === 'knobL' ? 13 : 10, c), p.id).toEqual({ kind: 'param', id: p.id })
+    for (const p of PARAMS.filter((q) => q.kind.startsWith('knob'))) expect(at(panel, p.x, p.y, p.kind === 'knobL' ? 11 : 9, c), p.id).toEqual({ kind: 'param', id: p.id })
     for (let i = 0; i < DECK.steps.count; i++) {
-      const hit = at(deck, DECK.steps.x + i * DECK.steps.pitch, DECK.steps.y, 2.2, c)
-      // This low, a black key can really stand in front of a step button.
-      if (hit?.kind === 'key') expect(OFF[hit.note % 12]).toBeDefined()
+      const hit = at(deck, DECK.steps.x + i * DECK.steps.pitch, DECK.steps.y, 2.6, c)
+      // This low, a key can really stand in front of a step button: then the line of sight has to run below its top where it ends.
+      if (hit?.kind === 'key') {
+        const eye = deck.worldToLocal(c.position.clone()).multiplyScalar(1000), k = (K.y + K.whiteL - DECK.steps.y) / (eye.y - DECK.steps.y)
+        expect(2.6 + (eye.z - 2.6) * k).toBeLessThan(OFF[hit.note % 12] === undefined ? 4.6 : 13.1)
+      }
       else expect(hit).toEqual({ kind: 'step', index: i })
     }
   })
 })
 it('nothing on the front answers through the back of the case', () => {
   const c = new PerspectiveCamera(35, 1.4, 0.01, 10)
-  c.position.set(0.32, 0.4, -1.2)
+  c.position.set(0.32, 0.12, -1.2)
   c.lookAt(0.32, 0.05, -0.2)
   c.updateMatrixWorld()
   for (let x = -0.9; x <= 0.9; x += 0.1) for (let y = -0.9; y <= 0.9; y += 0.1) expect(pick(panel, deck, c, x, y)).toBeNull()
+})
+it('from behind and above, what stands on the panel answers and nothing answers through it', () => {
+  const c = new PerspectiveCamera(35, 1.4, 0.01, 10)
+  c.position.set(0.32, 0.5, -1)
+  c.lookAt(0.32, 0.05, -0.3)
+  c.updateMatrixWorld()
+  for (const j of [...INPUTS, ...OUTPUTS]) expect(at(panel, j.x, j.y, 2, c), j.id).toMatchObject({ kind: 'jack', dir: j.dir, id: j.id })
+  for (let x = 4; x < BODY.panel.w; x += 9) for (let y = 4; y < BODY.panel.h; y += 9) expect(at(panel, x, y, 0, c)?.kind ?? '', `${x} ${y}`).not.toMatch(/key|step|deck|wheel/)
 })

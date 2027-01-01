@@ -1,12 +1,3 @@
-import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft'
-import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
-import { Cube } from '@phosphor-icons/react/dist/csr/Cube'
-import { FloppyDisk } from '@phosphor-icons/react/dist/csr/FloppyDisk'
-import { ArrowsOutSimple } from '@phosphor-icons/react/dist/csr/ArrowsOutSimple'
-import { Info } from '@phosphor-icons/react/dist/csr/Info'
-import { Keyboard } from '@phosphor-icons/react/dist/csr/Keyboard'
-import { Star } from '@phosphor-icons/react/dist/csr/Star'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
 import { LETTERS } from '../dsp/score.ts'
@@ -28,6 +19,7 @@ import { SoundInfo } from './SoundInfo.tsx'
 import { Slot, Transport } from './Transport.tsx'
 import { bendText, home, StandingWheels, useWheels } from './Wheels.tsx'
 import { landOn, openDialog, setUi, useCoarse, useLow, useNarrow, useShort, useTablet, useUi } from './ui.ts'
+import { ArrowsOutSimple, CaretDown, CaretLeft, CaretRight, Cube, FloppyDisk, Info, Keyboard, Star } from './signs.tsx'
 
 /** What is heard, as a wave and as a spectrum. While nothing sounds it shows the shape oscillator A is set to. */
 function Scope() {
@@ -38,7 +30,7 @@ function Scope() {
     const draw = (now = performance.now()) => {
       if (now - last < 30) return
       last = now
-      const css = getComputedStyle(c), trace = css.getPropertyValue('--trace').trim(), dim = css.getPropertyValue('--trace-2').trim(), w = c.width, h = c.height, r = Math.min(2, devicePixelRatio || 1)
+      const css = getComputedStyle(c), trace = css.getPropertyValue('--yellow-0').trim(), dim = css.getPropertyValue('--ink-2').trim(), w = c.width, h = c.height, r = Math.min(2, devicePixelRatio || 1)
       g.clearRect(0, 0, w, h)
       const live = host.state === 'running' && host.peak() > 1e-4
       if (live) {
@@ -54,7 +46,7 @@ function Scope() {
         const m = new Path2D()
         m.addPath(path, new DOMMatrix([w / 100, 0, 0, h / 40, 0, 0]))
         g.lineWidth = 1.5 * r
-        g.strokeStyle = dim
+        g.strokeStyle = trace
         g.stroke(m)
       }
     }
@@ -165,13 +157,16 @@ export function Deck({ keys }: { keys: boolean }) {
   </>
   return <section className={narrow && !phoneLike ? 'deck compact' : 'deck'} aria-label="Playing">
     <div className="deck-bar">
-      <div className="oct" role="group" aria-label="Octave" title={keys || flat ? 'Moves the letter keys and the keys on the screen' : 'Moves the letter keys'}><button type="button" className="icon" aria-label="Octave down" disabled={octave <= OCTAVES.min} onClick={() => shiftOctave(-1)}>−</button><button type="button" className="range" title="All keys, on the whole screen" onClick={() => setUi({ allKeys: true })}><span className="sr">All keys. Now </span>{!keys ? `${noteName(typedBase(octave))}–${noteName(Math.min(127, typedBase(octave) + 16))}` : surface === 'pads' ? noteName(from) : `${noteName(shown.from)}–${noteName(shown.from + shown.count - 1)}`}<ArrowsOutSimple size={14} /></button><button type="button" className="icon" aria-label="Octave up" disabled={octave >= OCTAVES.max} onClick={() => shiftOctave(1)}>+</button></div>
-      {!coarse && !phoneLike && <button type="button" className="icon" aria-pressed={typing} aria-label="Play with the letter keys" title="Play with the letters of the computer keyboard" onClick={() => setUi({ typing: !typing })}><Keyboard size={20} /></button>}
-      {narrow ? <button type="button" aria-expanded={more} aria-pressed={chord !== 'off' || lock || arp} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button> : help}
-      {!narrow && <Arp />}
-      <button type="button" aria-pressed={hold} title="Notes stay down until the next press" onClick={() => setHold(!hold)}>Hold</button>
-      {keys && narrow && <button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: surface === 'pads' ? 'keys' : 'pads' })}>Pads</button>}
-      {keys && !narrow && <div className="seg" role="group" aria-label="Play with"><button type="button" aria-pressed={surface === 'keys'} onClick={() => setUi({ surface: 'keys' })}>Keys</button><button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: 'pads' })}>Pads</button></div>}
+      <div className="deck-hands">
+        <div className="oct" role="group" aria-label="Octave" title={keys || flat ? 'Moves the letter keys and the keys on the screen' : 'Moves the letter keys'}><button type="button" className="icon" aria-label="Octave down" disabled={octave <= OCTAVES.min} onClick={() => shiftOctave(-1)}>−</button><button type="button" className="range" title="All keys, on the whole screen" onClick={() => setUi({ allKeys: true })}><span className="sr">All keys. Now </span>{!keys ? `${noteName(typedBase(octave))}–${noteName(Math.min(127, typedBase(octave) + 16))}` : surface === 'pads' ? noteName(from) : `${noteName(shown.from)}–${noteName(shown.from + shown.count - 1)}`}<ArrowsOutSimple size={14} /></button><button type="button" className="icon" aria-label="Octave up" disabled={octave >= OCTAVES.max} onClick={() => shiftOctave(1)}>+</button></div>
+        {!coarse && !phoneLike && <button type="button" className="icon" aria-pressed={typing} aria-label="Play with the letter keys" title="Play with the letters of the computer keyboard" onClick={() => setUi({ typing: !typing })}><Keyboard size={20} /></button>}
+        {keys && !narrow && <div className="seg" role="group" aria-label="Play with"><button type="button" aria-pressed={surface === 'keys'} onClick={() => setUi({ surface: 'keys' })}>Keys</button><button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: 'pads' })}>Pads</button></div>}
+        {narrow && <button type="button" aria-expanded={more} aria-pressed={chord !== 'off' || lock || arp} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button>}
+        <button type="button" aria-pressed={hold} title="Notes stay down until the next press" onClick={() => setHold(!hold)}>Hold</button>
+        {!narrow && <Arp />}
+        {keys && narrow && <button type="button" aria-pressed={surface === 'pads'} onClick={() => setUi({ surface: surface === 'pads' ? 'keys' : 'pads' })}>Pads</button>}
+      </div>
+      {!narrow && <div className="deck-notes">{help}</div>}
       {!narrow && !standing && <Wheels />}
       {low && perform && <Slot />}
     </div>

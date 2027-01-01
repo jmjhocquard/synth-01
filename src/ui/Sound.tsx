@@ -1,5 +1,3 @@
-import { SpeakerSlash } from '@phosphor-icons/react/dist/csr/SpeakerSlash'
-import { SpeakerX } from '@phosphor-icons/react/dist/csr/SpeakerX'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { host } from '../audio/host.ts'
 import { type AudioState, isIos } from '../audio/life.ts'
@@ -9,9 +7,11 @@ import { legends, useLearned } from '../input/layout.ts'
 import { panic, play, power, soundingNotes } from '../state/engine.ts'
 import { edit, say, useStore } from '../state/store.ts'
 import { playDemo, useFreePlace } from './notices.tsx'
+import { Part } from './Part.tsx'
 import { Dialog, Pop, Slide } from './parts.tsx'
 import { landOn, openDialog, setUi, useCoarse, useNarrow, useUi } from './ui.ts'
 import { version } from '../../package.json'
+import { SpeakerSlash, SpeakerX } from './signs.tsx'
 
 export const useAudio = () => useSyncExternalStore(host.watch, () => host.state)
 const NAME: Record<AudioState, string> = {
@@ -121,10 +121,10 @@ function Diagnostics() {
   const copy = () => navigator.clipboard.writeText(text()).then(() => setCopied('Report copied.'), () => setCopied('Copying was refused. Select the text below instead.'))
   return <details className="diag" open={location.hash === '#sound'}>
     <summary>Technical details</summary>
-    <dl className="facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    <dl className="facts glass">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     <h3>What happened</h3>
     <ol className="log">{host.life.log.map((x, i) => <li key={i}><b>{(x.at / 1000).toFixed(1)} s</b> {x.text}</li>)}</ol>
-    <button type="button" onClick={() => void copy()}>Copy report</button> <span role="status">{copied}</span>
+    <div className="row"><button type="button" onClick={() => void copy()}>Copy report</button><span role="status">{copied}</span></div>
     <p className="help">This stays on your device. Nothing is sent anywhere.</p>
   </details>
 }
@@ -141,25 +141,30 @@ export function SoundDialog() {
     setResult(text)
     say(text)
   }
-  return <Dialog title="Sound check">
-    <p className={`state snd-${s}`} role="status"><b>{NAME[s]}.</b> {host.error || MEANS[s]}</p>
-    <div className="row">
+  return <Dialog title="Sound check" kind="settings">
+    <div className={`check glass snd-${s}`}>
+      <p className="state" role="status"><i className="lamp" aria-hidden="true" /><span><b>{NAME[s]}.</b> {host.error || MEANS[s]}</span></p>
+      {result && <p className="result">{result}</p>}
+    </div>
+    <div className="row check-do">
       {s !== 'running' && s !== 'unsupported' && <button type="button" className="primary" onClick={() => void power()}>Turn on sound</button>}
       {s !== 'unsupported' && <button type="button" className={s === 'running' ? 'primary' : ''} disabled={busy} onClick={() => void test()}>Test sound</button>}
       {s !== 'off' && s !== 'unsupported' && <button type="button" onClick={() => void host.life.restart()}>Start again</button>}
       <button type="button" onClick={panic}>Stop all notes</button>
     </div>
-    {muted && <p className="result">The speakers are muted. <button type="button" onClick={() => setUi({ muted: false })}>Let the sound through</button></p>}
-    {result && <p className="result">{result}</p>}
-    <Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} />
-    {volume < 0.05 && <p className="result">The volume of this project is almost at zero.</p>}
-    <h3>If you hear nothing</h3>
-    <ul className="tips">
-      <li>Turn up the volume with the buttons on your device while a note plays.</li>
-      <li>On an iPhone, switch off silent mode. The page asks to play through it, but older versions of iOS may refuse.</li>
-      <li>Check whether the sound goes to headphones or a speaker over Bluetooth.</li>
-      <li>End calls and close other apps that use sound, then press Start again.</li>
-    </ul>
+    <Part name="Level">
+      {muted && <div className="warning"><p>The speakers are muted.</p><button type="button" onClick={() => setUi({ muted: false })}>Let the sound through</button></div>}
+      <Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} />
+      {volume < 0.05 && <p className="warning">The volume of this project is almost at zero.</p>}
+    </Part>
+    <Part name="If you hear nothing">
+      <ol className="tips">
+        <li>Turn up the volume with the buttons on your device while a note plays.</li>
+        <li>On an iPhone, switch off silent mode. The page asks to play through it, but older versions of iOS may refuse.</li>
+        <li>Check whether the sound goes to headphones or a speaker over Bluetooth.</li>
+        <li>End calls and close other apps that use sound, then press Start again.</li>
+      </ol>
+    </Part>
     <Diagnostics />
   </Dialog>
 }

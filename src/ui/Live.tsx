@@ -1,6 +1,3 @@
-import { ArrowsLeftRight } from '@phosphor-icons/react/dist/csr/ArrowsLeftRight'
-import { PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple'
-import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useMemo, useRef, useState } from 'react'
 import { type Macro, REACH, SNAPS, reached, variation } from '../music/live.ts'
 import { quickFor } from '../project/schema.ts'
@@ -16,6 +13,7 @@ import { GROUPS, landOn, openDialog, refocus, setUi, useNarrow, useUi, useTight 
 
 /** What lies under the hands beside the display. */
 import { Learn } from './midi/Learn.tsx'
+import { ArrowsLeftRight, PencilSimple, Trash } from './signs.tsx'
 const PAGES = { knobs: 'Knobs', macros: 'Macros', pad: 'Pad', snaps: 'Snapshots', patterns: 'Patterns' } as const
 export type LivePage = keyof typeof PAGES
 const OWNER: Record<string, string> = { env1: 'Filter', lfo1: 'LFO 1', lfo2: 'LFO 2', drive: 'Drive', phaser: 'Phaser', chorus: 'Chorus', delay: 'Delay', reverb: 'Reverb', arp: 'Arp', oscA: 'A', oscB: 'B', grains: 'Grain', sampler: 'Sample' }
@@ -68,7 +66,7 @@ function Snaps() {
   const p = useStore((s) => s.project.parts[s.focus]), over = useUi((u) => u.glideTo), snaps = p.snaps ?? []
   return <div className="snaps">
     <div className="snap-row">{snaps.map((s, i) => <button key={i} type="button" aria-pressed={s.params === p.params || (Object.keys(s.params).every((k) => s.params[k] === p.params[k]) && s.cables.length === p.cables.length)} title={`${s.name}, from ${s.sound}`} onClick={() => recall(i, over)}>{s.name}</button>)}
-      {snaps.length < SNAPS && <button type="button" onClick={() => keepSnap()}>Keep this sound as it is now</button>}</div>
+      {snaps.length < SNAPS && <button type="button" onClick={() => keepSnap()}><span>Keep this sound<span className="as-it-is"> as it is now</span></span></button>}</div>
     {snaps.length > 0 ? <Field label="Arrive">{(id) => <select id={id} value={over} onChange={(e) => setUi({ glideTo: Number(e.target.value) })}>{TIMES.map(([n, t]) => <option key={n} value={n}>{t}</option>)}</select>}</Field>
       : <p className="help">Keep a few states of a sound, then move between them while you play, at once or over some beats.</p>}
   </div>
@@ -85,7 +83,7 @@ function Change() {
   const page = useUi((u) => u.live), on = useUi((u) => u.swapping), some = useStore((s) => !!s.project.parts[s.focus].snaps?.length), narrow = useTight()
   const text = page === 'knobs' ? (on ? 'Done' : 'Swap knobs') : page === 'macros' ? 'Edit macros' : 'Edit snapshots'
   if (page === 'pad' || page === 'patterns' || (page === 'snaps' && !some)) return null
-  return <button type="button" className={narrow ? 'icon' : 'quick-edit'} aria-label={text} aria-pressed={page === 'knobs' ? on : undefined} onClick={() => (page === 'knobs' ? setUi({ swapping: !on }) : openDialog(page === 'macros' ? 'macros' : 'snaps'))}>{narrow ? <PencilSimple size={18} /> : text}</button>
+  return <button type="button" className={narrow ? 'icon' : 'quick-edit'} aria-label={text} aria-pressed={page === 'knobs' ? on : undefined} onClick={() => (page === 'knobs' ? setUi({ swapping: !on }) : openDialog(page === 'macros' ? 'macros' : 'snaps'))}>{narrow ? <PencilSimple size={18} /> : <><PencilSimple size={17} /><span>{text}</span></>}</button>
 }
 /** The same choice where there is no room for a row of buttons. */
 export function LiveChoice() {
@@ -126,7 +124,7 @@ export function SnapDialog() {
   const p = useStore((s) => s.project.parts[s.focus]), snaps = p.snaps ?? [], list = useRef<HTMLUListElement>(null)
   return <Dialog title="Snapshots">
     <p className="help">Each one holds every knob and cable of the sound of instrument {letterOf()}. They are saved with the project.</p>
-    <ul className="list" ref={list} tabIndex={-1} aria-label="Snapshots">{snaps.map((s, i) => <li key={i}>
+    <ul className="snap-list" ref={list} tabIndex={-1} aria-label="Snapshots">{snaps.map((s, i) => <li key={i}>
       <input aria-label={`Name of snapshot ${i + 1}`} value={s.name} maxLength={40} onChange={(e) => editPart(`snap${i}`, (x) => ({ ...x, snaps: x.snaps!.map((o, k) => (k === i ? { ...o, name: e.target.value } : o)) }))} onBlur={() => { if (!s.name.trim()) editPart('', (x) => ({ ...x, snaps: x.snaps!.map((o, k) => (k === i ? { ...o, name: `Snapshot ${i + 1}` } : o)) })); endGesture() }} />
       <button type="button" aria-label={`Replace ${s.name} with the sound as it is now`} onClick={() => keepSnap(i)}>Replace</button>
       <button type="button" className="icon" aria-label={`Delete ${s.name}`} onClick={(e) => { endGesture(); editPart('', (x) => ({ ...x, snaps: x.snaps!.filter((_, k) => k !== i) })); gone(`${s.name} deleted.`); if (snaps.length > 1) refocus(list.current, 'button.icon', i); else landOn(e, 'dialog[open] header button') }}><Trash size={18} /></button>

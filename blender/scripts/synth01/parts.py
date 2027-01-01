@@ -1,6 +1,7 @@
 """Shared part meshes: every one is built once and instanced by many nodes. Origins follow the naming contract."""
 from math import cos, pi, sin
 
+from . import atlas
 from .kit import R, T, Build, circle, fillet, offset, rrect
 from .spec import *
 
@@ -16,167 +17,200 @@ def _hex_ring(r, n):
     return out
 
 
-def hex_screw(b, x, y, z=0.0, r=2.3, xf=None, mat='Steel', seg=18, sock=.52, dark='PrintDark'):
+def hex_screw(b, x, y, z=0.0, r=2.3, xf=None, mat='Steel', seg=18, sock=.52, dark='Pcb'):
     """Flat hex-socket head, top at z. The socket is dark, so it still reads as a hole under flat light."""
     M = T(x, y, z) if xf is None else xf @ T(x, y, z)
     ring = lambda q, h: [(px, py, h) for px, py in circle(q, seg)]
     hx = lambda q, h: [(px, py, h) for px, py in _hex_ring(q, seg)]
     b.loft([ring(r * 1.08, -r * .62), ring(r, -r * .5), ring(r, -.22), ring(r - .2, 0), hx(r * sock + .12, 0), hx(r * sock, -.12)],
            mat, cap1=False, xf=M)
-    b.loft([hx(r * sock, -.12), hx(r * sock, -r * .55)], dark, cap0=False, xf=M)
+    b.loft([hx(r * sock, -.12), hx(r * sock, -r * .55)], dark, cap0=False, xf=M, **({'uv': atlas.swatch('black')} if dark == 'Pcb' else {}))
     return b
 
 
-def knob(name, cap, pointer='Orange'):
+def _index(b, r0, r1, rim, z0, H, w, mat):
+    """The index line: over the inlay in a colour that shows on it, then light over the rim and down the barrel."""
+    b.box(-w / 2, r0, H - .06, w / 2, r1, H + .03, mat, bottom=False)
+    b.box(-w / 2, r1 + .1, H - .3, w / 2, rim - .12, H + .03, 'InkLight', bottom=False)
+    b.box(-w / 2, rim - .5, z0, w / 2, rim + .06, H - .02, 'InkLight', bottom=False)
+
+
+def knob(name, cap, index, flange=True):
+    """A slim straight-knurled barrel on a thin flange, with a flat inlay. Without the flange it turns in a collar of the plate."""
     b = Build(name)
-    b.lathe([(4.3, 0), (4.3, .9)], 'Charcoal', 12, cap0=True)
-    # the skirt runs in under the grip: the flutes are cut deeper than its edge and would leave slits
-    b.lathe([(4.3, .9), (5.75, .9), (KNOB_R, 1.15), (KNOB_R, 2.3), (5.75, 2.65), (4.5, 2.75)], 'Charcoal', 40)
-    H = KNOB_H
-    grip = lambda i, k: (-.26 if i % 2 and k in (0, 1) else 0)
-    b.lathe([(5.05, 2.4), (4.75, H - 1.0), (4.72, H - .75), (4.55, H - .25), (4.25, H), (3.95, H), (3.85, H - .1), (3.85, H - .5)],
-            'Charcoal', 48, wobble=grip)
-    b.lathe([(3.86, H - .5), (3.70, H - .28), (3.45, H - .25)], cap, 32, cap1=True)
-    b.prism(rrect(.95, 3.0, .3, 0, 2.05, 2), H - .3, H - .08, pointer, r=.08, seg=1, bottom=False)
-    b.prism(rrect(.95, .9, 0, 0, 5.35), 2.3, 2.95, pointer, r=.08, seg=1, bottom=False)
+    H, Q, G = KNOB_H, KNOB_R, KNOB_GRIP_R
+    if flange:
+        b.lathe([(Q - .25, .15), (Q, .35), (Q, .75), (Q - .2, .95), (G - .5, 1.0)], 'Dark', 36, cap0=True)
+    flute = lambda i, k: (-.24 if i % 2 and k in (0, 1) else 0)
+    b.lathe([(G, .8 if flange else .3), (G, H - .5), (G - .2, H - .12), (G - .42, H), (G - .72, H), (G - .76, H - .32)], 'Dark', 60, wobble=flute)
+    b.lathe([(G - .76, H - .32), (G - .86, H - .09), (G - 1.05, H - .04)], cap, 36, cap1=True)
+    _index(b, .6, G - .78, G, 1.0, H, .95, index)
     return b
 
 
-def knob_large(name, cap, pointer):
+def knob_large(name, cap, index):
+    """The one large knob of a plate: the same barrel, and a shallow dish for the fingertip."""
     b = Build(name)
-    H, Q = KNOBL_H, KNOBL_R
-    b.lathe([(8, 0), (8, 1.0)], 'Charcoal', 28, cap0=True)
-    b.lathe([(8, 1.0), (Q - .3, 1.0), (Q, 1.3), (Q, 3.0), (Q - .3, 3.4), (9.0, 3.6)], 'Charcoal', 64)
-    grip = lambda i, k: (-.32 if i % 2 and k in (0, 1) else 0)
-    b.lathe([(9.65, 3.2), (9.1, H - 1.3), (9.05, H - 1.0), (8.8, H - .3), (8.35, H), (7.9, H), (7.75, H - .15), (7.75, H - .7)],
-            'Charcoal', 80, wobble=grip)
-    b.lathe([(7.76, H - .7), (7.55, H - .4), (7.2, H - .35)], cap, 48, cap1=True)
-    b.prism(rrect(1.3, 5.2, .4, 0, 4.6, 2), H - .4, H - .12, pointer, r=.1, seg=1, bottom=False)
-    b.prism(rrect(1.3, 1.1, 0, 0, 10.2), 3.0, 3.75, pointer, r=.1, seg=1, bottom=False)
+    H, Q, G = KNOBL_H, KNOBL_R, KNOBL_GRIP_R
+    b.lathe([(Q - .3, .15), (Q, .45), (Q, .9), (Q - .25, 1.15), (G - .6, 1.2)], 'Dark', 64, cap0=True)
+    flute = lambda i, k: (-.27 if i % 2 and k in (0, 1) else 0)
+    b.lathe([(G, .9), (G, H - .7), (G - .25, H - .15), (G - .55, H), (G - 1.0, H), (G - 1.05, H - .4)], 'Dark', 128, wobble=flute)
+    R_, D = G - 1.05, 1.15
+    dish = lambda r: H - .1 - D * (1 - (r / R_) ** 2)
+    b.lathe([(R_, H - .4), (R_ - .12, H - .12)] + [(r, dish(r)) for r in (R_ - .4, R_ * .82, R_ * .62, R_ * .4, R_ * .2)], cap, 64, cap1=True)
+    w, n = 1.25, 6
+    line = [(x, r, dish(r) + .05) for x in (-w / 2, w / 2) for r in [3.2 + (R_ - .35 - 3.2) * i / n for i in range(n + 1)]]
+    b.add(line, [(n + 1 + i, n + 2 + i, i + 1, i) for i in range(n)], index)
+    _index(b, R_ - .36, R_ + .02, G, 1.2, H, w, index)
     return b
 
 
 def selector():
-    """Bar-grip knob for stepped controls: tells detents from continuous travel by touch and at a glance."""
+    """A bar with a pointer for stepped controls: tells steps from a knob by touch and at a glance."""
     b = Build('selector')
-    b.lathe([(4.3, 0), (4.3, .9)], 'Charcoal', 12, cap0=True)
-    b.lathe([(4.3, .9), (5.75, .9), (KNOB_R, 1.15), (KNOB_R, 3.2), (5.7, 3.65), (5.2, 3.7)], 'Charcoal', 40, cap1=True)
-    bar = fillet([(-2.0, -5.3), (2.0, -5.3), (2.0, 3.6), (.9, 5.5), (-.9, 5.5), (-2.0, 3.6)], [1.4, 1.4, 1.1, 1.0, 1.0, 1.1], 3)
-    lo, hi = offset(bar, -.15), offset(bar, .25)
-    H = SELECTOR_H
+    Q, H, B = KNOB_R, SELECTOR_H, SELECTOR_BASE
+    b.lathe([(Q - .25, .15), (Q, .35), (Q, B - .7), (Q - .2, B - .25), (Q - .7, B)], 'Dark', 40, cap0=True, cap1=True)
+    bar = fillet([(-2.1, -5.1), (2.1, -5.1), (2.1, 5.2), (-2.1, 5.2)], [1.5, 1.5, 1.1, 1.1], 3)
     z = lambda pts, h: [(x, y, h) for x, y in pts]
-    b.loft([z(lo, 3.6), z(hi, H - .8), z(offset(hi, .2), H - .25), z(offset(hi, .65), H)], 'Charcoal', cap0=False)
-    b.prism(rrect(.95, 4.0, .3, 0, 2.55, 2), H - .2, H + .1, 'Orange', r=.08, seg=1, bottom=False)
+    b.loft([z(offset(bar, -.12), B - .1), z(offset(bar, .1), H - .7), z(offset(bar, .25), H - .25), z(offset(bar, .6), H)], 'Dark', cap0=False)
+    b.box(-.5, .2, H - .1, .5, 4.72, H + .03, 'InkLight', bottom=False)
+    b.box(-.5, 4.4, B + .1, .5, 5.2, H - .02, 'InkLight', bottom=False)
     return b
 
 
 def fader_cap():
     b = Build('fadercap')
     w, l, h = FADER_CAP
-    b.box(-.8, -3.0, -4.0, .8, 3.0, 1.0, 'Charcoal', bottom=False, top=False)
-    prof = [(-l / 2, .9), (l / 2, .9), (l / 2 - .5, h - .9), (l / 2 - .75, h - .25), (l / 2 - 1.2, h)]
-    prof += [(1.9, h - 1.1), (.75, h - 1.35), (-.75, h - 1.35), (-1.9, h - 1.1)]
-    prof += [(-l / 2 + 1.2, h), (-l / 2 + .75, h - .25), (-l / 2 + .5, h - .9)]
+    b.box(-.75, -2.6, -4.0, .75, 2.6, 1.0, 'Dark', bottom=False, top=False)
+    prof = [(-l / 2, .7), (l / 2, .7), (l / 2 - .3, h - .8), (l / 2 - .5, h - .25), (l / 2 - .9, h)]
+    prof += [(1.7, h - .55), (.6, h - .72), (-.6, h - .72), (-1.7, h - .55)]
+    prof += [(-l / 2 + .9, h), (-l / 2 + .5, h - .25), (-l / 2 + .3, h - .8)]
     loops = []
-    for x, d in ((-w / 2, .45), (-w / 2 + .15, .13), (-w / 2 + .45, 0), (w / 2 - .45, 0), (w / 2 - .15, .13), (w / 2, .45)):
+    for x, d in ((-w / 2, .18), (-w / 2 + .18, 0), (w / 2 - .18, 0), (w / 2, .18)):
         loops.append([(x, y, z) for y, z in offset(prof, d)])
-    b.loft(loops, 'Charcoal')
-    b.box(-w / 2 + .5, -.42, h - 1.6, w / 2 - .5, .42, h - 1.22, 'Orange', r=.06, bottom=False)
+    b.loft(loops, 'Dark')
+    b.box(-w / 2 + .02, -.45, h - 1.0, w / 2 - .02, .45, h - .67, 'InkLight', bottom=False)
+    for s in (-1, 1):
+        b.box(s * w / 2 - .04, -.45, 1.4, s * w / 2 + .04, .45, h - .68, 'InkLight', bottom=False)
     return b
 
 
-def toggle():
-    b = Build('toggle')
-    b.lathe([(1.15, -.5), (1.15, 2.0), (1.0, 2.6), (1.45, SWITCH_H - 2.6), (1.62, SWITCH_H - 1.6), (1.45, SWITCH_H - .6), (.9, SWITCH_H)], 'Steel', 16, cap1=True)
+def slide():
+    """The block of a switch, at rest in the middle of its slot. It runs along x and leaves open the letter that holds."""
+    b = Build('slide')
+    w, l = SWITCH_CAP
+    b.prism(rrect(w, l, .9, seg=3), -1.7, SWITCH_H - .5, 'Raised', r=.4, seg=2, bottom=False)
+    for x in (-1.3, 0, 1.3):
+        b.prism(rrect(.7, l - 1.3, .25, x, 0, 2), SWITCH_H - .6, SWITCH_H, 'Raised', r=.12, seg=1, bottom=False)
     return b
 
 
-def cap_button(name, w, l, h, mat, rc=1.2, r=.7, drop=2.5, dish=0.0):
+def key(name, w, l, h, mat, rc=2.0, r=.7, lamp=True):
+    """A block with a real edge. Its lamp sits in a dark slot of its own, so an unlit key still shows that it can light."""
     b = Build(name)
     p = rrect(w, l, rc, seg=3)
-    b.prism(p, -drop, h, mat, r=r, seg=3, bottom=False, top=not dish)
-    if dish:
-        e = offset(p, r)
+    b.prism(p, -2.4, h, mat, r=r, seg=3, bottom=False, top=not lamp)
+    if lamp:
+        s = rrect(*LAMP, .5, 0, LAMP_IN - l / 2, 4)
         z = lambda q, a: [(x, y, a) for x, y in q]
-        b.loft([z(e, h), z(offset(p, r + .5), h - dish * .6), z(offset(p, r + 1.1), h - dish)], mat, cap0=False)
+        b.face(offset(p, r), s, h, mat)
+        b.loft([z(s, h), z(s, h - .5)], mat, False, False)
     return b
 
 
 def jack():
     """3.5 mm socket: turned nut, bushing, and a 9 mm deep well."""
     b = Build('jackhw')
-    n = JACK_NUT_R
-    knurl = lambda i, k: (-.16 if i % 2 and k in (1, 2) else 0)
-    b.lathe([(n - .1, 0), (n, .2), (n, 1.35), (n - .35, 1.75), (3.0, 1.75), (2.95, 2.0), (2.75, 2.2), (2.1, 2.2), (1.85, 2.0), (1.85, .6)],
-            'Steel', 28, wobble=knurl)
-    b.lathe([(1.85, .6), (1.85, -9.0)], 'PrintDark', 12)
-    b.lathe([(1.85, -9.0), (.1, -9.0)], 'PrintDark', 12)
+    n, t = JACK_NUT_R, COLLAR_T
+    knurl = lambda i, k: (-.17 if i % 2 and k in (1, 2) else 0)
+    b.lathe([(n - .15, t - .1), (n, t + .1), (n, t + .95), (n - .4, t + 1.3), (2.9, t + 1.3), (2.85, t + 1.55), (2.65, t + 1.75), (2.15, t + 1.75), (1.9, t + 1.5), (1.9, .2)],
+            'Steel', 26, wobble=knurl)
+    b.lathe([(1.9, .2), (1.9, -9.0), (.1, -9.0)], 'Pcb', 13, uv=atlas.swatch('black'))
     b.lathe([(2.9, -9.3), (2.9, -2.4)], 'Steel', 10, cap0=True)
     return b
 
 
-def led():
+def lamp():
+    """A light guide in the slot of a key, along x. Its top is the origin."""
     b = Build('led')
-    b.lathe([(1.0, 0), (1.0, .25), (.86, .55), (.5, .78)], 'Led', 14, cap1=True)
+    b.prism(rrect(LAMP[0] - .02, LAMP[1] - .02, .49, seg=4), -.5, 0, 'Led', r=.12, seg=1, bottom=False)
     return b
 
 
-def led_bar():
-    b = Build('ledbar')
-    w, h = METER['bar']
-    b.prism(rrect(w, h, .4, seg=2), 0, .55, 'Led', r=.18, seg=1, bottom=False)
+def led_floor():
+    """The lit half of the slot of a switch. Its top is the origin."""
+    b = Build('led.on')
+    b.prism(rrect(SWITCH_SLOT[0] / 2 - .2, SWITCH_SLOT[1] - .2, .9, seg=3), -.3, 0, 'Led', bottom=False)
+    return b
+
+
+def led_dot():
+    b = Build('led.dot')
+    q = LED_R
+    b.lathe([(q, -.1), (q, .15), (q * .82, .42), (q * .45, .58)], 'Led', 14, cap1=True)
     return b
 
 
 def wheel():
-    """Axle along local X; the marker faces +Z in neutral."""
+    """Ribbed roller. Axle along local X; the marker faces +Z in neutral."""
     b = Build('wheel')
     q, w = WHEEL_R, WHEEL_W
     seg = 96
-    prof = [(3, -w / 2 + .8), (q - 3.2, -w / 2 + .8), (q - 2.6, -w / 2), (q - .9, -w / 2), (q - .25, -w / 2 + .3), (q, -w / 2 + .9),
-            (q, w / 2 - .9), (q - .25, w / 2 - .3), (q - .9, w / 2), (q - 2.6, w / 2), (q - 3.2, w / 2 - .8), (3, w / 2 - .8)]
-    grip = lambda i, k: (-.5 if i % 2 and k in (4, 5, 6, 7) and 2 < i < seg - 2 else 0)
+    prof = [(3, -w / 2 + .8), (q - 3.2, -w / 2 + .8), (q - 2.6, -w / 2), (q - 1.1, -w / 2), (q - .35, -w / 2 + .35), (q, -w / 2 + 1.1),
+            (q, w / 2 - 1.1), (q - .35, w / 2 - .35), (q - 1.1, w / 2), (q - 2.6, w / 2), (q - 3.2, w / 2 - .8), (3, w / 2 - .8)]
+    grip = lambda i, k: (-.55 if i % 2 and k in (4, 5, 6, 7) and 2 < i < seg - 2 else 0)
     # lathe is about Z with angle 0 on +X; turn Z onto X and +X onto +Z
     xf = R(90, 'Y') @ R(180, 'Z')
-    b.lathe(prof, 'Charcoal', seg, wobble=grip, xf=xf)
-    b.box(-w / 2 + .9, -.75, q - .7, w / 2 - .9, .75, q + .12, 'Orange', r=.12, bottom=False)
+    b.lathe(prof, 'Dark', seg, wobble=grip, xf=xf)
+    b.box(-w / 2 + 1.1, -.7, q - .7, w / 2 - 1.1, .7, q + .1, 'InkLight', r=.1, bottom=False)
     return b
 
 
 def white_key(shape, blacks):
     """blacks: signed x offsets of neighbouring black keys from this key's centre."""
     k = DECK['keys']
-    w, l, gap = k['whiteW'] / 2, k['whiteL'], 1.0
+    w, l, gap = k['whiteW'] / 2, k['whiteL'], .9
     cut = k['blackL'] + gap
     left = max((x + k['blackW'] / 2 + gap for x in blacks if x < 0), default=-w)
     right = min((x - k['blackW'] / 2 - gap for x in blacks if x > 0), default=w)
-    pts, rad = [(-w, -l), (w, -l)], [1.4, 1.4]
+    pts, rad = [(-w, -l), (w, -l)], [2.2, 2.2]
     if right < w:
         pts += [(w, -cut), (right, -cut)]
-        rad += [1.6, .8]
+        rad += [1.8, 1.0]
     pts += [(right, 0), (left, 0)]
     rad += [0, 0]
     if left > -w:
         pts += [(left, -cut), (-w, -cut)]
-        rad += [.8, 1.6]
+        rad += [1.0, 1.8]
     b = Build(f'key.{shape}')
     top = KEY_TOP - KEY_PIVOT_Z
-    # convex corner radii exceed the 1.1 mm rim, so the inset top never folds over itself
-    b.prism(fillet(pts, rad, 3), KEY_BOTTOM - KEY_PIVOT_Z, top, 'KeyWhite', r=1.1, seg=3)
+    poly = fillet(pts, rad, 3)
+    b.prism(poly, KEY_BOTTOM - KEY_PIVOT_Z, top, 'KeyWhite', r=1.3, seg=3, top=False)
+    # a shallow dish where the finger lands, in the part of the key that is in front of the sharps
+    y0, y1 = -l + 5.5, -cut - 4.0
+    hole = rrect(2 * w - 5.4, y1 - y0, 4.5, 0, (y0 + y1) / 2, 4)
+    b.face(offset(poly, 1.3), hole, top, 'KeyWhite')
+    z = lambda d, h: [(x, y, top - h) for x, y in offset(hole, d)]
+    b.loft([z(0, 0), z(.9, .03), z(1.9, .11), z(3.0, .21), z(4.2, .28)], 'KeyWhite', cap0=False)
     return b
 
 
 def black_key():
+    """A short graphite sharp: flat on top, its front falling in one round."""
     k = DECK['keys']
     w, l = k['blackW'], k['blackL']
     top = KEY_TOP - KEY_PIVOT_Z + BLACK_RISE
+    low = top - BLACK_RISE + .4
     b = Build('key.black')
     def loop(hw, y0, y1, z, r):
-        return [(x, y, z) for x, y in fillet([(-hw, y0), (hw, y0), (hw, y1), (-hw, y1)], [r, r, .3, .3], 3)]
+        return [(x, y, z) for x, y in fillet([(-hw, y0), (hw, y0), (hw, y1), (-hw, y1)], [r, r, .3, .3], 4)]
     # as deep as the white keys: a shorter body lets their lit side walls show through the gap below it
-    b.loft([loop(w / 2, -l, 0, KEY_BOTTOM - KEY_PIVOT_Z, 1.2), loop(w / 2, -l, 0, top - BLACK_RISE + .4, 1.2),
-            loop(w / 2 - 1.05, -l + 4.4, 0, top - 1.2, 1.4), loop(w / 2 - 1.3, -l + 4.9, -.4, top - .45, 1.4),
-            loop(w / 2 - 1.95, -l + 5.7, -1.0, top, 1.2)], 'KeyBlack')
+    loops = [loop(w / 2, -l, 0, KEY_BOTTOM - KEY_PIVOT_Z, 2.0), loop(w / 2, -l, 0, low, 2.0)]
+    rise = top - low
+    for a in (22, 45, 66, 80, 90):
+        q = a * pi / 180
+        loops.append(loop(w / 2 - .9 * sin(q) ** 3 - 1.0 * (1 - cos(q)), -l + 7.0 * (1 - cos(q)), -.8 * (1 - cos(q)), low + rise * sin(q), 2.2))
+    b.loft(loops, 'Dark')
     return b
 
 
@@ -185,15 +219,15 @@ def plug():
     b = Build('plug')
     b.lathe([(.35, -13.6), (1.2, -12.6), (1.72, -11.6), (1.3, -10.6), (1.3, -10.2), (1.75, -9.8), (1.75, 2.4), (3.0, 2.4)], 'Steel', 14, cap0=True)
     kn = lambda i, k: (-.14 if i % 2 and k in (2, 3) else 0)
-    b.lathe([(2.6, 2.3), (3.35, 2.3), (3.55, 2.6), (3.55, 14.6), (3.3, 15.2), (2.9, 15.4)], 'Charcoal', 28, wobble=kn)
+    b.lathe([(2.6, 2.3), (3.35, 2.3), (3.55, 2.6), (3.55, 14.6), (3.3, 15.2), (2.9, 15.4)], 'Dark', 28, wobble=kn)
     # ribbed strain relief, thinning to just over the lead's own radius
     prof = [(2.9, 15.3)]
     for i in range(5):
         z = 16.0 + i * 2.1
-        r = 2.85 - i * .17
+        r = 2.9 - i * .1
         prof += [(r, z), (r, z + 1.2), (r - .32, z + 1.4), (r - .32, z + 1.9)]
-    prof += [(2.12, 26.4), (2.0, 27.0), (1.5, 27.0)]
-    b.lathe(prof, 'Charcoal', 14, cap1=True)
+    prof += [(2.5, 26.4), (2.35, 27.0), (1.8, 27.0)]
+    b.lathe(prof, 'Dark', 14, cap1=True)
     return b
 
 
@@ -207,11 +241,10 @@ def shared():
     """name -> (Build). White key shapes are derived from the keyboard table."""
     ks = keys()
     out = {}
-    for b in (knob('knob', 'KeyWhite'), knob('knob.mod', 'Sage'), knob_large('knobL.cutoff', 'Orange', 'PrintLight'),
-              knob_large('knobL', 'KeyWhite', 'Orange'), selector(), fader_cap(), toggle(), jack(), led(), led_bar(), wheel(),
-              cap_button('btn.fx', *BTN, BTN_H, 'KeyWhite', 1.5, .6), cap_button('btn.deck', *TRANSPORT_BTN, DECK_BTN_H, 'Charcoal', 2.2, .7, 3, .25),
-              cap_button('btn.record', *TRANSPORT_BTN, DECK_BTN_H, 'Orange', 2.2, .7, 3, .25),
-              cap_button('btn.step', *STEP_BTN, STEP_H, 'KeyWhite', 2.6, .9, 3, .35), black_key(), plug()):
+    for b in (knob('knob', 'Raised', 'Ink'), knob('knob.mod', 'Raised', 'Blue', False), knob_large('knobL', 'Yellow', 'Dark'), selector(), fader_cap(), slide(), jack(),
+              lamp(), led_floor(), led_dot(), wheel(), key('btn.deck', *TRANSPORT_BTN, DECK_BTN_H, 'Dark'),
+              key('btn.stop', *TRANSPORT_BTN, DECK_BTN_H, 'Dark', lamp=False), key('btn.record', *TRANSPORT_BTN, DECK_BTN_H, 'Red'), key('btn.small', *PART_BTN, DECK_BTN_H, 'Dark'),
+              key('btn.step', *STEP_BTN, STEP_H, 'Raised'), black_key(), plug()):
         out[b.name] = b
     blacks = [k['x'] for k in ks if k['black']]
     for k in ks:

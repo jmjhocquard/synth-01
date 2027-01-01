@@ -1,4 +1,5 @@
 import { expect, test, turnOn, view } from './app.ts'
+import { DECK } from '../src/spec/plan.ts'
 
 test('the 3D instrument loads, answers the pointer and changes view', async ({ page }) => {
   // More than three hundred moves of the pointer, each drawn. Without a graphics card on a busy machine that can take over a minute.
@@ -230,7 +231,7 @@ test('the four instrument buttons of the 3D panel choose what is there, say what
   await expect(row).toHaveCount(1)
   /** Feels its way over the buttons at the right end of the deck until one does what is wanted. The picture grows when the bar above it goes, which can be in the middle of this, so it is measured before every press. */
   const press = async (done: () => Promise<boolean>) => {
-    for (let y = 0.47; y < 0.56; y += 0.012) for (let x = 0.73; x > 0.65; x -= 0.01) {
+    for (let y = 0.44; y < 0.53; y += 0.012) for (let x = 0.79; x > 0.71; x -= 0.01) {
       const box = (await page.locator('.stage-gl canvas').boundingBox())!
       await page.mouse.click(box.x + box.width * x, box.y + box.height * y)
       await page.waitForTimeout(120)
@@ -250,4 +251,72 @@ test('the four instrument buttons of the 3D panel choose what is there, say what
   await expect(open).toContainText('E')
   await page.waitForTimeout(1000)
   expect(await press(async () => /[A-D]/.test((await open.textContent())!.replace('Instrument', '')))).toBe(true)
+})
+
+test('every kind of control on the 3D instrument works by hand', async ({ page }) => {
+  test.slow()
+  await page.goto('./#demo')
+  await expect(page.locator('.cam')).toBeVisible({ timeout: 60000 })
+  await turnOn(page)
+  await page.getByRole('combobox', { name: 'Look at' }).selectOption({ label: 'From above' })
+  const gl = page.locator('.stage-gl canvas'), box = (await gl.boundingBox())!, { keys, steps, buttons, knobs, wheels } = DECK
+  const cursor = async (x: number, y: number) => { await page.mouse.move(x, y); return gl.evaluate((c) => c.style.cursor) }
+  // The keyboard says by its cursor where it begins and ends. From there every place on the deck is known in millimetres.
+  let scale = 0, left = 0, front = 0
+  await expect(async () => {
+    // Left of the bar with the views, which lies over the front of the keys.
+    const mid = box.x + box.width * 0.3
+    let y = box.y + box.height - 4
+    while (y > box.y + box.height / 2 && (await cursor(mid, y)) !== 'pointer') y -= 3
+    const row = y - 30
+    let a = box.x + box.width * 0.1, b = box.x + box.width - 4
+    while (a < mid && (await cursor(a, row)) !== 'pointer') a += 3
+    while (b > mid && (await cursor(b, row)) !== 'pointer') b -= 3
+    const now = (b - a) / (22 * keys.whitePitch), still = Math.abs(now - scale) < 0.02 && Math.abs(a - left) < 4
+    scale = now; left = a; front = y
+    expect(still && scale > 0.3).toBe(true)
+  }).toPass({ timeout: 90000 })
+  const at = (p: { x: number; y: number }) => [left + (p.x - keys.x) * scale, front - (p.y - keys.y) * scale] as const
+  const press = async (p: { x: number; y: number }, up = 0) => {
+    await page.mouse.move(...at(p))
+    await page.mouse.down()
+    if (up) await page.mouse.move(at(p)[0], at(p)[1] - up, { steps: 4 })
+    await page.waitForTimeout(150)
+  }
+  const named = <T extends { id: string }>(list: readonly T[], id: string) => list.find((b) => b.id === id)!
+  const transport = page.locator('.top .transport'), undo = page.locator('.top').getByRole('button', { name: 'Undo', exact: true })
+
+  await press(named(buttons, 'play'))
+  await page.mouse.up()
+  await expect(transport.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+  await press(named(buttons, 'stop'))
+  await page.mouse.up()
+  await expect(transport.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+
+  // The mod wheel stays where it is left, the bend springs back.
+  const mod = page.getByRole('slider', { name: 'Mod wheel', exact: true }), bend = page.getByRole('slider', { name: /^(Pitch )?bend/i }).first()
+  await press(named(wheels, 'mod'), 50)
+  await page.mouse.up()
+  await expect.poll(async () => Number(await mod.inputValue())).toBeGreaterThan(0.2)
+  await press(named(wheels, 'bend'), 50)
+  await expect.poll(async () => Math.abs(Number(await bend.inputValue()))).toBeGreaterThan(0.2)
+  await page.mouse.up()
+  await expect.poll(async () => Number(await bend.inputValue())).toBe(0)
+
+  // Two knobs for the whole project, then a step: each is a step of Undo.
+  const tempo = transport.getByRole('spinbutton', { name: 'Tempo' }), was = await tempo.inputValue()
+  await expect(undo).toBeDisabled()
+  await press(named(knobs, 'tempo'), 40)
+  await page.mouse.up()
+  await expect(tempo).not.toHaveValue(was)
+  await undo.click()
+  await expect(tempo).toHaveValue(was)
+  await press(named(knobs, 'swing'), 40)
+  await page.mouse.up()
+  await expect(undo).toBeEnabled()
+  await undo.click()
+  await expect(undo).toBeDisabled()
+  await press({ x: steps.x + 2 * steps.pitch, y: steps.y })
+  await page.mouse.up()
+  await expect(undo).toBeEnabled()
 })

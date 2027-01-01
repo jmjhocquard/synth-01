@@ -1,116 +1,49 @@
 import {
-  AmbientLight, Box3, BufferGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LineBasicMaterial, LineSegments, type Material,
-  MathUtils, Matrix4, Mesh, MeshBasicMaterial, CustomToneMapping, type Object3D, PCFShadowMap, PMREMGenerator, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, ShadowMaterial, Spherical, Texture, Vector3, WebGLRenderer,
+  AmbientLight, Box3, Color, type DirectionalLight, type Group, InstancedMesh, type Material,
+  MathUtils, Matrix4, Mesh, MeshBasicMaterial, NeutralToneMapping, type Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, ShadowMaterial, Spherical, Texture, Vector3, WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
+import { cableColor } from '../patch/colors.ts'
 import { type Cable, checkConnection } from '../patch/rules.ts'
-import { BODY, DECK, INPUTS, OUTPUTS, PARAMS, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
+import { BAY, BODY, DECK, INPUTS, OUTPUTS, PARAMS, inputById, moduleById, mustParam, outputById, traces } from '../spec/instrument.ts'
+import { SIGNALS } from '../spec/finish.ts'
 import { clamp, formatValue, fromNorm, isStepped, toNorm } from '../spec/values.ts'
 import { cellOf } from '../music/phrase.ts'
 import * as engine from '../state/engine.ts'
 import { LETTERS } from '../dsp/score.ts'
 import { edit, endGesture, notify, setFocus, setParam, setState, state, toggleStep, touchJack, plug, useStore } from '../state/store.ts'
-import { drawDisplay, touched } from '../ui/display.ts'
+import { displayFonts, drawDisplay, touched } from '../ui/display.ts'
 import { showReading } from '../ui/Adjust.tsx'
 import { Turn, kind } from '../ui/gesture.ts'
 import { setUi, useUi } from '../ui/ui.ts'
-import { CABLE_COLORS } from '../patch/colors.ts'
 import { CableGeometry, cableMaterial } from './cable.ts'
 import { moved } from './orbit.ts'
+import { type Drawing, LIGHT, contact, corners8, keyLight, shadeTo, studio } from './room.ts'
 import { Bed, type Lie, POINTS, type Spot } from './route.ts'
-import { FINISH } from './skins.ts'
-import { installTone } from './tone.ts'
+import { FINISH, SIGNAL } from './skins.ts'
 import { type Footing, softGround, surface } from './surface.ts'
-import { InstrumentModel, type LayerId, METER_DB, poseOf } from './model.ts'
+import { InstrumentModel, type LayerId, poseOf } from './model.ts'
 import { type Hit, onSurface, pick, pickKey } from './pick.ts'
 
-const LED = { audio: new Color('#ff9a4a'), cv: new Color('#a8e08f'), pitch: new Color('#ffe2a8'), gate: new Color('#ffe2a8'), on: new Color('#ff8a3c'), rec: new Color('#ff3b22'), white: new Color('#fff3dc'), sage: new Color('#a8e08f') }
+const LED = { audio: new Color(SIGNAL.audio), cv: new Color(SIGNAL.cv), pitch: new Color(SIGNAL.pitch), gate: new Color(SIGNAL.gate), on: new Color(SIGNALS.yellow), rec: new Color('#ffffff'), white: new Color('#ffffff') }
+const WIRES = traces(INPUTS, OUTPUTS)
 const MODULE_URL = new URL('models/synth01.glb', document.baseURI).href
 
 /** Times that follow the tempo when their module is told to. */
 const isTimed = (id: string) => /^(delay\.time|lfo[12]\.rate)$/.test(id)
-/** Roughly what a finger covers. */
 /** Places to look at, as the way back names them. */
 const NEAR: Record<string, string> = { panel: 'Panel', keys: 'Keys', above: 'From above', front: 'Front', side: 'Side', back: 'Back' }
+/** Roughly what a finger covers. */
 const spot = (e: PointerEvent) => new DOMRect(e.clientX - 24, e.clientY - 24, 48, 48)
 interface View { target: Vector3; dir: Vector3; dist: number }
-interface Lead { id: string; geo: CableGeometry; mesh: Mesh; mat: ReturnType<typeof cableMaterial>; plugs: Group; from: string; to: string; sag: number; vel: number; color: number; lane: number; amount: number; shown?: Float32Array }
+interface Lead { id: string; geo: CableGeometry; mesh: Mesh; mat: ReturnType<typeof cableMaterial>; from: string; to: string; sag: number; vel: number; lane: number; amount: number; color: string; shown?: Float32Array }
 interface Drag { hit: Hit; x: number; y: number; norm: number; moved: boolean; part: number; turn?: Turn; note?: number; source: string; down?: { id: string; at: number } }
 
-/** What draws WebGL here. The processor needs a much lighter picture than a graphics card. */
-function graphics(): 'none' | 'software' | 'hardware' {
-  const g = document.createElement('canvas').getContext('webgl2')
-  if (!g) return 'none'
-  let name = String(g.getParameter(g.RENDERER))
-  // Chrome and Safari hide the real name behind an extension; Firefox deprecates it and answers directly.
-  if (/^webkit webgl$/i.test(name)) name = String(g.getParameter(g.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? g.RENDERER))
-  g.getExtension('WEBGL_lose_context')?.loseContext()
-  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name) ? 'software' : 'hardware'
-}
-
-export interface Drawing { context: WebGL2RenderingContext; soft: boolean }
-/** A place to draw. Browsers, Firefox above all, now and then refuse one for a moment, so 3D is not given up at the first refusal. */
-export async function openDrawing(): Promise<Drawing> {
-  let none = 0
-  for (let i = 0; i < 5 && none < 2; i++) {
-    if (i) await new Promise((r) => setTimeout(r, 250))
-    const kind = graphics(), soft = kind === 'software'
-    if (kind === 'none') { none++; continue }
-    const context = document.createElement('canvas').getContext('webgl2', { alpha: true, depth: true, stencil: false, antialias: !soft, premultipliedAlpha: true, powerPreference: 'high-performance' })
-    if (context) return { context, soft }
-  }
-  throw new Error(none > 1 ? 'This browser has no WebGL 2, or it is switched off.' : 'The browser could not start WebGL just now.')
-}
-
-const corners8 = (b: Box3) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z))
-
-/** Soft boxes and dark flags around the instrument, turned into one small environment map. */
-function studio(renderer: WebGLRenderer) {
-  const s = new Scene()
-  const panel = (w: number, h: number, x: number, y: number, z: number, i: number, tint = 0xffffff) => {
-    const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: new Color(tint).multiplyScalar(i), side: DoubleSide }))
-    m.position.set(x, y, z)
-    m.lookAt(0, 0, 0)
-    s.add(m)
-  }
-  s.background = new Color(0.46, 0.47, 0.46)
-  panel(9, 4, -2, 7, -3, 5.2, 0xfffdfb)
-  panel(3, 7, -8, 3, 2, 3.4, 0xffffff)
-  panel(2, 6, 8, 3, 0, 2.2, 0xeaf2ff)
-  panel(10, 1.2, 0, 2.4, -9, 3, 0xffffff)
-  // Narrow and bright, with a dark flag beside each: metal shows what it reflects, and an even room makes it grey.
-  panel(0.7, 7, -4.6, 5.4, 4.6, 11, 0xffffff)
-  panel(1.6, 7, -3.2, 5.6, 5.2, 0.05)
-  panel(0.5, 6, 5.6, 5.4, -3.4, 9, 0xf4f8ff)
-  panel(1.5, 6, 4.6, 6, -4.4, 0.05)
-  panel(14, 6, 0, 1.5, 11, 1.2)
-  panel(16, 16, 0, -5, 0, 0.5, 0xc4c9c0)
-  const gen = new PMREMGenerator(renderer)
-  const t = gen.fromScene(s, 0.035)
-  gen.dispose()
-  s.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); (o.material as Material).dispose() } })
-  return t
-}
-
-/** The dark line where the case meets the table, which a shadow map is too coarse to show. */
-function contact(b: Box3): Mesh {
-  const c = document.createElement('canvas'), g = c.getContext('2d')!, n = 256, edge = 40
-  c.width = c.height = n
-  // Only the shadow of the rectangle lands on the picture: a blur every browser can do.
-  g.shadowColor = '#000'
-  g.shadowBlur = edge * 0.8
-  g.shadowOffsetX = n * 2
-  g.fillRect(edge - n * 2, edge, n - 2 * edge, n - 2 * edge)
-  const k = n / (n - 2 * edge), size = b.getSize(new Vector3()), at = b.getCenter(new Vector3())
-  const m = new Mesh(new PlaneGeometry(size.x * k, size.z * k), new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, opacity: 0.42, depthWrite: false }))
-  m.rotation.x = -Math.PI / 2
-  m.position.set(at.x, 0.0004, at.z)
-  return m
-}
+export { openDrawing } from './room.ts'
 
 /** What the camera shows. `studio` means out of sight: nothing is drawn. */
 export type Pose = 'instrument' | 'patch' | 'inside' | 'studio'
@@ -136,9 +69,11 @@ export class Stage {
   private want = true
   private offs: (() => void)[] = []
   private leads = new Map<string, Lead>()
-  private ghost: { geo: CableGeometry; mesh: Mesh; mat: ReturnType<typeof cableMaterial> } | null = null
+  private ghost: { from: string; geo: CableGeometry; mesh: Mesh; mat: ReturnType<typeof cableMaterial> } | null = null
   private rings: InstancedMesh | null = null
-  private frame: LineSegments | null = null
+  private frame: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null
+  /** What lies over the printed wires that a cable has replaced. */
+  private faded: InstancedMesh | null = null
   private drags = new Map<number, Drag>()
   private hoverHit: Hit | null = null
   private goal: View | null = null
@@ -180,9 +115,9 @@ export class Stage {
     this.soft = soft
     const r = new WebGLRenderer({ canvas: context.canvas as HTMLCanvasElement, context })
     this.renderer = r
-    installTone()
-    r.toneMapping = CustomToneMapping
-    r.toneMappingExposure = 0.9
+    // The view transform of the Blender renders, so that the same materials give the same picture in both places. It leaves colours alone.
+    r.toneMapping = NeutralToneMapping
+    r.toneMappingExposure = 1
     r.shadowMap.enabled = true
     r.shadowMap.type = PCFShadowMap
     r.shadowMap.autoUpdate = false
@@ -190,15 +125,9 @@ export class Stage {
     el.append(r.domElement)
     this.env = studio(r)
     this.scene.environment = this.env.texture
-    this.scene.environmentIntensity = 0.85
-    this.scene.add(new AmbientLight(0xffffff, 0.28))
-    const key = new DirectionalLight(new Color(1, 0.965, 0.91), 1.45)
-    key.position.set(-0.75, 1.5, 0.35)
-    key.castShadow = true
-    key.shadow.mapSize.setScalar(this.soft ? 1024 : 2048)
-    key.shadow.radius = 2.5
-    key.shadow.bias = -0.0002
-    key.shadow.normalBias = 0.0004
+    this.scene.environmentIntensity = LIGHT.room
+    this.scene.add(new AmbientLight(0xffffff, LIGHT.all))
+    const key = keyLight(this.soft)
     this.key = key
     this.scene.add(key, key.target)
     const table = new ShadowMaterial({ opacity: 0.3 }), ground = new Mesh(new PlaneGeometry(6, 6), table)
@@ -252,14 +181,20 @@ export class Stage {
     if (!this.soft) m.roughen(surface(sharp))
     root.traverse((o) => { if (o instanceof Mesh) for (const x of Object.values(o.material as object)) if (x instanceof Texture) x.anisotropy = sharp })
     const panel = this.panel
-    // Module outline, sage while browsing.
-    const lineMat = new LineBasicMaterial({ color: '#d9632b', transparent: true, opacity: 0.95, toneMapped: false })
-    this.frame = new LineSegments(new BufferGeometry(), lineMat)
+    // The chosen module: a line in the seam round its plate, and a ring round each of its jacks. A held cable lights the sockets it fits instead.
+    this.frame = new Mesh(new PlaneGeometry(1, 1, 3, 3), new MeshBasicMaterial({ toneMapped: false }))
+    const rim = [...this.frame.geometry.index!.array]
+    // The middle of nine fields stays open.
+    this.frame.geometry.setIndex(rim.filter((_, i) => Math.floor(i / 6) !== 4))
     panel.add(this.frame)
-    this.rings = new InstancedMesh(new RingGeometry(0.0058, 0.0069, 40), new MeshBasicMaterial({ color: '#6fae62', toneMapped: false, transparent: true, opacity: 0.95, depthWrite: false }), INPUTS.length)
+    this.rings = new InstancedMesh(new RingGeometry(0.0067, 0.0075, 40), new MeshBasicMaterial({ color: '#ffffff', toneMapped: false, depthWrite: false, transparent: true }), INPUTS.length)
     this.rings.frustumCulled = false
     this.rings.count = 0
     panel.add(this.rings)
+    this.faded = new InstancedMesh(new PlaneGeometry(0.001, 0.001), new MeshBasicMaterial({ color: '#000000', opacity: 0.62, transparent: true, depthWrite: false }), INPUTS.length * 3)
+    this.faded.frustumCulled = false
+    this.faded.count = 0
+    panel.add(this.faded)
     const s = state()
     this.params()
     this.cables(s.project.parts[s.focus].cables, true)
@@ -270,12 +205,14 @@ export class Stage {
       sub((x) => x.project.parts[x.focus].params, () => this.params()),
       sub((x) => x.project.parts[x.focus].cables, (c) => this.cables(c, false)),
       sub((x) => [x.project.tempo, x.project.swing] as const, () => this.params(), { equalityFn: (a, b) => a[0] === b[0] && a[1] === b[1] }),
-      sub((x) => x.module, (id) => { this.outline(id); this.paint(true); if (this.narrow && this.mode !== 'inside') this.focusModule(id) }),
+      sub((x) => x.module, (id) => { this.outline(id); this.targets(); if (this.narrow && this.mode === 'patch') this.travel(this.bayView(id), false); else if (this.narrow && this.mode !== 'inside') this.focusModule(id) }),
       sub((x) => x.pending, () => this.targets()),
       sub((x) => x.cable, () => this.lights()),
       sub((x) => [x.project, x.focus, x.page, x.playing, x.recording] as const, () => { this.lights(); this.invalidate() }, { equalityFn: (a, b) => a.every((v, i) => v === b[i]) }),
       sub((x) => x.probe, () => this.paint(true)),
-      useUi.subscribe((u) => u.skin, (skin) => { m.wear(FINISH[skin]); this.invalidate() }),
+      // The glass shows the place in bars, which a stop in silence or another metre changes.
+      sub((x) => `${x.paused} ${x.project.meter}`, () => this.paint(true)),
+      useUi.subscribe((u) => u.skin, (skin) => { m.wear(FINISH[skin]); this.outline(state().module) }),
       engine.onWheels(turn),
       sub((x) => x.focus, turn),
       engine.onKeys((n) => { for (let k = 48; k <= 84; k++) m.set(`key:${k}`, n.has(k) ? 1 : 0); this.invalidate() }),
@@ -284,7 +221,7 @@ export class Stage {
     turn()
     m.step(1, true)
     this.setMode(this.mode, true)
-    document.fonts.load('500 34px Ronzino').then(() => this.paint(true), () => {})
+    displayFonts().then(() => this.paint(true), () => {})
     this.lights()
     this.paint(true)
     this.renderer.shadowMap.needsUpdate = true
@@ -312,15 +249,25 @@ export class Stage {
   private view(mode: Pose): View {
     const tall = this.camera.aspect < 1
     const v = (x: number, y: number, z: number) => new Vector3(x, y, z).normalize()
-    if (mode === 'patch') return this.panelView()
+    if (mode === 'patch') return this.bayView()
     if (mode === 'inside') return this.frameOn(corners8(this.model!.openBounds), v(-0.62, 0.5, 1), 0.98)
     return this.frameOn(corners8(this.model!.bounds), v(tall ? 0 : -0.2, tall ? 1.35 : 0.95, 1), 0.93)
   }
-  /** The whole module panel, seen square on. */
-  private panelView(): View {
-    const { w, h, rakeDeg } = BODY.panel, a = (rakeDeg * Math.PI) / 180, m = this.panel.matrixWorld
-    const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => new Vector3(x / 1000, y / 1000, 0.012).applyMatrix4(m))
+  /** The whole panel or a part of it, millimetres, seen square on. */
+  private panelView(x0 = 0, x1: number = BODY.panel.w, y0 = 0, y1: number = BODY.panel.h): View {
+    const a = (BODY.panel.rakeDeg * Math.PI) / 180, m = this.panel.matrixWorld
+    const corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => new Vector3(x / 1000, y / 1000, 0.009).applyMatrix4(m))
     return this.frameOn(corners, new Vector3(0, Math.cos(a), Math.sin(a) + 0.02).normalize(), 0.95)
+  }
+  /** The patch bay over the whole width, seen square on, and of the panel below it as much as fits. With a module, its jacks. */
+  private bayView(id?: string): View {
+    const m = id ? moduleById.get(id) : undefined, jacks = m ? [...m.inputs, ...m.outputs] : []
+    if (!jacks.length) {
+      const top = BODY.panel.h
+      return this.panelView(0, BODY.panel.w, clamp(top - BODY.panel.w / this.camera.aspect, -0.8 * BODY.deck.d, BAY.y - 4), top)
+    }
+    const xs = jacks.map((j) => j.x)
+    return this.panelView(Math.max(0, Math.min(...xs) - 30), Math.min(BODY.panel.w, Math.max(...xs) + 30), BAY.y, BAY.y + BAY.h)
   }
   /** Goes to a place worth seeing: `whole`, `panel`, `keys`, `above`, `front`, `side`, `back`, a module, or `layer:` and its name. */
   lookAt(spot: string) {
@@ -341,7 +288,7 @@ export class Stage {
     if (spot.startsWith('layer:') && layer) return this.travel(this.frameOn(corners8(new Box3().setFromObject(layer)), new Vector3(-0.62, 0.7, 1).normalize(), 0.8), false)
     if (spot === 'panel') return this.travel(this.panelView(), false)
     // Not quite from straight above or from straight ahead: the camera would have no way up, or would look through the table.
-    const from = { back: [0.42, 0.5, -1], above: [0, 1, 0.13], front: [0, 0.34, 1], side: [-1, 0.16, 0.04] }[spot]
+    const from = { back: [0.35, 0.14, -1], above: [0, 1, 0.13], front: [0, 0.34, 1], side: [-1, 0.16, 0.04] }[spot]
     if (from) return this.travel(this.frameOn(corners8(box), new Vector3(...from).normalize(), 0.9), false)
     if (spot !== 'keys') return
     const { x, y, count, whitePitch, whiteL } = DECK.keys, right = x + Math.ceil((count * 7) / 12) * whitePitch
@@ -394,7 +341,7 @@ export class Stage {
   }
   /** Shows one layer alone and goes to it, or shows everything again. */
   only(id: LayerId | null) {
-    for (const [k, o] of this.model?.layers ?? []) o.visible = !id || k === id
+    this.model?.show(id)
     if (this.footing) this.footing.visible = !id || id === 'chassis'
     const other = id !== this.alone
     this.alone = id
@@ -450,17 +397,9 @@ export class Stage {
   }
   /** Fits the shadow map to the instrument, closed or taken apart, so none of it goes unshaded. */
   private shade() {
-    const m = this.model, c = this.key.shadow.camera
+    const m = this.model
     if (!m) return
-    c.position.copy(this.key.position)
-    c.lookAt(0, 0, 0)
-    c.updateMatrixWorld()
-    const b = new Box3(), inv = c.matrixWorld.clone().invert()
-    for (const p of corners8(this.openGoal || this.open ? m.openBounds : m.bounds)) b.expandByPoint(p.applyMatrix4(inv))
-    // Room for the soft edge of the shadow on the table.
-    b.expandByScalar(0.04)
-    Object.assign(c, { left: b.min.x, right: b.max.x, bottom: b.min.y, top: b.max.y, near: Math.max(0.05, -b.max.z), far: -b.min.z + 0.6 })
-    c.updateProjectionMatrix()
+    const b = shadeTo(this.key, this.openGoal || this.open ? m.openBounds : m.bounds)
     this.fall?.caseLow.value.set(m.bounds.min.x, m.bounds.min.z)
     this.fall?.caseHigh.value.set(m.bounds.max.x, m.bounds.max.z)
     this.fall?.shadowScale.value.set(1 / (b.max.x - b.min.x), 1 / (b.max.y - b.min.y))
@@ -635,7 +574,7 @@ export class Stage {
     const led = (id: string, c: Color, l: number) => { if (m.led(id, c, l)) changed = true }
     for (const id of ['arp', 'drive', 'phaser', 'chorus', 'delay', 'reverb']) led(`led:${id}.on`, LED.on, p.params[`${id}.on`] > 0.5 ? 1 : 0)
     const beat = host.state === 'running' ? 1 - (f[TELE.pos] % 4) / 4 : 0
-    led('led:play', LED.sage, s.playing ? 0.35 + 0.65 * beat : 0)
+    led('led:play', LED.on, s.playing ? 0.35 + 0.65 * beat : 0)
     led('led:record', LED.rec, s.recording ? 1 : 0)
     const len = pat.length, playing = s.playing && f[TELE.countIn] <= 0
     let rel = f[TELE.pos]
@@ -643,7 +582,7 @@ export class Stage {
     const now = playing ? Math.floor(rel % len) : -1
     for (let i = 0; i < 4; i++) {
       led(`led:part${i}`, LED.on, s.focus === i ? 1 : Math.min(0.5, f[TELE.parts + i] * 1.5))
-      led(`led:page${i}`, LED.sage, s.page === i ? 1 : i * 16 < len ? (Math.floor(now / 16) === i ? 0.45 : 0.14) : 0)
+      led(`led:page${i}`, LED.on, s.page === i ? 1 : i * 16 < len ? (Math.floor(now / 16) === i ? 0.45 : 0.14) : 0)
     }
     const filled = new Uint8Array(16)
     for (const n of pat.notes) { const k = cellOf(n.start, pat.length) - s.page * 16; if (k >= 0 && k < 16) filled[k] = Math.max(filled[k], n.accent ? 2 : 1) }
@@ -653,10 +592,6 @@ export class Stage {
       else led(`led:step:${i}`, LED.on, at >= len ? 0 : filled[i] === 2 ? 1 : filled[i] ? 0.6 : 0)
     }
     for (const o of OUTPUTS) led(`led:out:${o.id}`, LED[o.type], host.state === 'running' ? Math.min(1, Math.sqrt(f[TELE.jacks + o.index])) : 0)
-    for (const [ch, k] of [['L', TELE.peakL], ['R', TELE.peakR]] as const) {
-      const db = 20 * Math.log10(f[k] + 1e-6)
-      for (let i = 0; i < 12; i++) led(`led:meter:${ch}:${i}`, i > 9 ? LED.rec : i > 7 ? LED.on : LED.sage, db >= METER_DB[i] ? 1 : 0)
-    }
     for (const l of this.leads.values()) {
       const on = s.cable === l.id ? 0.5 : 0
       if (l.mat.uniforms.uLit.value !== on) { l.mat.uniforms.uLit.value = on; changed = true }
@@ -689,51 +624,83 @@ export class Stage {
   private outline(id: string) {
     const d = moduleById.get(id)
     if (!this.frame || !d) return
-    const a = (d.x + 0.4) / 1000, b = (d.x + d.w - 0.4) / 1000, c = (d.y + 0.4) / 1000, e = (d.y + d.h - 0.4) / 1000, z = 0.0009
-    this.frame.geometry.setAttribute('position', new Float32BufferAttribute([a, c, z, b, c, z, b, c, z, b, e, z, b, e, z, a, e, z, a, e, z, a, c, z], 3))
+    const at = this.frame.geometry.attributes.position, xs = [d.x - 1.15, d.x - 0.3, d.x + d.w + 0.3, d.x + d.w + 1.15], ys = [d.y + d.h + 1.15, d.y + d.h + 0.3, d.y - 0.3, d.y - 1.15]
+    for (let i = 0; i < 16; i++) at.setXYZ(i, xs[i % 4] / 1000, ys[i >> 2] / 1000, -0.00045)
+    at.needsUpdate = true
+    // In the ink of its plate: yellow is the sound, which is printed there too.
+    const skin = FINISH[useUi.getState().skin]
+    this.frame.material.color.set(d.y === BODY.display.y - BODY.display.bezel ? skin.InkLight : skin.Ink)
     this.frame.geometry.computeBoundingSphere()
     this.invalidate()
   }
-  /** Rings every input the held cable could go to. */
+  /** Rings every input the held cable could go to, or the jacks of the chosen module. */
   private targets() {
     const r = this.rings
     if (!r) return
-    const { pending, project, focus } = state()
-    let n = 0
-    const mx = new Matrix4()
-    if (pending) for (const i of INPUTS) if (checkConnection(pending, i.id, project.parts[focus].cables).ok) r.setMatrixAt(n++, mx.makeTranslation(i.x / 1000, i.y / 1000, 0.0032))
+    const { pending, project, focus, module } = state(), m = moduleById.get(module), mx = new Matrix4()
+    const on = pending ? INPUTS.filter((i) => checkConnection(pending, i.id, project.parts[focus].cables).ok) : m ? [...m.inputs, ...m.outputs] : []
+    const n = on.length
+    on.forEach((j, i) => { r.setMatrixAt(i, mx.makeTranslation(j.x / 1000, j.y / 1000, 0.0007)) })
     r.count = n
     r.instanceMatrix.needsUpdate = true
-    if (!pending && this.ghost) { this.ghost.mesh.removeFromParent(); this.ghost.geo.dispose(); this.ghost.mat.material.dispose(); this.ghost = null }
+    if (this.ghost && this.ghost.from !== pending) { this.ghost.mesh.removeFromParent(); this.ghost.geo.dispose(); this.ghost.mat.material.dispose(); this.ghost = null }
     this.invalidate()
+  }
+
+  /** A cable takes the place of the wire printed between two jacks: that wire, or its branch to this input, steps back. */
+  private fade(list: readonly Cable[]) {
+    const f = this.faded
+    if (!f) return
+    const mx = new Matrix4(), W = 0.9
+    let n = 0
+    const over = (x0: number, y0: number, x1: number, y1: number) => f.setMatrixAt(n++, mx.makeScale(Math.abs(x1 - x0) + W, Math.abs(y1 - y0) + W, 1).setPosition((x0 + x1) / 2000, (y0 + y1) / 2000, 0.00012))
+    for (const id of new Set(list.map((c) => c.to))) {
+      const w = WIRES.find((t) => t.to.some((d) => d.id === id)), to = w?.to.find((d) => d.id === id)
+      if (!w || !to) continue
+      over(to.x, BAY.in + 6.2, to.x, w.y - 1)
+      if (w.to.length === 1) { over(w.x, w.y + 1, w.x, BAY.out - 6.2); over(w.x, w.y, to.x, w.y) }
+    }
+    f.count = n
+    f.instanceMatrix.needsUpdate = true
   }
 
   // ---- cables ----------------------------------------------------------------------------
 
-  private plugs(): Group {
-    const g = new Group()
-    for (let k = 0; k < 2; k++) for (const p of this.model!.plug) {
-      const m = new Mesh(p.geometry, p.material)
-      m.userData.end = k
-      m.castShadow = true
-      g.add(m)
+  /** All plugs, one instanced mesh for each material of a plug. */
+  private plugs: InstancedMesh[] = []
+  private plug(ends: readonly Spot[]) {
+    if (!this.plugs.length || this.plugs[0].instanceMatrix.count < ends.length) {
+      for (const m of this.plugs) { m.removeFromParent(); m.dispose() }
+      this.plugs = this.model!.plug.map((p) => {
+        const m = new InstancedMesh(p.geometry, p.material, Math.max(32, ends.length * 2))
+        m.frustumCulled = false
+        m.castShadow = true
+        this.panel!.add(m)
+        return m
+      })
     }
-    return g
+    const at = new Matrix4()
+    for (const m of this.plugs) {
+      ends.forEach((e, i) => { m.setMatrixAt(i, at.makeTranslation(e.x / 1000, e.y / 1000, 0)) })
+      m.count = ends.length
+      m.instanceMatrix.needsUpdate = true
+    }
   }
   private cables(list: readonly Cable[], instant: boolean) {
     if (!this.model) return
+    this.fade(list)
     const keep = new Set(list.map((c) => c.id))
     for (const [id, l] of this.leads) if (!keep.has(id)) { this.drop(l); this.leads.delete(id) }
     list.forEach((c, lane) => {
+      const color = cableColor(c)
       let l = this.leads.get(c.id)
-      if (l && l.color !== c.color) { this.drop(l); l = undefined }
+      if (l && l.color !== color) { this.drop(l); l = undefined }
       if (!l) {
-        const hex = CABLE_COLORS[c.color % CABLE_COLORS.length]
-        const geo = new CableGeometry(), mat = cableMaterial(hex)
+        const geo = new CableGeometry(), mat = cableMaterial(color)
         const mesh = new Mesh(geo, mat.material)
         mesh.castShadow = mesh.receiveShadow = true
-        l = { id: c.id, geo, mesh, mat, plugs: this.plugs(), from: c.from, to: c.to, sag: instant || this.reduced.matches ? 1 : 0.15, vel: 0, color: c.color, lane: lane % 5, amount: c.amount }
-        this.panel.add(mesh, l.plugs)
+        l = { id: c.id, geo, mesh, mat, from: c.from, to: c.to, sag: instant || this.reduced.matches ? 1 : 0.15, vel: 0, lane: lane % 5, amount: c.amount, color }
+        this.panel.add(mesh)
         this.leads.set(c.id, l)
       }
       l.amount = c.amount
@@ -753,10 +720,7 @@ export class Stage {
   private arrange() {
     const runs = [...this.leads.values()].map((lead) => ({ lead, from: outputById.get(lead.from)! as Spot, to: inputById.get(lead.to)! as Spot, lane: lead.lane }))
     this.laid = this.bed.arrange(runs).map(({ index, lie }) => ({ ...runs[index], lie }))
-    for (const { lead, from, to } of this.laid) for (const m of lead.plugs.children) {
-      const at = m.userData.end ? to : from
-      m.position.set(at.x / 1000, at.y / 1000, 0)
-    }
+    this.plug(this.laid.flatMap(({ from, to }) => [from, to]))
   }
   /** Works out where every lead belongs and draws it there, or on its way there: a lead pushed aside glides, it never jumps. */
   private lay(ease: number) {
@@ -794,7 +758,6 @@ export class Stage {
   }
   private drop(l: Lead) {
     l.mesh.removeFromParent()
-    l.plugs.removeFromParent()
     l.geo.dispose()
     l.mat.material.dispose()
   }
@@ -804,8 +767,8 @@ export class Stage {
     const at = onSurface(this.panel, this.camera, nx, ny, 12)
     if (!at) return
     if (!this.ghost) {
-      const mat = cableMaterial('#6fae62'), geo = new CableGeometry()
-      this.ghost = { geo, mat, mesh: new Mesh(geo, mat.material) }
+      const mat = cableMaterial(SIGNAL[outputById.get(pending)!.type]), geo = new CableGeometry()
+      this.ghost = { from: pending, geo, mat, mesh: new Mesh(geo, mat.material) }
       this.panel.add(this.ghost.mesh)
     }
     const f = outputById.get(pending)!
@@ -951,7 +914,7 @@ export class Stage {
       if (to === null) return
       setParam(p.id, fromNorm(p, to))
       this.touch(p.id)
-      { const now = state().project.parts[state().focus].params; showReading({ id: p.id, name: p.name, text: formatValue(p, now[p.id], isTimed(p.id) && now[`${p.module}.sync`] > 0.5), by: spot(e) }) }
+      { const now = state().project.parts[state().focus].params; showReading({ id: p.id, name: p.name, text: formatValue(p, now[p.id], isTimed(p.id) && now[`${p.module}.sync`] > 0.5), by: spot(e), tape: { norm: toNorm(p, now[p.id]), steps: isStepped(p) ? p.max - p.min + 1 : 0, zero: toNorm(p, clamp(0, p.min, p.max)), home: toNorm(p, p.def) } }) }
     } else if (d.hit.kind === 'deck' && (d.hit.id === 'tempo' || d.hit.id === 'swing')) {
       d.norm = clamp(d.norm + ((dx - dy) / 260) * (e.shiftKey ? 0.15 : 1), 0, 1)
       d.x = e.clientX
@@ -1013,7 +976,7 @@ export class Stage {
     for (const l of this.leads.values()) this.drop(l)
     this.model?.dispose()
     this.scene.traverse((o) => {
-      if (!(o instanceof Mesh) && !(o instanceof LineSegments)) return
+      if (!(o instanceof Mesh)) return
       o.geometry.dispose()
       for (const m of [o.material].flat()) { (m as MeshBasicMaterial).map?.dispose(); (m as Material).dispose() }
     })

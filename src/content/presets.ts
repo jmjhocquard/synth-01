@@ -1,3 +1,4 @@
+import { BY_SIGNAL } from '../patch/colors.ts'
 import type { Cable } from '../patch/rules.ts'
 import { type Patch, cleanParams } from '../project/schema.ts'
 import { type Card, cardOf } from './catalog.ts'
@@ -21,7 +22,7 @@ export const wires = (s: string): Cable[] =>
   s.split(/\s+/).filter(Boolean).map((w, i) => {
     const [path, amt] = w.split('*')
     const [from, to] = path.split('>')
-    return { id: `p${i}`, from, to, amount: amt === undefined ? 1 : Number(amt), color: i % 6 }
+    return { id: `p${i}`, from, to, amount: amt === undefined ? 1 : Number(amt), color: BY_SIGNAL }
   })
 const make = (id: string, name: string, category: Category, about: string, notes: number[], params: Record<string, number>, w = ''): Preset => ({
   id, name, category, about, card: cardOf(id), tags: [cardOf(id).kind, ...cardOf(id).character], try: notes, params: levelled(id, cleanParams(params)), cables: wires(w),

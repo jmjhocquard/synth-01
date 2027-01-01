@@ -69,7 +69,7 @@ test('every envelope knob of Studio shows its value, and the mixer keeps its mar
   const low = await page.evaluate(() => { const box = document.querySelector('.shape')!.getBoundingClientRect(); return [...document.querySelectorAll('.mod-env1 .dial-value, .mod-filter .dial-value')].filter((e) => e.getBoundingClientRect().bottom > box.bottom + 1).length })
   expect(low).toBe(0)
   await page.locator('.panel-tabs [data-tab=mixer]').click()
-  const panel = (await page.locator('.panel:has(.mixer)').boundingBox())!, first = (await page.locator('.mixer fieldset').first().boundingBox())!
+  const panel = (await page.locator('.panel:has(.mixer)').boundingBox())!, first = (await page.locator('.mixer fieldset .part-pick b').first().boundingBox())!
   expect(first.x - panel.x).toBeGreaterThan(8)
 })
 test('the drawing names what is under the pointer at a size that can be read', async ({ page }) => {

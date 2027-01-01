@@ -38,7 +38,7 @@ test('the pad moves two controls with one finger, and from the keyboard', async 
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   expect(await value()).not.toEqual([high, full])
   await page.getByLabel('Across', { exact: true }).selectOption('macro:3')
-  await page.getByRole('slider', { name: 'Pad, across: Further away' }).fill('0.5')
+  await page.getByRole('slider', { name: 'Pad, across: Farther' }).fill('0.5')
   expect((await value())[0]).toBe('50%')
 })
 test('snapshots are kept, come back, glide, and can be renamed and deleted', async ({ page }) => {

@@ -1,7 +1,8 @@
 /**
  * Takes the loading picture and the README screenshots from the built app. Run `pnpm preview` first, then `node scripts/shoot.mjs <folder>`.
  * Writes PNGs; the README uses them as WebP. No graphics card is needed: the page is told that it has one and that every frame came on time, so the 3D view
- * keeps its full sharpness however long a frame takes. SYNTH_BROWSER=bundled uses Playwright's own Chromium. Name `wide`, `work`, `phone`, `flat` or `hero` to take only those.
+ * keeps its full sharpness however long a frame takes. SYNTH_BROWSER=bundled uses Playwright's own Chromium. Name `wide`, `work`, `phone`, `windows`, `flat` or `hero` to take only those.
+ * The presentation page shows the same ones from `site/src/pictures/`: perform, shape, patch, sequence, editor (as ui-sampler), midi and export (as ui-…), phone and phone-shape (as phone-perform, phone-shape).
  */
 import { mkdirSync } from 'node:fs'
 import { SITE, chrome, gpu } from './lib-browser.mjs'
@@ -89,27 +90,60 @@ const phone = async () => {
   await save(page, 'phone')
   for (const name of ['Shape', 'Patch', 'Sequence']) { await go(page, name); await save(page, `phone-${name.toLowerCase()}`) }
   await save(await open(844, 390, 2, { isMobile: true, hasTouch: true }), 'phone-sideways')
+  await work(true)
+  await windows(true)
 }
 /** Every panel side by side, and the editor for recordings with a drum loop about to be cut. */
-const work = async () => {
-  const page = await open(1440, 900, 1.5)
-  await go(page, 'Studio')
-  await still(page)
-  await sounding(page, 'studio')
+const work = async (slim) => {
+  const page = slim ? await open(390, 844, 2, { isMobile: true, hasTouch: true }) : await open(1440, 900, 1.5)
+  if (!slim) {
+    await go(page, 'Studio')
+    await still(page)
+    await sounding(page, 'studio')
+  }
   const button = (name) => page.getByRole('button', { name, exact: true }).first()
   await page.goto(`${SITE}#demo`)
   await button('Menu').click()
   await button('Samples').click()
   await page.locator('input[type=file][aria-label="Import audio"]').last().setInputFiles({ name: 'Drum loop.wav', mimeType: 'audio/wav', buffer: loop() })
-  await button('Play it in instrument A').click({ timeout: 30000 })
-  await button('Close').click()
-  await go(page, 'Shape')
-  await button('Edit the recording').click()
+  await page.getByRole('button', { name: /^Edit and cut/ }).first().click({ timeout: 30000 })
   await button('Slices').or(page.getByRole('tab', { name: 'Slices' })).first().click()
   await page.waitForTimeout(1500)
   for (const b of await page.locator('.notices button[aria-label]').all()) await b.click()
   await page.locator('.notices > *').first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {})
-  await save(page, 'editor')
+  await save(page, slim ? 'phone-sampler' : 'editor')
+}
+/** The MIDI window with a keyboard that is split between two instruments, and the export window. The devices are made up: no real one is asked for. */
+const windows = async (slim) => {
+  const page = await open(...(slim ? [390, 844, 2, { isMobile: true, hasTouch: true }] : [1440, 900, 1.5, {}]), () => {
+    const inputs = new Map(), outputs = new Map()
+    for (const [id, name, manufacturer] of [['keys', 'Studio Keys 61', 'Example'], ['pads', 'Pad Controller', 'Example']]) {
+      inputs.set(id, { id, name, manufacturer, state: 'connected', onmidimessage: null })
+      outputs.set(`${id}-out`, { id: `${id}-out`, name, manufacturer, state: 'connected', send() {} })
+    }
+    navigator.requestMIDIAccess = async () => ({ inputs, outputs, onstatechange: null })
+    window.send = (id, ...d) => inputs.get(id)?.onmidimessage?.({ data: Uint8Array.from(d), timeStamp: performance.now() })
+  })
+  const button = (name) => page.getByRole('button', { name, exact: true }).first()
+  if (!slim) {
+    await page.locator('.cam').waitFor({ timeout: 60000 })
+    await still(page)
+  }
+  await button('Menu').click()
+  await button('MIDI').click()
+  await button('Connect MIDI').click()
+  await button('Split and layer').click()
+  await button('Split at C4').click()
+  for (const b of await page.locator('.notices button[aria-label]').all()) await b.click({ timeout: 2000 }).catch(() => {})
+  await page.evaluate(() => { window.send('pads', 0xb0, 21, 88); window.send('keys', 0x90, 64, 96) })
+  await page.waitForTimeout(300)
+  await save(page, slim ? 'phone-midi' : 'midi')
+  await page.evaluate(() => window.send('keys', 0x80, 64, 0))
+  await button('Close').click()
+  await button('Menu').click()
+  await button('Export and record').click()
+  await page.waitForTimeout(500)
+  await save(page, slim ? 'phone-export' : 'export')
 }
 /** Two bars at 120 BPM: kick, snare and hats made of a falling sine and noise, as a 16-bit WAV file. */
 function loop() {
@@ -147,7 +181,7 @@ const flat = async () => {
   await sounding(page, 'flat-panel')
 }
 try {
-  for (const [name, take] of Object.entries({ wide, work, phone, flat, hero })) if (!only || only === name) await take()
+  for (const [name, take] of Object.entries({ wide, work: () => work(), phone, windows: () => windows(), flat, hero })) if (!only || only === name) await take()
 } finally {
   await browser.close()
 }

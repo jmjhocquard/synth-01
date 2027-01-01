@@ -187,7 +187,9 @@ function attach() {
   }
   const inputs = list(access.inputs.values()), outputs = list(access.outputs?.values() ?? []), now = adopt(config(), [...inputs, ...outputs.map((o) => ({ ...o, out: true }))])
   if (now !== config()) setState({ midi: now })
+  const before = useMidi.getState(), lost = before.status === 'on' ? before.inputs.filter((i) => !inputs.some((x) => x.id === i.id)) : []
   useMidi.setState({ status: 'on', inputs, outputs })
+  if (lost.length) notify('info', `${lost.map((i) => i.name).join(' and ')} ${lost.length > 1 ? 'were' : 'was'} unplugged.`)
 }
 /** Changes how MIDI is understood. Whatever is held ends first where the change would lose track of it. */
 export function setMidi(change: Partial<MidiConfig>) {
@@ -213,7 +215,7 @@ export async function connectMidi(quietly = false) {
     useUi.setState({ midiAuto: true })
     if (quietly) return
     const { inputs } = useMidi.getState()
-    notify('info', inputs.length ? `Listening to ${inputs.map((i) => i.name).join(', ')}.` : 'MIDI is on. Plug in a keyboard and it will be picked up.')
+    notify('info', inputs.length > 2 ? `Listening to ${inputs.length} devices.` : inputs.length ? `Listening to ${inputs.map((i) => i.name).join(' and ')}.` : 'MIDI is on. Plug in a keyboard and it will be picked up.')
   } catch (e) {
     useMidi.setState({ status: e instanceof DOMException && !['NotAllowedError', 'SecurityError'].includes(e.name) ? 'failed' : 'denied' })
   }

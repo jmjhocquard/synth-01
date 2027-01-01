@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { expect, heard, menu, openFlat, test, turnOn, view } from './app.ts'
+import { expect, heard, menu, openFlat, settled, test, turnOn, view } from './app.ts'
 
 const box = (page: Page) => page.getByRole('dialog')
 const places = (page: Page) => box(page).getByRole('navigation', { name: 'Library' })
@@ -11,6 +11,7 @@ const TITLES = { Sounds: 'Sounds for instrument A', Samples: 'Samples for instru
 test('every place is one press from every other and says what choosing does', async ({ page }) => {
   await openFlat(page)
   // From the panel beside the instrument straight to another place.
+  await page.getByRole('button', { name: 'More of the library' }).click()
   await page.getByRole('navigation', { name: 'Library, other places' }).getByRole('button', { name: 'Rhythms' }).click()
   for (const [name, title] of Object.entries(TITLES)) {
     await to(page, name)
@@ -26,7 +27,7 @@ for (const name of Object.keys(TITLES)) test(`${name}: no accessibility violatio
   // Safari gives a pressed button no focus.
   if (browserName !== 'webkit') await expect(places(page).getByRole('button', { name, exact: true })).toBeFocused()
   if (name === 'Phrases' || name === 'Rhythms' || name === 'Motion') await box(page).locator('.pick').first().click()
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).map((a) => a.finished.catch(() => {}))))
+  await settled(page)
   const r = await new AxeBuilder({ page }).include('.dialog').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()
   expect(r.violations.map((v) => `${v.id} ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
 })

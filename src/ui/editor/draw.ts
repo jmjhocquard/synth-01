@@ -13,6 +13,8 @@ export interface Shown {
   cursor: number
   loop: boolean
 }
+/** The line of times under the wave. The sheet of the editor has the same height for it. */
+const FOOT = 20
 const STEPS = [0.00001, 0.0001, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600]
 /** Sizes a canvas to its box in real pixels and clears it. Null while it has no size. */
 export function paper(c: HTMLCanvasElement): { g: CanvasRenderingContext2D; w: number; h: number; ink: (name: string) => string } | null {
@@ -48,18 +50,18 @@ export function wave(g: CanvasRenderingContext2D, x: Loaded, l: Look, w: number,
 export function drawWave(c: HTMLCanvasElement, x: Loaded, l: Look, s: Shown) {
   const p = paper(c)
   if (!p) return
-  const { g, w, h, ink } = p, foot = h - 18, z = s.zone, at = (f: number) => xOf(l, f), trace = ink('--trace'), second = ink('--trace-2'), pale = ink('--on-frame')
+  const { g, w, h, ink } = p, foot = h - FOOT, z = s.zone, at = (f: number) => xOf(l, f), trace = ink('--yellow-0'), loops = ink('--blue-lit'), pale = ink('--on-glass')
   g.lineWidth = 1.5
   g.lineJoin = 'round'
   // Times under the wave.
-  const each = STEPS.find((t) => (t * x.rate) / l.per > 74) ?? 1200, digits = each >= 1 ? 0 : each >= 0.1 ? 1 : each >= 0.01 ? 2 : each >= 0.001 ? 3 : 5
-  g.font = `11px ${ink('--readout')}`
+  const each = STEPS.find((t) => (t * x.rate) / l.per > 84) ?? 1200, digits = each >= 1 ? 0 : each >= 0.1 ? 1 : each >= 0.01 ? 2 : each >= 0.001 ? 3 : 5
+  g.font = `12.5px ${ink('--text')}`
   g.textBaseline = 'middle'
   for (let t = Math.ceil(l.from / x.rate / each) * each; t <= (l.from + w * l.per) / x.rate; t += each) {
     const px = at(t * x.rate)
     g.globalAlpha = 0.13; g.fillStyle = pale; g.fillRect(px, 0, 1, foot)
     g.globalAlpha = 0.72
-    if (px + 4 < w - 30) g.fillText(clock(t, digits), px + 4, h - 8)
+    if (px + 4 < w - 36) g.fillText(clock(t, digits), px + 4, h - FOOT / 2 + 0.5)
   }
   g.globalAlpha = 0.3
   g.fillRect(0, foot / 2, w, 1)
@@ -73,11 +75,11 @@ export function drawWave(c: HTMLCanvasElement, x: Loaded, l: Look, s: Shown) {
   if (b > a) { g.save(); g.beginPath(); g.rect(a, 0, b - a, foot); g.clip(); wave(g, x, l, w, 8, foot - 6); g.restore() }
   if (z?.loop && s.loop) {
     const p1 = at(z.loop.from), p2 = at(z.loop.to)
-    g.fillStyle = second; g.globalAlpha = 0.16; g.fillRect(p1, 0, p2 - p1, foot)
+    g.fillStyle = loops; g.globalAlpha = 0.16; g.fillRect(p1, 0, p2 - p1, foot)
     g.globalAlpha = 1; g.fillRect(p1 - 0.5, 0, 1.5, foot); g.fillRect(p2 - 0.5, 0, 1.5, foot)
     // The crossfade: what is mixed into the end.
     const f = z.loop.fade * x.rate / l.per
-    if (f > 2) { g.strokeStyle = second; g.beginPath(); g.moveTo(p2 - f, foot); g.lineTo(p2, 0); g.moveTo(p2 - f, 0); g.lineTo(p2, foot); g.stroke() }
+    if (f > 2) { g.strokeStyle = loops; g.beginPath(); g.moveTo(p2 - f, foot); g.lineTo(p2, 0); g.moveTo(p2 - f, 0); g.lineTo(p2, foot); g.stroke() }
   }
   if (z) {
     // Played backward, the sound begins at the end.
@@ -100,13 +102,13 @@ export function drawWave(c: HTMLCanvasElement, x: Loaded, l: Look, s: Shown) {
     const wide = g.measureText(m.name).width + 8
     if (px < free) continue
     // A flag with its number, where there is room beside the one before.
-    g.fillRect(px, foot - 18, wide, 18)
+    g.fillRect(px, foot - 19, wide, 19)
     g.fillStyle = ink('--glass')
-    g.fillText(m.name, px + 4, foot - 8.5)
+    g.fillText(m.name, px + 4, foot - 9)
     free = px + wide + 2
   }
   g.setLineDash([4, 4])
-  g.strokeStyle = second
+  g.strokeStyle = pale
   g.lineWidth = 1.5
   for (const m of s.proposed) { const px = at(m); if (px < 0 || px > w) continue; g.beginPath(); g.moveTo(px, 0); g.lineTo(px, foot); g.stroke() }
   g.setLineDash([])
@@ -117,7 +119,7 @@ export function drawStrip(c: HTMLCanvasElement, x: Loaded, zones: readonly Zone[
   const p = paper(c)
   if (!p) return
   const { g, w, h, ink } = p, l = { from: 0, per: x.peaks.frames / w }
-  g.fillStyle = g.strokeStyle = ink('--trace')
+  g.fillStyle = g.strokeStyle = ink('--yellow-0')
   g.globalAlpha = 0.45
   wave(g, x, l, w, 3, h - 3)
   for (const z of zones) if (z.id === chosen) { g.save(); g.beginPath(); g.rect(xOf(l, z.from), 0, Math.max(1.5, (z.to - z.from) / l.per), h); g.clip(); g.globalAlpha = 1; wave(g, x, l, w, 3, h - 3); g.restore() }
@@ -128,9 +130,9 @@ export function drawNear(c: HTMLCanvasElement, x: Loaded, at: number, per: numbe
   if (!p) return
   const { g, w, h, ink } = p, near = Math.max(1 / 6, Math.min(per / 8, 12)), l = { from: at - (w / 2) * near, per: near }
   g.lineWidth = 1.5
-  g.fillStyle = g.strokeStyle = ink('--trace')
+  g.fillStyle = g.strokeStyle = ink('--yellow-0')
   wave(g, x, l, w, 4, h - 4)
-  g.fillStyle = ink('--on-frame')
+  g.fillStyle = ink('--on-glass')
   g.globalAlpha = 0.3; g.fillRect(0, h / 2, w, 1)
   g.globalAlpha = 1; g.fillRect(w / 2 - 0.75, 0, 1.5, h)
 }

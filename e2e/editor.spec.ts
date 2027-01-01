@@ -415,6 +415,9 @@ test('nothing in the editor fails the accessibility scan', async ({ page }) => {
   await button(page, 'Slices').click()
   await button(page, /^Cut into 8/).click()
   await scan()
+  // The keys on the screen are where the slices are: C2 is among them, which a wide one shows from C1.
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.oct .range').first()).toContainText(/C[12]–/)
 })
 
 test.describe('on a phone', () => {
@@ -430,7 +433,7 @@ test.describe('on a phone', () => {
     test.skip(browserName !== 'chromium', 'only Chromium takes two fingers from a test')
     await open(page, 2.1, hits, { width, height })
     // The title stays on one line, and the button for hearing keeps its icon, a word that fits and its full name.
-    const title = box(page).getByRole('heading', { name: 'Recordings of A' })
+    const title = box(page).getByRole('heading', { name: 'Samples of A' })
     expect(await title.evaluate((e) => e.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(e).fontSize))).toBeLessThan(2)
     // biome-ignore lint/performance/useDomNodeTextContent: part of the words is hidden on a phone, and only what is shown counts
     const cut = () => button(page, /^Hear (the stretch|Slice)/).evaluate((b) => { const i = b.querySelector('svg')!.getBoundingClientRect(), t = b.querySelector('span')!; return { icon: i.width, over: t.scrollWidth - t.clientWidth, says: t.innerText.trim() } })

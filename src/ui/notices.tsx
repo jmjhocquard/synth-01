@@ -1,4 +1,3 @@
-import { X } from '@phosphor-icons/react/dist/csr/X'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMOS } from '../content/demos.ts'
 import { host } from '../audio/host.ts'
@@ -8,11 +7,12 @@ import type { Project } from '../project/schema.ts'
 import { tape } from './jobs.ts'
 import { useAudio } from './Sound.tsx'
 import { isNarrow, landOn, openDialog, setUi, useUi } from './ui.ts'
+import { X } from './signs.tsx'
 
 function Taping() {
   const [s, setS] = useState(0)
   useEffect(() => { const t = setInterval(() => setS(Math.floor(host.tapeSeconds)), 250); return () => clearInterval(t) }, [])
-  return <div className="notice taping"><p>Recording what you hear, <span aria-hidden="true">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span></p><button type="button" onClick={(e) => { void tape(); landOn(e, '.notice:not(.taping) button', '#tape', 'dialog[open] .dialog-top button', '#main') }}>Stop and save</button></div>
+  return <div className="notice taping"><i className="lamp" aria-hidden="true" /><p>Recording what you hear, <span className="taped" aria-hidden="true">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span></p><button type="button" onClick={(e) => { void tape(); landOn(e, '.notice:not(.taping) button', '#tape', 'dialog[open] .dialog-top button', '#main') }}>Stop and save</button></div>
 }
 /** When something was last said. */
 let saidAt = Number.NEGATIVE_INFINITY
@@ -54,7 +54,7 @@ function NothingYet() {
     <button type="button" className="icon" aria-label="Dismiss" onClick={(e) => { setUi({ hushed: true }); landOn(e, '.go') }}><X size={16} /></button>
   </div>
 }
-const BUSY = 'button, input, select, textarea, a, summary, [role="slider"], [role="application"], .keys, .scope, canvas'
+const BUSY = '.lesson, button, input, select, textarea, a, summary, [role="slider"], [role="application"], .keys, .scope, canvas'
 /** Messages go where they cover the fewest controls: panels can stand anywhere, so the place is looked for each time some come or go, and when the window changes. */
 export function useFreePlace(shown: number) {
   const box = useRef<HTMLDivElement & HTMLElement>(null)
@@ -76,9 +76,9 @@ export function useFreePlace(shown: number) {
 function put(el: HTMLElement) {
     el.removeAttribute('style')
     if (!el.childElementCount) return
-    const small = isNarrow(), at = el.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = el, top = (document.getElementById('main')?.getBoundingClientRect().top ?? 97) + 8, deck = document.querySelector('.main > .deck')?.getBoundingClientRect().top ?? innerHeight
+    const small = isNarrow(), at = el.getBoundingClientRect(), w = Math.ceil(at.width), h = el.offsetHeight, top = (document.getElementById('main')?.getBoundingClientRect().top ?? 97) + 8, deck = document.querySelector('.main > .deck')?.getBoundingClientRect().top ?? innerHeight
     const dock = document.querySelector('.dock')?.getBoundingClientRect(), foot = dock && dock.width > innerWidth / 2 ? dock.top : innerHeight, edge = dock && dock.width < innerWidth / 2 ? dock.right + 8 : 8
-    const ys = small ? [at.top, foot - h - 8, at.top + 60] : [deck + 6, innerHeight - h - 14, deck - h - 10, top, top + h + 8], xs = small ? [at.left, edge, innerWidth - w - 8] : [innerWidth - w - 18, 18, (innerWidth - w) / 2]
+    const ys = small ? [at.top, foot - h - 8, at.top + 60, top + 52] : [deck + 6, innerHeight - h - 14, deck - h - 10, top, top + h + 8], xs = small ? [at.left, edge, innerWidth - w - 8] : [innerWidth - w - 18, 18, (innerWidth - w) / 2]
     let best = { x: at.left, y: at.top, cost: Number.POSITIVE_INFINITY }
     el.style.visibility = 'hidden'
     for (const y of ys) for (const x of xs) {

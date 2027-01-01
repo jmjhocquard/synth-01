@@ -26,7 +26,7 @@ def occlusion(s):
         n.image = img if m.name in AO_MATS else dump
         m.node_tree.nodes.active = n
         nodes.append((m, n))
-    hidden = [o for o in bpy.data.objects if (o.data and o.data.name in ('fadercap', 'glass', 'plug', 'led', 'ledbar'))]
+    hidden = [o for o in bpy.data.objects if (o.data and o.data.name in ('fadercap', 'slide', 'glass', 'plug', 'led', 'led.dot'))]
     for o in hidden:
         o.hide_render = True
     for o in bpy.context.view_layer.objects:

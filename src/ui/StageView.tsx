@@ -1,14 +1,6 @@
 import { LATE } from '../late.ts'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft } from '@phosphor-icons/react/dist/csr/ArrowLeft'
-import { ArrowsClockwise } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
-import { ArrowUDownLeft } from '@phosphor-icons/react/dist/csr/ArrowUDownLeft'
-import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft'
-import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
-import { MagnifyingGlassMinus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassMinus'
-import { MagnifyingGlassPlus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassPlus'
 import type { Pose } from '../three/stage.ts'
-import { Stack } from '@phosphor-icons/react/dist/csr/Stack'
 import { MODULES, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
 import { formatValue } from '../spec/values.ts'
 import { notify, useStore } from '../state/store.ts'
@@ -16,6 +8,7 @@ import { FlatPanel } from './FlatPanel.tsx'
 import { Keys } from './Keys.tsx'
 import { portName, useSynced } from './parts.tsx'
 import { landOn, setUi, useNarrow, useUi, view } from './ui.ts'
+import { ArrowLeft, ArrowUDownLeft, ArrowsClockwise, CaretLeft, CaretRight, MagnifyingGlassMinus, MagnifyingGlassPlus, Stack } from './signs.tsx'
 
 /** Loads Three.js and the model after the page is usable, and falls back to the drawing if either fails. */
 function Three() {

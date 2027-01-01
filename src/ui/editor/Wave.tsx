@@ -1,10 +1,3 @@
-import { ArrowsOutLineHorizontal } from '@phosphor-icons/react/dist/csr/ArrowsOutLineHorizontal'
-import { Magnet } from '@phosphor-icons/react/dist/csr/Magnet'
-import { MagnifyingGlassMinus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassMinus'
-import { MagnifyingGlassPlus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassPlus'
-import { Play } from '@phosphor-icons/react/dist/csr/Play'
-import { Repeat } from '@phosphor-icons/react/dist/csr/Repeat'
-import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
 import type * as React from 'react'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { host } from '../../audio/host.ts'
@@ -17,6 +10,7 @@ import { hear } from './act.ts'
 import { type Shown, drawNear, drawStrip, drawWave } from './draw.ts'
 import type { Loaded } from './sound.ts'
 import { type Look, around, clampLook, clock, frameAt, pinch, reveal, xOf, zoomAt } from './view.ts'
+import { ArrowsOutLineHorizontal, Magnet, MagnifyingGlassMinus, MagnifyingGlassPlus, Play, Repeat, Stop } from '../signs.tsx'
 
 /** Which part of a movement of the hand a change is, as `put` in act.ts takes it. */
 export type Go = 'first' | 'more'
@@ -197,6 +191,7 @@ export function Wave({ x, zones, chosen, live, handles, cuts, proposed = [], sho
   const slide = useRef<{ id: number; off: number } | null>(null), per = frames / Math.max(1, w), left = l.from / per, wide = Math.max(6, (l.per * w) / per), all = l.per >= per * 0.999
   const pan = (px: number) => show((v, width, n) => clampLook({ ...v, from: px * per }, width, n))
   return <div className="ed-sound">
+    <div className="ed-glass glass">
     <div className="ed-wave-box" ref={box}>
       <canvas ref={pic} className="ed-wave" tabIndex={0} role="slider" aria-label="Place in the recording" aria-valuemin={0} aria-valuemax={frames} aria-valuenow={cursor} aria-valuetext={sel ? `${time(sel[0])} to ${time(sel[1])} selected` : time(cursor)} aria-keyshortcuts="+ - Enter"
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={(e) => up(e, true)} onKeyDown={keys} />
@@ -213,6 +208,7 @@ export function Wave({ x, zones, chosen, live, handles, cuts, proposed = [], sho
       }}>
       <canvas ref={strip} />
       <i style={{ left, width: wide }} className={all ? 'all' : ''} aria-hidden="true" />
+    </div>
     </div>
     <div className="ed-wave-tools">
       <button type="button" className="ed-hear" aria-label={playing === 'edit:stretch' ? 'Stop' : sel ? 'Hear selection' : what} onClick={listen}>{playing === 'edit:stretch' ? <Stop size={18} weight="fill" /> : <Play size={18} weight="fill" />}{playing === 'edit:stretch' ? 'Stop' : <span>Hear<span className="ed-hear-what"> {sel ? 'selection' : what.replace('Hear ', '')}</span></span>}</button>

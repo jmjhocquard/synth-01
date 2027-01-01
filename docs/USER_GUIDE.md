@@ -14,19 +14,33 @@ SYNTH-01 is a synthesizer in a web page. Open it, press **Turn on sound**, and p
 | View | For |
 |---|---|
 | **Perform** | Playing: choose a sound, turn its four quick controls, play keys or pads. The 3D instrument is here. |
-| **Shape** | Every control of the sound, from source to effects. Pictures show what the controls do. The stages are the coloured tabs; what is black is chosen: the instrument, the stage and the module. |
-| **Patch** | Cables between modules, as a diagram or as a list. |
+| **Shape** | Every control of the sound, from source to effects. Pictures show what the controls do. The stages are numbered 1 to 4, as on the instrument: source, tone, motion, effects. The line along the foot of a module is its signal, and the words above it say where that comes from and where it goes; **Wiring** opens its inputs and cables. |
+| **Patch** | Cables between modules, as a diagram or as a list. A cable shows the colour of its signal; give it one of its own in the list, and it has that colour in 3D too. |
 | **Sequence** | Steps, piano roll, automation, scenes and the mixer. |
 | **Studio** | On a wide screen, all of it together: sounds, controls, notes and mixer side by side. |
 
-A project holds one to eight **instruments**, lettered A to H, each with its own sound, patterns, level and pan. They stand in a row at the top; the one you choose there is the one you play and record. **Add instrument**, the plus sign at the end of the row, asks which kind of sound it should have. More about them under [Instruments](#instruments-and-the-mixer).
-On a phone, Play and the four views are at the bottom,
+The views are keys at the left edge of a wide screen; on a phone they are along the bottom, or at the left when it is held sideways.
+
+A project holds one to eight **instruments**, lettered A to H, each with its own sound, patterns, level and pan. They stand under the views, or in a row at the top of a narrow screen; the one you choose there is the one you play and record. **Add instrument**, the plus sign after the last one, asks which kind of sound it should have. More about them under [Instruments](#instruments-and-the-mixer).
+On a phone, Play and Stop are beside the four views,
 and **3D** opens the instrument. Shape shows one module at a time there: choose a section, then a module; a small lamp shows which effects are on. Sequence has five sections there: Steps, eight at a time, Roll, Mix, Automation, sixteen steps at a time, and Song. In Patch, **Fit all** shows the whole patch; press a module to go to it. The length of the pattern, Swing and Clear are below the steps.
+
+### What the colours and signs say
+| | |
+|---|---|
+| Yellow | Sound, and what is running or switched on |
+| Blue | What moves something else: envelopes, LFOs, velocity. A knob with a blue collar sets how much |
+| Green | Notes, pitch and MIDI |
+| Red | Recording, too loud, or a fault |
+| Dark key | Chosen |
+| Small lamp at the foot of a key | The key stays on until you press it again |
+
+Jacks also differ in shape: round for sound, six-sided for control, a diamond for pitch, square for gates.
 
 ### Panels
 On a wide screen every view is made of panels. Drag the line between two panels to give one more room, or move to the line with Tab and use the arrow keys. Press the line twice to put it back.
 
-**Panels**, the button beside the views, lists what is open and opens or closes any panel in any view. It also puts a bar on every panel: drag a panel by its bar to the side of another, or onto its middle to share the place as tabs.
+**Panels**, the button under the views, lists what is open and opens or closes any panel in any view. It also puts a bar on every panel: drag a panel by its bar to the side of another, or onto its middle to share the place as tabs.
 The menu on the bar does the same without dragging: **Left**, **Right**, **Up** and **Down** move the panel, **Together with** gives it a place shared with another. It can also fold a panel away, let it float over the page, or let it fill the page until Escape. In a small window, panels without room wait as tabs.
 
 Each view remembers its own panels on this device. A layout can be saved under a name, and **Reset this view** always brings back the first one. Moving panels never stops the sound or a recording. Phones keep one thing at a time.
@@ -55,12 +69,13 @@ The library has nine places, each a press away from the others; on a phone they 
 ## Controls
 - **Transport:** Play, Pause, Stop and Record are at the top. **Stop** ends the song and held notes and lets echoes ring out. The hand, or Shift and the full stop key, ends all sound at once.
 - **Metronome:** press it to switch it on; the arrow beside it sets time signature, sound, subdivision, volume and count-in. **Tap** takes the tempo from your taps.
-- **Knobs:** drag up or down, or sideways. A knob turns from where it stands, so touching it changes nothing, and the page stays still while you turn. To scroll, start beside the knob: on a name, a value or the ground.
-- **With a finger:** the value stands above your finger while you turn. **Tap a knob** for its large controls: minus and plus, which repeat while held, a slider, a field to type in, and the way back to the default. The keys stay in reach meanwhile.
+- **Knobs:** drag sideways, or up and down. A knob turns from where it stands, so touching it changes nothing. While you turn, a small glass shows the value, where it stands between its two ends, and where the default is.
+- **With a finger:** drag sideways. Where the page can scroll, a movement up or down scrolls it, also when it starts on a knob. The value stands above your finger while you turn. **Tap a knob** for its large controls: minus and plus, which repeat while held, a slider, a field to type in, and the way back to the default. The keys stay in reach meanwhile.
 - A second finger on the same knob makes the movement finer.
 - **With a mouse:** Shift makes it finer, and pressing twice brings the default back. After a turn, the arrow keys move the same knob.
 - **In a circle:** in Settings, knobs can also follow a hand going round them.
 - **Exact values:** press the number under a knob and type, for instance `2.4k`, `350 ms` or `1/8`.
+- **Faders** follow your hand along their slot, one to one: attack, decay, sustain, release and the levels of the mixer.
 - **Sliders:** with a finger, slide to move from where the slider stands, or tap to set it.
 - **Filter curve in Shape:** drag across for the cutoff, up for the resonance.
 - **3D instrument:** its knobs, faders, keys and jacks work. On a phone it opens with **3D**, or from the menu when the phone is held sideways. Drag beside it to turn it, scroll or pinch to zoom. Press a module twice, or choose it under **Look at**, to go near it. **Whole instrument**, at the top right, or Escape brings you back.
@@ -93,7 +108,7 @@ Beside the display in Perform, choose what lies under your hands.
 
 ## Patching
 In **Patch**, press an output, then an input. Inputs that fit light up, and the others say why they do not fit. On the 3D instrument, drag from an output
-(solid ring) to an input (thin ring). On a phone, the line above the diagram says what you are holding, puts it down, and sets or removes the cable you press. Each cable has a strength, which may be negative.
+to an input; the outputs are printed OUT. On a phone, the line above the diagram says what you are holding, puts it down, and sets or removes the cable you press. Each cable has a strength, which may be negative.
 
 Modules are already wired inside, and a cable replaces that wiring. An input takes one cable. A sound led past the amplifier, for instance from an oscillator
 straight to an effect, sounds while a key is down and then fades with the release of envelope 2. An LFO led into an effect is heard only while the part plays.
@@ -107,7 +122,7 @@ straight to an effect, sounds while a key is down and then fades with the releas
 
 ### Patterns
 An instrument starts with one pattern and can have up to 32, of 4 to 64 steps and up to 512 notes each. The plus sign beside their numbers adds an empty one. The three dots beside it name the open pattern, duplicate it, move it earlier or later, or delete it; scenes follow every move, and Undo brings a deleted one back, also into its scenes.
-The open pattern is filled. An empty one has a dashed edge, the one that plays shows a small triangle, and one that waits for the bar shows three dots in a frame. In a song, the one that plays need not be the open one; the line beside the numbers then names both.
+The open pattern is dark. An empty one has a dashed edge, the one that plays shows a small triangle, and one that waits for the bar shows three dots. In a song, the one that plays need not be the open one; the line beside the numbers then names both.
 
 ### Notes
 A note has a velocity, a length and a chance of playing. It can carry an accent, and **Repeats** plays it up to eight
@@ -126,7 +141,7 @@ times within its length, for rolls and ratchets.
 
 **Ideas** has three tools: an **even rhythm** (so many hits in so many steps) for one note or drum, a **variation** of the notes that keeps the beats, and **Loosen**, which moves timing and loudness a little.
 
-The roll has triplet grids and a zoom. The strip below it shows how hard each note is played. In automation, draw how a control moves over the pattern.
+The roll has triplet grids and a zoom. The strip below it shows how hard each note is played. In automation, draw how a control moves over the pattern. With **Glide between steps** the control moves on to the next value instead of jumping there, and the picture shows that slope.
 
 ### Instruments and the mixer
 The mixer is the full list of instruments: level, pan, mute, solo, the level each one really has, and how much the limiter at the output takes off. The chosen one says **Plays and records**. While you play patterns by hand in Perform, **Mute and solo** opens the same switches beside them.
@@ -206,7 +221,7 @@ Notes, velocity, pitch bend, mod wheel, program changes and the three pedals (su
 | Clock and out | Let another machine set the tempo and start the song, or send notes and clock to another instrument. |
 | Monitor | Lists every message, to find out what a device sends. The list never leaves the page. |
 
-You can also press **Assign** under a control in Perform or Shape and then move something on your hardware.
+You can also press **Assign on the instrument**: every control in Perform and Shape then shows **Assign** under it. Press one, move something on your hardware, go on with the next, and press **Done** at the top when you have finished. A control that is assigned names its controller from then on.
 
 - **MPE.** Each finger bends its own note. Its pressure comes out of the **WHEEL** jack of that voice, and sliding (CC 74) moves its cutoff by up to two octaves. Two fingers on the same key of one instrument share a voice.
 - **Following a clock.** The song starts with the other machine and settles on its beat within about two seconds. If the clock goes missing, the song plays on at the last tempo and the header says so. The tempo stored in your project does not change.
@@ -251,4 +266,4 @@ Letter, number and Shift shortcuts can be switched off in Settings.
 ## Appearance
 **Full screen** in the menu hides the browser around the instrument; Escape leaves it. iPhones do not offer it.
 
-The menu and Settings offer five skins: Signal, Ivory, Graphite, Olive and Cobalt. They colour the page and the 3D instrument together.
+The menu and Settings offer five finishes: Aluminium, Bone, Graphite, Field and Cobalt. They colour the page and the 3D instrument together. Until version 2.4 they were called Signal, Ivory, Graphite, Olive and Cobalt; what you had chosen stays chosen.

@@ -2,14 +2,14 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import type { Cue } from '../dsp/rack.ts'
 import { type MidiConfig, newConfig } from '../input/midi/config.ts'
-import { NEW_COLORS } from '../patch/colors.ts'
+import { BY_SIGNAL } from '../patch/colors.ts'
 import { LETTERS, MAX_PARTS, type Note, type Pattern, slotOf } from '../dsp/score.ts'
 import { cellOf } from '../music/phrase.ts'
 import type { ChordId, VoicingId, ScaleId } from '../music/theory.ts'
 import { type Macro, macrosFor, reached } from '../music/live.ts'
 import { type Cable, cableId, checkConnection, cleanCables, connect } from '../patch/rules.ts'
 import { type Patch, type Project, type ProjectPart, MAX_NOTES, MAX_PATTERNS, emptyPattern, newPart, newProject, seated } from '../project/schema.ts'
-import { PARAMS, moduleById, mustParam, paramById } from '../spec/instrument.ts'
+import { PARAMS, moduleById, mustParam } from '../spec/instrument.ts'
 import { fromNorm, sanitize, toNorm } from '../spec/values.ts'
 
 /** The view that is open. `studio` is for wide screens alone: every panel in a place of the player's choosing. */
@@ -200,12 +200,14 @@ export function redo() {
 let notice = 0
 export function notify(kind: Notice['kind'], text: string, after?: Project) {
   const id = ++notice
-  set((s) => ({ notices: [...s.notices.filter((n) => n.text !== text).slice(-2), { id, kind, text, ...(after ? { after } : {}) }] }))
+  set((s) => ({ notices: [...s.notices.filter((n) => n.text !== text && n.kind === 'error').slice(-2), { id, kind, text, ...(after ? { after } : {}) }] }))
   // Not from under a hand or the keyboard focus.
   const go = () => { if (globalThis.document?.querySelector(`[data-notice="${id}"]:is(:hover, :focus-within)`)) setTimeout(go, 1500); else dismiss(id) }
   setTimeout(go, kind === 'error' || after ? 9000 : 4500)
   return id
 }
+/** After another change Undo takes back something else, so the promise goes. */
+useStore.subscribe((s) => s.project, (now) => { if (get().notices.some((n) => n.after && n.after !== now)) set((s) => ({ notices: s.notices.filter((n) => !n.after || n.after === now) })) })
 /** Says that something is gone, with a button that brings it back. */
 export const gone = (text: string) => notify('info', `${text} Undo brings it back.`, get().project)
 export const dismiss = (id: number) => set((s) => ({ notices: s.notices.filter((n) => n.id !== id) }))
@@ -320,7 +322,6 @@ export function setSpot(spots: readonly (readonly [string, number])[], key: stri
   turn(key, values, macros === all ? undefined : { macros }, i, true)
 }
 export const macroOf = (id: string) => (/^macro:[0-3]$/.test(id) ? Number(id[6]) : -1)
-export const canMove = (id: string) => macroOf(id) >= 0 || paramById.has(id)
 /** Where a control or a macro stands, 0 to 1. */
 export const spotOf = (p: ProjectPart, id: string) => { const m = macroOf(id); return m >= 0 ? partMacros(p)[m].value : toNorm(mustParam(id), p.params[id]) }
 export const spotName = (p: ProjectPart, id: string) => { const m = macroOf(id); return m >= 0 ? partMacros(p)[m].name : `${moduleById.get(mustParam(id).module)!.name}, ${mustParam(id).name.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` }
@@ -350,7 +351,7 @@ export function plug(from: string, to: string) {
     set({ pending: null, announce: aloud(v.reason) })
     return false
   }
-  const c: Cable = { id: cableId(), from, to, amount: 1, color: NEW_COLORS[part().cables.length % NEW_COLORS.length] }
+  const c: Cable = { id: cableId(), from, to, amount: 1, color: BY_SIGNAL }
   endGesture()
   editPart('', (p) => ({ ...p, cables: connect(p.cables, c) }))
   set({ pending: null, cable: c.id, announce: aloud(v.feedback ? 'Connected as a feedback loop' : 'Connected') })

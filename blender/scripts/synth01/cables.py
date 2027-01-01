@@ -11,9 +11,9 @@ def node_group(plug):
     ng.is_modifier = True
     I = ng.interface
     I.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
-    for nm, ty, v in (('Radius', 'NodeSocketFloat', R_CABLE * .001), ('Relief Radius', 'NodeSocketFloat', .00205), ('Relief Length', 'NodeSocketFloat', (PLUG_LEN + BOOT) * .001),
+    for nm, ty, v in (('Radius', 'NodeSocketFloat', R_CABLE * .001), ('Relief Radius', 'NodeSocketFloat', .0025), ('Relief Length', 'NodeSocketFloat', (PLUG_LEN + BOOT) * .001),
                       ('Resolution', 'NodeSocketInt', 180), ('Plug', 'NodeSocketObject', plug), ('Cable Material', 'NodeSocketMaterial', None),
-                      ('Relief Material', 'NodeSocketMaterial', bpy.data.materials['Charcoal'])):
+                      ('Relief Material', 'NodeSocketMaterial', bpy.data.materials['Dark'])):
         so = I.new_socket(nm, in_out='INPUT', socket_type=ty)
         if v is not None:
             so.default_value = v
@@ -82,7 +82,7 @@ def node_group(plug):
         L.new(tr.outputs['Curve'], fine.inputs['Curve'])
         fine.inputs['Count'].default_value = 40
         ends = (PLUG_LEN / (PLUG_LEN + BOOT), 1.0)
-        thin = (R_CABLE + .2) / 2.05
+        thin = (R_CABLE + .2) / 2.5
         skin(fine.outputs['Curve'], G['Relief Radius'], -200 - 300 * at_end, 16, G['Relief Material'],
              (0, 1 - ends[0], thin, 1) if at_end else (ends[0], 1, 1, thin))
     # plugs: +Z of the plug follows the lead away from the jack
@@ -118,7 +118,8 @@ def build(s, col):
     plug.hide_render = plug.hide_viewport = True
     ng = node_group(plug)
     ident = {i.name: i.identifier for i in ng.interface.items_tree if i.in_out == 'INPUT'}
-    for a, b, mat, *shape in PATCH:
+    kind = {j['id']: j['type'] for j in PORTS if j['dir'] == 'out'}
+    for a, b, *shape in PATCH:
         pts = route(port['out' + a], port['in' + b], *shape)
         cu = bpy.data.curves.new(f'cable:{a}>{b}', 'CURVE')
         cu.dimensions = '3D'
@@ -130,7 +131,7 @@ def build(s, col):
         col.objects.link(o)
         mod = o.modifiers.new('Patch Cable', 'NODES')
         mod.node_group = ng
-        getattr(mod.properties.inputs, ident['Cable Material']).value = bpy.data.materials[mat]
-        getattr(mod.properties.inputs, ident['Relief Material']).value = bpy.data.materials['Charcoal']
+        getattr(mod.properties.inputs, ident['Cable Material']).value = bpy.data.materials[f'Lead.{kind[a]}']
+        getattr(mod.properties.inputs, ident['Relief Material']).value = bpy.data.materials['Dark']
     for line in report()[1]:
         print('[synth01] cable', line, flush=True)

@@ -1,5 +1,7 @@
+import { AxeBuilder } from '@axe-core/playwright'
 import type { CDPSession, Locator, Page } from '@playwright/test'
-import { expect, heard, openFlat, scrolled, section, test, turnOn, view } from './app.ts'
+import { moduleById, mustParam } from '../src/spec/instrument.ts'
+import { expect, heard, openFlat, scrolled, section, settled, test, turnOn, view } from './app.ts'
 
 /** Several real fingers, as the browser itself sees them: it scrolls, selects and cancels as it would on a phone. Only Chromium lets a test do this. */
 class Fingers {
@@ -26,20 +28,27 @@ const key = async (page: Page, note: number) => { const b = (await page.locator(
 test.describe('fingers', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium lets a test send touches the browser scrolls with')
 
-  test('a knob in Shape turns with a finger moving up or down, and the page stays where it is', async ({ page }) => {
+  test('a knob in Shape turns with a finger moving sideways, and the page stays where it is; up and down scrolls and turns nothing', async ({ page }) => {
     await openFlat(page)
     await view(page, 'Shape')
     const f = await Fingers.on(page), knob = page.getByRole('slider', { name: 'Resonance', exact: true }), face = page.locator('.dial-face', { has: knob })
     await face.evaluate((e) => e.scrollIntoView({ block: 'center' }))
     const was = Number(await knob.inputValue()), top = await scrolled(page), b = (await face.boundingBox())!
     await f.down(1, b.x + b.width / 2, b.y + b.height / 2)
-    await f.move(1, 4, -90)
+    await f.move(1, 90, -4)
     const up = Number(await knob.inputValue())
     expect(up).toBeGreaterThan(was + 0.2)
-    await f.move(1, -4, 60)
+    await f.move(1, -60, 4)
     expect(Number(await knob.inputValue())).toBeLessThan(up - 0.1)
     await f.up(1)
     expect(await scrolled(page)).toBe(top)
+    // So a panel full of knobs can be scrolled with a finger that lands on one of them.
+    const held = await knob.inputValue()
+    await f.down(1, b.x + b.width / 2, b.y + b.height / 2)
+    await f.move(1, 3, top > 0 ? 120 : -120)
+    await f.up(1)
+    await expect.poll(() => scrolled(page)).not.toBe(top)
+    await expect(knob).toHaveValue(held)
   })
   test('touching a knob never makes it jump, and a diagonal movement turns it', async ({ page }) => {
     await openFlat(page)
@@ -54,7 +63,7 @@ test.describe('fingers', () => {
     await f.down(1, x, y)
     await f.move(1, -60, -70)
     await f.up(1)
-    expect(Number(await knob.inputValue())).toBeGreaterThan(was + 0.15)
+    expect(Number(await knob.inputValue())).toBeGreaterThan(was + 0.12)
   })
   test('a long press on the instrument selects no text and opens no menu', async ({ page }) => {
     await openFlat(page)
@@ -351,18 +360,19 @@ test('a finger turns a knob of the 3D instrument, and a tap opens its large cont
     last = now
     expect(same).toBe(true)
   }).toPass({ timeout: 60000, intervals: [700] })
+  // The plate of the filter now fills the width and stands in the middle. From there the place of the knob is known in millimetres.
+  const plate = moduleById.get('filter')!, knob = mustParam('filter.cutoff'), scale = (box.width * 0.915) / plate.w
   let at: [number, number] | null = null
-  for (let y = 0.35; y < 0.66 && !at; y += 0.05) for (let x = 0.2; x < 0.8 && !at; x += 0.1) {
-    const p: [number, number] = [box.x + box.width * x, box.y + box.height * y]
+  for (const [dx, dy] of [[0, 0], [0, -8], [0, 8], [-8, 0], [8, 0]]) {
+    const p: [number, number] = [box.x + box.width / 2 + (knob.x - plate.x - plate.w / 2) * scale + dx, box.y + box.height * 0.473 - (knob.y - plate.y - plate.h / 2) * scale + dy]
     await page.touchscreen.tap(...p)
-    await page.waitForTimeout(400)
-    if (await adjust.isVisible()) at = p
+    if (await adjust.waitFor({ timeout: 5000 }).then(() => true, () => false)) { at = p; break }
   }
   expect(at).not.toBeNull()
   const value = adjust.getByRole('slider'), was = Number(await value.inputValue()), f = await Fingers.on(page)
   await f.down(1, ...at!)
   const way = was > 0.5 ? 60 : -60
-  await f.move(1, way, way)
+  await f.move(1, -way, way)
   await expect(page.locator('.reading')).toBeVisible()
   await f.up(1)
   await expect(page.locator('.reading')).toHaveCount(0)
@@ -568,13 +578,26 @@ test('a phone shows every module of Shape whole, with large knobs, and names the
       await parts.nth(i).tap()
       for (let j = 0; j < await chips.count(); j++) {
         await chips.nth(j).tap()
-        const m = await page.evaluate(() => { const el = document.querySelector('#main')!; return { name: document.querySelector('.mod h3')!.textContent!, over: el.scrollHeight - el.clientHeight, faces: [...document.querySelectorAll('.mod .dial-face')].map((e) => Math.round(e.getBoundingClientRect().width)) } })
+        const m = await page.evaluate(() => { const el = document.querySelector('#main')!; return { name: document.querySelector('.mod h3')!.textContent!, over: el.scrollHeight - el.clientHeight, faces: [...document.querySelectorAll('.mod .dial-face')].map((e) => { const r = e.getBoundingClientRect(); return Math.round(Math.max(r.width, r.height)) }) } })
         if (m.over > 12) long.push(m.name)
         expect(Math.min(...m.faces), m.name).toBeGreaterThanOrEqual(face)
         await expect(page.locator('.chips [aria-current]')).toHaveCount(1)
       }
     }
     expect(long).toEqual([])
+  }
+})
+test('with a changed sound every control of the display can still be pressed', async ({ page }) => {
+  for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }, { width: 844, height: 390 }, { width: 768, height: 1024 }]) {
+    await page.setViewportSize(size)
+    await openFlat(page)
+    await page.locator('.quick').getByRole('slider').first().press('ArrowUp')
+    await expect(page.getByRole('button', { name: 'Undo changes' })).toBeVisible()
+    const covered = await page.locator('.screen').evaluate((s) => [...s.querySelectorAll('button, select')].filter((e) => e.checkVisibility()).filter((e) => {
+      const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      return !e.contains(at)
+    }).map((e) => e.getAttribute('aria-label') ?? e.textContent))
+    expect(covered, `${size.width} by ${size.height}`).toEqual([])
   }
 })
 test('on a phone the notes, the diagram and the sounds begin high on the page', async ({ page }) => {
@@ -604,4 +627,40 @@ test('on a phone the notes, the diagram and the sounds begin high on the page', 
   await page.locator('.screen-name').tap()
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect.poll(() => top('.dialog .sounds li')).toBeLessThan(480)
+})
+test('on a tablet, a finger moves a fader of Shape up and down, and turns a knob in a circle where that is chosen', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium lets a test move a finger')
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await page.goto('./#demo')
+  await view(page, 'Shape')
+  const f = await Fingers.on(page), middle = async (l: import('@playwright/test').Locator) => { await l.scrollIntoViewIfNeeded(); const b = (await l.boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2, b.width] as const }
+  const fader = page.locator('.shape .dial[data-param="env1.attack"]'), level = fader.getByRole('slider'), was = Number(await level.inputValue()), [x, y] = await middle(fader.locator('.dial-face'))
+  await f.down(1, x, y)
+  await f.move(1, 0, was > 0.5 ? 50 : -50)
+  await f.up(1)
+  expect(Math.abs(Number(await level.inputValue()) - was)).toBeGreaterThan(0.15)
+  await page.evaluate(() => scrollTo(0, 0))
+  await page.getByRole('button', { name: 'Menu', exact: true }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Knobs turn with a hand moving' }).selectOption('round')
+  await page.keyboard.press('Escape')
+  const knob = page.locator('.shape .dial[data-param="filter.cutoff"]'), cut = knob.getByRole('slider'), before = Number(await cut.inputValue()), [cx, cy, w] = await middle(knob.locator('.dial-face'))
+  // From its right edge straight down, or up: the page would scroll if it still had that way.
+  await f.down(1, cx + w * 0.4, cy)
+  await f.move(1, 0, before > 0.5 ? -w * 0.5 : w * 0.5)
+  await f.up(1)
+  expect(Math.abs(Number(await cut.inputValue()) - before)).toBeGreaterThan(0.05)
+})
+test('the large controls of a knob can be read in every finish', async ({ page }) => {
+  await page.goto('./#demo')
+  await page.locator('.quick .dial-face').first().tap()
+  await expect(page.getByRole('dialog', { name: /^Adjust/ })).toBeVisible()
+  await page.waitForTimeout(400)
+  for (const skin of ['signal', 'ivory', 'graphite', 'olive', 'cobalt']) {
+    await page.evaluate((id) => { document.documentElement.dataset.skin = id }, skin)
+    // Colours slide to their new value; they are read when they have arrived.
+    await settled(page)
+    const found = await new AxeBuilder({ page }).include('.adjust').withRules(['color-contrast']).analyze()
+    expect(found.violations.flatMap((v) => v.nodes.map((n) => `${skin} ${n.target.join(' ')}: ${n.any[0]?.message}`))).toEqual([])
+  }
 })

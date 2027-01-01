@@ -65,3 +65,14 @@ export function tail(p: P): string {
   const pre = p['reverb.pre'] * 60, len = 14 + p['reverb.size'] * 78, h = 6 + p['reverb.mix'] * 28
   return `M2 ${H - 2}V${H - 2 - h}M${2 + pre} ${H - 2}V${H - 2 - h * 0.8}Q${2 + pre + len * 0.3} ${H - 5} ${Math.min(W - 1, 2 + pre + len)} ${H - 2}`
 }
+/** A gliding lane as it is heard: each step moves to the next one, the last to the first, and holds its value before a step that is left alone. One unit wide for a step, 0 at the top. Returns the stretches that hang together. */
+export function glide(values: readonly (number | null | undefined)[], from: number, count: number, length: number) {
+  const out: [number, number][][] = []
+  for (let k = 0, run: [number, number][] | undefined; k < count; k++) {
+    const v = values[from + k]
+    if (v == null) { run = undefined; continue }
+    if (!run) out.push((run = [[k, 1 - v]]))
+    run.push([k + 1, 1 - (values[(from + k + 1) % length] ?? v)])
+  }
+  return out
+}

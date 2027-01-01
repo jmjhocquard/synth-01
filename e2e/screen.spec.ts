@@ -3,13 +3,13 @@ import { expect, menu, openFlat, question, tab, test, turnOn, view } from './app
 /** Pixels of one colour family on the flat panel's display. */
 const lit = (page: import('@playwright/test').Page) => page.evaluate(() => {
   const c = document.querySelector<HTMLCanvasElement>('.fp-screen canvas')!, d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
-  let orange = 0, sum = 0
-  for (let i = 0; i < d.length; i += 4) { if (d[i] > 200 && d[i + 1] > 100 && d[i + 1] < 170 && d[i + 2] < 110) orange++; sum = (sum * 31 + d[i] + d[i + 1]) % 1000003 }
-  return { orange, sum }
+  let yellow = 0, sum = 0
+  for (let i = 0; i < d.length; i += 4) { if (d[i] > 200 && d[i + 1] > 140 && d[i + 1] < 200 && d[i + 2] < 110) yellow++; sum = (sum * 31 + d[i] + d[i + 1]) % 1000003 }
+  return { yellow, sum }
 })
 test('the flat panel carries the live display and names what moves', async ({ page }) => {
   await openFlat(page)
-  await expect.poll(async () => (await lit(page)).orange).toBeGreaterThan(1000)
+  await expect.poll(async () => (await lit(page)).yellow).toBeGreaterThan(1000)
   const rest = await lit(page)
   await page.getByRole('slider', { name: 'Cutoff', exact: true }).focus()
   await page.keyboard.press('ArrowLeft')

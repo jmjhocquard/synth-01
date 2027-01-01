@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.5.0, 2027-01-01
+
+Everything you see is new; what you hear and what you have saved is not. Projects, sounds, MIDI settings and arrangements of the panels from 2.4.0 open as they were, and go back to 2.4.0 without loss.
+
+### One instrument, on the page and in 3D
+- SYNTH-01 is a new object: a low aluminium case with printed plates, a graphite patch bay and effects plate, a long glass, and a keyboard over its whole width. Lines printed across the plates show the way of the sound from the sources to the output.
+- The page is drawn from it: the same plates, keys, knobs, faders, glass and lettering. Our own signs and two alphabets of our own take the place of an icon library and two typefaces.
+- Colour has one meaning everywhere: yellow for sound and for what runs, blue for what moves something else, green for notes and MIDI, red for recording and faults. Jacks differ in shape as well.
+- A new cable has the colour of what runs in it. The six colours of before can still be chosen, and cables you have already keep theirs, in the diagram and in 3D.
+- The five skins are now five finishes: Aluminium, Bone, Graphite, Field and Cobalt. Your choice is kept.
+
+### Room to work
+- Views and instruments are keys at the left edge; transport, place, tempo and level share one plate at the top; settings of the keyboard stand beside the keys. At 1440 by 900 the work gains about 70 pixels of height.
+- **Shape** numbers the four stages and shows under every module where its signal comes from, where it goes, and which cables are in it.
+- Library, projects, samples, sample editor, mixer, piano roll, automation, song, MIDI, export, settings and help are laid out anew. Lists are lists, and only what can be pressed looks like a key.
+- On phones the whole window of a dialog is used, and views, Play and Stop stay under the thumb.
+
+### Hands
+- Changed: a knob turns sideways first; up and down still works. With a finger, a movement up or down that starts on a knob now scrolls where the page can scroll. Turning in a circle stays a setting.
+- A glass beside the knob shows value, ends and default while you turn.
+- Changed: a knob needs a longer way for its whole range (320 pixels with a mouse, 190 before), so it is easier to stop where you want.
+- Envelopes and mixer levels are faders that follow the hand one to one.
+
+### Displays
+- A gliding automation lane is drawn as it is heard, from step to step. Before, it was drawn as steps.
+- Level lamps, place, tempo and recording are on one display, in our own segment figures.
+
+### Presentation
+- A new [presentation page](https://jmjhocquard.github.io/synth-01/about.html) at the same address: the instrument follows the page as you scroll, and can be turned by hand. It works without scripts and without 3D, and stands still for those who prefer less movement.
+
+### Mended
+- A short stretch of a recording was cut, or not heard at all, when the browser started it late. **Hear the stretch** now plays it whole.
+
 ## 2.4.0, 2027-01-01
 
 ### Before you go back to 2.3.2

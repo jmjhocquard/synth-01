@@ -1,13 +1,20 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { DEMOS } from '../../src/content/demos.ts'
-import { LESSONS } from '../../src/content/lessons.ts'
-import { PHRASES, RHYTHMS } from '../../src/content/phrasebook.ts'
-import { PRESETS } from '../../src/content/presets.ts'
-import { MAX_VOICES } from '../../src/dsp/math.ts'
-import { INPUTS, MODULES, OUTPUTS, PARAMS } from '../../src/spec/instrument.ts'
+import { FACTS } from '../../site/src/facts.ts'
+import { PAGES, SCENES } from '../../site/src/story.ts'
+import { MODULES } from '../../src/spec/instrument.ts'
 
-it('the page about the instrument counts what is there', () => {
-  const page = readFileSync('about.html', 'utf8')
-  for (const said of [`${MODULES.length} modules`, `${PARAMS.length} controls`, `${INPUTS.length + OUTPUTS.length} jacks`, `one of ${PRESETS.length} sounds`, `${PRESETS.length} sounds, ${DEMOS.length} songs, ${PHRASES.length} phrases, ${RHYTHMS.length} rhythms`, `${LESSONS.length} lessons`, `${MAX_VOICES} for each instrument`]) expect(page).toContain(said)
+const page = readFileSync('site/src/pages/about.astro', 'utf8')
+it('the data sheet counts what is there instead of saying a number', () => {
+  for (const [name, n] of Object.entries(FACTS)) {
+    expect(n, name).toBeGreaterThan(0)
+    if (name !== 'wired' && name !== 'filters') expect(page, name).toContain(`F.${name}`)
+  }
+})
+it('every stop and every page of the studio has its picture, its words and modules that exist', () => {
+  for (const n of ['hero', ...PAGES.map((p) => `phone-${p.id}`), ...SCENES.map((s) => s.id), ...PAGES.map((p) => `ui-${p.id}`)]) expect(['png', 'webp'].some((e) => existsSync(`site/src/pictures/${n}.${e}`)), n).toBe(true)
+  for (const s of [...SCENES, ...PAGES]) expect(s.alt.length, s.id).toBeGreaterThan(30)
+  const ids = new Set(MODULES.map((m) => m.id))
+  // The way through the instrument names every module once.
+  expect(SCENES.flatMap((s) => s.of ?? []).sort()).toEqual([...ids].sort())
 })

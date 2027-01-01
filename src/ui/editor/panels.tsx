@@ -1,5 +1,3 @@
-import { Play } from '@phosphor-icons/react/dist/csr/Play'
-import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
 import { useEffect, useRef } from 'react'
 import { noteName, noteSpoken } from '../../music/theory.ts'
 import { forceOf, strikes } from '../../sampling/force.ts'
@@ -8,6 +6,7 @@ import { useStore } from '../../state/store.ts'
 import { Field, Slide } from '../parts.tsx'
 import { hear, put, slide, withZone } from './act.ts'
 import type { Loaded } from './sound.ts'
+import { Play, Stop } from '../signs.tsx'
 
 /** What every group of controls works on. */
 export interface At {
@@ -95,9 +94,9 @@ export function ZoneList({ slot, s, z, x, choose, onAdd }: At & { onAdd(): void 
   useEffect(() => { const ul = list.current, li = ul?.children[i] as HTMLElement | undefined; if (!ul || !li) return; const y = li.offsetTop - ul.offsetTop; if (y < ul.scrollTop) ul.scrollTop = y; else if (y + li.offsetHeight > ul.scrollTop + ul.clientHeight) ul.scrollTop = y + li.offsetHeight - ul.clientHeight }, [i])
   const once = (change: Partial<Zone>) => put(slot, withZone(s, z.id, change)), rename = (to: string) => { const name = to.trim(); if (name && name !== z.name) once({ name }) }, shared = s.zones.some((a, k) => s.zones.some((b, m) => m > k && a.lo <= b.hi && b.lo <= a.hi))
   return <div className="ed-zones">
-    <ul className="ed-list" ref={list} aria-label="Zones">{s.zones.map((q) => <li key={q.id} className={q.id === z.id ? 'on' : ''}>
-      <button type="button" className="ed-zone" aria-pressed={q.id === z.id} onClick={() => choose(q.id)}><b>{q.name}</b><small>{range(q)}</small></button>
-      {x && q.key === x.key && <button type="button" className="icon" aria-label={`${playing === `edit:zone:${q.id}` ? 'Stop' : 'Hear'} ${q.name}`} title="Hear it as recorded" onClick={() => { choose(q.id); void hear(`edit:zone:${q.id}`, x, q.from, q.to, false) }}>{playing === `edit:zone:${q.id}` ? <Stop size={18} weight="fill" /> : <Play size={18} />}</button>}
+    <ul className="lines ed-list" ref={list} aria-label="Zones">{s.zones.map((q) => <li key={q.id} className={q.id === z.id ? 'on graphite' : undefined}>
+      <button type="button" className="line ed-zone" aria-pressed={q.id === z.id} onClick={() => choose(q.id)}><b>{q.name}</b><small>{range(q)}</small></button>
+      {x && q.key === x.key && <button type="button" className={playing === `edit:zone:${q.id}` ? 'icon hear on' : 'icon hear'} aria-label={`${playing === `edit:zone:${q.id}` ? 'Stop' : 'Hear'} ${q.name}`} title="Hear it as recorded" onClick={() => { choose(q.id); void hear(`edit:zone:${q.id}`, x, q.from, q.to, false) }}>{playing === `edit:zone:${q.id}` ? <Stop size={18} weight="fill" /> : <Play size={18} weight="fill" />}</button>}
     </li>)}</ul>
     <div className="row"><button type="button" onClick={onAdd}>Add a recording</button>{s.zones.length > 1 && <button type="button" onClick={() => { const left = s.zones.filter((q) => q.id !== z.id); put(slot, { ...s, zones: left }); choose(left[Math.min(i, left.length - 1)].id) }}>Remove {z.name}</button>}</div>
     {shared && <Choose label="Several on one key" value={s.pick} of={[['turn', 'In turn'], ['chance', 'By chance']]} onChange={(pick) => put(slot, { ...s, pick })} />}

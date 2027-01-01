@@ -1,36 +1,31 @@
 import type * as React from 'react'
-import { ArrowDown } from '@phosphor-icons/react/dist/csr/ArrowDown'
-import { ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp'
-import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft'
-import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight'
-import { Copy } from '@phosphor-icons/react/dist/csr/Copy'
-import { Play } from '@phosphor-icons/react/dist/csr/Play'
-import { Plus } from '@phosphor-icons/react/dist/csr/Plus'
-import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
 import { LETTERS, METERS, type Scene } from '../dsp/score.ts'
 import { DRUMS, isKit } from '../music/kit.ts'
 import { cellOf } from '../music/phrase.ts'
-import { inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
+import { SCALES, inScale, isScale, noteName, noteSpoken } from '../music/theory.ts'
 import { moduleById, mustParam } from '../spec/instrument.ts'
 import { formatValue, fromNorm, toNorm } from '../spec/values.ts'
 import { AUTOMATABLE as PARAMS, addNote, called, changeNotes, edit, editPattern, endGesture, gone, openPlace, patternName, removeNotes, say, setLane, setPatternLength, setState, state, useStore } from '../state/store.ts'
 import { play } from '../state/engine.ts'
+import { glide } from './graphs.ts'
 import { toTop } from './Header.tsx'
-import { Mixer } from './Instruments.tsx'
+import { Mixer } from './Mixer.tsx'
 import { Now, PatternChoice } from './Patterns.tsx'
 import { Field, Slide } from './parts.tsx'
 import { KeyAndScale } from './Perform.tsx'
 import { FollowButton, Ideas, NoteEdit, PhraseTools, PianoRoll, hear, patternHead, select, useFollow, useHead, usePart, useSel } from './Roll.tsx'
 import { refocus, setUi, useNarrow, usePhone, useFewSteps, useUi } from './ui.ts'
+import { ArrowDown, ArrowUp, CaretLeft, CaretRight, Copy, Play, Plus, Trash } from './signs.tsx'
 
 function PatternBar({ slim }: { /** On a phone the rest of it comes after the notes, which are what the view is for. */ slim?: boolean }) {
   return <div className="bar pattern-bar" role="group" aria-label="Pattern">
+    <span className="bar-name" aria-hidden="true">Pattern</span>
     <PatternChoice />
-    {!slim && <PatternRest />}
     <Now />
+    {!slim && <PatternRest />}
   </div>
 }
 /** How long the open pattern is, how it swings, and what empties it. */
@@ -41,17 +36,22 @@ function PatternRest() {
     <Field label="Steps">{(id) => <select id={id} value={cur.length} onChange={(e) => { endGesture(); setPatternLength(Number(e.target.value)) }}>
       {[...new Set([4, 6, 8, 12, 16, 24, 32, 48, 64, bar, bar * 2, bar * 3, bar * 4, cur.length])].filter((n) => n <= 64).sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}
     </select>}</Field>
-    <button type="button" disabled={!cur.notes.length && !cur.lanes.length} title={cur.lanes.length ? 'Takes away the notes and the automation of this pattern' : 'Takes away the notes of this pattern'} onClick={(e) => { for (const n of cur.notes) keepOf(p).add(n.pitch); endGesture(); editPattern('', (x) => ({ ...x, notes: [], lanes: [] })); gone(`${patternName(p, p.active)} cleared${!cur.lanes.length ? '.' : cur.notes.length ? ', notes and automation.' : ', automation.'}`); refocus(e.currentTarget.closest('.plate'), '.pats [aria-pressed="true"]', 0) }}>Clear</button>
+    <button type="button" disabled={!cur.notes.length && !cur.lanes.length} title={cur.lanes.length ? 'Takes away the notes and the automation of this pattern' : 'Takes away the notes of this pattern'} onClick={(e) => { for (const n of cur.notes) keepOf(p).add(n.pitch); endGesture(); editPattern('', (x) => ({ ...x, notes: [], lanes: [] })); gone(`${patternName(p, p.active)} cleared${!cur.lanes.length ? '.' : cur.notes.length ? ', notes and automation.' : ', automation.'}`); refocus(e.currentTarget.closest('.sequence'), '.pats [aria-pressed="true"]', 0) }}>Clear</button>
     <Slide label="Swing" value={swing} min={0.5} max={0.75} step={0.01} def={0.5} text={`${Math.round(swing * 100)}%`} onChange={(v) => edit('swing', (x) => ({ ...x, swing: v }))} />
   </>
 }
 
 /** Rows kept on screen for each pattern, so writing or clearing a step never takes a row away. */
 const kept = new Map<string, Set<number>>()
+/** The first rows of an empty pattern: first, third and fifth of the key of the project, near the middle of the keyboard. */
+function chordOf({ key, scale }: { key: number; scale: string }) {
+  const steps = isScale(scale) && scale !== 'chromatic' ? SCALES[scale].steps : [0, 4, 7], root = 60 + (key > 6 ? key - 12 : key)
+  return steps.length > 4 ? [0, 2, 4].map((i) => root + steps[i]) : [root, root + (steps[1] ?? 4), root + (steps.at(-1) ?? 7)]
+}
 function keepOf(p: ReturnType<typeof usePart>) {
   const kit = isKit(p), place = `${openPlace(state())}:${kit}`
   let keep = kept.get(place)
-  if (!keep) kept.set(place, keep = new Set(kit ? [70, 66, 63, 62, 60] : p.patterns[p.active].notes.length ? [] : [60, 63, 67]))
+  if (!keep) kept.set(place, keep = new Set(kit ? [70, 66, 63, 62, 60] : p.patterns[p.active].notes.length ? [] : chordOf(state().project)))
   return keep
 }
 /** Sixteen steps a page. A press adds a note, a second accents it, a third clears it. */
@@ -121,15 +121,18 @@ function Steps() {
       <Field label="Row">{(id) => <select id={id} value={next} onChange={(e) => setChoice(e.target.value)}>{free.map((n) => <option key={n} value={n}>{kit ? DRUMS[n % 12] : noteName(n)}</option>)}</select>}</Field>
       <button type="button" disabled={!free.length} onClick={addRow}><Plus size={16} /> Add row</button>
   </>
-  return <section aria-labelledby="steps-h">
-    <div className="bar"><h2 id="steps-h">Steps</h2>
+  const beats = Array.from({ length: wide }, (_, c) => (first + c < pat.length && (first + c) % beat === 0 ? first + c + 1 : 0))
+  return <section className="plate steps-part" aria-labelledby="steps-h">
+    <h2 id="steps-h" className="sr">Steps</h2>
+    {(pages > 1 || !narrow) && <div className="bar">
       {pages > 1 && phone && <div className="pager" role="group" aria-label="Step page"><button type="button" className="icon" aria-label="Steps before" disabled={first === 0} onClick={() => turnTo(first - 8)}><CaretLeft size={18} /></button><span role="status">{first + 1}–{last}<span> of {pat.length}</span></span><button type="button" className="icon" aria-label="Steps after" disabled={last >= pat.length} onClick={() => turnTo(first + 8)}><CaretRight size={18} /></button></div>}
       {pages > 1 && !phone && <div className="seg" role="group" aria-label="Step page">{Array.from({ length: pages }, (_, i) => <button key={i} type="button" aria-pressed={i === page} onClick={() => setState({ page: i })}>{i * 16 + 1}–{Math.min(pat.length, i * 16 + 16)}</button>)}</div>}
-      {!narrow && adding}
       {pages > 1 && <FollowButton />}
-    </div>
+      {!narrow && <div className="row adding">{adding}</div>}
+    </div>}
     <div className="scroll-x"><div className={phone ? 'steps eight' : 'steps'} ref={grid} role="group" aria-label="Step grid. Press once for a note, again for an accent, again to clear.">
       <div className="steps-head" ref={head} aria-hidden="true" />
+      <div className="steps-rule" aria-hidden="true"><span />{beats.map((n, c) => <span key={c}>{n || ''}</span>)}</div>
       {rows.map((pitch, r) => <div className="steps-row" key={pitch}>
         <button type="button" className="steps-name" onClick={() => hear(pitch)} aria-label={`Hear ${kit ? DRUMS[pitch % 12] : noteName(pitch)}`}>{kit ? DRUMS[pitch % 12] : noteName(pitch)}</button>
         {Array.from({ length: wide }, (_, c) => {
@@ -164,17 +167,18 @@ function Automation() {
     last.current = { step: i, value }
   }
   const text = (i: number) => { const v = lane?.values[i]; return v == null ? 'follows the knob' : formatValue(d, fromNorm(d, v)) }
-  return <section aria-labelledby="auto-h">
-    <div className="bar"><h2 id="auto-h">Automation</h2>
+  return <section className="lanes-part" aria-labelledby="auto-h">
+    <h2 id="auto-h" className="sr">Automation</h2>
+    <div className="bar">
       <Field label="Control">{(id) => <select id={id} value={param} onChange={(e) => setUi({ lane: e.target.value })}>
         {[...new Set(PARAMS.map((x) => x.module))].map((m) => <optgroup key={m} label={moduleById.get(m)!.name}>{PARAMS.filter((x) => x.module === m).map((x) => <option key={x.id} value={x.id}>{x.name}{pat.lanes.some((l) => l.param === x.id) ? ' (in use)' : ''}</option>)}</optgroup>)}
       </select>}</Field>
       <button type="button" aria-pressed={!!lane?.smooth} disabled={!lane} onClick={() => editPattern('', (x) => ({ ...x, lanes: x.lanes.map((l) => (l.param === param ? { ...l, smooth: !l.smooth } : l)) }))}>Glide between steps</button>
       <button type="button" disabled={!lane} onClick={(e) => { endGesture(); editPattern('', (x) => ({ ...x, lanes: x.lanes.filter((l) => l.param !== param) })); gone(`Automation of ${d.name} cleared.`); refocus(e.currentTarget.parentElement, 'select', 0) }}>Clear</button>
-      <p className="lane-now" aria-hidden="true">Step {Math.min(at, pat.length - 1) + 1}: <b>{text(at)}</b></p>
+      <p className="lane-now glass" aria-hidden="true"><span>Step {Math.min(at, pat.length - 1) + 1}</span><b>{text(at)}</b></p>
     </div>
     {paged && <div className="seg lane-pages" role="group" aria-label="Steps shown">{Array.from({ length: Math.ceil(pat.length / 16) }, (_, i) => <button key={i} type="button" aria-pressed={i * 16 === from} onClick={() => setState({ page: i })}>{i * 16 + 1}–{Math.min(pat.length, i * 16 + 16)}</button>)}</div>}
-    <div className="lane-wrap"><div className="lane" ref={row} style={{ '--n': count } as React.CSSProperties}
+    <div className="lane-wrap glass"><div className={lane?.smooth ? 'lane smooth' : 'lane'} ref={row} style={{ '--n': count } as React.CSSProperties}
       onPointerDown={(e) => {
         endGesture()
         last.current = undefined
@@ -203,6 +207,7 @@ function Automation() {
             else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); goTo(i + (e.key === 'ArrowLeft' ? -1 : 1)) }
           }} />
       })}
+      {lane?.smooth && <svg className="lane-line" viewBox={`0 0 ${count} 1`} preserveAspectRatio="none" aria-hidden="true">{glide(lane.values, from, count, pat.length).map((run) => { const line = run.map(([x, y]) => `${x} ${y.toFixed(3)}`).join('L'); return <Fragment key={run[0][0]}><path className="under" d={`M${run[0][0]} 1L${line}V1Z`} /><path d={`M${line}`} /></Fragment> })}</svg>}
       <span className="lane-end" aria-hidden="true">{formatValue(d, fromNorm(d, 1))}</span><span className="lane-end low" aria-hidden="true">{formatValue(d, fromNorm(d, 0))}</span>
       <div className="lane-run" style={{ left: `${(-100 * from) / count}%`, width: `${(100 * pat.length) / count}%` }} aria-hidden="true"><div className="head" ref={head} /></div>
     </div>
@@ -212,8 +217,23 @@ function Automation() {
   </section>
 }
 
+/** The whole song at a glance: a line for each instrument, lit where it plays, and where the song is now. The list below says the same in words. */
+function SongMap({ long }: { long: number }) {
+  const { scenes, parts } = useStore((s) => s.project), run = useRef<HTMLDivElement>(null)
+  useEffect(() => host.onTele(() => {
+    const s = state(), on = s.playing && s.project.mode === 'song' && host.tele[TELE.countIn] <= 0
+    run.current?.style.setProperty('opacity', on ? '1' : '0')
+    if (on) run.current?.style.setProperty('left', `${Math.min(100, (host.position(s.project.tempo) / long) * 100)}%`)
+  }), [long])
+  let at = 0
+  const from = scenes.map((s) => { const x = at; at += s.steps; return x })
+  return <div className="song-map glass" aria-hidden="true"><svg aria-hidden="true" viewBox={`0 0 ${long} ${parts.length}`} preserveAspectRatio="none" style={{ height: parts.length * 9 }}>
+    {scenes.map((s, i) => s.patterns.map((n, k) => parts[k]?.patterns[n]?.notes.length ? <rect key={`${i}:${k}`} x={from[i]} y={k + 0.14} width={s.steps} height={0.72} /> : null))}
+    {from.slice(1).map((x, i) => <line key={i} x1={x} x2={x} y1={0} y2={parts.length} vectorEffect="non-scaling-stroke" />)}
+  </svg><div className="head" ref={run} /></div>
+}
 function Song() {
-  const { mode, scenes, parts, loopSong, meter } = useStore((s) => s.project), { bar } = METERS[meter ?? '4/4'], now = useRef<HTMLOListElement>(null)
+  const { mode, scenes, parts, loopSong, meter, tempo } = useStore((s) => s.project), { bar } = METERS[meter ?? '4/4'], now = useRef<HTMLOListElement>(null)
   useEffect(() => host.onTele(() => {
     const i = host.tele[TELE.playing] ? host.tele[TELE.scene] : -1
     now.current?.querySelectorAll('li').forEach((li, k) => { li.classList.toggle('now', k === i) })
@@ -233,27 +253,32 @@ function Song() {
     refocus(now.current, '[data-del]', i)
   }
   const add = () => set((s) => [...s, { steps: Math.max(...parts.map((p) => p.patterns[p.active].length)), patterns: parts.map((p) => (p.patterns[p.active].notes.length ? p.active : -1)) }])
-  return <section aria-labelledby="song-h">
-    <div className="bar"><h2 id="song-h">Song</h2>
+  const long = scenes.reduce((n, x) => n + x.steps, 0), seconds = Math.round((long * 15) / tempo)
+  return <section className="song-part" aria-labelledby="song-h">
+    <h2 id="song-h" className="sr">Song</h2>
+    <div className="bar">
       <div className="seg" role="group" aria-label="What plays">
         <button type="button" aria-pressed={mode === 'pattern'} onClick={() => edit('', (p) => ({ ...p, mode: 'pattern' }))}>Loop patterns</button>
         <button type="button" aria-pressed={mode === 'song'} disabled={!scenes.length} onClick={() => { edit('', (p) => ({ ...p, mode: 'song' })); if (state().playing) void play(0) }}>Play song</button>
       </div>
       <button type="button" aria-pressed={loopSong} onClick={() => edit('', (p) => ({ ...p, loopSong: !p.loopSong }))}>Repeat song</button>
+      {scenes.length > 0 && <p className="song-long glass"><b>{Math.round((long / bar) * 100) / 100}</b> {long === bar ? 'bar' : 'bars'}<b>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</b></p>}
     </div>
+    {scenes.length > 0 ? <SongMap long={long} /> : <p className="help song-none">A song is a list of scenes, played one after another. In each scene every instrument plays one of its patterns or rests. Set up the patterns you want to hear together, then add them as a scene.</p>}
+    <div className="sheet" style={{ '--tracks': parts.length } as React.CSSProperties}>
+    {scenes.length > 0 && <div className="sheet-head" aria-hidden="true"><span>Scene</span><span>Steps</span>{parts.map((p, k) => <span key={k} title={called(p)}><b>{LETTERS[k]}</b>{called(p)}</span>)}</div>}
     <ol className="scenes" ref={now} tabIndex={-1} aria-label="Scenes">{scenes.map((sc, i) => <li key={i}>
-      <b>{i + 1}</b>
-      <label><span>Steps</span><select value={sc.steps} onChange={(e) => set((s) => s.map((x, k) => (k === i ? { ...x, steps: Number(e.target.value) } : x)))}>{[...new Set([8, 16, 32, 48, 64, 96, 128, bar, bar * 2, bar * 4, bar * 8, sc.steps])].sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}</select></label>
-      <span className="scene-picks">{parts.map((p, k) => <label key={k}><span title={called(p)}>{LETTERS[k]} {called(p)}</span><select value={sc.patterns[k]} onChange={(e) => set((s) => s.map((x, n) => (n === i ? { ...x, patterns: x.patterns.map((q, m) => (m === k ? Number(e.target.value) : q)) } : x)))}><option value={-1}>Rest</option>{p.patterns.map((q, n) => <option key={n} value={n}>{q.name ? `${n + 1} ${q.name}` : `Pattern ${n + 1}`}</option>)}</select></label>)}</span>
+      <span className="scene-go"><b>{i + 1}</b><button type="button" className="icon" aria-label={`Play from scene ${i + 1}`} title="Plays the song from here" onClick={() => { edit('', (p) => (p.mode === 'song' ? p : { ...p, mode: 'song' })); void play(scenes.slice(0, i).reduce((n, x) => n + x.steps, 0)) }}><Play size={16} weight="fill" /></button></span>
+      <label className="scene-steps"><span>Steps</span><select value={sc.steps} onChange={(e) => set((s) => s.map((x, k) => (k === i ? { ...x, steps: Number(e.target.value) } : x)))}>{[...new Set([8, 16, 32, 48, 64, 96, 128, bar, bar * 2, bar * 4, bar * 8, sc.steps])].sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}</select></label>
+      <span className="scene-picks">{parts.map((p, k) => <label key={k} className={sc.patterns[k] < 0 ? 'rest' : undefined}><span title={called(p)}>{LETTERS[k]} {called(p)}</span><select value={sc.patterns[k]} onChange={(e) => set((s) => s.map((x, n) => (n === i ? { ...x, patterns: x.patterns.map((q, m) => (m === k ? Number(e.target.value) : q)) } : x)))}><option value={-1}>Rest</option>{p.patterns.map((q, n) => <option key={n} value={n}>{q.name ? `${n + 1} ${q.name}` : `Pattern ${n + 1}`}</option>)}</select></label>)}</span>
       <span className="row">
-        <button type="button" className="icon" aria-label={`Play from scene ${i + 1}`} title="Plays the song from here" onClick={() => { edit('', (p) => (p.mode === 'song' ? p : { ...p, mode: 'song' })); void play(scenes.slice(0, i).reduce((n, x) => n + x.steps, 0)) }}><Play size={16} weight="fill" /></button>
         <button type="button" className="icon" aria-label={`Move scene ${i + 1} earlier`} data-by={-1} disabled={i === 0} onClick={() => swap(i, -1)}><ArrowUp size={16} /></button>
         <button type="button" className="icon" aria-label={`Move scene ${i + 1} later`} data-by={1} disabled={i === scenes.length - 1} onClick={() => swap(i, 1)}><ArrowDown size={16} /></button>
         <button type="button" className="icon" aria-label={`Duplicate scene ${i + 1}`} disabled={scenes.length >= 64} onClick={() => set((s) => [...s.slice(0, i + 1), structuredClone(s[i]), ...s.slice(i + 1)])}><Copy size={16} /></button>
         <button type="button" className="icon" aria-label={`Delete scene ${i + 1}`} data-del onClick={() => remove(i)}><Trash size={16} /></button>
       </span>
-    </li>)}</ol>
-    <button type="button" disabled={scenes.length >= 64} onClick={add}><Plus size={16} /> Add scene from current patterns</button>
+    </li>)}</ol></div>
+    <button type="button" className="add-scene" disabled={scenes.length >= 64} onClick={add}><Plus size={16} /> Add scene from current patterns</button>
   </section>
 }
 
@@ -271,38 +296,35 @@ export function useSequence() {
 }
 /** The parts of Sequence as panels of a wide screen. `alone`: the steps, with the tools for notes, are not on the screen. */
 export const SequencePanels = {
-  steps: () => <div className="sequence"><div className="plate"><PatternBar /><Steps /><NoteEdit /><PhraseTools /><Ideas /></div></div>,
-  roll: ({ alone }: { alone: boolean }) => <div className="sequence"><div className="plate">{alone && <PatternBar />}<PianoRoll />{alone && <><NoteEdit /><PhraseTools /></>}<div className="bar"><KeyAndScale /></div></div></div>,
-  mixer: () => <div className="sequence"><Mixer /></div>,
-  lanes: () => <div className="sequence"><div className="plate"><Automation /></div></div>,
-  song: () => <div className="sequence"><div className="plate"><Song /></div></div>,
+  steps: () => <div className="sequence"><PatternBar /><Steps /><NoteEdit /><PhraseTools /><Ideas /></div>,
+  roll: ({ alone }: { alone: boolean }) => <div className="sequence filled">{alone && <PatternBar />}<PianoRoll><KeyAndScale /></PianoRoll>{alone && <><NoteEdit /><PhraseTools /></>}</div>,
+  mixer: () => <div className="sequence filled"><Mixer /></div>,
+  lanes: () => <div className="sequence filled"><Automation /></div>,
+  song: () => <div className="sequence"><Song /></div>,
 }
 /** Sequence on a small screen. */
 export function Sequence() {
   useSequence()
   const phone = usePhone(), at = useUi((u) => u.section)
   // On a phone, one section at a time: all of them together are eleven screens long.
-  if (phone) return <div className="sequence">
+  if (phone) return <div className={`sequence at-${at}`}>
     <nav className="sections" aria-label="Sections of Sequence">{SECTIONS.map(([id, name]) => <button key={id} type="button" aria-current={id === at ? 'true' : undefined} onClick={() => { setUi({ section: id }); toTop() }}>{name}</button>)}</nav>
-    {at === 'steps' && <div className="plate by-steps"><PatternBar slim /><Steps /><div className="bar" role="group" aria-label="Pattern settings"><PatternRest /></div><NoteEdit /><PhraseTools /><Ideas /></div>}
-    {at === 'roll' && <div className="plate first"><PianoRoll /><NoteEdit /><PatternBar /><div className="bar"><KeyAndScale /></div></div>}
+    {at === 'steps' && <><PatternBar slim /><Steps /><div className="bar" role="group" aria-label="Pattern settings"><PatternRest /></div><NoteEdit /><PhraseTools /><Ideas /></>}
+    {at === 'roll' && <><PianoRoll><KeyAndScale /></PianoRoll><NoteEdit /><PatternBar /></>}
     {at === 'mix' && <Mixer />}
-    {at === 'lanes' && <div className="plate"><Automation /></div>}
-    {at === 'song' && <div className="plate"><Song /></div>}
+    {at === 'lanes' && <Automation />}
+    {at === 'song' && <Song />}
   </div>
   // The music comes first: the mixer alone would fill most of the screen.
   return <div className="sequence">
-    <div className="plate">
-      <PatternBar />
-      <Steps />
-      <NoteEdit />
-      <PhraseTools />
-      <Ideas />
-      <PianoRoll />
-      <div className="bar"><KeyAndScale /></div>
-    </div>
+    <PatternBar />
+    <Steps />
+    <NoteEdit />
+    <PhraseTools />
+    <Ideas />
+    <PianoRoll><KeyAndScale /></PianoRoll>
     <Mixer />
-    <div className="plate"><Automation /></div>
-    <div className="plate"><Song /></div>
+    <Automation />
+    <Song />
   </div>
 }

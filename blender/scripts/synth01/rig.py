@@ -37,10 +37,8 @@ def apply(s):
             limit_rot(o, 'z', -135, 135)
         elif k == 'fader':
             limit_loc(o, 'y', -FADER_TRAVEL, FADER_TRAVEL)
-        elif k == 'switch':
-            limit_rot(o, 'x', -14, 14)
-        else:
-            limit_loc(o, 'z', -1.2, 0)
+        elif k in ('switch', 'button'):
+            limit_loc(o, 'x', -SWITCH_TRAVEL, SWITCH_TRAVEL)
     for b in DECK['knobs']:
         limit_rot(D[f"deck:{b['id']}"], 'z', -135, 135)
     for n in [f"deck:{b['id']}" for b in DECK['buttons']] + [f'step:{i}' for i in range(DECK['steps']['count'])]:

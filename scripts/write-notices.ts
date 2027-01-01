@@ -5,6 +5,11 @@ import { dirname, join } from 'node:path'
 const root = new URL('..', import.meta.url).pathname
 const own = JSON.parse(readFileSync(`${root}package.json`, 'utf8'))
 const found = new Map<string, string>()
+const MIT = `Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`
 /** What a package has built into it and says so in a folder of its own: the encoders are other people's work, under other licences. */
 const within = (at: string): string => {
   const dir = join(at, 'licenses')
@@ -31,10 +36,13 @@ function visit(name: string, from: string) {
   found.set(p.name, `${p.name} ${p.version}\nLicence: ${p.license}\n${p.homepage ?? ''}\n\n${readFileSync(join(at, file), 'utf8').trim()}\n${notice ? `\nNOTICE\n\n${readFileSync(join(at, notice), 'utf8').trim()}\n` : ''}${within(at)}`)
   for (const d of Object.keys(p.dependencies ?? {})) visit(d, at)
 }
-// The fonts are build dependencies, but their files are published.
-for (const d of [...Object.keys(own.dependencies), ...Object.keys(own.devDependencies).filter((d) => d.startsWith('@fontsource'))]) visit(d, root)
-// These two were cut down to the characters the interface uses. Neither has a reserved font name, so they keep theirs.
-for (const [name, file] of [['Mattone', 'mattone'], ['Ronzino', 'ronzino']]) found.set(name, `${name}, by Collletttivo\nLicence: OFL-1.1\nhttps://www.collletttivo.it/typefaces/${file}\nChanged for SYNTH-01: fewer characters, WOFF2 only.\n\n${readFileSync(`${root}src/ui/fonts/${file}-OFL.txt`, 'utf8').trim()}\n`)
+for (const d of Object.keys(own.dependencies)) visit(d, root)
+// A build of Hubot Sans with fewer characters and a plain zero. Its licence reserves the name, so ours has another.
+found.set('Synth01 Text', `Synth01 Text, made from Hubot Sans by GitHub\nLicence: OFL-1.1\nhttps://github.com/github/hubot-sans\nChanged for SYNTH-01: fewer characters, a zero without a bar, another name (scripts/build-text-font.py).\n\n${readFileSync(`${root}src/ui/fonts/synth01-text-OFL.txt`, 'utf8').trim()}\n`)
+// The page about the instrument moves with these two. Neither package contains its licence as a file.
+const version = (name: string) => JSON.parse(readFileSync(`${root}node_modules/${name}/package.json`, 'utf8')).version
+found.set('gsap', `gsap ${version('gsap')}, with ScrollTrigger, on the page about the instrument\nCopyright 2008-2026, GreenSock. All rights reserved.\nLicence: GSAP Standard "No Charge" Licence, https://gsap.com/standard-license\nIt is not part of the MIT licence of SYNTH-01. Whoever takes this page over uses GSAP under its own terms.\n`)
+found.set('lenis', `lenis ${version('lenis')}, on the page about the instrument\nLicence: MIT\nhttps://github.com/darkroomengineering/lenis\n\nThe MIT License\n\nCopyright (c) 2024 darkroom.engineering\n\n${MIT}\n`)
 const line = `\n${'-'.repeat(78)}\n\n`
 writeFileSync(`${root}public/third-party-notices.txt`, `SYNTH-01\nCopyright (c) 2026 jmjhocquard\nSource code: MIT licence, https://github.com/jmjhocquard/synth-01/blob/main/LICENSE\nOriginal 3D model, textures, pictures, sounds and songs: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/\n\nIt includes the following third-party work, each under its own licence.\n${line}${[...found.values()].join(line)}`)
 console.log([...found.keys()].join(', '))

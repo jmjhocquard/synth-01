@@ -1,4 +1,3 @@
-import { Check } from '@phosphor-icons/react/dist/csr/Check'
 import { useId, useState } from 'react'
 import { CHORDS, HELD, KBPS, LOOPS, type Out, PEAKS, type Plan, type Stretch, audible, barsOf, bytesFor, lengthText, meets, noteOf, planOf, ringsOn, settled, sizeText } from '../audio/plan.ts'
 import type { End } from '../audio/finish.ts'
@@ -12,10 +11,11 @@ import { holders, projectFile, soundFile, wanted } from '../state/bundle.ts'
 import { download, fileName } from '../state/engine.ts'
 import { called, notify, part, useStore } from '../state/store.ts'
 import { type Keep, type Order, cancelExport, dropTake, exportSound, longestKept, saveTake, tape } from './jobs.ts'
+import { Part } from './Part.tsx'
 import { Count, Dialog, Field, Slide } from './parts.tsx'
 import { landOn, setUi, useUi } from './ui.ts'
 import { giveFile } from './samples/import.ts'
-import './exports.css'
+import { Check, Record, Stop } from './signs.tsx'
 
 const FORMATS: Record<Format, string> = { wav: 'WAV', aiff: 'AIFF', flac: 'FLAC', mp3: 'MP3' }
 /** Measured with FFmpeg on tones of 700 and 1000 Hz at half of full level: 0.95 and 0.97 of what went in, and all of it from 256 kbit/s on. */
@@ -50,10 +50,25 @@ export function Exports() {
   const base = fileName(p.name), x = part(), round = real === 'pattern' && !note ? meets(p, what === 'mix' ? audible(p) : which, out.loops) : null, float = !library && format === 'wav' && out.bits === 32
   const midi = () => { if (!p.parts.some((q) => q.patterns.some((y) => y.notes.length))) return notify('error', 'There are no notes to export yet.'); try { download(toMidi(p), `${base}.mid`, 'audio/midi') } catch (e) { notify('error', e instanceof Error ? e.message : 'The export failed.') } }
   const khz = (r: number) => `${r / 1000} kHz`
-  return <Dialog title="Export">
-    <h3>Audio</h3>
+  // The state of the export stands behind glass beside the key that starts it, and stays in sight while the settings scroll.
+  const foot = <>
+    {silent && busy === null && <div className="warning" role="alert">
+      <p><b>{done ? 'One of the files' : 'This export'} would be silent, so it was not saved.</b></p>
+      <ul>{silent.why.map((w) => <li key={w}>{w}</li>)}</ul>
+      <button type="button" onClick={() => void exportSound(silent.order, true)}>Export silence anyway</button>
+    </div>}
+    <div className="out-state glass">
+      {busy !== null ? <><span className="phase">{phase}, {Math.round(busy * 100)}%</span><progress value={busy} aria-label="Export progress" /></>
+        : <p className="size">{plan.seconds > 0 && files > 0 ? <>About {lengthText(plan.seconds)}{out.end === 'tail' ? ' and what rings on after it' : ''}, {sizeText(size)}{files > 1 ? ` each, ${files} ${library ? 'recordings' : 'files'}` : ''}.{size * files > 1.5e9 ? ' This may be more than the browser can hold. Choose a lower sample rate or a shorter stretch.' : ''}</> : files ? 'There is no music in that stretch.' : 'Choose at least one instrument.'}</p>}
+      <p role="status" className={made && busy === null ? 'made' : undefined}>{made && busy === null ? <><Check size={18} weight="bold" /><span><b>{made}</b> <span>{done}</span></span></> : done}</p>
+    </div>
+    {/* One button for both, so keyboard focus stays where it is when the export starts and ends. */}
+    <button type="button" className={busy === null ? 'primary' : ''} onClick={() => (busy === null ? void exportSound(order) : cancelExport())}>{busy !== null ? 'Cancel export' : library ? 'Make a recording' : `Export ${FORMATS[format]}`}</button>
+  </>
+  return <Dialog title="Export" kind="export" foot={foot}>
+    <Part name="Audio">
     <div className="grid2 out">
-      <Choice label="What" value={what} all={[['mix', 'Whole mix'], ['some', 'Chosen instruments, in one file'], ['stems', 'One file for each instrument'], ['note', 'One note or chord of a sound']]} onChange={(v) => set({ what: v })} />
+      <Choice label="What" value={what} all={[['mix', 'Whole mix'], ['some', 'Chosen instruments, in one file'], ['stems', 'A file per instrument'], ['note', 'One note or chord of a sound']]} onChange={(v) => set({ what: v })} />
       {note ? <Choice label="Instrument" value={slotOf(p, at)} all={p.parts.map((q, i) => [slotOf(p, i), `${LETTERS[i]} ${called(q)}`] as const)} onChange={setSeat} />
         : p.scenes.length > 0 && <Choice label="Part of the song" value={real} all={[['song', 'All of the song'], ['scene', 'One scene'], ['bars', 'From bar to bar'], ['pattern', 'The open patterns']]} onChange={setOf} />}
       {!note && real === 'scene' && <Choice label="Scene" value={Math.min(scene, p.scenes.length - 1)} all={p.scenes.map((s, i) => { const n = Number((s.steps / barSteps(p)).toFixed(2)); return [i, `Scene ${i + 1}, ${n} ${n === 1 ? 'bar' : 'bars'}`] as const })} onChange={setScene} />}
@@ -94,32 +109,23 @@ export function Exports() {
       {out.end === 'loop' && round && !round.fits && <p className="help"><b>The open patterns have {round.lengths.join(', ').replace(/, (\d+)$/, ' and $1')} steps and do not end together.</b> {round.after ? `Choose ${round.after} repeats for a loop that closes.` : 'No number of repeats offered here makes them meet.'}</p>}
       <p className="help">The sound is made at the chosen sample rate, not turned into it afterwards.</p>
     </details>
-    <p className="size">{plan.seconds > 0 && files > 0 ? <>About {lengthText(plan.seconds)}{out.end === 'tail' ? ' and what rings on after it' : ''}, {sizeText(size)}{files > 1 ? ` each, ${files} ${library ? 'recordings' : 'files'}` : ''}.{size * files > 1.5e9 ? ' This may be more than the browser can hold. Choose a lower sample rate or a shorter stretch.' : ''}</> : files ? 'There is no music in that stretch.' : 'Choose at least one instrument.'}</p>
-    {/* One button for both, so keyboard focus stays where it is when the export starts and ends. */}
-    <div className="row out-go">
-      <button type="button" className={busy === null ? 'primary' : ''} onClick={() => (busy === null ? void exportSound(order) : cancelExport())}>{busy !== null ? 'Cancel export' : library ? 'Make a recording' : `Export ${FORMATS[format]}`}</button>
-      {busy !== null && <><progress value={busy} aria-label="Export progress" /><span className="phase">{phase}, {Math.round(busy * 100)}%</span></>}
-    </div>
-    {silent && busy === null && <div className="warning" role="alert">
-      <p><b>{done ? 'One of the files' : 'This export'} would be silent, so it was not saved.</b></p>
-      <ul>{silent.why.map((w) => <li key={w}>{w}</li>)}</ul>
-      <button type="button" onClick={() => void exportSound(silent.order, true)}>Export silence anyway</button>
-    </div>}
-    <p role="status" className={made && busy === null ? 'made' : undefined}>{made && busy === null ? <><Check size={20} weight="bold" /><b>{made}</b> <span>{done}</span></> : done}</p>
-    <h3>Record a performance</h3>
+    </Part>
+    <Part name="Record a performance">
     <p className="help">Records the song and what you play, including knob moves. The metronome and previews are left out. {taping ? '' : library ? 'It goes into your samples, as chosen above.' : `It is saved as ${FORMATS[format]}, as chosen above, at the sample rate of this device.`}</p>
     {stranded !== null && <div className="warning" role="alert">
       <p><b>The last recording could not be saved, but it is still here.</b> {stranded}</p>
       <div className="row"><button type="button" onClick={(e) => { void saveTake({ to: 'file', format: 'wav' }); landOn(e, '#tape') }}>Save it as WAV</button><button type="button" onClick={(e) => { dropTake(); landOn(e, '#tape') }}>Let it go</button></div>
     </div>}
-    <button type="button" id="tape" className={taping ? 'primary' : ''} aria-pressed={taping} onClick={() => void tape({ out, keep: { ...keep, tag: keep.tag || 'take' } })}>{taping ? 'Stop and save' : 'Start recording'}</button>
+    <button type="button" id="tape" className={taping ? 'danger' : 'take'} aria-pressed={taping} onClick={() => void tape({ out, keep: { ...keep, tag: keep.tag || 'take' } })}>{taping ? <Stop size={16} weight="fill" /> : <Record size={18} weight="fill" />}{taping ? 'Stop and save' : 'Start recording'}</button>
     {keeping && <p>Saving the recording</p>}
-    <h3>Other files</h3>
+    </Part>
+    <Part name="Other files">
     <div className="row">
       <button type="button" onClick={midi}>MIDI file</button>
       <button type="button" onClick={() => void giveFile('Writing the project', (w) => projectFile(p, w))}>Project file</button>
       <button type="button" onClick={() => void giveFile('Writing the sound', (w) => soundFile({ name: x.name, params: x.params, cables: x.cables, quick: quickFor(x), ...(x.macros ? { macros: x.macros } : {}), ...(x.sampling ? { sampling: x.sampling } : {}), ...(x.sampleKey ? { sampleKey: x.sampleKey, sampleName: x.sampleName } : {}) }, w))}>Sound file</button>
     </div>
     {wanted(holders(p)).length > 0 && <p className="help">This project plays recordings. They are packed into its file, a ZIP, so that it sounds the same on another device.</p>}
+    </Part>
   </Dialog>
 }

@@ -158,7 +158,7 @@ test('scrolling over knobs, sliders and the automation lane changes no sound', a
   }
   await view(page, 'Shape')
   const name = 'Resonance', knob = page.getByRole('slider', { name, exact: true }), face = page.locator('.dial-face', { has: knob }), undo = page.getByRole('button', { name: 'Undo', exact: true })
-  // A knob turns with a finger moving up or down (touch-hands.spec.ts); its name and value are for scrolling.
+  // A knob turns with a finger moving sideways (touch-hands.spec.ts); its name and value are for scrolling too.
   await face.evaluate((e) => e.scrollIntoView({ block: 'center' }))
   const was = await knob.inputValue(), top = await scrolled(page), b = (await page.locator('.dial', { has: knob }).locator('.dial-label').boundingBox())!
   await swipe(b.x + b.width / 2, b.y + b.height / 2, 0, top > 60 ? 140 : -140)

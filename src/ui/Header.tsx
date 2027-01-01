@@ -1,13 +1,3 @@
-import { ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
-import { ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
-import { Check } from '@phosphor-icons/react/dist/csr/Check'
-import { CircleDashed } from '@phosphor-icons/react/dist/csr/CircleDashed'
-import { FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen'
-import { Layout as LayoutIcon } from '@phosphor-icons/react/dist/csr/Layout'
-import { GridFour } from '@phosphor-icons/react/dist/csr/GridFour'
-import { PianoKeys } from '@phosphor-icons/react/dist/csr/PianoKeys'
-import { Plugs } from '@phosphor-icons/react/dist/csr/Plugs'
-import { SlidersHorizontal } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
 import { type Mode, redo, setState, state, undo, useStore } from '../state/store.ts'
 import { Menu } from './Menu.tsx'
 import { SoundTrouble } from './Sound.tsx'
@@ -16,6 +6,7 @@ import { Go, Panic, Transport } from './Transport.tsx'
 import { Panels } from './Workspace.tsx'
 import { MidiLight } from './midi/Light.tsx'
 import { landOn, openDialog, useNarrow } from './ui.ts'
+import { ArrowClockwise, ArrowCounterClockwise, Check, CircleDashed, FolderOpen, GridFour, Layout as LayoutIcon, PianoKeys, Plugs, SlidersHorizontal } from './signs.tsx'
 
 export const MODES: { id: Mode; name: string; icon: typeof Plugs }[] = [{ id: 'perform', name: 'Perform', icon: PianoKeys }, { id: 'shape', name: 'Shape', icon: SlidersHorizontal }, { id: 'patch', name: 'Patch', icon: Plugs }, { id: 'sequence', name: 'Sequence', icon: GridFour }, { id: 'studio', name: 'Studio', icon: LayoutIcon }]
 
@@ -27,6 +18,8 @@ export function Modes() {
 }
 /** Bottom bar on small screens: Play, Stop and the views. */
 export const Dock = () => <div className="dock"><Go /><Modes /></div>
+/** On a wide page the views and the instruments stand at the left, so that the work has the whole height. */
+export const Rail = () => <section className="rail" aria-label="Views and instruments"><Modes /><Panels /><Parts rail /></section>
 export function Header() {
   const name = useStore((s) => s.project.name), saved = useStore((s) => s.saved), told = useStore((s) => s.told && s.saved === 'clean'), stored = useStore((s) => !!s.projectId), past = useStore((s) => s.past.length > 0), future = useStore((s) => s.future.length > 0), narrow = useNarrow()
   return (
@@ -44,7 +37,7 @@ export function Header() {
           <SoundTrouble />
         </div>
       </div>
-      <div className="top-row second">{!narrow && <><Modes /><Panels /></>}<Parts /></div>
+      {narrow && <div className="top-row second"><Parts /></div>}
     </header>
   )
 }

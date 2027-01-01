@@ -1,0 +1,109 @@
+@layer frame {
+  /* ---- the frame: one plate along the top, a rail at the left, the work, and the keys below. The page never scrolls, its middle does. */
+  #root { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
+  .top { grid-row: 1; } .main { grid-row: 4; } .dock { grid-row: 5; } .rail { display: none; }
+  .top, .rail, .dock { background: var(--shell); color: var(--on-shell); --line: color-mix(in srgb, var(--shell) 72%, #000); --under: color-mix(in srgb, var(--shell) 52%, #000); --edge: color-mix(in srgb, var(--shell) 52%, #000); --focus: var(--on-shell); --recess: color-mix(in srgb, var(--shell) 80%, #000); --slot: #0b0c0d; }
+  .top :is(button, .key), .rail button { color: var(--ink); }
+  .top-row { display: flex; align-items: center; gap: var(--s8) var(--s12); }
+  .top h1 { margin: 0 var(--s4) 0 var(--s2); font: 19px/1 var(--print); letter-spacing: .09em; white-space: nowrap; } .top h1 small { margin-left: var(--s4); font-size: 12px; letter-spacing: .04em; }
+  .proj { min-width: 0; } .proj > span:not(.sr) { overflow: hidden; text-overflow: ellipsis; } .proj small { font-size: 13px; font-weight: 430; color: var(--ink-2); } .proj small:empty { display: none; } .proj small.bad { color: var(--red-ink); font-weight: 600; }
+  .kept { display: none; } .tools { display: flex; align-items: center; gap: var(--s6); }
+  /* The machine: graphite keys to run and to stop, a red one to record, as on the instrument. */
+  .transport { display: flex; align-items: center; gap: var(--s6); } .go { min-width: 92px; } .top :is(.go, .halt), .dock :is(.go, .halt), :is(.go, .halt) { --face: var(--graphite); --edge: #0b0c0d; --lit: #ffffff30; background: var(--graphite); color: var(--on-dark); font: 14px/1 var(--print); } @media (hover: hover) { :is(.go, .halt):hover:not(:disabled) { background: color-mix(in srgb, var(--graphite) 86%, #fff); } }
+  .go::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 14px; height: 2.5px; translate: -50%; border-radius: 1px; background: #ffffff38; } .go.on::after { background: var(--yellow-0); }
+  .go.on { translate: 0 1px; box-shadow: inset 0 1px 3px #000a; } .go.on .sign { color: var(--yellow-0); } .rec { --face: var(--red-0); --edge: #7c1408; --lit: #ffffff4d; background: var(--red-0); color: #fff !important; } @media (hover: hover) { .rec:hover:not(:disabled) { background: color-mix(in srgb, var(--red-0) 88%, #000) !important; } } .rec::after { background: #0005 !important; } .rec.on, .rec.on:hover:not(:disabled) { background: color-mix(in srgb, var(--red-0) 84%, #000) !important; border-color: #5c0f06; } .rec.on::after { background: #fff !important; }
+  .panic:active { background: var(--red-0) !important; color: #fff !important; } .snd { background: var(--red-0); color: #fff !important; }
+  .click { display: flex; align-items: center; gap: var(--s2); } .vol { display: flex; align-items: center; gap: var(--s8); } .mute[aria-pressed='true'] { background: var(--red-0); color: #fff; } .mute[aria-pressed='true']::after { background: #fff; }
+
+  /* The one place for the state of the machine: where the song is, how fast, how loud. */
+  .window { display: flex; align-items: stretch; height: 44px; border: 1px solid #000; border-radius: 6px; background: var(--glass); box-shadow: 0 0 0 2px color-mix(in srgb, var(--shell) 74%, #000), 0 3px 0 -1px var(--lit); overflow: hidden; }
+  .meter { display: flex; align-items: center; gap: var(--s8); padding: 0 var(--s12); color: var(--on-glass); } .meter canvas { width: 92px; height: 18px; } .meter .metre { font-size: 12px; color: #aeb4b0; }
+  .pos { position: relative; min-width: 78px; text-align: right; font: 22px/1 var(--digits); white-space: nowrap; } .pos::before { content: '|||.|' / ''; position: absolute; right: 0; top: 0; color: #ffffff17; } .pos[data-count]::before { content: none; } .pos[data-count] { font: 600 15px/1 var(--text); }
+  .tempo { display: flex; align-items: center; gap: var(--s8); padding: 0 var(--s4) 0 var(--s12); border-left: 1px solid #2a2e2f; color: var(--on-glass); } .tempo .unit { font-size: 12px; color: #aeb4b0; cursor: ew-resize; touch-action: none; padding-block: var(--s12); }
+  .tempo input:not([type='range'], [type='checkbox']) { width: 72px; min-height: 42px; padding: 0; border: 0; box-shadow: none; background: none; text-align: right; font: 22px/1 var(--digits); appearance: textfield; -moz-appearance: textfield; } .tempo input::-webkit-inner-spin-button { appearance: none; margin: 0; } .tempo button { min-height: 32px; padding: 0 var(--s8); font-size: 13px; color: var(--on-glass); }
+  .taking-word { padding: var(--s4) var(--s8); border-radius: 3px; background: var(--red-0); color: #fff; font-size: 12.5px; font-weight: 600; } .taking .lamp { display: none; } .taking .pos { color: var(--red-lit); }
+
+  .midi-light { gap: var(--s8); } .midi-light .lamp.on { background: var(--green-0); opacity: 1; } .midi-light[data-state='alone'] .lamp { background: none; box-shadow: inset 0 0 0 2px var(--green-0); } .midi-light small { font-size: 13px; } .midi-light:is([data-state='denied'], [data-state='failed'], [data-state='lost']) .lamp { background: var(--red-0); }
+  .midi-light .lamp[data-hit] { animation: midi-hit .22s ease-out; } @keyframes midi-hit { from { scale: 1.9; } }
+
+  /* ---- the instruments of the project, as keys with a light for their level */
+  .parts { display: flex; gap: var(--s6); min-width: 0; } .parts-list { display: flex; gap: var(--s4); min-width: 0; }
+  .part { min-width: 0; gap: var(--s8); } .part b { font: 15px/1 var(--print); } .part-name { overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .part.muted .part-name { text-decoration: line-through; opacity: .75; }
+  .part i { position: absolute; inset: auto 3px 2px; height: 2.5px; border-radius: 1px; background: color-mix(in srgb, currentColor 18%, transparent); overflow: hidden; } .part i::after { content: ''; position: absolute; inset: 0; background: var(--green-0); transform-origin: left; scale: var(--v, 0) 1; } .part[aria-pressed='true'] i::after { background: var(--yellow-0); } .part[aria-pressed]::after { content: none; }
+
+  /* ---- a wide page */
+  @media (min-width: 901px) and (min-height: 481px) {
+    #root:has(> .rail) { grid-template-columns: 96px minmax(0, 1fr); } .top { grid-column: 1 / -1; } .main { grid-column: 2; } .dock { display: none; }
+    .top-row { height: 64px; padding: 0 max(var(--frame), env(safe-area-inset-right)) var(--s2) max(var(--frame), env(safe-area-inset-left)); } .top { box-shadow: inset 0 -1px 0 var(--line); position: relative; z-index: 2; }
+    .burger.icon { width: 46px; margin-right: var(--s6); } .proj { width: 210px; justify-content: flex-start; } .proj small { margin-left: auto; } .top .transport { margin-inline: auto; gap: var(--s8); }
+    .top .transport > .rec { width: 44px; } .top :is(.go, .halt, .rec, .click > .icon) { min-height: 42px; } .vol input { width: 104px; }
+    /* Parts of one thing lie close together. */
+    .top .transport > .rec + .more { margin-left: calc(var(--s4) * -1); } .click .more { margin-left: 0; }
+
+    .rail { grid-column: 1; grid-row: 2 / 6; display: flex; flex-direction: column; gap: var(--s8); padding: var(--frame); min-height: 0; border-right: 1px solid var(--line); container: rail / size; }
+    .rail .modes { display: grid; gap: var(--s4); } .rail .modes button { flex-direction: column; gap: var(--s4); height: 54px; padding: 0 0 var(--s4); font: 11.5px/1 var(--print); letter-spacing: 0; }
+    .rail .modes button[aria-current] { color: var(--on-dark); } .rail > button { min-height: 34px; width: 100%; }
+    .rail .parts { flex: 1 1 0; min-height: 0; flex-direction: column; padding-top: var(--s8); border-top: 1px solid var(--line); } .rail .parts-list { flex-direction: column; overflow-y: auto; scrollbar-width: none; padding-bottom: var(--s2); }
+    .rail .part { flex: none; height: 44px; padding: 0 var(--s4) var(--s4) var(--s8); gap: var(--s6); justify-content: flex-start; } .rail .part[aria-pressed='true'] { color: var(--on-dark); } .rail .part-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; text-align: left; font-size: 11.5px; line-height: 1.12; } .rail .parts > button { width: 100%; flex: none; }
+    .rail .fit-none .parts-list { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); } .rail .fit-none .part { justify-content: center; padding-inline: 0; } .rail .fit-none .part-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    @container rail (max-height: 620px) { .modes button { height: 44px; gap: var(--s4); } .part { height: 34px; min-height: 0; } }
+    @container rail (max-height: 500px) { .modes button { height: 36px; min-height: 0; font-size: 0; gap: 0; } }
+
+    .main.wide { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; min-height: 0; overflow: hidden; background: color-mix(in srgb, var(--shell) 66%, #000); }
+    .work { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+    .panel { position: absolute; overflow: hidden; background: var(--plate); container: panel / size; } .panel[hidden] { display: none; } .panel > * { width: 100%; height: 100%; max-height: none; border: 0; animation: arrive var(--open) var(--ease); } .panel > .scene { animation: none; } .panel > .side { overflow-y: auto; }
+  }
+  @media (min-width: 901px) and (min-height: 481px) and (max-width: 1279px) { .top h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  @media (min-width: 1280px) and (min-height: 481px) and (max-width: 1640px) { .top h1 { font-size: 15px; letter-spacing: .06em; margin: 0 var(--s6) 0 0; } .top h1 small { display: none; } .burger.icon { margin-right: 0; } .top-row { gap: var(--s8); } .proj { width: 168px; flex: none; } .vol input { width: 56px; } .meter .metre { display: none; } .meter canvas { width: 54px; } .top .transport { gap: var(--s6); } }
+  @media (min-width: 1436px) and (min-height: 481px) { .go { min-width: 104px; } .window { height: 48px; } .pos, .tempo input:not([type='range'], [type='checkbox']) { font-size: 27px; } .pos { min-width: 94px; } .tempo input:not([type='range'], [type='checkbox']) { width: 86px; } }
+  @media (min-width: 901px) and (min-height: 481px) and (max-width: 1435px) { .proj { width: 150px; min-width: 130px; } .top :is(.go, .halt) { min-width: 0; padding-inline: var(--s12); } .meter canvas { width: 62px; } .proj small:not(.bad, .told) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .kept { display: grid; margin-left: auto; color: var(--ink-2); } .proj:has(.told, .bad) .kept { display: none; } .vol input { width: 60px; } .meter .metre { display: none; } }
+  @media (min-width: 901px) and (min-height: 481px) and (max-width: 1385px) { .top-row { gap: var(--s6); } .top :is(.go, .halt) { min-width: 0; width: 42px; padding: 0; } .top :is(.go, .halt) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .meter canvas { width: 46px; } .vol input { width: 52px; } .tools { gap: var(--s4); } }
+  /* No room for a slider: the menu has one. */
+  @media (min-width: 901px) and (min-height: 481px) and (max-width: 1140px) { .vol input { display: none; } .meter canvas { width: 62px; } }
+  @media (min-width: 901px) and (min-height: 481px) and (max-width: 1100px) { .meter canvas { display: none; } .proj { width: 130px; min-width: 100px; } .proj > svg { display: none; } .midi-light span { display: none; } .tempo .unit { display: none; } }
+  /* While notes are recorded, the word for it takes its place from what stands beside it, and nothing at the right edge is pushed out. */
+  @media (min-width: 901px) and (min-height: 481px) and (max-width: 1760px) { .taking-word > span, .taking .metre { display: none; } .meter.taking canvas { width: 62px; } }
+  @media (min-width: 901px) and (min-height: 481px) and (max-width: 1640px) { .meter.taking { gap: var(--s8); } .meter.taking canvas { width: 30px; } }
+  @media (min-width: 901px) and (min-height: 481px) and (max-width: 1520px) { .transport:has(.taking) .tempo button { display: none; } }
+
+  /* ---- what the hands play. Its settings stand beside the keys. */
+  .deck { background: var(--graphite); color: var(--on-dark); } .deck-bar, .deck-help { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s6) var(--s8); padding: var(--frame); background: var(--plate); color: var(--ink); }
+  .deck-hands, .deck-notes { display: contents; }
+  /* A tablet on its side: one bar above the keys, and what More shows lies over the instrument. */
+  .deck.compact { position: relative; } .compact .deck-bar { flex-wrap: nowrap; padding: var(--s4) var(--frame); } .compact .oct { margin-right: auto; } .compact .deck-help { position: absolute; left: 0; right: 0; bottom: 100%; z-index: 5; overflow-y: auto; border-block: 1px solid var(--edge); }
+  /* The drawing has keys of its own, as the instrument has; where the deck shows some, one keyboard is enough. */
+  .flat-wrap .keys { position: sticky; bottom: -10px; z-index: 2; flex: none; } @container (max-height: 490px) { .flat-wrap .keys { height: 78px; } } @media (pointer: coarse) { .flat-wrap .keys { display: none; } .deck > .keys { height: 116px; } }
+  .deck .field { display: flex; align-items: center; gap: var(--s8); } .deck .field label { font: 12px/1 var(--print); } /* What is on the instrument too is named in its print. */ .deck-hands button, .deck-hands .seg button, .wheels label, .deck-help > button[aria-pressed] { font: 13px/1 var(--print); } .deck-hands .range { font: 500 14px/1 var(--text); } .deck-hands .oct .icon { font: 500 18px/1 var(--text); } .deck .field select { width: auto; max-width: 124px; }
+  /* The scale follows its key, and says what it is without a word. */
+  .deck-bar .field + .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .oct { display: flex; align-items: center; gap: var(--s2); } .oct .icon { font-size: 18px; } .oct .range { min-width: 84px; padding: 0 var(--s8); }
+  /* Between tablet and desktop: what the hands do above, what the notes do below, the wheels beside both. Nothing stands in a row alone. */
+  @media (min-width: 901px) and (max-width: 1199px) and (min-height: 721px) {
+    /* With keys below it the bar stays one row: the two lists say what they are by what they show. */
+    .deck:has(.played) .deck-bar { flex-wrap: nowrap; justify-content: space-between; } .deck:has(.played) .deck-bar .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .deck:not(:has(.played)) .deck-bar { display: grid; grid-template-columns: minmax(0, 1fr) 244px; align-items: center; } .deck:not(:has(.played)) :is(.deck-hands, .deck-notes) { grid-column: 1; display: flex; align-items: center; gap: var(--s8); } .deck:not(:has(.played)) .wheels { grid-area: 1 / 2 / 3; }
+  }
+  .wheels { display: flex; gap: var(--s12); margin-left: auto; flex: 1 1 200px; max-width: 244px; } .wheels .ctl { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+  .played { display: flex; min-width: 0; } .played > :is(.keys, .pads) { flex: 1; min-width: 0; width: auto; }
+  @media (min-width: 1200px) and (min-height: 481px) {
+    /* Beside the keys: one row for the hands, one for the notes, each choice with its name printed above. */
+    .wide .deck:has(.played) { display: grid; grid-template-columns: 412px minmax(0, 1fr); } .wide .deck:has(.played) .deck-bar { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--s8); padding: var(--s6) var(--frame); border-right: 1px solid #000; } .wide .deck .deck-bar > * { flex: none; } .wide .deck .keys { height: 116px; } .wide .deck .pads { grid-template-columns: repeat(8, minmax(0, 1fr)); min-height: 116px; }
+    .wide .deck:has(.played) :is(.deck-hands, .deck-notes) { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s6); } .wide .deck:has(.played) .deck-hands > button:not(.icon) { flex: 1 1 auto; padding-inline: var(--s6); } .wide .deck:has(.played) .oct .range { min-width: 62px; padding: 0 var(--s4); } .wide .deck:has(.played) .oct .range svg { display: none; } .wide .deck:has(.played) .oct .icon { width: 28px; } .wide .deck:has(.played) .deck-hands > .icon { width: 36px; } .wide .deck:has(.played) .deck-hands .seg button { min-width: 0; min-height: 32px; padding-inline: var(--s6); }
+    .wide .deck:has(.played) .field { flex: 1 1 auto; flex-direction: column; align-items: stretch; gap: var(--s4); min-width: 0; } .wide .deck:has(.played) .field label { position: static; width: auto; height: auto; clip-path: none; } .wide .deck:has(.played) .deck-notes select { width: 100%; max-width: none; min-width: 52px; font-size: 14px; padding-left: var(--s8); } .wide .deck:has(.played) .deck-notes > button:not(.more) { padding-inline: var(--s8); font-size: 14px; } .wide .deck:has(.played) .deck-notes { gap: var(--s6); }
+  }
+  @media (min-width: 901px) and (min-height: 481px) and (max-height: 720px) and (pointer: fine) { :is(.m-shape, .m-patch) :is(.played, .deck .seg) { display: none; } :is(.m-shape, .m-patch).wide .deck:has(.played) { display: block; } :is(.m-shape, .m-patch).wide .deck:has(.played) .deck-bar { flex-direction: row; align-items: center; padding: var(--s6) var(--s12); border: 0; } :is(.m-shape, .m-patch).wide .deck:has(.played) :is(.deck-hands, .deck-notes) { align-items: center; } :is(.m-shape, .m-patch).wide .deck:has(.played) .deck-notes { margin-left: var(--s12); } :is(.m-shape, .m-patch).wide .deck:has(.played) .field { flex-direction: row; align-items: center; } :is(.m-shape, .m-patch).wide .deck:has(.played) .deck-notes select { width: auto; } }
+
+  /* ---- bars over panels, the lines between them, and what is dragged */
+  .panel-bar { position: absolute; z-index: 3; display: flex; align-items: stretch; justify-content: space-between; gap: var(--s8); background: var(--plate); box-shadow: inset 0 -1px 0 var(--line); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .panel-bar > b { align-self: center; padding-left: var(--s12); font: 13.5px/1 var(--print); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .panel-tabs { display: flex; align-items: center; gap: var(--s2); padding-left: var(--inset); min-width: 0; overflow-x: auto; scrollbar-width: none; } .panel-tabs button { flex: none; height: 26px; min-height: 0; padding: 0 var(--s12); border-color: transparent; box-shadow: none; background: transparent; font: 13px/1 var(--print); cursor: grab; touch-action: pan-x; } .panel-tabs button[aria-pressed='true'] { background: var(--on); translate: none; } .panel-tabs button::after { content: none !important; }
+  .panel-tools { display: flex; align-items: stretch; flex: none; } .panel-tools > button { min-height: 0; border: 0; box-shadow: none; background: transparent; cursor: pointer; }
+  .panel.floating { box-shadow: 0 0 0 1px #000, 0 12px 30px #0007; } .panel-bar.floating { background: var(--graphite); color: var(--on-dark); }
+  .divider { position: absolute; z-index: 2; cursor: row-resize; touch-action: none; } .divider.across { cursor: col-resize; }
+  /* The hand gets more than the eye sees, below rather than above, where a panel has its scrollbar. */
+  .divider::before { content: ''; position: absolute; inset: -5px 0 -13px; } .divider.across::before { inset: 0 -14px 0 -5px; } .divider::after { content: ''; position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 34px; height: 2px; border-radius: 1px; background: #ffffff90; } .divider.across::after { width: 2px; height: 34px; }
+  .divider:focus-visible { outline-offset: 0; z-index: 9; } @media (hover: hover) { .divider:hover { background: var(--yellow-0); } } .divider:active { background: var(--yellow-0); } @media (pointer: coarse) { .divider::before { inset: -14px 0 -10px; } .divider.across::before { inset: 0 -18px 0 -9px; } }
+  .corner { position: absolute; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; translate: none !important; background: linear-gradient(135deg, #0000 50%, var(--ink-2) 50% 58%, #0000 58% 70%, var(--ink-2) 70% 78%, #0000 78%); cursor: nwse-resize; touch-action: none; }
+  .dragging, .dragging * { cursor: grabbing !important; } .drop { position: absolute; z-index: 30; display: grid; place-items: center; border: 3px solid var(--yellow-0); background: color-mix(in srgb, var(--yellow-0) 24%, transparent); pointer-events: none; } .drop b { padding: var(--s6) var(--s12); background: var(--graphite); color: var(--on-dark); border-radius: var(--r); }
+}

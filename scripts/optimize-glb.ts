@@ -38,8 +38,8 @@ for (const mesh of root.listMeshes())
     // Undersides and inner walls have no occlusion of their own and share one point of the atlas (OPEN in atlas.py).
     // The bake darkens that very spot, so they are moved to clean white beside it.
     const uv = prim.getAttribute('TEXCOORD_0'), at = [0, 0]
-    if (uv && ['Cream', 'CreamDark', 'Graphite'].includes(prim.getMaterial()?.getName() ?? ''))
-      for (let i = 0; i < uv.getCount(); i++) { uv.getElement(i, at); if (Math.hypot(at[0] - 0.985, at[1] - 0.5) < 1e-3) { uv.setElement(i, [0.985, 0.45]); moved++ } }
+    if (uv && ['Shell', 'Plate', 'Graphite'].includes(prim.getMaterial()?.getName() ?? ''))
+      for (let i = 0; i < uv.getCount(); i++) { uv.getElement(i, at); if (Math.hypot(at[0] - 0.5, at[1] - 0.015) < 1e-3) { uv.setElement(i, [0.55, 0.015]); moved++ } }
   }
 
 await doc.transform(

@@ -1,13 +1,11 @@
 import type * as React from 'react'
-import { ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { host } from '../audio/host.ts'
-import { LETTERS } from '../dsp/score.ts'
-import { MODULES, moduleById, mustParam } from '../spec/instrument.ts'
+import { INPUTS, MODULES, inputById, moduleById, mustParam, outputById } from '../spec/instrument.ts'
 import type { ModuleDef, ParamDef } from '../spec/types.ts'
 import { fromNorm, toNorm } from '../spec/values.ts'
-import { called, edit, editPart, endGesture, say, setParam, setState, state, useStore } from '../state/store.ts'
+import { edit, editPart, endGesture, say, setParam, setState, state, useStore } from '../state/store.ts'
 import { Glyph, PICTURES, plain } from './Glyph.tsx'
 import { ModulePorts } from './Patch.tsx'
 import * as draw from './graphs.ts'
@@ -17,6 +15,7 @@ import { ZonePicture } from './editor/ZonePicture.tsx'
 import { Vary } from './Live.tsx'
 import { useParam } from './parts.tsx'
 import { GROUPS, SHORT, useNarrow, usePhone } from './ui.ts'
+import { ArrowCounterClockwise } from './signs.tsx'
 
 /** The settings of one module. Turning a knob elsewhere leaves its picture alone. */
 const useOwn = (m: ModuleDef) => useStore(useShallow((s) => { const v = s.project.parts[s.focus].params; return Object.fromEntries(m.params.map((p) => [p.id, v[p.id]])) }))
@@ -82,11 +81,6 @@ function Explain() {
   const p = useStore((s) => (s.hover?.kind === 'param' ? mustParam(s.hover.id) : null))
   return <p className={p ? 'explain on' : 'explain'} aria-hidden="true">{p && <><b>{p.name}</b> {p.help}</>}</p>
 }
-/** The instrument all of this belongs to, where the hands are. The row in the header chooses it. */
-function Who() {
-  const i = useStore((s) => s.focus), name = useStore((s) => called(s.project.parts[s.focus]))
-  return <p className="who" title={`Instrument ${LETTERS[i]}, ${name}`}><span className="sr">Instrument </span><b>{LETTERS[i]}</b><span className="sr">, </span><span className="who-name">{name}</span></p>
-}
 function Choice({ p }: { p: ParamDef }) {
   const v = useParam(p.id), id = useId(), pictures = PICTURES[p.id]
   if (pictures) return <fieldset className="pictures" data-param={p.id}><legend><span className="sr">{p.name}: </span>{p.options![v - p.min]}</legend>
@@ -115,17 +109,26 @@ function OldDrive() {
   return old && <p className="help">This project keeps the DRIVE of earlier versions. The new one is cleaner on high notes and a little brighter.{' '}
     <button type="button" className="small" onClick={() => { edit('', (p) => ({ ...p, fine: true })); say('Every instrument of this project uses the new DRIVE. Undo brings the old one back.'); document.querySelector<HTMLElement>('.mod-drive [role=switch]')?.focus() }}>Use the new DRIVE</button></p>
 }
+const near = (ids: (string | undefined)[], own: string) => { const n = [...new Set(ids)].filter((x) => x && x !== own).map((x) => SHORT[x!] ?? moduleById.get(x!)!.name); return n.length > 2 || n.join().length > 13 ? `${n[0]} +${n.length - 1}` : n.join(', ') }
+/** Where the sound or the voltage of a module comes from and where it goes, with the cables that are plugged in now and the wires built in where none is. */
+function Route({ m, open, onOpen }: { m: ModuleDef; open: boolean; onOpen: () => void }) {
+  const cables = useStore((s) => s.project.parts[s.focus].cables), plugged = new Set(cables.map((c) => c.to)), mine = (out?: string) => (out ? outputById.get(out)?.module : undefined)
+  const from = near(m.inputs.flatMap((i) => (plugged.has(i.id) ? cables.filter((c) => c.to === i.id).map((c) => mine(c.from)) : [mine(i.normal)])), m.id)
+  const to = near([...cables.filter((c) => mine(c.from) === m.id).map((c) => inputById.get(c.to)?.module), ...INPUTS.filter((i) => mine(i.normal) === m.id && !plugged.has(i.id)).map((i) => i.module)], m.id)
+  return <button type="button" className="route" aria-expanded={open} title="Every socket of this module" onClick={onOpen}><span aria-hidden="true">{from && <>{from}<i /></>}<b>{SHORT[m.id] ?? m.name}</b>{to && <><i />{to}</>}</span><span className="word">Wiring</span><span className="sr"> of {m.name}</span></button>
+}
 function Module({ m }: { m: ModuleDef }) {
   const on = m.params.find((p) => p.id === `${m.id}.on`), live = useStore((s) => !on || s.project.parts[s.focus].params[on.id] > 0.5), chosen = useStore((s) => s.module === m.id)
   const [wires, setWires] = useState(false), narrow = useNarrow(), rest = m.params.filter((p) => p !== on), picks = rest.filter((p) => p.options), dials = rest.filter((p) => !p.options)
   return <section className={`mod mod-${m.id}${live ? '' : ' off'}${chosen ? ' chosen' : ''}`} style={{ '--n': dials.length + (m.id === 'filter' ? 2 : picks.length > 2 || (on && dials.length < 4) ? 1 : 0) } as React.CSSProperties} aria-label={m.name} onPointerDown={() => setState({ module: m.id })} onFocus={() => setState({ module: m.id })}>
     <header><Glyph name={m.id} /><h3>{plain(m.title)}</h3>{on && <Toggle p={on} short />}
       <button type="button" className="small reset" aria-label={`Reset ${m.name}`} title="Back to its defaults" onClick={() => { editPart('', (x) => ({ ...x, params: { ...x.params, ...Object.fromEntries(rest.map((p) => [p.id, p.def])) } })); say(`${m.name} back to its defaults`) }}><ArrowCounterClockwise size={16} /></button>
-      {m.inputs.length + m.outputs.length > 0 && <button type="button" className="small" aria-expanded={wires} onClick={() => setWires(!wires)}>Wiring<span className="sr"> of {m.name}</span></button>}</header>
+    </header>
     {on && <p className="about">{m.help}</p>}
     <Graph m={m} />
     {picks.length > 0 && <div className="picks">{picks.map((p) => <Control key={p.id} p={p} />)}</div>}
-    <div className="dials">{dials.map((p) => <ParamDial key={p.id} p={p} label={m.id === 'mixer' ? p.name.replace(' level', '').replace('Oscillator', 'Osc') : undefined} size={!narrow && (p.id === 'filter.cutoff' || p.id === 'master.volume') ? 'l' : 'm'} />)}</div>
+    <div className="dials">{dials.map((p) => <ParamDial key={p.id} p={p} label={m.id === 'mixer' ? p.name.replace(' level', '').replace('Oscillator', 'Osc') : undefined} short={m.id !== 'mixer' && p.name.length > 8 ? p.label : undefined} size={!narrow && (p.id === 'filter.cutoff' || p.id === 'master.volume') ? 'l' : 'm'} />)}</div>
+    {m.inputs.length + m.outputs.length > 0 && <Route m={m} open={wires} onOpen={() => setWires(!wires)} />}
     {wires && <ModulePorts m={m} />}
     {m.id === 'drive' && live && <OldDrive />}
   </section>
@@ -144,6 +147,17 @@ export function Shape() {
     for (const t of on) el.addEventListener(t, point)
     return () => { for (const t of on) el.removeEventListener(t, point); setState({ hover: null }) }
   }, [])
+  // A panel that is opened, moved or made larger lays its plates out anew. What was at its top stays there.
+  const at = useRef({ id: here.id as string, off: 0 })
+  useEffect(() => {
+    if (narrow) return
+    const el = box.current!, size = new ResizeObserver(() => {
+      const g = document.getElementById(`g-${at.current.id}`)
+      if (g && el.clientHeight) el.scrollTop = g.offsetTop - Number.parseFloat(getComputedStyle(el).scrollPaddingTop) + Math.min(at.current.off, g.offsetHeight - 40)
+    })
+    size.observe(el)
+    return () => size.disconnect()
+  }, [narrow])
   const go = (g: (typeof GROUPS)[number]) => {
     // Each section opens again at the module that was used last.
     if (narrow) { setState({ module: phone ? last.current[g.id] ?? g.of[0] : g.of[0] }); return document.getElementById('main')?.scrollTo(0, 0) }
@@ -151,12 +165,14 @@ export function Shape() {
   }
   const scrolled = () => {
     const el = box.current!, y = el.scrollTop + Number.parseFloat(getComputedStyle(el).scrollPaddingTop) + 28, end = el.scrollTop + el.clientHeight >= el.scrollHeight - 2
-    setTop(end ? GROUPS[GROUPS.length - 1].id : (GROUPS.findLast((g) => (document.getElementById(`g-${g.id}`)?.offsetTop ?? 0) <= y) ?? GROUPS[0]).id)
+    const g = GROUPS.findLast((x) => (document.getElementById(`g-${x.id}`)?.offsetTop ?? 0) <= y) ?? GROUPS[0]
+    at.current = { id: g.id, off: y - 28 - (document.getElementById(`g-${g.id}`)?.offsetTop ?? 0) }
+    setTop(end ? GROUPS[GROUPS.length - 1].id : g.id)
   }
   const known = (here.of as readonly string[]).includes(module) ? module : here.of[0]
   last.current[here.id] = known
   return <div className={phone ? 'shape one' : 'shape'} data-at={here.id} ref={box} onScroll={narrow ? undefined : scrolled}>
-    <div className="groups">{!narrow && <Who />}<div className="seg" role="group" aria-label="Section">{GROUPS.map((g) => <button key={g.id} type="button" className={`to-${g.id}`} aria-pressed={g.id === shown} onClick={() => go(g)}>{g.name}</button>)}</div><Vary /></div>
+    <div className="groups"><div className="seg" role="group" aria-label="Section">{GROUPS.map((g, i) => <button key={g.id} type="button" className={`to-${g.id}`} aria-pressed={g.id === shown} onClick={() => go(g)}><i aria-hidden="true">{i + 1}</i>{g.name}</button>)}</div><Vary /></div>
     {phone && <Chips of={here.of} />}
     {GROUPS.filter((g) => !narrow || g === here).map((g) => <section key={g.id} id={`g-${g.id}`} className={`group group-${g.id}`} aria-labelledby={`h-${g.id}`}>
       <h2 id={`h-${g.id}`}>{g.name}</h2>

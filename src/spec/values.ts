@@ -26,7 +26,6 @@ export function sanitize(p: ParamDef, value: number): number {
 }
 
 export const isStepped = (p: ParamDef) => p.curve === 'int' || p.curve === 'enum'
-export const stepCount = (p: ParamDef) => (isStepped(p) ? p.max - p.min + 1 : 0)
 
 /** Sync-mode controls reuse their travel to choose a division. */
 export const divisionFromNorm = (norm: number) => Math.round(clamp(norm, 0, 1) * (DIVISIONS.length - 1))

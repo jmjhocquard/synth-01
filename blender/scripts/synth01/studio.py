@@ -32,7 +32,7 @@ def setup():
     m = bpy.data.materials.new('Backdrop')
     m.use_nodes = True
     b = bsdf(m)
-    b.inputs['Base Color'].default_value = (*lin('AFA79A'), 1)
+    b.inputs['Base Color'].default_value = (*lin('C3C3C1'), 1)
     b.inputs['Roughness'].default_value = .7
     # seamless sweep, closed all round so front and rear cameras both see backdrop
     me = bpy.data.meshes.new('backdrop')
@@ -45,13 +45,14 @@ def setup():
     me.materials.append(m)
     o = bpy.data.objects.new('backdrop', me)
     col.objects.link(o)
-    _light(col, 'key', (-1.1, .55, 1.55), (0, 0, .05), 1.3, 30, (1, .965, .91), .9)
-    _light(col, 'fill', (1.5, -1.0, 1.1), (0, 0, .05), 1.6, 5, (.93, .96, 1))
-    _light(col, 'top', (.1, 1.15, 1.75), (0, .05, .08), 1.8, 16, (1, .985, .96), .5)       # behind the mirror angle of the raked panel
-    _light(col, 'rim', (.9, 1.5, .7), (0, .05, .08), 1.0, 9, (1, .97, .93), .5)
+    _light(col, 'key', (-1.25, .75, 1.35), (0, .05, .03), 1.2, 38, (1, .985, .96), .8)
+    _light(col, 'fill', (1.5, -1.2, 1.2), (0, 0, .03), 1.6, 6.5, (.95, .97, 1))
+    _light(col, 'top', (.1, 1.5, 1.35), (0, .08, .04), 2.0, 15, (1, .99, .98), .45)       # its reflection runs along the edges that face the rear
+    _light(col, 'rim', (1.2, 1.3, .55), (0, .08, .04), .9, 7, (1, .98, .96), .4)
+    _light(col, 'back', (-.5, 1.9, .22), (0, .26, .03), .9, 3, (1, .99, .98), .3)       # the rear wall and the feet
     w = bpy.data.worlds.new('studio')
     w.use_nodes = True
-    next(x for x in w.node_tree.nodes if x.type == 'BACKGROUND').inputs[0].default_value = (.32, .31, .30, 1)
+    next(x for x in w.node_tree.nodes if x.type == 'BACKGROUND').inputs[0].default_value = (.315, .318, .32, 1)
     next(x for x in w.node_tree.nodes if x.type == 'BACKGROUND').inputs[1].default_value = .42
     sc.world = w
     for name, (loc, tgt, lens, fs) in CAMS.items():
@@ -66,9 +67,8 @@ def setup():
         col.objects.link(c_)
     sc.camera = bpy.data.objects['cam:hero']
     sc.unit_settings.system, sc.unit_settings.length_unit = 'METRIC', 'MILLIMETERS'
-    sc.view_settings.view_transform = 'AgX'
-    sc.view_settings.look = 'AgX - Medium High Contrast'
-    sc.view_settings.exposure = .35
+    sc.view_settings.view_transform = 'Khronos PBR Neutral'
+    sc.view_settings.exposure = 0
     for p in sc.render.bl_rna.properties:                 # no path, host, date or camera text in the images
         if p.identifier.startswith('use_stamp'):
             setattr(sc.render, p.identifier, False)
@@ -133,52 +133,72 @@ def dress(s):
             o.rotation_euler.z = (135 - 270 * v) * pi / 180
         elif k == 'fader':
             o.location.y += (v - .5) * 2 * FADER_TRAVEL * MM
-        elif k == 'switch':
-            o.rotation_euler.x = (14 - 28 * v) * pi / 180
+        else:
+            v = float(f"led:{p['id']}" in LIT) if k == 'button' else v
+            o.location.x += (v - .5) * 2 * SWITCH_TRAVEL * MM
     D['deck:tempo'].rotation_euler.z = (135 - 270 * (112 - 40) / 200) * pi / 180  # The 112.0 on the display.
     D['deck:swing'].rotation_euler.z = 1.2
     D['wheel:mod'].rotation_euler.x = .28
-    on, amber, sage, off = emissive('Led.on', 'FF6A1A', 5), emissive('Led.play', 'FFD9A0', 6), emissive('Led.sage', '9CCB8B', 2.2), None
+    for kind, colour in {'audio': 'Yellow', 'cv': 'BlueLight', 'pitch': 'GreenLight', 'gate': 'InkLight'}.items():
+        m = bpy.data.materials.new(f'Lead.{kind}')
+        m.use_nodes = True
+        bsdf(m).inputs['Base Color'].default_value = (*lin(F[colour]), 1)
+        bsdf(m).inputs['Roughness'].default_value = .62
+    on, now = emissive('Led.on', F['Yellow'], 3), emissive('Led.play', 'FFFFFF', 6)
+    of = {'audio': on, 'gate': now, 'cv': emissive('Led.cv', F['BlueLight'], 3), 'pitch': emissive('Led.pitch', F['GreenLight'], 3)}
+    kind = {j['id']: j['type'] for j in PORTS if j['dir'] == 'out'}
     for n in LIT:
-        cv = n.startswith('led:out') and any(j['id'] == n[8:] and j['type'] in ('cv', 'pitch') for j in PORTS)
-        override(D[n], sage if cv else on)
+        override(D[n], of[kind[n[8:]]] if n.startswith('led:out') else on)
     for i in STEPS:
         override(D[f'led:step:{i}'], on)
-    override(D[f'led:step:{PLAYHEAD}'], amber)
-    for side, lvl in (('L', 8), ('R', 7)):
-        for i in range(lvl):
-            override(D[f'led:meter:{side}:{i}'], on if i > 8 else sage)
+    override(D[f'led:step:{PLAYHEAD}'], now)
     display(s, col)
     cables.build(s, col)
     D['proto:plug'].hide_render = True
 
 
+SEG = {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', '.': '.', ' ': ''}
+
+
+def figures(b, text, h, x, y, lit, unlit):
+    """Seven-segment figures as on the glass of the app: the segments that are off stay faintly visible. Returns where they end."""
+    w, t, g = h * .54, h * .115, h * .035
+    for c in text:
+        if c == '.':
+            b.add([(x - h * .09 + u * t, y + v * t, .02) for u, v in ((0, 0), (1, 0), (1, 1), (0, 1))], [(0, 1, 2, 3)], lit, flat=True)
+            x += h * .07
+            continue
+        L, R_, B_, M, T_ = x + t / 2, x + w - t / 2, y + t / 2, y + h / 2, y + h - t / 2
+        q = g + t / 2
+        lines = {'a': ((L + q, T_), (R_ - q, T_)), 'g': ((L + q, M), (R_ - q, M)), 'd': ((L + q, B_), (R_ - q, B_)), 'f': ((L, M + q), (L, T_ - q)), 'b': ((R_, M + q), (R_, T_ - q)),
+                 'e': ((L, B_ + q), (L, M - q)), 'c': ((R_, B_ + q), (R_, M - q))}
+        for k, p in lines.items():
+            b.ribbon(list(p), t, .02 if k in SEG[c] else 0, lit if k in SEG[c] else unlit, caps=2)
+        x += w + h * .15
+    return x
+
+
 def display(s, col):
-    """A plausible screen for the renders, drawn with the panel alphabet; the web app draws its own."""
-    from random import Random
-    ui, dim, acc = emissive('Ui.light', 'F2E9D6', 1.6), emissive('Ui.dim', 'A39C8D', .8), emissive('Ui.accent', 'FF7A2A', 2.4)
-    sg = emissive('Ui.sage', '9DC08F', 1.5)
+    """A plausible screen for the renders, drawn with the panel alphabet; the web app draws its own. Same places as src/ui/display.ts."""
+    ui, dim, acc, off = emissive('Ui.light', 'ECEEEA', 1.5), emissive('Ui.dim', '8C918E', .7), emissive('Ui.accent', F['Yellow'], 2.2), emissive('Ui.off', '1B1D1D', 1)
     b = Build('display.demo')
     w, h = SCREEN
-    b.text('A  TIDAL GLASS', 5.0, 0, ui.name, -w / 2 + 6, h / 2 - 7, 'l', .02)
-    b.text('112.0', 5.0, 0, ui.name, w / 2 - 6, h / 2 - 7, 'r', .02)
-    b.text('POLY 8', 3.6, 0, dim.name, w / 2 - 30, h / 2 - 7, 'r', .05)
-    for i in range(9):
-        x = -w / 2 + 6 + i * 13
-        b.ribbon([(x, -12.5), (x, 16.5)], .18, 0, dim.name, caps=1)
-    b.ribbon([(-w / 2 + 6, 2), (-w / 2 + 110, 2)], .18, 0, dim.name, caps=1)
+    x0, x1 = -w / 2 + 6, w / 2 - 6
+    b.text('A', 6.2, 0, acc.name, x0, h / 2 - 8.5, 'l')
+    b.text('HARBOUR FOG', 6.2, 0, ui.name, x0 + 8.5, h / 2 - 8.5, 'l')
+    b.ribbon([(x0, -6), (x0 + 112, -6)], .2, 0, dim.name, caps=1)
     f = lambda t: .62 * sin(2 * pi * t * 3) + .28 * sin(2 * pi * t * 6 + .8) + .16 * sin(2 * pi * t * 15 + 2.1) * (1 - t * .4)
-    b.ribbon([(-w / 2 + 6 + 104 * i / 260, 2 + 12.5 * f(i / 260)) for i in range(261)], .55, .02, acc.name, caps=3)
-    r = Random(4)
-    for i in range(22):
-        a = max(1.2, 27 * (2.72 ** (-i / 8)) * (.6 + .5 * r.random()))
-        x = w / 2 - 47 + i * 1.95
-        b.add([(x, -12.5, 0), (x + 1.25, -12.5, 0), (x + 1.25, -12.5 + a, 0), (x, -12.5 + a, 0)], [(0, 1, 2, 3)], sg.name, flat=True)
-    for i, t in enumerate(('CUTOFF', '900', 'RES', '42', 'SCAN', '62', 'SIZE', '75')):
-        b.text(t, 3.3, 0, (dim if i % 2 == 0 else ui).name, -w / 2 + 6 + (i // 2) * 42 + (i % 2) * 24, -h / 2 + 8, 'l', .04)
+    b.ribbon([(x0 + 112 * i / 300, -6 + 12.5 * f(i / 300)) for i in range(301)], .8, .02, acc.name, caps=3)
+    b.text('CUTOFF', 4.2, 0, dim.name, x0 + 122, h / 2 - 8.5, 'l')
+    end = figures(b, '900', 20, x0 + 122, -14, ui.name, off.name)
+    b.text('HZ', 8, 0, ui.name, end + 2.2, -10, 'l')
+    for k, lvl in enumerate((.72, .66)):
+        x = x1 - 9 + k * 5
+        b.add([(x, -19, 0), (x + 3, -19, 0), (x + 3, 16, 0), (x, 16, 0)], [(0, 1, 2, 3)], dim.name, flat=True)
+        b.add([(x, -19, .03), (x + 3, -19, .03), (x + 3, -19 + 35 * lvl, .03), (x, -19 + 35 * lvl, .03)], [(0, 1, 2, 3)], ui.name, flat=True)
     o = bpy.data.objects.new('display.demo', b.mesh())
     o.parent = s.pivot['panel']
-    o.location = [c * MM for c in (*SCREEN_C, -.85)]
+    o.location = [c * MM for c in (*SCREEN_C, -.45)]
     col.objects.link(o)
 
 
@@ -243,12 +263,13 @@ def render(s, spec):
     sc.cycles.adaptive_threshold = .01 if final else .04
     sc.cycles.use_denoising = True
     sc.cycles.max_bounces = 8
-    sc.frame_set(100 if name == 'exploded' else 1)          # the explode action holds 1.0 from frame 90
+    apart = name in ('exploded', 'site/inside')
+    sc.frame_set(100 if apart else 1)          # the explode action holds 1.0 from frame 90
     for o in bpy.data.collections['dressing'].objects:    # leads stay put when the layers part
         if o.name != 'display.demo' and not o.hide_viewport:
-            o.hide_render = name == 'exploded'
+            o.hide_render = apart
     out = ROOT / ('renders' if final else 'blender/scripts/build')
-    out.mkdir(exist_ok=True)
+    (out / name).parent.mkdir(parents=True, exist_ok=True)
     sc.render.image_settings.file_format = 'PNG'
     sc.render.filepath = str(out / f'{name}.png')
     bpy.ops.render.render(write_still=True)

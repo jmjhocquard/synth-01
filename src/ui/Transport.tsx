@@ -1,13 +1,5 @@
 /** The transport: play, stop, record, the metronome and its settings, tempo, place in the song, level, volume. */
 import type * as React from 'react'
-import { HandPalm } from '@phosphor-icons/react/dist/csr/HandPalm'
-import { Metronome } from '@phosphor-icons/react/dist/csr/Metronome'
-import { Pause } from '@phosphor-icons/react/dist/csr/Pause'
-import { Play } from '@phosphor-icons/react/dist/csr/Play'
-import { Record } from '@phosphor-icons/react/dist/csr/Record'
-import { SpeakerHigh } from '@phosphor-icons/react/dist/csr/SpeakerHigh'
-import { SpeakerSlash } from '@phosphor-icons/react/dist/csr/SpeakerSlash'
-import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
 import { useEffect, useId, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
 import { TELE } from '../audio/protocol.ts'
@@ -18,6 +10,7 @@ import { type Hear, edit, endGesture, state, useStore } from '../state/store.ts'
 import { SoundGate, useAudio } from './Sound.tsx'
 import { Field, Pop, Slide, useFinger } from './parts.tsx'
 import { setTempo, setUi, tapTempo, useNarrow, useShort, useUi } from './ui.ts'
+import { Quiet, Metronome, Pause, Play, Record, SpeakerHigh, SpeakerSlash, Stop } from './signs.tsx'
 
 /** Play and Pause share a button, Stop has its own: the same pair everywhere. */
 export function Go() {
@@ -29,16 +22,27 @@ export function Go() {
 }
 function Tempo() {
   const tempo = useStore((s) => s.project.tempo), [text, setText] = useState<string | null>(null)
-  const commit = (v: number) => { if (Number.isFinite(v)) setTempo(v) }
+  const commit = (v: number) => { if (Number.isFinite(v)) setTempo(v) }, hand = useRef<{ id: number; x: number; at: number; moved: boolean } | null>(null), end = (e: React.PointerEvent) => { if (hand.current?.id === e.pointerId) { hand.current = null; endGesture() } }
+  // Counted on from where the hand was, so that Shift only makes it slower from there. The first pixels may be a press that strayed.
+  const pull = (e: React.PointerEvent) => {
+    const h = hand.current, by = h ? e.clientX - h.x : 0
+    if (h?.id !== e.pointerId || (!h.moved && Math.abs(by) < 4)) return
+    h.x = e.clientX
+    if (!h.moved) { h.moved = true; return }
+    h.at = Math.max(40, Math.min(240, h.at + by / (e.shiftKey ? 12 : 2)))
+    commit(e.shiftKey ? Math.round(h.at * 10) / 10 : Math.round(h.at))
+  }
   return <div className="tempo">
     <label htmlFor="tempo" className="sr">Tempo</label>
     <input id="tempo" type="number" inputMode="decimal" min={40} max={240} step={1} value={text ?? tempo} onChange={(e) => { setText(e.target.value); const v = Number(e.target.value); if (v >= 40 && v <= 240) commit(v) }} onBlur={() => { if (text !== null && text !== '') commit(Number(text)); setText(null); endGesture() }} />
+    <span className="unit" aria-hidden="true" title="Drag sideways to change the tempo. Shift moves it slowly" onPointerDown={(e) => { if (e.button || hand.current) return; e.currentTarget.setPointerCapture(e.pointerId); endGesture(); hand.current = { id: e.pointerId, x: e.clientX, at: tempo, moved: false } }} onPointerMove={pull} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>BPM</span>
     <button type="button" title="Tap the beat (Shift T)" onClick={tapTempo}>Tap</button>
   </div>
 }
+const LAMPS = 18
 /** Bar and beat, level and limiting, drawn straight from the audio thread's report. */
 function Meter() {
-  const skin = useUi((u) => u.skin), recording = useStore((s) => s.recording), paused = useStore((s) => s.paused), cv = useRef<HTMLCanvasElement>(null), pos = useRef<HTMLSpanElement>(null), lamp = useRef<HTMLElement>(null)
+  const skin = useUi((u) => u.skin), meter = useStore((s) => s.project.meter ?? '4/4'), recording = useStore((s) => s.recording), paused = useStore((s) => s.paused), cv = useRef<HTMLCanvasElement>(null), pos = useRef<HTMLSpanElement>(null), lamp = useRef<HTMLElement>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: another skin has other colours
   useEffect(() => {
     const hold = [0, 0]
@@ -49,7 +53,7 @@ function Meter() {
         const p = f[TELE.countIn] > 0 ? -1 : f[TELE.playing] > 0 ? Math.max(0, f[TELE.pos]) : standsAt()
         const { bar, beat } = METERS[state().project.meter ?? '4/4']
         const t = p < 0 ? `Count ${Math.ceil(f[TELE.countIn] / beat)}` : `${Math.floor(p / bar) + 1}.${Math.floor((p % bar) / beat) + 1}`
-        if (pos.current.textContent !== t) pos.current.textContent = t
+        if (pos.current.textContent !== t) { pos.current.textContent = t; pos.current.toggleAttribute('data-count', p < 0) }
         // Lit for the first third of each beat, brighter on the first of a bar.
         const at = p < 0 ? -f[TELE.countIn] : p, on = f[TELE.playing] > 0 && (((at % beat) + beat) % beat) < beat / 3
         lamp.current!.className = on ? ((((at % bar) + bar) % bar) < beat ? 'lamp bar1' : 'lamp on') : 'lamp'
@@ -61,19 +65,16 @@ function Meter() {
       ;[f[TELE.peakL], f[TELE.peakR]].forEach((v, c) => {
         hold[c] = Math.max(v, hold[c] * 0.93)
         most = Math.max(most, hold[c])
-        const k = Math.max(0, Math.min(1, (20 * Math.log10(hold[c] + 1e-6) + 54) / 54)), y = c * (h / 2 + 1), bh = h / 2 - 2
-        g.fillStyle = color('--frame-3')
-        g.fillRect(0, y, w, bh)
-        g.fillStyle = color('--on-frame')
-        g.fillRect(0, y, Math.min(k, 0.89) * w, bh)
-        if (k > 0.89) { g.fillStyle = color('--signal'); g.fillRect(0.89 * w, y, (k - 0.89) * w, bh) }
+        // Two rows of lamps, one for every 3 dB from -54 dB. The last two say that the limiter is near.
+        const k = Math.round(Math.max(0, Math.min(1, (20 * Math.log10(hold[c] + 1e-6) + 54) / 54)) * LAMPS), y = c * (h / 2 + 1), bh = h / 2 - 2, step = w / LAMPS
+        for (let i = 0; i < LAMPS; i++) { g.fillStyle = i >= k ? '#26292a' : i >= LAMPS - 2 ? color('--red-lit') : color('--on-glass'); g.fillRect(i * step, y, step - 2, bh) }
       })
       g.canvas.dataset.level = most.toFixed(3)
     }
     draw()
     return host.onTele(draw)
   }, [skin, paused])
-  return <div className={recording ? 'meter taking' : 'meter'}><i ref={lamp} className="lamp" />{recording && <span className="taking-word" aria-hidden="true">Rec<span>ording</span></span>}<span ref={pos} className="pos" /><canvas ref={cv} width={168} height={24} role="img" aria-label="Output level" /></div>
+  return <div className={recording ? 'meter taking' : 'meter'}><i ref={lamp} className="lamp" />{recording && <span className="taking-word" aria-hidden="true">Rec<span>ording</span></span>}<span ref={pos} className="pos" /><span className="metre" title="Time signature. Its settings are beside the metronome">{meter}</span><canvas ref={cv} width={180} height={36} role="img" aria-label="Output level" /></div>
 }
 /** Silences the speakers and nothing else: the song goes on and recordings keep their sound. */
 function Volume() {
@@ -111,7 +112,7 @@ function Click() {
     </Pop>
   </div>
 }
-export const Panic = () => <button type="button" className="icon panic" aria-label="Stop all sound" title="Stop all sound at once (Shift .)" onClick={panic}><HandPalm size={20} /></button>
+export const Panic = () => <button type="button" className="icon panic" aria-label="Stop all sound" title="Stop all sound at once (Shift .)" onClick={panic}><Quiet size={20} /></button>
 
 export function Transport({ covered = false }: { /** Something lies over it, so nothing in it can be pressed or reached. */ covered?: boolean }) {
   const recording = useStore((s) => s.recording), narrow = useNarrow()
@@ -120,8 +121,7 @@ export function Transport({ covered = false }: { /** Something lies over it, so 
     <button type="button" className={recording ? 'icon rec on' : 'icon rec'} aria-pressed={recording} aria-label="Record notes" title={recording ? 'End the recording, the music goes on (Shift R)' : 'Record notes (Shift R)'} onClick={() => void record()}><Record size={20} weight="fill" /></button>
     {!narrow && <Pop label="Recording"><Takes /></Pop>}
     <Click />
-    <Tempo />
-    <Meter />
+    <div className="window glass"><Meter /><Tempo /></div>
     <Volume />
   </div>
 }

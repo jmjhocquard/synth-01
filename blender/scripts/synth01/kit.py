@@ -86,6 +86,12 @@ class Build:
         self.name = name
         self.v, self.f, self.m, self.n, self.uv = [], [], [], [], []
 
+    def swatch(self, mats):
+        """Draws the parts of these materials with the board map, in the colour of a swatch: small or hidden ones are not worth a draw call each."""
+        self.uv = [[mats[m]] * len(f) if m in mats else u for f, m, u in zip(self.f, self.m, self.uv)]
+        self.m = ['Pcb' if m in mats else m for m in self.m]
+        return self
+
     def add(self, verts, faces, mat, xf=None, uv=None, flat=False):
         """uv: None (box projection), callable(point, normal) -> (u, v), or a constant (u, v)."""
         key, remap, vs = {}, [], []
@@ -209,6 +215,22 @@ class Build:
         else:
             loops.append([(x, y, z1) for x, y in poly])
         return self.loft(loops, mat, bottom, top, **kw)
+
+    def face(self, outer, inner, z, mat, **kw):
+        """A level face between two outlines."""
+        pts = [Vector(p) for p in outer + inner]
+        n, m = len(outer), len(inner)
+        edges = [(i, (i + 1) % n) for i in range(n)] + [(n + i, n + (i + 1) % m) for i in range(m)]
+        vs, _, fs, src, *_ = delaunay_2d_cdt(pts, edges, [], 0, 1e-5)
+        exact = outer + inner
+        v = [(*(exact[s[0]] if s else tuple(p)), z) for p, s in zip(vs, src)]
+        out = []
+        for f in fs:
+            c = (sum(v[i][0] for i in f) / 3, sum(v[i][1] for i in f) / 3)
+            a = (v[f[1]][0] - v[f[0]][0]) * (v[f[2]][1] - v[f[0]][1]) - (v[f[2]][0] - v[f[0]][0]) * (v[f[1]][1] - v[f[0]][1])
+            if abs(a) > 1e-7 and inside(c, outer) and not inside(c, inner):
+                out.append(tuple(f) if a > 0 else tuple(f)[::-1])
+        return self.add(v, out, mat, **kw)
 
     def box(self, x0, y0, z0, x1, y1, z1, mat, r=0.0, rc=0.0, **kw):
         kw.setdefault('seg', 1)

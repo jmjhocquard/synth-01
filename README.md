@@ -4,7 +4,7 @@
 
 ### [▶ Play it now](https://jmjhocquard.github.io/synth-01/)
 
-[![SYNTH-01, a light grey synthesizer in an orange case, with a raked module panel, patch cables and a keyboard](docs/images/render-hero.webp)](https://jmjhocquard.github.io/synth-01/)
+[![SYNTH-01, a low aluminium synthesizer with printed plates, a graphite patch bay, a long glass display and a keyboard over its whole width](docs/images/render-hero.webp)](https://jmjhocquard.github.io/synth-01/)
 
 [A tour of the instrument](https://jmjhocquard.github.io/synth-01/about.html). Nothing to install, no account, no tracking. Your music stays on your device.
 
@@ -18,7 +18,7 @@
 - **Sample it.** Bring in your own audio or record with the microphone. Play it over the keys, in slices, in loops or as a kit, and edit it on its picture.
 - **Take it with you.** WAV, AIFF, FLAC, MP3 and MIDI out, as a mix, a loop or a file for each instrument. Project files bring their recordings along. MIDI files in, MIDI keyboards with controls you can assign.
 - **Arrange the page.** On a wide screen, panels can be moved, resized, floated and saved as a layout.
-- **Five skins** colour the page and the instrument together.
+- **Five finishes** colour the page and the instrument together. Both are one design: the page is drawn from the same plates, keys, knobs and lettering as the instrument.
 - **Works without 3D.** A flat panel plays, patches and edits everything the 3D view does, for keyboards, screen readers and older devices.
 
 ## Five views
@@ -27,7 +27,7 @@
 |---|---|
 | ![Perform: the instrument in 3D, a display, four quick controls and the list of sounds](docs/images/perform.webp) | ![Shape: knobs and pictures of the filter, envelopes and amplifier](docs/images/shape.webp) |
 | **Patch** | **Sequence** |
-| ![Patch: modules as a diagram with their cables, and the cables as a list](docs/images/patch.webp) | ![Sequence: the step grid with a chord progression, and the tools for changing notes](docs/images/sequence.webp) |
+| ![Patch: modules as a diagram with their cables, and the cables as a list](docs/images/patch.webp) | ![Sequence: the step grid with held chords above, the piano roll below, and the line where the song plays](docs/images/sequence.webp) |
 | **Studio**, on wide screens | **The editor for your recordings** |
 | ![Studio: sounds, modules, piano roll and keyboard side by side](docs/images/studio.webp) | ![A drum loop as a picture, cut into slices where its sounds begin](docs/images/editor.webp) |
 
@@ -48,7 +48,7 @@ Without WebGL, a flat panel takes the place of the 3D view:
 ## Quick start
 
 1. Press **Turn on sound**, then play the keys, or press **Play** to hear a song.
-2. Turn a knob: drag up or down with a mouse, sideways with a finger. Press it twice to reset it.
+2. Turn a knob: drag it sideways. Press it twice to reset it.
 3. In **Patch**, press an output and then an input to connect them.
 
 **No sound on a phone?** Open the menu and choose *I hear nothing*. It tests the output and says what is wrong. On an iPhone, switch silent mode off if it stays quiet.
@@ -77,7 +77,7 @@ The [user guide](docs/USER_GUIDE.md) covers patching, songs, MIDI, recording and
 |---|---|
 | ![Render of the filter, envelopes and effects](docs/images/render-detail.webp) | ![Render of the instrument taken apart](docs/images/render-exploded.webp) |
 
-More in [architecture](docs/ARCHITECTURE.md), a [study of a native version](docs/NATIVE.md), [industrial design](docs/INDUSTRIAL_DESIGN.md) and the [table of all controls](docs/CONTROLS.md).
+More in [architecture](docs/ARCHITECTURE.md), the [design language](docs/DESIGN.md), a [study of a native version](docs/NATIVE.md), [industrial design](docs/INDUSTRIAL_DESIGN.md) and the [table of all controls](docs/CONTROLS.md).
 
 ## Browsers
 
@@ -125,7 +125,8 @@ You need Node 22.18 or newer and pnpm 11.
 
 ```sh
 pnpm install
-pnpm dev                                  # http://127.0.0.1:4340
+pnpm dev                                  # the studio, http://127.0.0.1:4340
+pnpm site                                 # the presentation page, http://127.0.0.1:4341
 pnpm lint && pnpm build && pnpm test      # checks, production build, unit and sound tests
 pnpm exec playwright install              # once
 pnpm test:e2e                             # five browser setups, against the build
@@ -145,6 +146,6 @@ Each release was reviewed by AI agents that had not worked on the code. Their fi
 
 The source code is under the [MIT licence](LICENSE). The original 3D model, textures, pictures, sounds and songs are under [CC BY 4.0](LICENSE-ASSETS.md): use them, also commercially, and name the source. Music you make with SYNTH-01 is yours.
 
-Built with React, Three.js, Zustand, Zod, Dexie (Apache 2.0), Mediabunny (MPL 2.0) with LAME (LGPL) and libFLAC (BSD), meshoptimizer, Phosphor Icons and the typefaces Mattone, Ronzino and Departure Mono (SIL Open Font License). Their licences are in [third-party-notices.txt](public/third-party-notices.txt). The headings use the instrument's own engraved alphabet.
+Built with React, Three.js, Zustand, Zod, Dexie (Apache 2.0), Mediabunny (MPL 2.0) with LAME (LGPL) and libFLAC (BSD), and meshoptimizer; the presentation page with Astro, Lenis and GSAP (GSAP's own free licence). The text is set in a build of Hubot Sans (SIL Open Font License). Their licences are in [third-party-notices.txt](public/third-party-notices.txt). The lettering on the plates, the segment figures and all signs are SYNTH-01's own.
 
 SYNTH-01 is an independent project. It is not connected to any maker of instruments, and no existing product was used as a model.

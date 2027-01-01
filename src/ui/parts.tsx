@@ -1,11 +1,10 @@
 import type * as React from 'react'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { X } from '@phosphor-icons/react/dist/csr/X'
 import { endGesture, useStore } from '../state/store.ts'
 import { round } from './focus.ts'
 import { Notices } from './notices.tsx'
 import { openDialog } from './ui.ts'
+import { CaretDown, X } from './signs.tsx'
 
 /**
  * Handlers for a range input. The browser moves a slider to a finger as soon as it lands, even when that finger goes on to scroll the page.
@@ -39,21 +38,37 @@ export const useParam = (id: string) => useStore((s) => s.project.parts[s.focus]
 const SYNCED: Record<string, string> = { 'delay.time': 'delay.sync', 'lfo1.rate': 'lfo1.sync', 'lfo2.rate': 'lfo2.sync' }
 export const useSynced = (id: string) => useStore((s) => !!SYNCED[id] && s.project.parts[s.focus].params[SYNCED[id]] > 0.5)
 
-/** Native modal: focus trapping, Escape and inertness come from the browser. */
-export function Dialog({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
+/** A plate in the place of a window that has just closed, for the moment it takes to sink. The window itself is gone at once, so nothing waits for it. */
+function sink({ left, top, width, height }: DOMRect, low: boolean) {
+  if (!width || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const el = document.createElement('div')
+  el.className = 'sinking'
+  el.ariaHidden = 'true'
+  Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` })
+  document.body.append(el)
+  const away = () => el.remove()
+  el.animate([{ opacity: 1, translate: '0 0' }, { opacity: low ? 1 : 0, translate: low ? `0 ${height}px` : '0 8px' }], { duration: low ? 160 : 110, easing: 'cubic-bezier(.4, 0, .8, .4)' }).finished.then(away, away)
+}
+/**
+ * Native modal: focus trapping, Escape and inertness come from the browser. `foot` holds the actions of the whole window, which stay in sight at its
+ * lower edge. `kind` names a window that has a size of its own.
+ */
+export function Dialog({ title, wide, kind, foot, children }: { title: string; wide?: boolean; kind?: string; foot?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId()
   useEffect(() => {
     const d = ref.current!, back = document.activeElement as HTMLElement | null
     if (!d.open) d.showModal()
     return () => {
+      const was = d.getBoundingClientRect()
       d.close()
+      sink(was, was.width >= innerWidth)
       back?.focus?.()
       // The button that opened this may have gone meanwhile.
       if (document.activeElement === document.body) document.getElementById('main')?.focus({ preventScroll: true })
     }
   }, [])
   return (
-    <dialog ref={ref} className={wide ? 'dialog wide' : 'dialog'} aria-labelledby={id}
+    <dialog ref={ref} className={`dialog${wide ? ' wide' : ''}${kind ? ` ${kind}` : ''}`} aria-labelledby={id}
       // A file chooser that is closed without a file says "cancel" too, and that must not close the window it was opened from.
       onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); openDialog(null) }}
       onPointerDown={(e) => {
@@ -67,6 +82,7 @@ export function Dialog({ title, wide, children }: { title: string; wide?: boolea
           <button type="button" className="icon" onClick={() => openDialog(null)} aria-label="Close"><X size={20} /></button>
         </div>
         {children}
+        {foot && <div className="dialog-foot">{foot}</div>}
       </div>
       <Notices />
     </dialog>

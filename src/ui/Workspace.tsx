@@ -1,8 +1,4 @@
 import type * as React from 'react'
-import { CornersIn } from '@phosphor-icons/react/dist/csr/CornersIn'
-import { DotsThreeVertical } from '@phosphor-icons/react/dist/csr/DotsThreeVertical'
-import { SquaresFour } from '@phosphor-icons/react/dist/csr/SquaresFour'
-import { X } from '@phosphor-icons/react/dist/csr/X'
 import { flushSync } from 'react-dom'
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { say, useStore } from '../state/store.ts'
@@ -18,7 +14,9 @@ import { StageView } from './StageView.tsx'
 import { Field, Pop } from './parts.tsx'
 import { refocus, setUi, useCoarse, useUi } from './ui.ts'
 import { asked, backTo, change, removeOwn, renameOwn, resetAll, resetView, saveOwn, showPanel, useWork } from './work.ts'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Copy, CornersIn, CornersOut, DotsThreeVertical, Minus, PencilSimple, Plus, SquaresFour, X } from './signs.tsx'
 
+const WAYS = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown }
 /** The height of a bar that a finger can press. */
 const FINGER = 44
 const px = (r: Rect): React.CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h })
@@ -55,12 +53,12 @@ function Bar({ tabs, front, rect, floating, max, folded, foldable, only, others,
       {max && <button type="button" onClick={pick(`${name} back in its place`, (l) => maximise(l, null))}><CornersIn size={18} /> Back in place</button>}
       <Pop label={`${name}, panel`} icon={<DotsThreeVertical size={20} weight="bold" />}>
         <div className="panel-menu">
-          {!max && <div className="seg" role="group" aria-label={`Move ${name}`}>{(['left', 'right', 'up', 'down'] as const).map((w) => <button key={w} type="button" onClick={pick(`${name} moved ${w}`, (l) => (floating ? shove(l, front, w) : nudge(l, front, w)))}>{w[0].toUpperCase() + w.slice(1)}</button>)}</div>}
-          {!max && <button type="button" onClick={pick(`${name} fills the page. Escape puts it back`, (l) => maximise(l, front))}>Fill the page</button>}
-          {!max && !only && <button type="button" onClick={pick(floating ? `${name} back among the panels` : `${name} floats`, (l) => (floating ? land(l, front) : float(l, front, roomy(front))))}>{floating ? 'Put back among the panels' : 'Float over the page'}</button>}
+          {!max && <div className="seg" role="group" aria-label={`Move ${name}`}>{(Object.keys(WAYS) as (keyof typeof WAYS)[]).map((w) => { const Arrow = WAYS[w]; return <button key={w} type="button" aria-label={w[0].toUpperCase() + w.slice(1)} title={`Move ${w}`} onClick={pick(`${name} moved ${w}`, (l) => (floating ? shove(l, front, w) : nudge(l, front, w)))}><Arrow size={18} /></button> })}</div>}
+          {!max && <button type="button" onClick={pick(`${name} fills the page. Escape puts it back`, (l) => maximise(l, front))}><CornersOut size={18} />Fill the page</button>}
+          {!max && !only && <button type="button" onClick={pick(floating ? `${name} back among the panels` : `${name} floats`, (l) => (floating ? land(l, front) : float(l, front, roomy(front))))}>{floating ? <CornersIn size={18} /> : <Copy size={18} />}{floating ? 'Put back among the panels' : 'Float over the page'}</button>}
           {!max && others.length > 0 && <Field label="Together with">{(id) => <select id={id} value="" onChange={(e) => { const by = e.target.value as PanelId; e.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover(); act(`${name} together with ${PANELS[by].name}`, (l) => dock(l, front, by, 'tab')); backTo(front) }}><option value="" disabled>Choose a panel</option>{others.map((p) => <option key={p} value={p}>{PANELS[p].name}</option>)}</select>}</Field>}
-          {!max && !floating && <button type="button" disabled={!folded && !foldable} title={!folded && !foldable ? 'The only open panel of its column stays open' : undefined} onClick={pick(folded ? `${name} opened` : `${name} folded`, (l) => fold(l, front, !folded))}>{folded ? 'Open' : 'Fold away'}</button>}
-          {!only && <button type="button" onClick={pick(`${name} closed. Panels, beside the views, brings it back`, (l) => close(l, front))}>Close panel</button>}
+          {!max && !floating && <button type="button" disabled={!folded && !foldable} title={!folded && !foldable ? 'The only open panel of its column stays open' : undefined} onClick={pick(folded ? `${name} opened` : `${name} folded`, (l) => fold(l, front, !folded))}>{folded ? <Plus size={18} /> : <Minus size={18} />}{folded ? 'Open' : 'Fold away'}</button>}
+          {!only && <button type="button" onClick={pick(`${name} closed. Panels, beside the views, brings it back`, (l) => close(l, front))}><X size={18} />Close panel</button>}
         </div>
       </Pop>
     </div>
@@ -223,18 +221,29 @@ export function Panels() {
   const [open, setOpen] = useState(false)
   return <Pop label="Panels" icon={<SquaresFour size={20} />} wide onOpen={(on) => flushSync(() => setOpen(on))}>{open && <PanelList />}</Pop>
 }
+/** A layout drawn small: where its panels stand. */
+function Plan({ l }: { l: Layout }) {
+  const W = 52, H = 32
+  let x = 0
+  return <svg className="plan" viewBox={`-1 -1 ${W + 2} ${H + 2}`} width={54} height={34} aria-hidden="true">{l.columns.flatMap((c, i) => {
+    const left = x, w = c.size * W
+    let y = 0
+    x += w
+    return c.cells.map((cell, k) => { const top = y, h = cell.size * H; y += h; return <rect key={`${i}:${k}`} x={left + 1} y={top + 1} width={w - 2} height={h - 2} rx={1} /> })
+  })}{l.floats.map((f) => <rect key={f.panel} className="over" x={f.x * W} y={f.y * H} width={f.w * W} height={f.h * H} rx={1} />)}</svg>
+}
 function PanelList() {
   const view = useStore((s) => s.mode), l = useWork((w) => w.views[view]), own = useWork((w) => w.own), arrange = useWork((w) => w.arrange), [name, setName] = useState(''), [renaming, setRenaming] = useState<string | null>(null)
   const start: [ViewId, string][] = [['perform', 'Play'], ['shape', 'Sound design'], ['sequence', 'Compose'], ['studio', 'Studio']]
   return <div className="panels">
       <div className="toggle"><label htmlFor="arrange">Show a bar on every panel, to move it by hand</label><input id="arrange" type="checkbox" role="switch" checked={arrange} onChange={(e) => useWork.setState({ arrange: e.target.checked })} /></div>
       <fieldset><legend>Open in this view</legend><div className="panel-list">{PANEL_IDS.map((p) => { const open = isOpen(l, p); return <label key={p}><input type="checkbox" checked={open} disabled={open && panelsOf(l).length < 2} onChange={() => { if (open) change((x) => close(x, p)); else showPanel(p); say(`${PANELS[p].name} ${open ? 'closed' : 'opened'}`) }} />{PANELS[p].name}</label> })}</div></fieldset>
-      <div role="group" aria-label="Arrange this view like"><p>Arrange this view like</p><div className="bar">{start.map(([id, n]) => <button key={id} type="button" onClick={() => { change(() => DEFAULTS[id]); say(`Arranged like ${n}`) }}>{n}</button>)}</div></div>
+      <div role="group" aria-label="Arrange this view like"><p>Arrange this view like</p><div className="plans">{start.map(([id, n]) => <button key={id} type="button" onClick={() => { change(() => DEFAULTS[id]); say(`Arranged like ${n}`) }}><Plan l={DEFAULTS[id]} />{n}</button>)}</div></div>
       {own.length > 0 && <ul className="own-layouts" aria-label="Your layouts">{own.map((o) => <li key={o.name}>{renaming === o.name
         ? <input aria-label={`New name for ${o.name}`} defaultValue={o.name} maxLength={40} ref={(el) => { if (el && document.activeElement !== el) { el.focus(); el.select() } }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setRenaming(null); refocus(e.currentTarget.closest('.panels'), '.own-layouts li > :first-child', own.indexOf(o)) } }} onBlur={(e) => { const to = e.currentTarget.value.trim(); if (to && !own.some((x) => x.name === to)) renameOwn(o.name, to); setRenaming(null); refocus(e.currentTarget.closest('.panels'), '.own-layouts li > :first-child', own.indexOf(o)) }} />
-        : <button type="button" onClick={() => { change(() => o.layout); say(`Arranged like ${o.name}`) }}><span>{o.name}</span></button>}
-        <button type="button" className="small" aria-label={`Rename ${o.name}`} onClick={() => setRenaming(o.name)}>Rename</button><button type="button" className="icon" aria-label={`Delete ${o.name}`} onClick={(e) => { refocus(e.currentTarget.closest('.panels'), '.own-layouts li > :first-child, .own-name', own.indexOf(o)); removeOwn(o.name) }}><X size={16} /></button></li>)}</ul>}
-      <form className="bar" onSubmit={(e) => { e.preventDefault(); const n = name.trim(); if (!n) return; saveOwn(n); setName(''); say(`Layout ${n} saved`) }}><input className="own-name" aria-label="Name for this layout" placeholder="Name for this layout" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /><button type="submit" disabled={!name.trim()}>Save layout</button></form>
-      <div className="bar"><button type="button" onClick={() => resetView()}>Reset this view</button><button type="button" onClick={resetAll}>Reset every view</button></div>
+        : <button type="button" onClick={() => { change(() => o.layout); say(`Arranged like ${o.name}`) }}><Plan l={o.layout} /><span>{o.name}</span></button>}
+        <button type="button" className="icon" aria-label={`Rename ${o.name}`} title="Rename" onClick={() => setRenaming(o.name)}><PencilSimple size={18} /></button><button type="button" className="icon" aria-label={`Delete ${o.name}`} onClick={(e) => { refocus(e.currentTarget.closest('.panels'), '.own-layouts li > :first-child, .own-name', own.indexOf(o)); removeOwn(o.name) }}><X size={16} /></button></li>)}</ul>}
+      <form className="save-own" onSubmit={(e) => { e.preventDefault(); const n = name.trim(); if (!n) return; saveOwn(n); setName(''); say(`Layout ${n} saved`) }}><input className="own-name" aria-label="Name for this layout" placeholder="Name for this layout" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /><button type="submit" disabled={!name.trim()}>Save layout</button></form>
+      <div className="resets"><button type="button" onClick={() => resetView()}>Reset this view</button><button type="button" onClick={resetAll}>Reset every view</button></div>
     </div>
 }

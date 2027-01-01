@@ -1,8 +1,4 @@
 import type * as React from 'react'
-import { ArrowCounterClockwise } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
-import { Minus } from '@phosphor-icons/react/dist/csr/Minus'
-import { Plus } from '@phosphor-icons/react/dist/csr/Plus'
-import { X } from '@phosphor-icons/react/dist/csr/X'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { DIVISIONS, moduleById, paramById } from '../spec/instrument.ts'
@@ -12,23 +8,35 @@ import { endGesture, macroOf, part, partMacros, say, setMacro, setParam, useStor
 import { Turn, kind, useSolid } from './gesture.ts'
 import { useSynced } from './parts.tsx'
 import { setUi, useUi } from './ui.ts'
+import { ArrowCounterClockwise, Minus, Plus, X } from './signs.tsx'
 
 /** The control a finger is turning: its value stands above the finger that hides it. */
-interface Shown { id: string; name: string; text: string; by?: DOMRect; /** A sentence and not a value. */ why?: true }
+interface Shown { id: string; name: string; text: string; by?: DOMRect; /** The plate it stands on, which the scale does not leave. */ plate?: DOMRect; /** Where it stands on its scale, 0 to 1, with its positions, its zero and its default. */ tape?: { norm: number; steps: number; zero: number; home?: number }; /** A sentence and not a value. */ why?: true; /** A mouse hides nothing: the scale alone is enough, below the value. */ slim?: boolean }
 export const useReading = create<Shown | null>()(() => null)
-export const showReading = (r: Shown | null) => { const was = useReading.getState(); if (r || was) useReading.setState(r && { ...r, by: r.by ?? was?.by }, true) }
+export const showReading = (r: Shown | null) => { const was = useReading.getState(); if (r || was) useReading.setState(r && { ...r, by: r.by ?? was?.by, plate: r.plate ?? (r.by ? undefined : was?.plate), slim: r.slim ?? was?.slim }, true) }
 /** From where to where a control goes, in words that can follow "It goes". */
 export const rangeOf = (p: ParamDef, synced: boolean) => (synced ? 'by parts of a bar, such as 1/8' : `from ${formatValue(p, p.min)} to ${formatValue(p, p.max)}`)
+/** The whole way of a control on the tape, in pixels: a hand that turns it sees the scale go by under a line that stays. */
+const TAPE = 620
+/** A scale behind glass, like the dial of a radio. It shows where the ends, the zero and the default are. */
+function Tape({ norm, steps, zero, home }: NonNullable<Shown['tape']>) {
+  const few = steps > 1, n = few ? steps - 1 : 50, w = few ? n * 30 : TAPE, mark = (i: number, h: number) => `M${((i / n) * w).toFixed(1)} 0V${h}`, all = Array.from({ length: n + 1 }, (_, i) => i), great = (i: number) => few || i % 5 === 0
+  return <div className="tape" aria-hidden="true"><svg aria-hidden="true" width={w} style={{ transform: `translateX(${(-norm * w).toFixed(1)}px)` }}>
+    <path className="tape-minor" d={all.filter((i) => !great(i)).map((i) => mark(i, 6)).join('')} /><path d={`M0 .5H${w}${all.filter(great).map((i) => mark(i, i === 0 || i === n ? 22 : 11)).join('')}`} />
+    <path className="tape-run" d={`M${(Math.min(zero, norm) * w).toFixed(1)} 1.5H${(Math.max(zero, norm) * w).toFixed(1)}`} />{home !== undefined && <path className="tape-def" d={`M${(home * w).toFixed(1)} 13l4.5 7h-9z`} />}
+  </svg></div>
+}
 export function Reading() {
   const r = useReading(), box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = box.current
     if (!el || !r?.by) return
-    const w = el.offsetWidth, x = r.by.left + r.by.width / 2 - w / 2, y = r.by.top - el.offsetHeight - 14
-    el.style.left = `${Math.max(6, Math.min(innerWidth - w - 6, x))}px`
-    el.style.top = `${y > 4 ? y : r.by.bottom + 14}px`
+    const w = el.offsetWidth, x = r.by.left + r.by.width / 2 - w / 2, y = r.slim ? r.by.bottom + 46 : r.by.top - el.offsetHeight - 14
+    const from = Math.max(6, (r.plate?.left ?? 0) + 6), to = Math.min(innerWidth - 6, (r.plate?.right ?? innerWidth) - 6) - w
+    el.style.left = `${to < from ? Math.max(6, Math.min(innerWidth - w - 6, x)) : Math.max(from, Math.min(to, x))}px`
+    el.style.top = `${r.slim ? (y + el.offsetHeight < innerHeight ? y : r.by.top - el.offsetHeight - 6) : y > 4 ? y : r.by.bottom + 14}px`
   }, [r])
-  return r?.by ? <div ref={box} className={r.why ? 'reading why' : 'reading'} aria-hidden="true"><span>{r.name}</span><b>{r.text}</b></div> : null
+  return r?.by ? <div ref={box} className={r.why ? 'reading why' : r.slim ? 'reading slim' : 'reading'} aria-hidden="true"><span>{r.name}</span><b>{r.text}</b>{r.tape && <Tape {...r.tape} />}</div> : null
 }
 
 /** A value being typed counts before anything else changes it. The panel keeps touches to itself, so the field is not left by itself. */

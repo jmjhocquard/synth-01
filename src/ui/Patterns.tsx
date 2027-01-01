@@ -1,6 +1,4 @@
 /** The patterns of the chosen instrument: which plays, which is open, which waits for its bar and which is empty, and what can be done to them. */
-import { DotsThreeVertical } from '@phosphor-icons/react/dist/csr/DotsThreeVertical'
-import { Plus } from '@phosphor-icons/react/dist/csr/Plus'
 import type * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
@@ -12,6 +10,7 @@ import { quietBy, shut } from './Instruments.tsx'
 import { nowPlaying, usePart } from './Roll.tsx'
 import { Field, Pop } from './parts.tsx'
 import { refocus, setUi, useUi } from './ui.ts'
+import { DotsThreeVertical, Plus } from './signs.tsx'
 
 /** The pattern that sounds now, or -1. In a song it is often another one than the open one. */
 function usePlaying(): number {
@@ -25,7 +24,7 @@ function usePlaying(): number {
 /** Numbered buttons that say what each pattern does by a sign and in words, not by colour alone: a triangle plays, dots wait, a filled button is open, a hollow one is empty. */
 function Choice({ label, count, onPick, box }: { label: string; count: number; onPick: (i: number) => void; box?: React.Ref<HTMLDivElement> }) {
   const p = usePart(), now = usePlaying(), wait = useStore((s) => s.cue[seat(s.focus)]?.pattern ?? -1)
-  return <div className="pats" ref={box} role="group" aria-label={label}>{Array.from({ length: count }, (_, i) => {
+  return <div className="pats seg wrap" ref={box} role="group" aria-label={label}>{Array.from({ length: count }, (_, i) => {
     const q = p.patterns[i], empty = !q?.notes.length, says = [`Pattern ${i + 1}`, q?.name, !q ? 'not in this instrument' : empty && 'empty', i === wait && 'waiting'].filter(Boolean).join(', ')
     return <button key={i} type="button" aria-pressed={i === p.active} aria-current={i === now} className={`pat${empty ? ' empty' : ''}${i === wait ? ' waits' : ''}`} aria-label={says} title={i === now ? `${says}, playing` : says} onClick={() => onPick(i)}><i aria-hidden="true" />{i + 1}{q?.name && <small>{q.name}</small>}</button>
   })}</div>
@@ -71,13 +70,14 @@ function Hush() {
 export function Launcher() {
   const parts = useStore((s) => s.project.parts), n = usePart().patterns.length, song = useStore((s) => s.project.mode === 'song'), when = useUi((u) => u.launch), all = useUi((u) => u.launchAll) && parts.length > 1
   if (song) return <div className="snaps"><p className="help">The song chooses the patterns, scene by scene.</p>
-    <div className="snap-row"><button type="button" onClick={(e) => { edit('', (x) => ({ ...x, mode: 'pattern' })); refocus(e.currentTarget.closest('.quick'), '.pats button', 0) }}>Choose them by hand</button>{parts.length > 1 && <Hush />}</div></div>
+    <div className="launch-row"><button type="button" onClick={(e) => { edit('', (x) => ({ ...x, mode: 'pattern' })); refocus(e.currentTarget.closest('.quick'), '.pats button', 0) }}>Choose them by hand</button>{parts.length > 1 && <Hush />}</div></div>
   const count = all ? Math.max(...parts.map((p) => p.patterns.length)) : n
   return <div className="snaps launcher">
     {/* With all instruments, one that has no such pattern goes on with its own. */}
     <Choice label="Patterns" count={count} onPick={(i) => launch(i, when, all ? [...parts.keys()].filter((k) => parts[k].patterns[i]) : undefined)} />
-    {n === 1 && !all ? <p className="help">There is one pattern. <button type="button" onClick={(e) => { duplicatePattern(); refocus(e.currentTarget.closest('.quick'), '.pats button', 1) }}>Duplicate it</button> and change the copy, then switch between them while they play.</p> : <Now />}
-    <div className="launch-how"><Field label="Change">{(id) => <select id={id} value={when} onChange={(e) => setUi({ launch: e.target.value as Launch })}>{WHEN.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Field>
-      {parts.length > 1 && <div className="toggle"><label htmlFor="launch-all">All instruments</label><input id="launch-all" type="checkbox" role="switch" checked={all} onChange={(e) => setUi({ launchAll: e.target.checked })} /></div>}{parts.length > 1 && <Hush />}</div>
+    {n === 1 && !all ? <p className="help">There is one pattern. <button type="button" onClick={(e) => { duplicatePattern(); refocus(e.currentTarget.closest('.quick'), '.pats button', 1) }}>Duplicate it</button> and change the copy, then switch between them while they play.</p> : null}
+    {(parts.length > 1 || n > 1 || all) && <div className="launch-row"><Now />{parts.length > 1 && <Hush />}</div>}
+    <div className="launch-row"><Field label="Change">{(id) => <select id={id} value={when} onChange={(e) => setUi({ launch: e.target.value as Launch })}>{WHEN.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Field>
+      {parts.length > 1 && <div className="toggle"><label htmlFor="launch-all">All instruments</label><input id="launch-all" type="checkbox" role="switch" checked={all} onChange={(e) => setUi({ launchAll: e.target.checked })} /></div>}</div>
   </div>
 }

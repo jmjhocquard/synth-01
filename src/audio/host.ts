@@ -3,11 +3,15 @@ import type { Score } from '../dsp/score.ts'
 import type { SampleData } from '../dsp/voice.ts'
 import { PARAMS } from '../spec/instrument.ts'
 import { LATE } from '../late.ts'
+import { soften } from './edges.ts'
 import { type AudioState, Life } from './life.ts'
 import { type FromKernel, TELE, type ToKernel } from './protocol.ts'
 import { type RenderJob, buffersOf } from './render.ts'
 import type { Job, Polish, Reply, Shape, Sound } from './worker.ts'
 import workletUrl from './worklet.ts?worker&url'
+
+/** How long the ends of a stretch take to come and go when it is heard on its own, seconds. */
+const FADE = 0.002
 
 /** Reading outputLatency in Firefox can deadlock the whole tab while an AudioWorklet starts, so a typical value stands in for it. */
 export const FIREFOX = typeof window !== 'undefined' && 'mozInnerScreenX' in window
@@ -210,12 +214,11 @@ class AudioHost {
     if (!ctx || !this.bus || n < 1) return false
     // Browsers must take buffers from 8 to 96 kHz. Others are played as one of those, at the speed that makes up for it.
     const as = Math.min(96000, Math.max(8000, rate)), buffer = new AudioBuffer({ length: n, numberOfChannels: Math.min(2, data.length), sampleRate: as })
-    for (let c = 0; c < buffer.numberOfChannels; c++) buffer.getChannelData(c).set(data[c].subarray(from, to))
+    for (let c = 0; c < buffer.numberOfChannels; c++) { const ch = buffer.getChannelData(c); ch.set(data[c].subarray(from, to)); if (!o.loop) soften(ch, rate * FADE) }
     const node = new AudioBufferSourceNode(ctx, { buffer, loop: !!o.loop, playbackRate: rate / as }), gain = new GainNode(ctx, { gain: 0 }), t = ctx.currentTime + 0.01
-    // A stretch may begin and end anywhere in a wave: two milliseconds keep that from clicking.
-    gain.gain.setValueAtTime(0, t)
-    gain.gain.linearRampToValueAtTime(o.level, t + 0.002)
-    if (!o.loop && n / rate > 0.004) { gain.gain.setValueAtTime(o.level, t + n / rate - 0.002); gain.gain.linearRampToValueAtTime(0, t + n / rate) }
+    // A stretch may begin and end anywhere in a wave, and a short fade keeps that from clicking. What is heard once carries its fades in
+    // itself: a browser that starts it late would otherwise play it while the volume has already gone down. A loop only needs the first.
+    if (o.loop) { gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(o.level, t + FADE) } else gain.gain.value = o.level
     node.connect(gain).connect(this.bus)
     const ear = { node, gain, from, frames: n, loop: !!o.loop, speed: rate, at: t }
     node.onended = () => { gain.disconnect(); if (this.ear === ear) { this.ear = null; ended() } }

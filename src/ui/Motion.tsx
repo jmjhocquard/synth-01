@@ -1,7 +1,3 @@
-import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { Check } from '@phosphor-icons/react/dist/csr/Check'
-import { Play } from '@phosphor-icons/react/dist/csr/Play'
-import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
 import { useId, useState } from 'react'
 import { MOVEMENTS, type Movement, holds } from '../content/movements.ts'
 import { stopPreview } from '../state/engine.ts'
@@ -12,6 +8,7 @@ import { letter } from './library.ts'
 import { Target, intoView, reveal, useEndWithout, useQuietEnd } from './Places.tsx'
 import { openDialog, setUi, useNarrow } from './ui.ts'
 import { goTo } from './work.ts'
+import { CaretDown, Check, Play, Stop } from './signs.tsx'
 
 const WAYS = { lane: 'Automation lane', cable: 'LFO and cable', effect: 'Effect' } as const
 const time = (s: number) => `${s < 1 ? s.toFixed(2) : s.toFixed(1)} s`
@@ -29,12 +26,12 @@ function One({ m, open, onOpen }: { m: Movement; open: boolean; onOpen: () => vo
     else reveal('shape', 'shape', { module: 'chorus' })
   }
   return <li className={open ? 'open' : ''} ref={open ? intoView : undefined}>
-    <button type="button" className="pick" aria-expanded={open} aria-controls={open ? id : undefined} onClick={onOpen}>
+    <button type="button" className="line pick" aria-expanded={open} aria-controls={open ? id : undefined} onClick={onOpen}>
       <CurvePicture plan={plan} />
       <span className="pick-text"><b>{m.name}</b><small>{plan.moves}</small><small>{plan.span === 'in its own time' ? `One turn in ${time(plan.seconds)}` : `${plan.span.replace(/^./, (c) => c.toUpperCase())}, ${time(plan.seconds)}${plan.span.startsWith('a new') ? ' shown' : ''}`}</small></span>
       {there ? <span className="there"><Check size={16} weight="bold" /> In place</span> : <CaretDown size={16} className="turn" />}
     </button>
-    {open && <div id={id} className="pick-more">
+    {open && <div id={id} className="line-more pick-more">
       <p>{m.about}</p>
       <dl className="pick-facts"><div><dt>Moves</dt><dd>{plan.moves}</dd></div><div><dt>Between</dt><dd>{plan.low} and {plan.high}</dd></div><div><dt>Written as</dt><dd>{WAYS[m.way]}{plan.lane ? `, in pattern ${at} only` : ', in every pattern'}</dd></div>{plan.also.length > 0 && <div><dt>{plan.cable ? 'Uses' : 'Also'}</dt><dd>{plan.also.join(' ')}</dd></div>}</dl>
       {!there && plan.over.length > 0 && <div className="gives-way"><b>This gives way to it</b><ul>{plan.over.map((o) => <li key={o}>{o}</li>)}</ul></div>}
@@ -53,7 +50,7 @@ export function Motion() {
   useQuietEnd()
   return <>
     <Target />
-    <ul className={narrow ? 'offers motions one-row' : 'offers motions'} aria-label="Movements">{MOVEMENTS.map((m) => <One key={m.id} m={m} open={open === m.id} onOpen={() => setOpen(open === m.id ? '' : m.id)} />)}</ul>
+    <ul className={narrow ? 'lines offers motions one-row' : 'lines offers motions'} aria-label="Movements">{MOVEMENTS.map((m) => <One key={m.id} m={m} open={open === m.id} onOpen={() => setOpen(open === m.id ? '' : m.id)} />)}</ul>
     <p className="help">Macros, the pad and snapshots move a sound by hand. They are beside the display. <button type="button" className="small" onClick={() => { openDialog(null); setUi({ live: 'macros' }); goTo('perform') }}>Show macros</button></p>
   </>
 }

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
+import { FINISHES } from '../spec/finish.ts'
 import { OUT, type Out, cleanOut } from '../audio/plan.ts'
 import { getSetting, putSetting } from '../state/db.ts'
 import { CLICK, CLICKS, type ClickSettings } from '../dsp/monitor.ts'
@@ -39,6 +40,8 @@ interface Ui {
   phase: string
   /** The whole patch diagram fitted to the width of a slender screen, to be looked at and to jump from. */
   fit: boolean
+  /** Every control offers to be moved by a MIDI device. */
+  assigning: boolean
   /** The patch diagram is wider than its frame. */
   wide: boolean
   exported: string
@@ -114,12 +117,12 @@ interface Ui {
 export const useUi = create<Ui>()(subscribeWithSelector((): Ui => ({
   turn: 'straight', near: '', lane: 'filter.cutoff', stageOn: true, dialog: null, typing: true, skin: 'signal', flat: false, stage: 'loading', stageError: '', progress: 0, quantize: 1, zoom: 1, follow: true, taping: false, keeping: false, stranded: null, exporting: null, phase: '', fit: false, exported: '', made: '', out: OUT, silent: null, midiAuto: false, explain: false,
   hushed: false, wide: false,
-  inside: false, swapping: false, look: false, diagram: true, surface: 'keys', section: 'steps', live: 'knobs', glideTo: 0, launch: 'bar', launchAll: false, dynamic: true, autoPreview: false, previewLevel: 0.7, previewAs: 'phrase', click: CLICK, countIn: 0, takeHear: 'all', takeInto: 'add', layout: 'auto', keySize: 'normal', allKeys: false, clickWhen: 'playing', muted: false, favourites: [], recent: [], sort: 'kind', editing: null, adjust: null, explore: 'songs', lesson: null,
+  inside: false, swapping: false, assigning: false, look: false, diagram: true, surface: 'keys', section: 'steps', live: 'knobs', glideTo: 0, launch: 'bar', launchAll: false, dynamic: true, autoPreview: false, previewLevel: 0.7, previewAs: 'phrase', click: CLICK, countIn: 0, takeHear: 'all', takeInto: 'add', layout: 'auto', keySize: 'normal', allKeys: false, clickWhen: 'playing', muted: false, favourites: [], recent: [], sort: 'kind', editing: null, adjust: null, explore: 'songs', lesson: null,
 })))
 export const setUi = useUi.setState
 
-/** Colour schemes, each a block in skins.css. Kept in localStorage, which can be read before anything is drawn. */
-export const SKINS = [{ id: 'signal', name: 'Signal', head: '#f2601c' }, { id: 'ivory', name: 'Ivory', head: '#1a1c19' }, { id: 'graphite', name: 'Graphite', head: '#131617' }, { id: 'olive', name: 'Olive', head: '#4f5a34' }, { id: 'cobalt', name: 'Cobalt', head: '#1c3f9c' }] as const
+/** Colour schemes, each a finish of spec/finish.ts. Kept in localStorage, which can be read before anything is drawn. */
+export const SKINS = [{ id: 'signal', name: 'Aluminium', head: FINISHES.signal.shell }, { id: 'ivory', name: 'Bone', head: FINISHES.ivory.shell }, { id: 'graphite', name: 'Graphite', head: FINISHES.graphite.shell }, { id: 'olive', name: 'Field', head: FINISHES.olive.shell }, { id: 'cobalt', name: 'Cobalt', head: FINISHES.cobalt.shell }] as const
 export type Skin = (typeof SKINS)[number]['id']
 export function setSkin(id: Skin) {
   document.documentElement.dataset.skin = id
@@ -165,6 +168,8 @@ export const isNarrow = () => typeof matchMedia !== 'undefined' && matchMedia(NA
 export const usePhone = watch('(max-width: 599px), (max-height: 480px)')
 /** A tablet on its side or a small window: the panels beside the instrument are slender. */
 export const useTight = watch('(max-width: 1120px)')
+/** No room for a volume slider in the header (frame.css), so the menu has one. */
+export const useNoVolume = watch('(max-width: 1140px)')
 /** Too slender for sixteen steps side by side. */
 export const useSlim = watch('(max-width: 599px)')
 /** Not wide enough for sixteen steps that a finger can hit. The style sheet uses the same width. */

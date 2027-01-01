@@ -214,9 +214,9 @@ test('another skin leaves the sound alone', async ({ page }) => {
   await sounds(page, 'the song')
   const sent = () => page.evaluate(() => { const e = (window as unknown as { ears: Ears }).ears; return { contexts: e.contexts.length, messages: e.sent.filter((m) => !m.includes('[')).length } }), before = await sent()
   await page.getByRole('button', { name: 'Menu', exact: true }).click()
-  for (const name of ['Ivory', 'Graphite', 'Olive', 'Cobalt', 'Signal']) {
+  for (const [name, id] of [['Bone', 'ivory'], ['Graphite', 'graphite'], ['Field', 'olive'], ['Cobalt', 'cobalt'], ['Aluminium', 'signal']]) {
     await page.locator('.menu .skins label', { hasText: name }).click()
-    await expect(page.locator('html')).toHaveAttribute('data-skin', name.toLowerCase())
+    await expect(page.locator('html')).toHaveAttribute('data-skin', id)
   }
   expect(await sent()).toEqual(before)
   await expect(go(page)).toHaveText('Pause')

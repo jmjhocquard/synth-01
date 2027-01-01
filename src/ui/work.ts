@@ -43,7 +43,6 @@ export function saveOwn(name: string) {
 }
 export const removeOwn = (name: string) => { mine.set(name, false); useWork.setState((w) => ({ own: w.own.filter((o) => o.name !== name) })) }
 export const renameOwn = (name: string, to: string) => { mine.set(name, false); mine.set(to, true); useWork.setState((w) => ({ own: w.own.map((o) => (o.name === name ? { ...o, name: to } : o)) })) }
-export const isFirst = (view: ViewId) => useWork.getState().views[view] === DEFAULTS[view]
 export { isOpen }
 
 export async function restorePanels() {

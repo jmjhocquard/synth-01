@@ -1,11 +1,4 @@
 import type * as React from 'react'
-import { ArrowDown } from '@phosphor-icons/react/dist/csr/ArrowDown'
-import { ArrowLeft } from '@phosphor-icons/react/dist/csr/ArrowLeft'
-import { ArrowRight } from '@phosphor-icons/react/dist/csr/ArrowRight'
-import { ArrowUp } from '@phosphor-icons/react/dist/csr/ArrowUp'
-import { MagnifyingGlassMinus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassMinus'
-import { MagnifyingGlassPlus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassPlus'
-import { SelectionPlus } from '@phosphor-icons/react/dist/csr/SelectionPlus'
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { create } from 'zustand'
@@ -21,6 +14,7 @@ import { noteOff, noteOn, onKeys, playedHere, struck } from '../state/engine.ts'
 import { addNote, addNotes, changeNotes, editPattern, endGesture, notify, openPlace, pattern, removeNotes, say, setState, state, useStore } from '../state/store.ts'
 import { Field, Slide } from './parts.tsx'
 import { setUi, useCoarse, useNarrow, useUi } from './ui.ts'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, MagnifyingGlassMinus, MagnifyingGlassPlus, SelectionPlus } from './signs.tsx'
 
 export const usePart = () => useStore((s) => s.project.parts[s.focus])
 /** The notes being edited, shared by the step grid, the piano roll and the tools between them. */
@@ -95,7 +89,7 @@ export function useFollow(ref: React.RefObject<HTMLElement | null>, go: (at: num
 }
 export function FollowButton() {
   const on = useUi((u) => u.follow)
-  return <button type="button" aria-pressed={on} title="Shows the part of the pattern that plays. It waits while you work in it" onClick={() => setUi({ follow: !on })}>Follow</button>
+  return <button type="button" className="follow" aria-pressed={on} title="Shows the part of the pattern that plays. It waits while you work in it" onClick={() => setUi({ follow: !on })}>Follow</button>
 }
 
 /** Pixels per step, from a whole pattern at a glance to single ticks. */
@@ -152,9 +146,9 @@ export function NoteEdit() {
   const lift = (v: number) => { const by = pitchRoom(chosen.map((n) => n.pitch), v - one.pitch); set('pitch', (n) => ({ ...n, pitch: n.pitch + by })) }
   const slide = (v: number) => { const by = shiftRoom(chosen.map((n) => n.start), v - one.start, len); set('start', (n) => ({ ...n, start: n.start + by })) }
   const name = (n: number) => (kit && n >= 60 && n < 72 ? DRUMS[n % 12] : noteName(n)), times = one?.repeat ?? 1, coarse = useCoarse()
-  return <div className="note-edit" role="group" aria-label="Selected notes">
+  return <div className={one ? 'note-edit' : 'note-edit none'} role="group" aria-label="Selected notes">
     {one ? <>
-      <p>{chosen.length === 1 ? `${name(one.pitch)} at step ${Math.round((one.start + 1) * 100) / 100}` : `${chosen.length} notes`}</p>
+      <p className="note-name glass">{chosen.length === 1 ? <><b>{name(one.pitch)}</b><span> at step {Math.round((one.start + 1) * 100) / 100}</span></> : <><b>{chosen.length}</b><span> notes</span></>}</p>
       <Slide label="Pitch" value={one.pitch} min={0} max={127} step={1} text={name(one.pitch)} onChange={lift} />
       <Slide label="Start" value={one.start} min={0} max={Math.max(unit, lastPlace(len, unit))} step={unit} text={`step ${Math.round((one.start + 1) * 100) / 100}`} onChange={slide} />
       <Slide label="Velocity" value={one.velocity} min={0.05} max={1} step={0.01} text={`${Math.round(one.velocity * 127)}`} onChange={(velocity) => set('vel', (n) => ({ ...n, velocity }))} />
@@ -190,21 +184,25 @@ export function PhraseTools() {
   }
   return <div className="bar phrase" role="group" aria-label={chosen.length ? 'Change the selected notes' : 'Change the whole pattern'}>
     <p>{chosen.length ? `${chosen.length} selected` : 'Whole pattern'}</p>
-    <div className="row">
+    <div className="tied"><span aria-hidden="true">Pitch</span><div className="row">
       <button type="button" className="icon" aria-label="Lower" disabled={none} onClick={() => by(-1)}><ArrowDown size={16} /></button>
       <button type="button" className="icon" aria-label="Higher" disabled={none} onClick={() => by(1)}><ArrowUp size={16} /></button>
       <select aria-label="Move notes by" value={unit} onChange={(e) => setUnit(e.target.value as Interval)}><option value="semitone">Semitone</option><option value="scale">Scale step</option><option value="octave">Octave</option></select>
-    </div>
-    <div className="row">
+    </div></div>
+    <div className="tied"><span aria-hidden="true">Time</span><div className="row">
       <button type="button" className="icon" aria-label="Earlier" disabled={none} onClick={() => move(-1)}><ArrowLeft size={16} /></button>
       <button type="button" className="icon" aria-label="Later" disabled={none} onClick={() => move(1)}><ArrowRight size={16} /></button>
-    </div>
+      <button type="button" disabled={!inside.length || pat.length * 2 > LONGEST} onClick={twice}>Double length</button>
+    </div></div>
+    <div className="tied"><span aria-hidden="true">Shape</span><div className="row">
     <button type="button" disabled={none} title="Hold each note until the next. Voices in Legato mode slide between them." onClick={() => { apply('', (n) => tied(n, ids, pat.length)); say('Tied to the next note') }}>Tie</button>
     <button type="button" disabled={none} onClick={() => { apply('', (n) => reversed(n, ids, pat.length)); say('Reversed') }}>Reverse</button>
     <button type="button" disabled={none || isKit(p)} title="Upside down between the highest and the lowest note" onClick={() => { apply('', (n) => inverted(n, ids, key, scale)); say('Turned upside down') }}>Invert</button>
+    </div></div>
+    <div className="tied"><span aria-hidden="true">Clipboard</span><div className="row">
     <button type="button" disabled={!chosen.length} onClick={copy}>Copy</button>
     <button type="button" disabled={!held} onClick={paste}>Paste{held ? ` at ${Math.min(at, pat.length - 1) + 1}` : ''}</button>
-    <button type="button" disabled={!inside.length || pat.length * 2 > LONGEST} onClick={twice}>Double length</button>
+    </div></div>
   </div>
 }
 
@@ -271,11 +269,13 @@ function useStepInput() {
 }
 
 const LOW = 0, HIGH = 127
+/** How high the line with the bars and the line with the velocities are. They lie over the upper and the lower edge. */
+const RULER = 20, FOOT = 58
 const GRIDS = [[4, '1/4'], [2, '1/8'], [4 / 3, '1/8 triplet'], [1, '1/16'], [2 / 3, '1/16 triplet'], [0.5, '1/32'], [0, 'Free']] as const
 type Grab = { kind: 'move' | 'size' | 'box'; x: number; y: number; from: Note[]; step: number; pitch: number; moved: boolean; where: string }
 /** The pattern on screen. A drag that began in another one must not go on in this one. */
 const place = () => openPlace(state())
-export function PianoRoll() {
+export function PianoRoll({ children }: { /** What else belongs in its bar. */ children?: React.ReactNode }) {
   const p = usePart(), pat = p.patterns[p.active], quant = useUi((u) => u.quantize)
   const key = useStore((s) => s.project.key), raw = useStore((s) => s.project.scale), scale = isScale(raw) ? raw : 'chromatic', kit = isKit(p)
   const sel = useSel((x) => x.ids), setSel = (ids: ReadonlySet<number>) => select(ids), stepping = useStepInput(), here = useSel((x) => x.at), [spot, setSpot] = useState(60), [box, setBox] = useState<[number, number, number, number] | null>(null)
@@ -288,7 +288,7 @@ export function PianoRoll() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: centre once per pattern, not after every note
   useEffect(() => {
     const ns = pat.notes.map((n) => n.pitch), mid = ns.length ? (Math.min(...ns) + Math.max(...ns)) / 2 : 62, el = scroller.current
-    if (el) el.scrollTop = (HIGH - mid) * ROW - el.clientHeight / 2
+    if (el) el.scrollTop = (HIGH - mid) * ROW - (el.clientHeight - RULER - FOOT) / 2
   }, [which])
   // A pattern may have become shorter than where the cursor stood.
   const end = lastPlace(len, Math.min(1, unit)), cur = { step: Math.min(here, end), pitch: spot }
@@ -376,7 +376,7 @@ export function PianoRoll() {
   const show = (pitch: number, step: number) => {
     across(step, 0.3)
     const el = scroller.current, y = (HIGH - pitch) * ROW
-    if (el && (y < el.scrollTop || y > el.scrollTop + el.clientHeight - ROW * 2)) el.scrollTop = y - el.clientHeight / 2
+    if (el && (y < el.scrollTop || y > el.scrollTop + el.clientHeight - RULER - FOOT - ROW)) el.scrollTop = y - (el.clientHeight - RULER - FOOT) / 2
   }
   // A finger on a note moves the note; anywhere else it scrolls. Only a cancelled touchstart does that in every browser.
   useEffect(() => {
@@ -423,20 +423,27 @@ export function PianoRoll() {
       if (ids.length) { setSel(new Set(ids)); say(`Duplicated ${ids.length}${ids.length < chosen.length ? `, ${chosen.length - ids.length} did not fit` : ''}`) }
     }
   }
-  return <section aria-labelledby="roll-h">
-    <div className="bar"><h2 id="roll-h">Piano roll</h2>
+  const write = <>
+    <button type="button" disabled={!pat.notes.length || !quant} onClick={() => { const own = pat.notes.filter((n) => n.start < len), some = own.filter((n) => sel.has(n.id)); endGesture(); changeNotes(new Set((some.length ? some : own).map((n) => n.id)), (n) => ({ ...n, start: onGrid(n.start, unit, len) }), '') }}>Quantize</button>
+    <button type="button" aria-pressed={stepping} title="While nothing plays, every key you press is written at the cursor, which then moves on by one grid step" onClick={() => setState({ stepIn: !stepping })}>Step input</button>
+    {stepping && <button type="button" onClick={() => { const next = cur.step + (quant || 1); useSel.setState({ at: next >= len - 0.01 ? 0 : next }) }}>Rest</button>}
+  </>
+  return <section className="roll-part" aria-labelledby="roll-h">
+    <h2 id="roll-h" className="sr">Piano roll</h2>
+    <div className="bar">
       <Field label="Grid">{(id) => <select id={id} value={quant} onChange={(e) => useUi.setState({ quantize: Number(e.target.value) })}>{GRIDS.map(([v, name]) => <option key={name} value={v}>{name}</option>)}</select>}</Field>
-      <button type="button" disabled={!pat.notes.length || !quant} onClick={() => { const own = pat.notes.filter((n) => n.start < len), some = own.filter((n) => sel.has(n.id)); endGesture(); changeNotes(new Set((some.length ? some : own).map((n) => n.id)), (n) => ({ ...n, start: onGrid(n.start, unit, len) }), '') }}>Quantize</button>
-      <button type="button" aria-pressed={stepping} title="While nothing plays, every key you press is written at the cursor, which then moves on by one grid step" onClick={() => setState({ stepIn: !stepping })}>Step input</button>
-      {stepping && <button type="button" onClick={() => { const next = cur.step + (quant || 1); useSel.setState({ at: next >= len - 0.01 ? 0 : next }) }}>Rest</button>}
-      <button type="button" aria-pressed={several} title="Each note you press joins the selection or leaves it, and a drag over empty space selects what it covers" onClick={() => setSeveral(!several)}><SelectionPlus size={18} /> Select several</button>
-      <FollowButton />
+      {!narrow && write}
+      <button type="button" aria-pressed={several} title="Each note you press joins the selection or leaves it, and a drag over empty space selects what it covers" onClick={() => setSeveral(!several)}><SelectionPlus size={18} /> <span className="word">Select several</span></button>
+      {!narrow && children}
       <div className="row zoom" role="group" aria-label="Zoom">
         <button type="button" className="icon" aria-label="Zoom out" disabled={zoom === 0} onClick={() => setUi({ zoom: zoom - 1 })}><MagnifyingGlassMinus size={18} /></button>
         <button type="button" className="icon" aria-label="Zoom in" disabled={zoom === ZOOMS.length - 1} onClick={() => setUi({ zoom: zoom + 1 })}><MagnifyingGlassPlus size={18} /></button>
       </div>
+      <FollowButton />
     </div>
-    <div className="roll" ref={scroller} style={{ '--h': `${H}px`, '--row': `${ROW}px` } as React.CSSProperties}>
+    <div className="roll glass" ref={scroller} style={{ '--h': `${H}px`, '--row': `${ROW}px`, '--ruler': `${RULER}px`, '--foot': `${FOOT}px` } as React.CSSProperties}>
+      <div className="roll-corner" aria-hidden="true" />
+      <div className="roll-bars" aria-hidden="true" style={{ minWidth: len * ZOOMS[zoom] }}>{Array.from({ length: Math.ceil(len / meter.bar) }, (_, i) => <span key={i} style={{ left: `${((i * meter.bar) / len) * 100}%` }}>{i + 1}</span>)}</div>
       <div className="roll-keys" aria-hidden="true">{Array.from({ length: HIGH - LOW + 1 }, (_, i) => HIGH - i).map((n) => <div key={n} className={[1, 3, 6, 8, 10].includes(n % 12) ? 'b' : ''}>{kit && n >= 60 && n < 72 ? DRUMS[n % 12] : n % 12 === 0 ? noteName(n) : ''}</div>)}</div>
       <div className="roll-grid" style={{ minWidth: len * ZOOMS[zoom] }}>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the editor is one composite widget */}
@@ -449,6 +456,7 @@ export function PianoRoll() {
           <rect x={cur.step} y={HIGH - cur.pitch} width={1} height={1} className="cur" vectorEffect="non-scaling-stroke" />
           {pat.notes.filter((n) => n.pitch >= LOW && n.pitch <= HIGH && n.start < len).map((n) => <g key={n.id} data-id={n.id}>
             <rect x={n.start} y={HIGH - n.pitch + 0.06} width={Math.min(n.length, len - n.start)} height={0.88} className={`nt${sel.has(n.id) ? ' sel' : ''}${n.accent ? ' acc' : ''}`} style={{ opacity: 0.45 + n.velocity * 0.55 }} vectorEffect="non-scaling-stroke" />
+            {n.accent && <rect x={n.start} y={HIGH - n.pitch + 0.06} width={Math.min(0.28, n.length * 0.5)} height={0.88} className="tip" />}
             {(n.repeat ?? 1) > 1 && Array.from({ length: n.repeat! - 1 }, (_, i) => n.start + (i + 1) * strikeGap(n)).filter((x) => x < len).map((x) => <line key={x} x1={x} x2={x} y1={HIGH - n.pitch} y2={HIGH - n.pitch + 1} className="strike" vectorEffect="non-scaling-stroke" />)}
             <rect x={n.start + Math.max(n.length * 0.6, n.length - 0.35)} y={HIGH - n.pitch} width={Math.min(0.45, n.length * 0.4)} height={1} className="grip" />
           </g>)}
@@ -456,8 +464,10 @@ export function PianoRoll() {
         </svg>
         <div className="head" ref={head} aria-hidden="true" />
       </div>
+      {!pat.notes.length && <p className="roll-none">No notes yet. Press in the grid to write one.</p>}
       <div className="vel-name" aria-hidden="true">Velocity</div>
       <Velocities len={len} notes={pat.notes} ids={sel} />
     </div>
+    {narrow && <div className="bar">{write}{children}</div>}
   </section>
 }

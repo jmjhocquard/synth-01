@@ -1,0 +1,37 @@
+@font-face { font-family: 'Synth01 Text'; src: url('../fonts/synth01-text-ext.woff2') format('woff2'); font-weight: 200 900; font-display: swap; unicode-range: U+100-130, U+132-137, U+139-148, U+14A-14D, U+150-151, U+154-17E, U+192, U+1A0-1A1, U+1AF-1B0, U+1E6-1E7, U+218-21B, U+237, U+2C7, U+2DD, U+300-301, U+303-304, U+306-30C, U+31B, U+323, U+326-328, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+20AA, U+20B9-20BA, U+20BF, U+2113; }
+@font-face { font-family: 'Synth01 Text'; src: url('../fonts/synth01-text.woff2') format('woff2'); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: Engraved; src: url('../fonts/synth01-engraved.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: Segments; src: url('../fonts/synth01-segment.woff2') format('woff2'); font-display: block; }
+@layer tokens {
+  :root {
+    --text: 'Synth01 Text', 'Helvetica Neue', Arial, sans-serif; --print: Engraved, 'Synth01 Text', sans-serif; --digits: Segments, ui-monospace, monospace;
+    /* Time: a key goes down, comes up, a part slides, a window opens. */
+    --down: 60ms; --up: 110ms; --slide: 180ms; --open: 200ms; --ease: cubic-bezier(.2, .8, .25, 1);
+    /* Space: one scale for the studio and the page about it, named by what it measures. Steps of 4; 2 and 6 only inside a small control.
+       On the instrument 8 stands between keys and 12 around a module; in a window it is 12 and 16. 24 and more part what does not belong together. */
+    --s2: 2px; --s4: 4px; --s6: 6px; --s8: 8px; --s12: 12px; --s16: 16px; --s20: 20px; --s24: 24px; --s32: 32px; --s40: 40px; --s48: 48px; --s64: 64px; --s80: 80px; --s96: 96px; --s128: 128px; --s160: 160px;
+    /* Where things begin: on the frame (header, rail, keys), and on every plate and panel. A window has its own, --win. */
+    --frame: var(--s8); --inset: var(--s12);
+    --r: 5px; --glass: #0b0c0d; --on-glass: #eceeea;
+  }
+  /* What everything is painted with. A dark plate or a glass gives the same names other values, so a key is a key everywhere. */
+  :root, [data-skin], .pop, .menu, .dialog, .adjust {
+    --plate: var(--plate-0); --face: var(--raised-0); --recess: var(--recess-0); --ink: var(--ink-0); --ink-2: var(--ink-2-0);
+    --line: color-mix(in srgb, var(--plate-0) 74%, var(--ink-0)); --edge: color-mix(in srgb, var(--plate-0) 45%, var(--ink-0));
+    --lit: #ffffffb0; --under: color-mix(in srgb, var(--plate-0) 58%, #000); --on: var(--graphite); --on-ink: var(--on-dark);
+    --yellow: var(--yellow-0); --red: var(--red-0); --red-ink: #a91f0f; --blue: var(--blue-0); --green: var(--green-0); --focus: var(--ink-0); --slot: #17191a; --on-yellow: #17191a;
+    color: var(--ink);
+  }
+  [data-skin='graphite'], [data-skin='graphite'] :is(.pop, .menu, .dialog, .adjust) { --lit: #ffffff24; --under: #0b0c0d; --on: #0f1011; --red: var(--red-lit); --red-ink: var(--red-lit); --blue: var(--blue-lit); --green: var(--green-lit); --slot: #0b0c0d; }
+  /* Graphite plates: effects, patch bay, editors, notices. */
+  .graphite, .group-effects, .plate, .notice, .diagram-wrap, .panel-bar.floating, .way-back, .readout {
+    --plate: var(--graphite); --face: color-mix(in srgb, var(--graphite) 84%, #fff); --recess: color-mix(in srgb, var(--graphite) 62%, #000); --ink: var(--on-dark); --ink-2: color-mix(in srgb, var(--on-dark) 76%, var(--graphite));
+    --line: color-mix(in srgb, var(--graphite) 76%, #fff); --edge: color-mix(in srgb, var(--graphite) 52%, #000); --lit: #ffffff2b; --under: #0009; --on: #0b0c0d;
+    --red: var(--red-lit); --red-ink: var(--red-lit); --blue: var(--blue-lit); --green: var(--green-lit); --focus: var(--on-dark); --slot: #08090a; color: var(--ink);
+  }
+  /* Behind glass nothing stands proud: signs and words are lit, or not. */
+  .glass, .screen, .reading, .graph, .level-bar {
+    --plate: var(--glass); --face: transparent; --recess: #1d2021; --ink: var(--on-glass); --ink-2: #aeb4b0; --line: #2a2e2f; --edge: transparent; --lit: transparent; --under: transparent; --on: #26292a;
+    --red: var(--red-lit); --red-ink: var(--red-lit); --blue: var(--blue-lit); --green: var(--green-lit); --focus: var(--on-glass); color: var(--ink);
+  }
+}

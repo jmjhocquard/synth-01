@@ -23,7 +23,7 @@ flowchart LR
 ```
 
 ## One description
-`src/spec/instrument.ts` lists every module, control, jack, range, default and position in millimetres. The sound engine, the patch rules, the side panel, the flat
+`src/spec/instrument.ts` lists every module, control, jack, range and default, `plan.ts` their places in millimetres, and `finish.ts` the colours of the five finishes. The sound engine, the patch rules, the side panel, the flat
 drawing, the 3D view and the Blender scripts all read it. A control cannot exist in one of them and be missing or different in another.
 
 ## Views
@@ -39,7 +39,13 @@ and stays, whatever is moved. Layouts belong to the device, one set for fingers 
 | Sequence | `Sequence.tsx`, `Roll.tsx` | Step grid, piano roll, mixer, automation, song |
 
 Windows up to 900 px wide or 480 px high get a layout of their own, with the views at the lower edge, or at the left on a phone held sideways. `ui.ts` and
-`styles.css` use the same query. There the 3D instrument loads only when it is asked for.
+the sheets in `src/ui/styles/` use the same query. There the 3D instrument loads only when it is asked for.
+
+## Style sheets
+`src/ui/styles/index.css` brings the sheets together in cascade layers: tokens, base, controls, frame, surfaces, adapt. A class belongs to one sheet; only `narrow.css`, for small windows, may shape it again. `finish.css` is written by `scripts/write-tokens.ts` from `finish.ts`. `tests/unit/styles.test.ts` holds both rules and fails when a colour is asked for that nobody defines. What it should look like is in [DESIGN.md](DESIGN.md).
+
+## The presentation page
+`site/` is a small Astro project. `pnpm build` builds the studio with Vite, then the page with Astro, and `scripts/join-site.ts` puts them into one folder with relative addresses; it stops when both bring a file of the same name. The page takes the tokens, fonts and the 3D model from the studio and loads three.js only when it is going to draw. Its content security policy is the same (`scripts/csp.ts`).
 
 ## Starting the sound
 Browsers, and phones most of all, stop, refuse or silently freeze sound output. `src/audio/life.ts` owns the audio context and trusts no promise: the page says

@@ -27,7 +27,7 @@ export function SoundInfo({ e }: { e: Entry }) {
   ]
   return <div className="about-sound">
     <p><Glyph name={e.category} size={22} />{e.about}</p>
-    <div className="about-knobs"><b>The four knobs to turn first</b><ul>{knobs.map((k) => <li key={k.id}><span>{moduleById.get(k.module)!.name}, {k.name}</span><b>{formatValue(k, e.params[k.id] ?? k.def)}</b><small>{k.help}</small></li>)}</ul></div>
+    <div className="about-knobs"><b>The four knobs to turn first</b><ul className="glass">{knobs.map((k) => <li key={k.id}><span>{moduleById.get(k.module)!.name}, {k.name}</span><b>{formatValue(k, e.params[k.id] ?? k.def)}</b><small>{k.help}</small></li>)}</ul></div>
     <dl>{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
   </div>
 }

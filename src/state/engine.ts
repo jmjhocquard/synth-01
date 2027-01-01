@@ -300,8 +300,8 @@ export async function record() {
   replaces = into === 'replace' && now.parts[i].patterns[now.parts[i].active].notes.length > 0
   // Nothing plays along by surprise: whoever records over music is told, and where to change it.
   const solo = now.parts.some((p) => p.solo), along = hear !== 'all' ? 0 : now.parts.filter((p, k) => k !== i && (solo ? p.solo : !p.mute) && p.patterns[p.active].notes.length).length
-  const told = !along ? 0 : notify('info', `${along === 1 ? 'One other instrument plays' : `${along} other instruments play`} along. Recording, beside the record button, can leave ${along === 1 ? 'it' : 'them'} out.`)
-  if (song) notify('info', 'Recording goes into the open pattern, so the patterns loop now. Play song, in Sequence, goes back to the song.')
+  const others = along === 1 ? 'One other instrument plays' : `${along} other instruments play`
+  const told = !along && !song ? 0 : notify('info', [song && 'The open patterns loop now instead of the song.', along && `${others} along; the arrow beside Record can leave ${along === 1 ? 'it' : 'them'} out.`].filter(Boolean).join(' '))
   taking = { loads: state().loads, told, knobs: false }
   newStep()
   setState({ recording: true, take: { slot: seat(i), hear, old } })

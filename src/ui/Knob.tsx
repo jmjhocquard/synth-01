@@ -1,15 +1,15 @@
 import type * as React from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
-import { DIVISIONS } from '../spec/instrument.ts'
+import { CAP_MOD as MOD, DIVISIONS } from '../spec/instrument.ts'
 import type { ParamDef } from '../spec/types.ts'
 import { divisionFromNorm, formatValue, fromNorm, isStepped, parseValue, toNorm } from '../spec/values.ts'
 import { endGesture, say, setParam, useStore } from '../state/store.ts'
 import { rangeOf, showReading, useReading } from './Adjust.tsx'
-import { SWEEP, Turn, hub, kind, useSolid } from './gesture.ts'
+import { LONG, SWEEP, Turn, hub, kind, useSolid, turned as turnedBy } from './gesture.ts'
 import { Learn } from './midi/Learn.tsx'
 import { useParam, useSynced } from './parts.tsx'
-import { setUi } from './ui.ts'
+import { setUi, useUi } from './ui.ts'
 
 // The pointer travels SWEEP degrees, from lower left to lower right.
 const at = (n: number, r: number) => { const a = ((n - 0.5) * SWEEP * Math.PI) / 180; return [32 + r * Math.sin(a), 32 - r * Math.cos(a)] as const }
@@ -19,18 +19,24 @@ const arc = (a: number, b: number, r: number) => {
 }
 
 /*
- * The parts are those of the 3D instrument (docs/INDUSTRIAL_DESIGN.md): a round fluted knob for what goes on without steps, a bar grip on a round
- * skirt for what has positions. Light falls from above and stays there while the knob turns.
+ * The parts are those of the 3D instrument, seen from above: a knurled barrel, a flat cap and one line across both for what goes on without steps; a bar
+ * with a pointer for what has positions. Light falls from above and stays there while the knob turns.
  */
-const ARC = 25.6
-/** The scale is engraved into the plate: eleven lines, or one for each position. The ends and the zero are longer. */
+const ARC = 26.2
+/** The scale is printed on the plate: eleven lines, or one for each position. The ends and the zero are longer. */
 const scale = (steps: number, zero: number) => {
   const n = steps > 1 && steps <= 13 ? steps - 1 : 10
-  const line = (k: number, r: number) => { const [a, b] = at(k, 28.6), [c, d] = at(k, r); return `M${a.toFixed(2)} ${b.toFixed(2)}L${c.toFixed(2)} ${d.toFixed(2)}` }
-  return Array.from({ length: n + 1 }, (_, i) => line(i / n, i === 0 || i === n || Math.abs(i / n - zero) < 0.001 ? 32.4 : 30.8)).join('')
+  const line = (k: number, r: number) => { const [a, b] = at(k, 28.4), [c, d] = at(k, r); return `M${a.toFixed(2)} ${b.toFixed(2)}L${c.toFixed(2)} ${d.toFixed(2)}` }
+  return Array.from({ length: n + 1 }, (_, i) => line(i / n, i === 0 || i === n || Math.abs(i / n - zero) < 0.001 ? 32.6 : 30.4)).join('')
 }
-/** The rim of the knob, with grooves for the fingers. They make it plain to see that it turns. */
-const RIM = `M${Array.from({ length: 144 }, (_, i) => { const a = (i * Math.PI) / 72, r = 19.4 + 0.9 * Math.min(1, 1.6 * Math.abs(Math.cos(8 * a)) - 0.4); return `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}` }).join('L')}Z`
+/** The grooves of the barrel. They make it plain to see that it turns. */
+const KNURL = Array.from({ length: 40 }, (_, i) => { const a = (i * Math.PI) / 20, s = Math.sin(a), c = Math.cos(a); return `M${(17 * s).toFixed(2)} ${(17 * c).toFixed(2)}L${(20.2 * s).toFixed(2)} ${(20.2 * c).toFixed(2)}` }).join('')
+/** The collar under a knob that sets how much one thing moves another: six sides, like the jacks that carry such a signal. */
+const HEX = Array.from({ length: 6 }, (_, i) => { const a = (i * Math.PI) / 3; return `${i ? 'L' : 'M'}${(32 + 24.4 * Math.sin(a)).toFixed(2)} ${(32 - 24.4 * Math.cos(a)).toFixed(2)}` }).join('') + 'Z'
+/** A fader: how far its block goes, in the units of its picture, and the lines of its scale. */
+const FADER = { top: 12, run: 76, scale: Array.from({ length: 11 }, (_, i) => { const y = 12 + i * 7.6, w = i % 5 ? 3 : 6; return `M${13 - w} ${y}H13M35 ${y}h${w}` }).join('') }
+/** What a knob is for shows on it, as on the instrument: a blue collar for how much one thing moves another, a yellow cap for the main control of the whole. */
+const cap = (id?: string) => (!id ? '' : id === 'filter.cutoff' || id === 'master.volume' ? ' dial-main' : MOD.has(id) ? ' dial-mod' : '')
 
 export interface DialProps {
   name: string
@@ -43,11 +49,17 @@ export interface DialProps {
   /** Where the filled arc starts, 0 to 1. */
   zero?: number
   size?: 'l' | 'm' | 's'
+  /** What the instrument has printed there, for where there is no room for more. */
+  print?: string
+  /** It slides in a slot instead of turning. */
+  fader?: boolean
   help?: string
   /** From where to where it goes, to follow "It goes". */
   range?: string
   onNorm: (n: number) => void
   onReset?: () => void
+  /** Where its default lies, 0 to 1: a mark on the tape. */
+  home?: number
   /** Reads a typed value. Returns false when it makes no sense. */
   onType?: (typed: string) => boolean
   /** Moves the live marker: gives the value in use now, 0 to 1, or null when it is the one set. */
@@ -61,21 +73,33 @@ let finger = false
 if (typeof window !== 'undefined') window.addEventListener('pointerdown', (e) => { finger = e.pointerType === 'touch' }, true)
 
 /**
- * A rotary control. It turns with a hand moving up and down or sideways, relative to where it stood, so touching it never makes it jump. Shift, or
+ * A rotary control. It turns with a hand moving sideways or up and down, relative to where it stood, so touching it never makes it jump. Shift, or
  * a second finger, makes the move fine. A tap opens large controls for the exact value. Under it lies a native range input for the keyboard and
  * screen readers. Its value can be typed.
  */
-export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm', help, range, onNorm, onReset, onType, live, id: param, children }: DialProps) {
+export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm', fader, print, home, help, range, onNorm, onReset, onType, live, id: param, children }: DialProps) {
   const id = useId(), [typing, setTyping] = useState(false), left = useRef(false), drag = useRef<Turn | null>(null), face = useRef<HTMLDivElement>(null)
   const dot = useRef<SVGCircleElement>(null), tap = useRef(0), liveRef = useRef(live)
   liveRef.current = live
-  const watching = !!live
+  const now = useRef({ norm, steps, onNorm })
+  now.current = { norm, steps, onNorm }
+  // A hand that goes round starts in any direction, so the page cannot have the way up and down.
+  const watching = !!live, round = useUi((u) => u.turn === 'round')
   useSolid(face)
   // The arrow keys go on where the mouse left off, and nothing around the knob is selected.
   useEffect(() => {
     const el = face.current!, take = (e: MouseEvent) => { if (e.button) return; e.preventDefault(); el.querySelector('input')!.focus({ preventScroll: true }) }
+    // The wheel belongs to the page until this knob has the focus: nothing changes because a page was scrolled past it.
+    let rest = 0
+    const wheel = (e: WheelEvent) => {
+      if (e.ctrlKey || !el.contains(document.activeElement)) return
+      e.preventDefault()
+      const s = now.current, by = turnedBy(e)
+      if (s.steps > 1) { rest += by; if (Math.abs(rest) < 40) return; s.onNorm(Math.max(0, Math.min(1, s.norm + Math.sign(rest) / (s.steps - 1)))); rest = 0 } else s.onNorm(Math.max(0, Math.min(1, s.norm + by / (e.shiftKey ? 24000 : 4000))))
+    }
     el.addEventListener('mousedown', take)
-    return () => el.removeEventListener('mousedown', take)
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => { el.removeEventListener('mousedown', take); el.removeEventListener('wheel', wheel) }
   }, [])
   useEffect(() => {
     if (!watching) return
@@ -83,37 +107,38 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
       const c = dot.current, v = liveRef.current?.() ?? null
       if (!c) return
       c.style.opacity = v === null ? '0' : '1'
-      if (v !== null) { const [x, y] = at(Math.max(0, Math.min(1, v)), ARC); c.setAttribute('cx', String(x)); c.setAttribute('cy', String(y)) }
+      if (v !== null) { const k = Math.max(0, Math.min(1, v)), [x, y] = fader ? [24, FADER.top + (1 - k) * FADER.run] : at(k, ARC); c.setAttribute('cx', String(x)); c.setAttribute('cy', String(y)) }
     })
-  }, [watching])
+  }, [watching, fader])
   // The view, the part or the control itself can change under a hand that is still turning. The turn then ends: it belongs to what was there.
   const focus = useStore((s) => s.focus)
   // biome-ignore lint/correctness/useExhaustiveDependencies: run when either changes, and at the end
   useEffect(() => () => { if (drag.current) { drag.current = null; face.current?.classList.remove('turning'); showReading(null); endGesture() } }, [param, focus])
   // While a finger covers the dial, its value is shown above it.
   const above = useReading((r) => r?.id === id)
-  useEffect(() => { if (above) showReading({ id, name, text }) }, [above, id, name, text])
-  const jump = steps > 1 ? 1 / (steps - 1) : 0.01
+  useEffect(() => { if (above) showReading({ id, name, text, tape: { norm, steps, zero, home } }) }, [above, id, name, text, norm, steps, zero, home])
+  const jump = steps > 1 ? 1 / (steps - 1) : 0.01, angle = ((norm - 0.5) * SWEEP).toFixed(2), turned = `rotate(${angle} 32 32)`
   const done = () => { drag.current = null; face.current?.classList.remove('turning'); showReading(null); endGesture() }
   /** Says beside the field what it can be. */
   const wrong = (el: HTMLInputElement) => { el.setAttribute('aria-invalid', 'true'); say(`${name} cannot be ${el.value}.${range ? ` It goes ${range}.` : ''}`); showReading({ id: '', name: `${name} cannot be “${el.value.slice(0, 16)}”`, text: range ? `It goes ${range}` : 'Try another value', why: true, by: el.getBoundingClientRect() }) }
   const open = () => { if (param) setUi({ adjust: { id: param, name, by: face.current!.getBoundingClientRect() } }) }
   return (
-    <div className={`dial dial-${size}`} data-param={param}>
-      <div className="dial-face" ref={face}
+    <div className={`dial dial-${size}${fader ? ' dial-slide' : cap(param)}`} data-param={param}>
+      <div className={fader ? 'dial-face slide' : 'dial-face'} ref={face} style={round && !fader ? { touchAction: 'none' } : undefined}
         onPointerDown={(e) => {
           if (e.button) return
           if (drag.current && e.pointerType === 'touch' && !e.isPrimary) { drag.current.fine = true; return }
           e.currentTarget.setPointerCapture(e.pointerId)
           endGesture()
-          drag.current = new Turn(e.pointerId, e.clientX, e.clientY, norm, kind(e), steps, hub(e.currentTarget))
+          drag.current = new Turn(e.pointerId, e.clientX, e.clientY, norm, kind(e), steps, fader ? undefined : hub(e.currentTarget), fader ? (e.currentTarget.clientHeight * FADER.run) / 100 : size === 'l' ? LONG * 320 : undefined)
+          drag.current.sideways = e.pointerType === 'touch' && getComputedStyle(e.currentTarget).touchAction === 'pan-y'
           e.currentTarget.classList.add('turning')
         }}
         onPointerMove={(e) => {
           const d = drag.current
           if (!d || d.id !== e.pointerId) return
           const n = d.to(e.clientX, e.clientY, e.shiftKey)
-          if (d.moved && !useReading.getState()) showReading({ id, name, text, by: e.currentTarget.getBoundingClientRect() })
+          if (d.moved && !useReading.getState()) showReading({ id, name, text, tape: { norm, steps, zero, home }, by: e.currentTarget.getBoundingClientRect(), plate: e.currentTarget.closest('.mod, .quick, .inst, .panel')?.getBoundingClientRect(), slim: e.pointerType !== 'touch' })
           // The middle of a control that goes both ways is easy to find again.
           if (n !== null) onNorm(!d.fine && !e.shiftKey && zero > 0 && Math.abs(n - zero) < 0.012 ? zero : n)
         }}
@@ -128,21 +153,20 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
           done()
         }}
         onPointerCancel={(e) => { if (drag.current?.id === e.pointerId) done() }} onLostPointerCapture={(e) => { if (drag.current?.id === e.pointerId) done() }}>
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <path className="dial-scale" d={scale(steps, zero)} />
-          <path className="dial-track" d={arc(0, 1, ARC)} />
-          {Math.abs(norm - zero) > 0.002 && <path className="dial-fill" d={arc(zero, norm, ARC)} />}
-          <circle className="dial-cast" cx={32} cy={34.2} r={20.6} /><circle className="dial-cast" cx={32} cy={33.2} r={20.4} />
-          {steps > 1 ? <>
-            <circle className="dial-cap" cx={32} cy={32} r={19.6} /><path className="dial-lit" d={arc(0.22, 0.78, 19)} />
-            <g transform={`rotate(${((norm - 0.5) * SWEEP).toFixed(2)} 32 32)`}><rect className="dial-top" x={26.2} y={13} width={11.6} height={38} rx={3.4} /><path className="dial-mark" d="M32 30V15.2" /></g>
-          </> : <>
-            <g transform={`translate(32 32) rotate(${((norm - 0.5) * SWEEP).toFixed(2)})`}><path className="dial-cap" d={RIM} /></g>
-            <circle className="dial-top" cx={32} cy={32} r={14.6} /><path className="dial-lit" d={arc(0.16, 0.84, 14.2)} /><path className="dial-dim" d={arc(0.16, 0.84, 14.2)} transform="rotate(180 32 32)" />
-            <path className="dial-mark" d="M32 24V13.4" transform={`rotate(${((norm - 0.5) * SWEEP).toFixed(2)} 32 32)`} />
-          </>}
+        {fader ? <svg viewBox="0 0 48 100" aria-hidden="true">
+          <path className="dial-scale" d={FADER.scale} /><rect className="slide-slot" x={21} y={6} width={6} height={88} rx={2} /><path className="slide-run" d={`M24 ${FADER.top + (1 - zero) * FADER.run}V${(FADER.top + (1 - norm) * FADER.run).toFixed(2)}`} />
+          <g transform={`translate(0 ${((1 - norm) * FADER.run).toFixed(2)})`}><rect className="slide-cast" x={11} y={6.5} width={26} height={15} rx={2.5} /><rect className="slide-block" x={11} y={4} width={26} height={16} rx={2.5} /><path className="slide-mark" d="M11.6 12H36.4" /></g>
           {watching && <circle ref={dot} className="dial-live" r={3.4} style={{ opacity: 0 }} />}
-        </svg>
+        </svg> : <svg viewBox="0 0 64 64" aria-hidden="true">
+          <path className="dial-scale" d={scale(steps, zero)} />
+          {Math.abs(norm - zero) > 0.002 && <path className="dial-fill" d={arc(zero, norm, ARC)} />}
+          {MOD.has(param ?? '') && <path className="dial-hex" d={HEX} />}
+          <circle className="dial-cast" cx={32} cy={34.4} r={20.6} />
+          <circle className="dial-cap" cx={32} cy={32} r={steps > 1 ? 19.4 : 20.6} />
+          {steps > 1 ? <g transform={turned}><rect className="dial-top" x={26.4} y={11.6} width={11.2} height={39} rx={3} /><path className="dial-mark" d="M32 29V13.4" /></g>
+            : <><path className="dial-knurl" d={KNURL} transform={`translate(32 32) rotate(${angle})`} /><circle className="dial-top" cx={32} cy={32} r={15.6} /><circle className="dial-rim" cx={32} cy={32} r={15.6} /><path className="dial-lit" d={arc(0.2, 0.8, 15)} /><g transform={turned}><path className="dial-mark out" d="M32 16.4V11.6" /><path className="dial-mark" d="M32 27.5V16.4" /></g></>}
+          {watching && <circle ref={dot} className="dial-live" r={3.4} style={{ opacity: 0 }} />}
+        </svg>}
         <input id={id} type="range" min={0} max={1} step={steps > 1 ? jump : 0.001} value={norm} aria-label={name} aria-valuetext={text} aria-describedby={help ? `${id}h` : undefined}
           onChange={(e) => onNorm(Number(e.target.value))} onBlur={endGesture} onKeyUp={endGesture}
           onKeyDown={(e) => {
@@ -152,7 +176,7 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
             else if (up) { e.preventDefault(); onNorm(Math.max(0, Math.min(1, norm + up * jump * (e.shiftKey && !steps && Math.abs(up) === 1 ? 0.2 : 1)))) }
           }} />
       </div>
-      {label !== '' && <span className="dial-label" aria-hidden="true">{label ?? name}</span>}
+      {label !== '' && <span className="dial-label" aria-hidden="true" data-print={print}>{label ?? name}</span>}
       {typing && onType ? <input className="dial-type" aria-label={`${name}, type a value`} defaultValue={text} autoCapitalize="off" autoCorrect="off" spellCheck={false}
         ref={(el) => { if (el && document.activeElement !== el) { el.focus(); el.select() } }}
         onFocus={() => { left.current = false }}
@@ -172,14 +196,14 @@ export function Dial({ name, label, norm, text, steps = 0, zero = 0, size = 'm',
 }
 
 /** One control of the instrument as a dial, tied to the part being edited. */
-export function ParamDial({ p, size, label }: { p: ParamDef; size?: 'l' | 'm' | 's'; label?: string }) {
+export function ParamDial({ p, size, label, short }: { p: ParamDef; size?: 'l' | 'm' | 's'; label?: string; /** What is printed under it, where its name is too long. */ short?: string }) {
   const v = useParam(p.id), synced = useSynced(p.id)
   const steps = synced ? DIVISIONS.length : isStepped(p) ? p.max - p.min + 1 : 0
   const norm = synced ? divisionFromNorm(toNorm(p, v)) / (DIVISIONS.length - 1) : toNorm(p, v)
   const lane = useStore((s) => { const x = s.project.parts[s.focus]; return x.patterns[x.active].lanes.some((l) => l.param === p.id) })
   // Spoken as it is written: away from its module a knob says whose it is.
   const name = label && !p.name.toLowerCase().includes(label.toLowerCase()) ? label : p.name
-  return <Dial name={name} id={p.id} label={label} norm={norm} text={formatValue(p, v, synced)} steps={steps} zero={p.min < 0 ? -p.min / (p.max - p.min) : 0} size={size} help={p.help} range={rangeOf(p, synced)}
+  return <Dial name={name} id={p.id} label={short ?? label} fader={p.kind === 'fader'} print={p.label} norm={norm} text={formatValue(p, v, synced)} steps={steps} home={synced ? undefined : toNorm(p, p.def)} zero={p.min < 0 ? -p.min / (p.max - p.min) : 0} size={size} help={p.help} range={rangeOf(p, synced)}
     onNorm={(n) => setParam(p.id, fromNorm(p, n))}
     onReset={() => { endGesture(); setParam(p.id, p.def); endGesture(); say(`${p.name} back to ${formatValue(p, p.def)}`) }}
     onType={(t) => { const x = parseValue(p, t, v, synced); if (x === null) return false; endGesture(); setParam(p.id, x); endGesture(); return true }}

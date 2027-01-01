@@ -152,7 +152,7 @@ test('a project goes to another device with its recordings, dropped anywhere on 
   await page.getByRole('button', { name: /^Save sound/ }).first().click()
   await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill('Bellflower')
   await page.getByRole('dialog').getByRole('button', { name: 'Save sound' }).click()
-  await page.locator('.browser-foot summary', { hasText: 'Files' }).click()
+  await page.locator('.browser').getByRole('button', { name: 'Files', exact: true }).click()
   const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export all of yours' }).click()])
   expect(d.suggestedFilename()).toBe('synth-01-sounds.zip')
   const data = await readFile((await d.path())!)
@@ -286,7 +286,7 @@ test('from a recording to the editor and back: one that plays already, one of a 
   await expect(box(page).locator('.recs li')).toHaveCount(3)
   await row(page, 'Rain').locator('.rec').click()
   await box(page).getByRole('button', { name: 'Make a kit in instrument A' }).click()
-  const editor = page.getByRole('dialog', { name: 'Recordings of instrument A' }), open = (name: string) => row(page, name).getByRole('button', { name: /^Name and words/ }).click()
+  const editor = page.getByRole('dialog', { name: 'Samples of instrument A' }), open = (name: string) => row(page, name).getByRole('button', { name: /^Name and words/ }).click()
   // The second of the kit, and not the first that the editor would show by itself.
   await open('Bell')
   await row(page, 'Bell').getByRole('button', { name: 'Edit', exact: true }).click()

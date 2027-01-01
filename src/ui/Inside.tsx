@@ -39,16 +39,16 @@ export function Inside() {
   }, [])
   return (
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region must be reachable by keyboard
-    <section className="side" aria-label="Inside the instrument" tabIndex={0}>
-      <div className="bar"><h2>Inside the instrument</h2><button type="button" onClick={(e) => { setUi({ inside: false }); landOn(e, '.cam [aria-pressed]', '#main') }}>Close it up</button></div>
-      {three && <Slide label="Take apart" value={open} min={0} max={1} step={0.01} text={`${Math.round(open * 100)}%`} onChange={setOpen} />}
+    <section className="side inside" aria-label="Inside the instrument" tabIndex={0}>
+      <div className="inside-top"><h2>Inside the instrument</h2><button type="button" onClick={(e) => { setUi({ inside: false }); landOn(e, '.cam [aria-pressed]', '#main') }}>Close it up</button></div>
+      {three && <div className="inside-open"><Slide label="Take apart" value={open} min={0} max={1} step={0.01} text={`${Math.round(open * 100)}%`} onChange={setOpen} /></div>}
       <div className="layers" role="group" aria-label="Show one layer">
         {three && <button type="button" aria-pressed={layer === null} onClick={() => setLayer(null)}>Everything</button>}
         {LAYERS.map((l) => <div key={l.id} className={layer === l.id ? 'on' : ''}>{three ? <button type="button" aria-pressed={layer === l.id} onClick={() => setLayer(layer === l.id ? null : l.id)}>{l.name}</button> : <h3>{l.name}</h3>}{(layer === l.id || !three) && <p>{l.text}</p>}</div>)}
       </div>
-      <details><summary>Technical details</summary><dl ref={stats} className="stats"><dt>Voices sounding</dt><dd /><dt>Audio processing</dt><dd /><dt>Output latency</dt><dd /><dt>Sample rate</dt><dd /><dt>Last frame</dt><dd /></dl></details>
       <h3>Live signals</h3>
-      <ul ref={list} className="signals">{OUTPUTS.map((o) => <li key={o.id}><span>{portName(o.name)}</span><i /></li>)}</ul>
+      <ul ref={list} className="signals glass">{OUTPUTS.map((o) => <li key={o.id}><span>{portName(o.name)}</span><i /></li>)}</ul>
+      <details><summary>Technical details</summary><dl ref={stats} className="stats"><dt>Voices sounding</dt><dd /><dt>Audio processing</dt><dd /><dt>Output latency</dt><dd /><dt>Sample rate</dt><dd /><dt>Last frame</dt><dd /></dl></details>
     </section>
   )
 }

@@ -52,9 +52,9 @@ export function SamplingDialog() {
   const gone = at < 0 || loads !== first
   useEffect(() => { if (gone) openDialog(null) }, [gone])
   if (gone || !p) return null
-  return <Dialog title={`Recordings of ${narrow ? '' : 'instrument '}${letterOf(at)}`} wide>
+  return <Dialog title={`Samples of ${narrow ? '' : 'instrument '}${letterOf(at)}`} wide>
     <div className="ed">
-      {trouble && <p className="warning" role="alert">{trouble}</p>}
+      {trouble && <p className="warning said glass" role="alert">{trouble}</p>}
       {s === undefined ? <p role="status">Loading</p>
         : page === 'mic' ? <MicPage inZone={chosen?.name} onBack={() => setPage(s ? 'edit' : 'pick')} onKept={(r, use) => { if (use === 'no') say(`${r.name} is kept in the library`); else bring(r, use === 'swap'); setPage(s || use !== 'no' ? 'edit' : 'pick') }} />
           : !s || page === 'pick' ? <Pick swap={chosen} onUse={(r, instead) => { bring(r, instead); setPage('edit') }} onMic={() => setPage('mic')} onBack={s ? () => setPage('edit') : undefined} />
@@ -87,7 +87,7 @@ function Edit({ slot, s, id, setId, onAdd }: { slot: number; s: Sampling; id: nu
   /** Other slices, at once or after the player was told that written notes will play others. */
   const change = (to: Sampling, done: () => void = () => {}) => {
     const p = instrument(slot), n = p?.sampling ? wouldStray(p, to) : { notes: 0, patterns: 0 }, then = (along: boolean) => { recut(slot, to, along); setAsk(null); done() }
-    if (n.notes) setAsk({ ...n, for: s, then })
+    if (n.notes) setAsk({ ...n, for: s, then, first: wayOf(s) !== 'slices' })
     else then(false)
   }
   const more = cutting ? addCut(s.zones, z.key, cursor) : null
@@ -139,12 +139,12 @@ function Edit({ slot, s, id, setId, onAdd }: { slot: number; s: Sampling; id: nu
       {cutting && !plan.open && !sel && <><button type="button" disabled={!more} title={more ? 'Cuts at the dotted line in the picture' : s.zones.length >= MAX_ZONES ? 'There can be no more than 128 slices' : 'Press a place inside a slice first'} onClick={() => { if (more) change({ ...s, zones: more }) }}>Add marker</button>
         <button type="button" disabled={s.zones.length < 2} title="The slice joins the one before it" onClick={() => { const i = s.zones.findIndex((q) => q.id === z.id), left = dropCut(s.zones, z.id); change({ ...s, zones: left }, () => setId(left[Math.max(0, i - 1)].id)) }}>Delete marker {nth + 1}</button></>}
     </Wave>
-      : <div className="ed-wave-none" role="status">{x === undefined ? 'Loading the recording' : failed ? 'This recording could not be read. Load the page again, or use another one.' : `${z.name} is not on this device. Open the project file it came with, or use another recording.`}</div>}
+      : <div className="ed-wave-none glass" role="status">{x === undefined ? 'Loading the recording' : failed ? 'This recording could not be read. Load the page again, or use another one.' : `${z.name} is not on this device. Open the project file it came with, or use another recording.`}</div>}
     {ask && ask.for === s && <Ask {...ask} cancel={() => setAsk(null)} />}
     <div className="ed-body">
       {!narrow && <div className="ed-side"><KeyMap {...at} /><ZoneList {...at} onAdd={onAdd} /></div>}
       <div className="ed-main">
-        <nav className="shelves ed-tabs" aria-label="Settings">{TABS.filter(([t]) => narrow || t !== 'keys').map(([t, name]) => <button key={t} type="button" aria-pressed={t === here} onClick={() => setTab(t)}>{name}</button>)}</nav>
+        <nav className="seg ed-tabs" aria-label="Settings">{TABS.filter(([t]) => narrow || t !== 'keys').map(([t, name]) => <button key={t} type="button" aria-pressed={t === here} onClick={() => setTab(t)}>{name}</button>)}</nav>
         {narrow && here === 'keys' && <KeyMap {...at} />}
         <div className="ed-panel">{panels[here]()}</div>
       </div>
@@ -152,20 +152,20 @@ function Edit({ slot, s, id, setId, onAdd }: { slot: number; s: Sampling; id: nu
   </>
 }
 /** Notes that would play another slice, and what to do with them. `for` is the arrangement it was asked about: when that changed, the question is over. */
-interface Question { notes: number; patterns: number; for: Sampling; then(along: boolean): void }
-function Ask({ notes, patterns, then, cancel }: Question & { cancel(): void }) {
+interface Question { notes: number; patterns: number; for: Sampling; /** Cut for the first time: no note was written for a slice yet. */ first: boolean; then(along: boolean): void }
+function Ask({ notes, patterns, first, then, cancel }: Question & { cancel(): void }) {
   const box = useRef<HTMLDivElement>(null), n = notes === 1 ? 'One written note' : `${notes} written notes`
   useEffect(() => { const back = document.activeElement as HTMLElement | null; box.current?.querySelector('button')?.focus({ preventScroll: true }); box.current?.scrollIntoView({ block: 'nearest' }); return () => { if (back?.isConnected) back.focus({ preventScroll: true }) } }, [])
-  return <div className="ed-ask" ref={box} role="alertdialog" aria-label="Notes would play other slices" aria-describedby="ed-ask" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() } }}>
-    <p id="ed-ask"><b>Some slices get other keys by this.</b> {n}{patterns > 1 ? ` in ${patterns} patterns` : ''} would then play another slice.</p>
-    <div className="row"><button type="button" className="primary" onClick={() => then(true)}>Move the notes along</button><button type="button" onClick={() => then(false)}>Leave the notes</button><button type="button" onClick={cancel}>Cancel</button></div>
+  return <div className="said glass ed-ask" ref={box} role="alertdialog" aria-label="Notes would play other slices" aria-describedby="ed-ask" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() } }}>
+    <p id="ed-ask">{first ? <><b>This instrument has notes already.</b> {n}{patterns > 1 ? ` in ${patterns} patterns` : ''} will play {notes === 1 ? 'the slice on its key' : 'slices, each the one on its key'}.</> : <><b>Some slices get other keys by this.</b> {n}{patterns > 1 ? ` in ${patterns} patterns` : ''} would then play another slice.</>}</p>
+    <div className="row">{first ? <button type="button" className="primary" onClick={() => then(false)}>Cut it</button> : <><button type="button" className="primary" onClick={() => then(true)}>Move the notes along</button><button type="button" onClick={() => then(false)}>Leave the notes</button></>}<button type="button" onClick={cancel}>Cancel</button></div>
   </div>
 }
 /** Why the instrument would not play these recordings now, and one button that changes it. */
 function Rest({ slot, s }: { slot: number; s: Sampling }) {
   const at = useStore((q) => placeOf(slot, q.project)), v = useStore((q) => q.project.parts[at]?.params), kept = useStore((q) => !!q.project.parts[at]?.sampling)
   if (!v) return null
-  if (kept && v['sampler.sample'] !== USER_SAMPLE) return <div className="ed-rest"><p>The instrument plays a built-in sample now, and these recordings rest.</p><button type="button" onClick={() => wake(slot, s)}>Play the recordings</button></div>
-  if (v['sampler.sample'] === USER_SAMPLE && !(v['mixer.sampler'] > 0) && !(v['mixer.grains'] > 0)) return <div className="ed-rest"><p>The Sampler is turned down in the Mixer, so these recordings are not heard.</p><button type="button" onClick={() => setParam('mixer.sampler', 0.75, at)}>Turn it up</button></div>
+  if (kept && v['sampler.sample'] !== USER_SAMPLE) return <div className="said glass ed-rest"><p>The instrument plays a built-in sample now, and these recordings rest.</p><button type="button" onClick={() => wake(slot, s)}>Play the recordings</button></div>
+  if (v['sampler.sample'] === USER_SAMPLE && !(v['mixer.sampler'] > 0) && !(v['mixer.grains'] > 0)) return <div className="said glass ed-rest"><p>The Sampler is turned down in the Mixer, so these recordings are not heard.</p><button type="button" onClick={() => setParam('mixer.sampler', 0.75, at)}>Turn it up</button></div>
   return null
 }

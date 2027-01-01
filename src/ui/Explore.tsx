@@ -1,5 +1,3 @@
-import { Check } from '@phosphor-icons/react/dist/csr/Check'
-import { X } from '@phosphor-icons/react/dist/csr/X'
 import type * as React from 'react'
 import { useEffect, useRef } from 'react'
 import { LESSONS, type Lesson } from '../content/lessons.ts'
@@ -19,6 +17,7 @@ import { New, Projects, Songs } from './Projects.tsx'
 import { Samples } from './samples/Samples.tsx'
 import { isNarrow, landOn, setUi, useUi } from './ui.ts'
 import { goTo } from './work.ts'
+import { Check, X } from './signs.tsx'
 
 function begin(l: Lesson) {
   const p = newProject(l.name), x = p.parts[0]
@@ -30,7 +29,7 @@ function begin(l: Lesson) {
 }
 const Lessons = () => <>
   <p>Build a sound yourself in a few minutes. A phrase plays along once you press Play, and each step says what to turn and notices when you have done it.</p>
-  <ul className="list lessons">{LESSONS.map((l) => <li key={l.id}><button type="button" className="card" onClick={() => void away(() => begin(l))}><NotePicture pattern={l.pattern} /><b>{l.name}</b><small>{l.steps.length} steps</small><span>{l.about}</span></button></li>)}</ul>
+  <ul className="lines lessons">{LESSONS.map((l) => <li key={l.id}><button type="button" className="line" onClick={() => void away(() => begin(l))}><NotePicture pattern={l.pattern} /><b>{l.name}</b><small>{l.steps.length} steps</small><span>{l.about}</span></button></li>)}</ul>
 </>
 /** What choosing something here does to the music, in one line. */
 const LINES: Record<Place, (part: string) => string> = {

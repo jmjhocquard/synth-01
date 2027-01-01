@@ -1,0 +1,23 @@
+---
+import { CSP } from '../../../scripts/csp.ts'
+import '../styles/site.css'
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+---
+<!doctype html>
+<html lang="en" data-skin="signal">
+  <head>
+    <meta charset="utf-8" />
+    {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={CSP} />}
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Nothing is plugged in here. SYNTH-01</title>
+    <link rel="icon" href={`${base}/icon.svg`} type="image/svg+xml" />
+  </head>
+  <body class="lost">
+    <main>
+      <h1>Nothing is plugged in here</h1>
+      <p>This address leads nowhere. The instrument is one step away.</p>
+      <p class="keys"><a class="key play large" href={`${base}/`}>Play it</a><a class="plain" href={`${base}/about.html`}>About SYNTH-01</a></p>
+    </main>
+  </body>
+</html>

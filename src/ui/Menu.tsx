@@ -1,26 +1,5 @@
 import type * as React from 'react'
-import { ArrowClockwise } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
-import { ArrowSquareOut } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
-import { CornersOut } from '@phosphor-icons/react/dist/csr/CornersOut'
-import { Blueprint } from '@phosphor-icons/react/dist/csr/Blueprint'
-import { Cube } from '@phosphor-icons/react/dist/csr/Cube'
-import { Ear } from '@phosphor-icons/react/dist/csr/Ear'
-import { Export } from '@phosphor-icons/react/dist/csr/Export'
-import { FileAudio } from '@phosphor-icons/react/dist/csr/FileAudio'
-import { FilePlus } from '@phosphor-icons/react/dist/csr/FilePlus'
-import { FloppyDisk } from '@phosphor-icons/react/dist/csr/FloppyDisk'
-import { FolderOpen } from '@phosphor-icons/react/dist/csr/FolderOpen'
-import { Gear } from '@phosphor-icons/react/dist/csr/Gear'
-import { GraduationCap } from '@phosphor-icons/react/dist/csr/GraduationCap'
-import { List } from '@phosphor-icons/react/dist/csr/List'
-import { MusicNotes } from '@phosphor-icons/react/dist/csr/MusicNotes'
-import { PianoKeys } from '@phosphor-icons/react/dist/csr/PianoKeys'
-import { PlugsConnected } from '@phosphor-icons/react/dist/csr/PlugsConnected'
-import { Question } from '@phosphor-icons/react/dist/csr/Question'
-import { WaveSine } from '@phosphor-icons/react/dist/csr/WaveSine'
-import { Waveform } from '@phosphor-icons/react/dist/csr/Waveform'
-import { X } from '@phosphor-icons/react/dist/csr/X'
-import { useId, useRef, useSyncExternalStore } from 'react'
+import { type ReactNode, useId, useRef, useSyncExternalStore } from 'react'
 import { version } from '../../package.json'
 import { starter } from '../content/demos.ts'
 import { mayLeave, saveByHand } from '../state/engine.ts'
@@ -30,14 +9,15 @@ import { openNew } from './Projects.tsx'
 import { Panic } from './Transport.tsx'
 import { round } from './focus.ts'
 import { useMidiWords } from './midi/Light.tsx'
-import { openDialog, setSkin, setUi, SKINS, useNarrow, useUi } from './ui.ts'
+import { openDialog, setSkin, setUi, SKINS, useNarrow, useNoVolume, useUi } from './ui.ts'
+import { ArrowClockwise, ArrowSquareOut, Blueprint, CornersOut, Cube, Ear, Export, FileAudio, FilePlus, FloppyDisk, FolderOpen, Gear, GraduationCap, List, MusicNotes, PianoKeys, PlugsConnected, Question, WaveSine, Waveform, X } from './signs.tsx'
 
 const REPO = 'https://github.com/jmjhocquard/synth-01'
 
-/** Colour schemes as small pictures of themselves. */
+/** The finishes, each as a small picture of the instrument in it: glass, a light plate, a dark one, the keys. */
 export function Skins() {
   const skin = useUi((u) => u.skin), name = useId()
-  return <fieldset className="skins"><legend>Colours</legend>{SKINS.map((k) => <label key={k.id} data-skin={k.id}><input type="radio" name={name} className="sr" checked={skin === k.id} onChange={() => setSkin(k.id)} /><span className="swatch" aria-hidden="true"><i /><i /><i /><i /><i /></span>{k.name}</label>)}</fieldset>
+  return <fieldset className="skins"><legend>Colours</legend>{SKINS.map((k) => <label key={k.id}><input type="radio" name={name} className="sr" checked={skin === k.id} onChange={() => setSkin(k.id)} /><span className="swatch" data-skin={k.id} aria-hidden="true"><i /><i /><i /><i /></span>{k.name}</label>)}</fieldset>
 }
 /** Leaves the open project once it is safe on this device, or once the player accepts losing the latest changes. */
 export async function away(go: () => void | Promise<void>) {
@@ -46,9 +26,9 @@ export async function away(go: () => void | Promise<void>) {
 const onFull = (f: () => void) => { document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }
 /** Everything that is needed now and then, in a drawer at the side of the instrument. */
 export function Menu() {
-  const { on: midi } = useMidiWords(), id = useId(), box = useRef<HTMLDivElement>(null), future = useStore((s) => s.future.length > 0), narrow = useNarrow(), flat = useUi((u) => u.flat), volume = useStore((s) => s.project.volume), full = useSyncExternalStore(onFull, () => !!document.fullscreenElement)
+  const { on: midi, status } = useMidiWords(), id = useId(), box = useRef<HTMLDivElement>(null), future = useStore((s) => s.future.length > 0), narrow = useNarrow(), low = useNoVolume(), flat = useUi((u) => u.flat), volume = useStore((s) => s.project.volume), full = useSyncExternalStore(onFull, () => !!document.fullscreenElement)
   const go = (f: () => void) => () => { box.current?.hidePopover?.(); f() }
-  const item = (Icon: typeof X, text: string, f: () => void, keys?: string, off?: boolean, now?: string) => <button type="button" disabled={off} aria-label={text} onClick={go(f)}><Icon size={20} /><span>{text}</span>{keys && !narrow && <small aria-hidden="true">{keys}</small>}{now && <small>{now}</small>}</button>
+  const item = (Icon: typeof X, text: string, f: () => void, keys?: string, off?: boolean, now?: ReactNode) => <button type="button" disabled={off} aria-label={text} onClick={go(f)}><Icon size={20} /><span>{text}</span>{keys && !narrow && <small aria-hidden="true">{keys}</small>}{now && <small>{now}</small>}</button>
   const link = (text: string, href: string) => <a href={href} target="_blank" rel="noreferrer"><ArrowSquareOut size={20} /><span>{text}</span></a>
   const step = (e: React.KeyboardEvent) => {
     round(e, box.current!)
@@ -75,7 +55,7 @@ export function Menu() {
     </section>
   const help = <section><h2>Settings and help</h2>
       {item(Gear, 'Settings', () => openDialog('settings'))}
-      {item(PlugsConnected, 'MIDI', () => openDialog('midi'), undefined, false, midi)}
+      {item(PlugsConnected, 'MIDI', () => openDialog('midi'), undefined, false, <>{midi}<i className={status === 'on' ? 'lamp on' : 'lamp'} /></>)}
       {item(Question, 'How to play', () => openDialog('help'))}
       {item(Ear, 'I hear nothing', () => openDialog('sound'))}
       {link('About SYNTH-01', './about.html')}
@@ -86,8 +66,8 @@ export function Menu() {
   return <>
     <button type="button" className="icon burger" aria-label="Menu" title="Menu" popoverTarget={id}><List size={22} /></button>
     <div id={id} ref={box} popover="auto" className="menu" role="group" aria-label="Menu" onKeyDown={step} onToggle={(e) => { if (e.newState === 'open') box.current!.querySelector('button')!.focus() }}>
-      <div className="menu-top"><button type="button" className="icon" aria-label="Close menu" onClick={go(() => {})}><X size={20} /></button><b>SYNTH-01</b>{narrow && <Panic />}</div>
-      {narrow && <div className="menu-vol"><Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} /></div>}
+      <div className="menu-top"><button type="button" className="icon" aria-label="Close menu" onClick={go(() => {})}><X size={20} /></button><b>SYNTH-01</b><small>Version {version}</small>{narrow && <Panic />}</div>
+      {(narrow || low) && <div className="menu-vol"><Slide label="Volume" value={volume} min={0} max={1} step={0.01} text={`${Math.round(volume * 100)}%`} onChange={(v) => edit('volume', (p) => ({ ...p, volume: v }))} /></div>}
       <section><h2>Song</h2>
         {item(FilePlus, 'New project', () => void openNew(starter))}
         {item(FolderOpen, 'Projects', () => openDialog('projects'))}
@@ -96,7 +76,6 @@ export function Menu() {
         {narrow && item(ArrowClockwise, 'Redo', redo, undefined, !future)}
       </section>
       {narrow ? <>{help}{library}{display}</> : <>{library}{display}{help}</>}
-      <p>Version {version}</p>
     </div>
   </>
 }

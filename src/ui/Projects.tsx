@@ -1,6 +1,3 @@
-import { ClockCounterClockwise } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise'
-import { Copy } from '@phosphor-icons/react/dist/csr/Copy'
-import { Trash } from '@phosphor-icons/react/dist/csr/Trash'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { DEMOS, DEMO_LICENCE, songFacts, starter } from '../content/demos.ts'
@@ -18,6 +15,7 @@ import { away } from './Menu.tsx'
 import { Count, Field, Import } from './parts.tsx'
 import { busy, openWith, reason, stopped } from './samples/import.ts'
 import { openDialog, refocus } from './ui.ts'
+import { ClockCounterClockwise, Copy, DownloadSimple, Plus, Trash } from './signs.tsx'
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 /** Leaves the open project once it is safe, then closes the library. */
@@ -36,8 +34,8 @@ const brief = (p: Project) => { const notes = p.parts.reduce((n, x) => n + x.pat
 export function Songs() {
   const songs = useMemo(() => DEMOS.map((d) => { const project = d.build(); return { ...d, project, ...songFacts(project) } }), []), open = useStore((s) => s.project.name)
   return <>
-    <ul className="songs works">{songs.map((d) => <li key={d.id}>
-      <button type="button" className="card" aria-pressed={d.name === open} onClick={() => void leave(() => openProject(d.build(), null))}><b>{d.name}</b><small>{d.style}</small><SongPicture project={d.project} /><span>{d.about}</span></button>
+    <ul className="songs">{songs.map((d) => <li key={d.id}>
+      <button type="button" className="song" aria-pressed={d.name === open} onClick={() => void leave(() => openProject(d.build(), null))}><SongPicture project={d.project} /><b>{d.name}</b><small>{d.style}</small><span>{d.about}</span></button>
       <dl><div><dt>Tempo</dt><dd>{d.tempo} BPM</dd></div><div><dt>Key</dt><dd>{d.key}</dd></div><div><dt>Length</dt><dd>{clock(d.seconds)}</dd></div></dl>
       <p><b>Listen for</b> {d.listen}</p>
       <p><b>Try</b> {d.look}</p>
@@ -69,7 +67,7 @@ export function Projects() {
     try { const d = await deleteProject(r.id, state().project); if (d) bin.set(r.id, d) } catch { return refuse() }
     await refresh()
     say(`${r.name} deleted. It can be brought back until you close this page.`)
-    refocus(list.current, '.card, .back', i)
+    refocus(list.current, '.line, .back', i)
   }
   const back = async (d: ProjectRow, i: number) => {
     let called = ''
@@ -77,36 +75,37 @@ export function Projects() {
     bin.delete(d.id)
     await refresh()
     say(`${called} is back`)
-    refocus(list.current, '.card, .back', i)
+    refocus(list.current, '.line, .back', i)
   }
   const all = [...(rows ?? []).map((r) => ({ r, d: undefined as ProjectRow | undefined })), ...[...bin.values()].filter((d) => !rows?.some((r) => r.id === d.id)).map((d) => ({ r: d, d }))].sort((a, b) => b.r.updated - a.r.updated)
-  return <>
-    <div className="this-one">
+  return <div className="desk">
+    <section className="this-one" aria-label="The open project">
       <OpenPicture />
       <Field label="Name">{(x) => <input id={x} value={name} maxLength={80} onChange={(e) => edit('name', (p) => ({ ...p, name: e.target.value }))} onBlur={endGesture} />}</Field>
       <Tuning />
       <Field label="Notes">{(x) => <textarea id={x} rows={3} value={notes} maxLength={2000} onChange={(e) => edit('notes', (p) => ({ ...p, notes: e.target.value }))} onBlur={endGesture} />}</Field>
-    </div>
-    <div className="row"><button type="button" onClick={() => void saveCopy().then((ok) => (ok ? refresh() : undefined))}>Save a copy</button>
-      <button type="button" onClick={() => void openNew(starter)}>New project</button>
-      <Import label="Open a project or MIDI file" accept=".json,application/json,.zip,application/zip,.mid,.midi,audio/midi" onFile={(f) => void openWith(f).then(() => openDialog(null))} /></div>
-    <h3>On this device</h3>
-    {rows && all.length ? <ul className="list kept-projects" ref={list} tabIndex={-1} aria-label="Projects on this device">{all.map(({ r, d }, i) => d ? <li key={r.id} className="gone"><span><b>{r.name || 'Untitled'}</b> deleted. It can come back until you close this page.</span><button type="button" className="back" aria-label={`Bring back ${r.name}`} onClick={() => void back(d, i)}>Bring it back</button></li> : <li key={r.id}>
-      <button type="button" className={r.id === id ? 'card on' : 'card'} aria-pressed={r.id === id} onClick={() => void leave(async () => {
-        try { const p = await openStored(r.id); if (p) openProject(p, r.id) } catch (e) { notify('error', e instanceof Error ? e.message : 'That project could not be opened.') }
-      })}><b>{r.name || 'Untitled'}</b><span>{new Date(r.updated).toLocaleString()}</span><Glance row={r} /></button>
-      <button type="button" className="icon" aria-label={`Duplicate ${r.name}`} title="Duplicate" onClick={() => void duplicateProject(r.id).then(async (n) => { await refresh(); if (n) say(`${n} added`) }, refuse)}><Copy size={18} /></button>
-      {old.has(r.id) && <button type="button" className="icon" aria-label={`Earlier versions of ${r.name}`} title="Earlier versions" aria-expanded={shown === r.id} onClick={() => setShown(shown === r.id ? '' : r.id)}><ClockCounterClockwise size={18} /></button>}
-      {r.id !== id && <button type="button" className="icon" aria-label={`Delete ${r.name}`} title="Delete" onClick={() => void remove(r, i)}><Trash size={18} /></button>}
-      {shown === r.id && <ul className="earlier" aria-label={`Earlier versions of ${r.name}`}>{[...(old.get(r.id) ?? [])].reverse().map((v) => <li key={v.at}><span>{when(v.at)}<small>{about(v.data)}</small></span><button type="button" aria-label={`Open the version of ${when(v.at)}`} onClick={() => void open(v, r)}>Open</button></li>)}</ul>}
-    </li>)}</ul> : rows && <p>Projects save themselves here as you work.</p>}
-    <p className="help">Everything stays in this browser. Clearing site data removes it, so export anything you want to keep. The file of a project brings its recordings along.</p>
-    <h3>Everything in one file</h3>
-    <div className="row"><button type="button" onClick={() => void backup()}>Save a backup</button></div>
-    <p className="help">All projects, your own sounds and all samples. To bring them back, here or on another device, open the file with the button above. It adds what is missing and replaces nothing.</p>
-  </>
+      <button type="button" onClick={() => void saveCopy().then((ok) => (ok ? refresh() : undefined))}><Copy size={18} />Save a copy</button>
+    </section>
+    <section className="stock" aria-label="Kept projects">
+      <div className="stock-top"><h3>On this device</h3>
+        <button type="button" onClick={() => void openNew(starter)}>New project</button>
+        <Import label="Open a project or MIDI file" accept=".json,application/json,.zip,application/zip,.mid,.midi,audio/midi" onFile={(f) => void openWith(f).then(() => openDialog(null))} /></div>
+      {rows && all.length ? <ul className="lines kept-projects" ref={list} tabIndex={-1} aria-label="Projects on this device">{all.map(({ r, d }, i) => d ? <li key={r.id} className="gone"><span><b>{r.name || 'Untitled'}</b> deleted. It can come back until you close this page.</span><button type="button" className="back" aria-label={`Bring back ${r.name}`} onClick={() => void back(d, i)}>Bring it back</button></li> : <li key={r.id} className={r.id === id ? 'on graphite' : undefined}>
+        <button type="button" className="line" aria-pressed={r.id === id} onClick={() => void leave(async () => {
+          try { const p = await openStored(r.id); if (p) openProject(p, r.id) } catch (e) { notify('error', e instanceof Error ? e.message : 'That project could not be opened.') }
+        })}><Glance row={r} /></button>
+        <button type="button" className="icon" aria-label={`Duplicate ${r.name}`} title="Duplicate" onClick={() => void duplicateProject(r.id).then(async (n) => { await refresh(); if (n) say(`${n} added`) }, refuse)}><Copy size={18} /></button>
+        {old.has(r.id) && <button type="button" className="icon" aria-label={`Earlier versions of ${r.name}`} title="Earlier versions" aria-expanded={shown === r.id} onClick={() => setShown(shown === r.id ? '' : r.id)}><ClockCounterClockwise size={18} /></button>}
+        {r.id !== id && <button type="button" className="icon" aria-label={`Delete ${r.name}`} title="Delete" onClick={() => void remove(r, i)}><Trash size={18} /></button>}
+        {shown === r.id && <ul className="earlier" aria-label={`Earlier versions of ${r.name}`}>{[...(old.get(r.id) ?? [])].reverse().map((v) => <li key={v.at}><span>{when(v.at)}<small>{about(v.data)}</small></span><button type="button" aria-label={`Open the version of ${when(v.at)}`} onClick={() => void open(v, r)}>Open</button></li>)}</ul>}
+      </li>)}</ul> : <p className="none-kept" role="status">{rows ? 'Projects save themselves here as you work.' : 'Reading your projects'}</p>}
+      <p className="help">Everything stays in this browser. Clearing site data removes it, so export anything you want to keep. The file of a project brings its recordings along.</p>
+      <div className="backup"><div><h3>Everything in one file</h3>
+        <p className="help">All projects, your own sounds and all samples. To bring them back, here or on another device, open the file with the button above. It adds what is missing and replaces nothing.</p></div>
+        <button type="button" onClick={() => void backup()}><DownloadSimple size={18} />Save a backup</button></div>
+    </section>
+  </div>
 }
-/** A day and a time, short. */
 /** What the project is tuned to. 440 is the same as saying nothing, so that a project nobody tuned stays as it was written. */
 function Tuning() {
   const a4 = useStore((s) => s.project.a4 ?? 440)
@@ -114,6 +113,7 @@ function Tuning() {
     onChange={(v) => edit('a4', ({ a4: _, ...p }) => (v === 440 ? p : { ...p, a4: Math.round(v * 10) / 10 }))} />
     {a4 !== 440 && <button type="button" className="small" onClick={() => { endGesture(); edit('', ({ a4: _, ...p }) => p) }}>440</button>}</div>
 }
+/** A day and a time, short. */
 const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const about = (data: Version['data']) => { try { return brief(parseProject(data)) } catch { return 'It cannot be read.' } }
 async function backup() {
@@ -127,13 +127,13 @@ async function backup() {
 /** What is stored may be damaged or from another version, so it is read as carefully as a file. */
 function Glance({ row }: { row: ProjectRow }) {
   const p = useMemo(() => { try { return parseProject(row.data) } catch { return null } }, [row])
-  return p ? <><span>{brief(p)}</span><ProjectPicture project={p} /></> : <span>It cannot be read.</span>
+  return <>{p ? <ProjectPicture project={p} /> : <span className="no-pic">?</span>}<b>{row.name || 'Untitled'}</b><small>{when(row.updated)}, {p ? brief(p) : 'it cannot be read'}</small></>
 }
 /** Ways to begin. All of them are silent. */
 export function New() {
   return <>
     <ul className="songs begin">{TEMPLATES.map((t) => <li key={t.id}>
-      <button type="button" className="card" onClick={() => void openNew(t.build, t.id === 'blank' ? undefined : t.name)}><b>{t.name}</b><span>{t.about}</span></button>
+      <button type="button" className="song" onClick={() => void openNew(t.build, t.id === 'blank' ? undefined : t.name)}><b>{t.name}</b><Plus size={20} /><span>{t.about}</span></button>
       <ol className="seats">{t.ready.map((n, i) => <li key={n}><b aria-hidden="true">{String.fromCharCode(65 + i)}</b> {n}</li>)}</ol>
     </li>)}</ul>
     <p className="help">Nothing plays until you do. To begin with music that is there already, choose one of the Songs.</p>

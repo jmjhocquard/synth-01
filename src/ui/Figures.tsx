@@ -1,6 +1,3 @@
-import { CaretDown } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { Play } from '@phosphor-icons/react/dist/csr/Play'
-import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
 import { useId, useState } from 'react'
 import { type Figure, PHRASES, RHYTHMS, ROLES, type Role, isRhythm } from '../content/phrasebook.ts'
 import { presetById } from '../content/presets.ts'
@@ -14,6 +11,7 @@ import { originOf, useOrigin, useOwn } from './library.ts'
 import { Target, intoView, reveal, useEndWithout, useQuietEnd } from './Places.tsx'
 import { Field } from './parts.tsx'
 import { landOn, openDialog, setUi, useNarrow } from './ui.ts'
+import { CaretDown, Play, Stop } from './signs.tsx'
 
 export const barsOf = (steps: number) => (steps % 16 ? `${steps} steps` : steps === 16 ? '1 bar' : `${steps / 16} bars`)
 const keyOf = (key: number, scale: string) => `${NOTE_NAMES[key]} ${isScale(scale) ? SCALES[scale].name.toLowerCase() : ''}`.trim()
@@ -42,12 +40,12 @@ function One({ f, open, onOpen }: { f: Figure; open: boolean; onOpen: () => void
   useEndWithout(`figure:${f.id}`)
   return <li className={open ? 'open' : ''} ref={open ? intoView : undefined}>
     <button type="button" className={on ? 'icon hear on' : 'icon hear'} aria-pressed={on} aria-label={on ? `Stop ${f.name}` : `Hear ${f.name}`} title={on ? 'Stop' : `Hear it with ${s.name}`} onClick={() => hearFigure(f)}>{on ? <Stop size={16} weight="fill" /> : <Play size={16} weight="fill" />}</button>
-    <button type="button" className="pick" aria-expanded={open} aria-controls={open ? id : undefined} onClick={onOpen}>
+    <button type="button" className="line pick" aria-expanded={open} aria-controls={open ? id : undefined} onClick={onOpen}>
       <NotePicture pattern={f.pattern} drums={drums} />
       <span className="pick-text"><b>{f.name}</b><small>{f.genre}, {ROLES[f.role].name.toLowerCase()}</small><small>{f.tempo} BPM{drums ? '' : `, ${keyOf(f.key, f.scale)}`}, {barsOf(f.pattern.length)}</small></span>
       <CaretDown size={16} className="turn" />
     </button>
-    {open && <div id={id} className="pick-more"><Choice f={f} /></div>}
+    {open && <div id={id} className="line-more pick-more"><Choice f={f} /></div>}
   </li>
 }
 /** What a figure is, what choosing it does to the open project, and the ways to choose it. */
@@ -89,7 +87,7 @@ function Figures({ all, roles, what }: { all: readonly Figure[]; roles: readonly
       <Field label="Genre">{(id) => <select id={id} value={genre} onChange={(e) => setGenre(e.target.value)}><option value="">All</option>{genres.map((g) => <option key={g}>{g}</option>)}</select>}</Field>
       <span role="status">{found.length} {found.length === 1 ? what.replace(/s$/, '') : what}</span>
     </div>
-    {found.length ? <ul className={narrow ? 'offers one-row' : 'offers'} aria-label={what}>{found.map((f) => <One key={f.id} f={f} open={open === f.id} onOpen={() => setOpen(open === f.id ? '' : f.id)} />)}</ul> : <p className="help">Nothing fits both choices. <button type="button" className="small" onClick={(e) => { landOn(e, '.sift .seg button'); setRole(''); setGenre('') }}>Show all</button></p>}
+    {found.length ? <ul className={narrow ? 'lines offers one-row' : 'lines offers'} aria-label={what}>{found.map((f) => <One key={f.id} f={f} open={open === f.id} onOpen={() => setOpen(open === f.id ? '' : f.id)} />)}</ul> : <p className="help">Nothing fits both choices. <button type="button" className="small" onClick={(e) => { landOn(e, '.sift .seg button'); setRole(''); setGenre('') }}>Show all</button></p>}
   </>
 }
 export const Phrases = () => <Figures all={PHRASES} roles={['bass', 'chords', 'melody', 'arpeggio']} what="phrases" />

@@ -1,7 +1,3 @@
-import { Microphone } from '@phosphor-icons/react/dist/csr/Microphone'
-import { Record as Dot } from '@phosphor-icons/react/dist/csr/Record'
-import { SpeakerX } from '@phosphor-icons/react/dist/csr/SpeakerX'
-import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { packSound } from '../../files/files.ts'
 import { MIC_LIMIT, Mic, type MicProblem, PLAIN, SAYS, type Take, type Treat } from '../../sampling/mic.ts'
@@ -12,8 +8,8 @@ import { notify, say, state, useStore } from '../../state/store.ts'
 import { Field } from '../parts.tsx'
 import { landOn, setUi, useUi } from '../ui.ts'
 import { type Loaded, prepare } from './sound.ts'
-import { clock } from './view.ts'
 import { type Handle, Wave } from './Wave.tsx'
+import { Microphone, Record as Dot, SpeakerX, Stop } from '../signs.tsx'
 
 /** A take that nobody has kept or thrown away yet. It outlives the dialog, so that closing it by mistake loses nothing. */
 let left: { take: Take; x: Loaded } | null = null
@@ -77,15 +73,15 @@ export function MicPage({ inZone, onKept, onBack }: { /** The zone the take coul
   return <div className="ed-mic">
     <h3>Record with the microphone</h3>
     {!on && <p>The browser asks whether this page may listen. The sound stays on this device, and it is not played back while it records.</p>}
-    {on && !muted && <div className="ed-rest"><p>What the speakers play is recorded too. Use headphones, or mute the speakers.</p><button type="button" onClick={() => setUi({ muted: true })}><SpeakerX size={18} />Mute the speakers</button></div>}
-    {on && playing && <div className="ed-rest"><p>The song is playing.</p><button type="button" onClick={() => pause()}>Pause it</button></div>}
-    {problem && <p className="warning" role="alert">{SAYS[problem]}</p>}
+    {on && !muted && <div className="said glass ed-rest"><p>What the speakers play is recorded too. Use headphones, or mute the speakers.</p><button type="button" onClick={() => setUi({ muted: true })}><SpeakerX size={18} />Mute the speakers</button></div>}
+    {on && playing && <div className="said glass ed-rest"><p>The song is playing.</p><button type="button" onClick={() => pause()}>Pause it</button></div>}
+    {problem && <p className="warning said glass" role="alert">{SAYS[problem]}</p>}
     {note && <p role="status">{note}</p>}
-    {on && <Meter mic={mic} recording={phase === 'recording'} />}
+    {on ? <Meter mic={mic} recording={phase === 'recording'} /> : <div className="ed-meter glass" aria-hidden="true"><p className="ed-now"><b>{figures(0)}</b></p><div className="ed-lamps" /></div>}
     <div className="row">
-      {phase === 'recording' ? <button type="button" className="primary" onClick={stop}><Stop size={18} weight="fill" />Stop</button>
-        : phase === 'open' ? <button type="button" className="ed-red" onClick={start}><Dot size={18} weight="fill" />Record</button>
-          : <button type="button" className="primary" aria-disabled={phase === 'asking' || phase === 'busy' || undefined} onClick={() => void open()}><Microphone size={18} />{phase === 'asking' ? 'Waiting for the browser' : phase === 'busy' ? 'Reading the take' : 'Turn on the microphone'}</button>}
+      {phase === 'recording' ? <button type="button" className="primary ed-big" onClick={stop}><Stop size={18} weight="fill" />Stop</button>
+        : phase === 'open' ? <button type="button" className="danger ed-big" onClick={start}><Dot size={22} weight="fill" />Record</button>
+          : <button type="button" className="primary ed-big" aria-disabled={phase === 'asking' || phase === 'busy' || undefined} onClick={() => void open()}><Microphone size={18} />{phase === 'asking' ? 'Waiting for the browser' : phase === 'busy' ? 'Reading the take' : 'Turn on the microphone'}</button>}
       {phase === 'open' && <button type="button" onClick={(e) => { mic.close(); setPhase('closed'); landOn(e, 'dialog[open] .ed-mic .primary') }}>Turn it off</button>}
       <button type="button" onClick={onBack} disabled={phase === 'recording'}>Back</button>
     </div>
@@ -96,6 +92,10 @@ export function MicPage({ inZone, onKept, onBack }: { /** The zone the take coul
     </details>}
   </div>
 }
+/** Lamps in the meter, as many as its sheet draws. */
+const LAMPS = 40
+/** Minutes, seconds and tenths, all in figures, as a counter shows them. */
+const figures = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`
 const HOT = 'Too loud. Move away, or turn the microphone down.'
 /** The level, before and during a recording, and the time. That it is too loud is also said, though not at every beat. */
 function Meter({ mic, recording }: { mic: Mic; recording: boolean }) {
@@ -108,17 +108,17 @@ function Meter({ mic, recording }: { mic: Mic; recording: boolean }) {
       if (v > 0.985) { over = performance.now(); if (over - told > 6000) { told = over; say(HOT) } }
       // From -60 decibels to full.
       const n = Math.max(0, Math.min(1, 1 + (20 * Math.log10(Math.max(shown, 1e-6))) / 60))
-      if (bar.current) { bar.current.style.transform = `scaleX(${n.toFixed(3)})`; bar.current.parentElement!.dataset.level = n.toFixed(3) }
+      if (bar.current) { bar.current.style.clipPath = `inset(0 ${(100 - (Math.round(n * LAMPS) / LAMPS) * 100).toFixed(2)}% 0 0)`; bar.current.parentElement!.dataset.level = n.toFixed(3) }
       if (hot.current) hot.current.style.visibility = over && performance.now() - over < 1500 ? 'visible' : 'hidden'
-      if (time.current) time.current.textContent = clock(mic.seconds, 1)
+      if (time.current) time.current.textContent = figures(mic.seconds)
       raf = requestAnimationFrame(tick)
     }
     tick()
     return () => cancelAnimationFrame(raf)
   }, [mic])
-  return <div className={recording ? 'ed-meter on' : 'ed-meter'}>
-    {recording ? <p className="ed-now"><i aria-hidden="true" />Recording <b ref={time} /> <small>of {MIC_LIMIT / 60} minutes at most</small></p> : <p>The microphone is on. Nothing is recorded yet.</p>}
-    <div className="ed-level" role="img" aria-label="Level of the microphone"><i ref={bar} /></div>
+  return <div className={recording ? 'ed-meter glass on' : 'ed-meter glass'}>
+    <p className="ed-now"><b ref={time} />{recording ? <span><i className="lamp" aria-hidden="true" />Recording <small>of {MIC_LIMIT / 60} minutes at most</small></span> : <span>The microphone is on. Nothing is recorded yet.</span>}</p>
+    <div className="ed-lamps ed-level" role="img" aria-label="Level of the microphone"><i ref={bar} /></div>
     <span ref={hot} className="ed-hot" aria-hidden="true">{HOT}</span>
   </div>
 }
@@ -140,7 +140,7 @@ function TakePage({ x, take, note, inZone, onKept, onDrop, onBack }: { x: Loaded
   return <div className="ed-mic">
     <h3>Your take</h3>
     {note && <p role="status">{note}</p>}
-    {silent && <p className="warning" role="alert">There is only silence in this take. Look whether the microphone is muted, or choose another one in its settings.</p>}
+    {silent && <p className="warning said glass" role="alert">There is only silence in this take. Look whether the microphone is muted, or choose another one in its settings.</p>}
     <Wave x={x} zones={[zone]} chosen={zone} handles={handles} sel={sel} setSel={setSel} cursor={cursor} setCursor={setCursor} what="Hear the take">{sel && <button type="button" onClick={() => { setCut(sel); setSel(null) }}>Keep only this</button>}</Wave>
     <Field label="Name">{(id) => <input id={id} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}</Field>
     <div className="row">

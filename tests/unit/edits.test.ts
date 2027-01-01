@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { checkConnection } from '../../src/patch/rules.ts'
 import { parseProject, toFile } from '../../src/project/schema.ts'
 import { INPUTS, OUTPUTS, PARAMS } from '../../src/spec/instrument.ts'
-import { addNote, changeNotes, choosePattern, endGesture, notify, openProject, part, pattern, plug, redo, removeNotes, setCable, setFocus, setLane, setParam, setPatternLength, state, toggleStep, undo, unplug } from '../../src/state/store.ts'
+import { addNote, changeNotes, choosePattern, dismiss, endGesture, gone, notify, openProject, part, pattern, plug, redo, removeNotes, setCable, setFocus, setLane, setParam, setPatternLength, state, toggleStep, undo, unplug } from '../../src/state/store.ts'
 import { four } from '../four.ts'
 
 const pick = <T>(list: readonly T[], n: number) => list[n % list.length]
@@ -65,4 +65,19 @@ describe('whatever is edited', () => {
 it('a message that repeats is shown once', () => {
   for (let i = 0; i < 3; i++) notify('info', 'Same thing')
   expect(state().notices.filter((n) => n.text === 'Same thing')).toHaveLength(1)
+})
+it('one message at a time, and a fault stays beside it', () => {
+  for (const n of state().notices) dismiss(n.id)
+  notify('error', 'A fault')
+  notify('info', 'First')
+  notify('info', 'Second')
+  expect(state().notices.map((n) => n.text)).toEqual(['A fault', 'Second'])
+})
+it('what Undo promises goes with the next change', () => {
+  toggleStep(2, 60)
+  gone('The step is cleared.')
+  const offer = () => state().notices.some((n) => n.after)
+  expect(offer()).toBe(true)
+  setParam('filter.cutoff', 900)
+  expect(offer()).toBe(false)
 })

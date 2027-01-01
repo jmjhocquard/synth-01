@@ -23,20 +23,32 @@ def _cam(az, el, dist, target, lens, fstop):
 
 
 CAMS = {
-    'cam:hero': _cam(-24, 35, 1.84, (.004, .004, .072), 68, 18),
-    'cam:front': _cam(0, 35, 1.86, (0, .004, .088), 80, 20),
-    'cam:detail': _cam(-20, 42, .64, (-.072, .083, .104), 70, 12),
-    'cam:keyboard': _cam(-30, 33, .59, (-.226, -.102, .056), 72, 14),
-    'cam:side': _cam(-78, 13, 1.75, (-.01, .012, .098), 80, 20),
-    'cam:exploded': _cam(-27, 28, 2.84, (.012, -.05, .305), 68, 28),
-    'cam:rear': _cam(153, 22, 1.78, (.012, .03, .092), 66, 18),
+    'cam:hero': _cam(-27, 44, 1.82, (.006, .044, .030), 68, 18),
+    'cam:front': _cam(0, 55, 1.84, (0, .058, .034), 76, 20),
+    'cam:detail': _cam(-22, 47, .62, (-.150, .104, .050), 70, 12),
+    'cam:keyboard': _cam(-32, 34, .62, (-.200, -.076, .036), 70, 14),
+    'cam:side': _cam(-68, 13, 1.95, (-.02, .050, .030), 80, 20),
+    'cam:exploded': _cam(-27, 30, 2.9, (.012, .0, .25), 68, 28),
+    'cam:top': _cam(0, 89.9, 1.95, (0, .050, .034), 76, 22),
+    'cam:sockets': _cam(158, 4, 1.12, (-.045, .262, .040), 70, 18),      # the connectors and the feet
+    'cam:rear': _cam(153, 24, 1.95, (.004, .050, .026), 68, 18),
+    # the stills of the presentation site
+    'cam:site/hero': _cam(-27, 40, 2.0, (-.030, .060, .085), 68, 18),
+    'cam:site/wired': _cam(-20, 26, .62, (-.090, .238, .066), 60, 9),
+    'cam:site/source': _cam(-20, 48, .86, (-.080, .094, .045), 68, 12),
+    'cam:site/tone': _cam(-28, 40, .46, (-.212, .034, .046), 68, 11),
+    'cam:site/motion': _cam(24, 42, .66, (.180, .034, .044), 68, 12),
+    'cam:site/effects': _cam(-10, 46, 1.14, (-.004, .152, .056), 64, 14),
+    'cam:site/hands': _cam(-14, 32, .78, (-.060, -.056, .034), 62, 11),
+    'cam:site/inside': _cam(-27, 30, 2.8, (-.020, .0, .25), 68, 28),
+    'cam:site/back': _cam(158, 12, 1.62, (.004, .240, .070), 64, 18),
 }
 
 _c, _s = cos(RAKE), sin(RAKE)
 # surface frame -> world mm and back
-TO = {'panel': lambda p: (X0 + p[0], p[1] * _c - p[2] * _s, DECK_Z + p[1] * _s + p[2] * _c),
+TO = {'panel': lambda p: (X0 + p[0], p[1] * _c - p[2] * _s, PANEL_Z + p[1] * _s + p[2] * _c),
       'deck': lambda p: (X0 + p[0], p[1] - DECK_D, DECK_Z + p[2])}
-FROM = {'panel': lambda w: (w[0] - X0, w[1] * _c + (w[2] - DECK_Z) * _s, (w[2] - DECK_Z) * _c - w[1] * _s),
+FROM = {'panel': lambda w: (w[0] - X0, w[1] * _c + (w[2] - PANEL_Z) * _s, (w[2] - PANEL_Z) * _c - w[1] * _s),
         'deck': lambda w: (w[0] - X0, w[1] + DECK_D, w[2] - DECK_Z)}
 
 
@@ -58,40 +70,37 @@ def project(cam, w, width=1920):
 def occluders():
     """(frame, 'c', x, y, r, z1, id) or (frame, 'b', x0, y0, x1, y1, z1, id), standing on z = 0."""
     out = []
-    def knob(fr, x, y, i, r=KNOB_R, grip=KNOB_GRIP_R, h=KNOB_H, skirt=2.7):
+    def knob(fr, x, y, i, r=KNOB_R, grip=KNOB_GRIP_R, h=KNOB_H, skirt=.9):
         out.extend([(fr, 'c', x, y, r, skirt, i), (fr, 'c', x, y, grip, h, i)])
+    box = lambda fr, x, y, wh, h, i: out.append((fr, 'b', x - wh[0] / 2, y - wh[1] / 2, x + wh[0] / 2, y + wh[1] / 2, h, i))
     for p in PARAMS:
         x, y, k, i = p['x'], p['y'], p['kind'], p['id']
-        if k in ('knob', 'selector'):
-            knob('panel', x, y, i, h=SELECTOR_H if k == 'selector' else KNOB_H)
+        if k == 'knob':
+            knob('panel', x, y, i)
+        elif k == 'selector':                # the bar hides a mark only while it points at it
+            knob('panel', x, y, i, KNOB_R, 2.1, SELECTOR_H, SELECTOR_BASE)
         elif k == 'knobL':
-            knob('panel', x, y, i, KNOBL_R, KNOBL_GRIP_R, KNOBL_H, 3.6)
+            knob('panel', x, y, i, KNOBL_R, KNOBL_GRIP_R, KNOBL_H, 1.1)
         elif k == 'fader':
             w, l, h = FADER_CAP
-            out.append(('panel', 'b', x - w / 2, y - FADER_TRAVEL - l / 2, x + w / 2, y + FADER_TRAVEL + l / 2, h, i))
-        elif k == 'switch':
-            q = SWITCH_H * sin(radians(14)) + 1.6
-            out.append(('panel', 'b', x - 1.6, y - q, x + 1.6, y + q, SWITCH_H, i))
+            box('panel', x, y, (w, l + 2 * FADER_TRAVEL), h, i)
         else:
-            out.append(('panel', 'b', x - BTN[0] / 2, y - BTN[1] / 2, x + BTN[0] / 2, y + BTN[1] / 2, BTN_H, i))
-    out += [('panel', 'c', j['x'], j['y'], JACK_NUT_R, 2.2, 'jack:' + j['id']) for j in PORTS]
-    out += [('panel', 'b', x0, 0, x1, PANEL_H, 2.6, 'cheek') for x0, x1 in ((-CHEEK, 0), (W, W + CHEEK))]
-    box = lambda x, y, wh, h, i: out.append(('deck', 'b', x - wh[0] / 2, y - wh[1] / 2, x + wh[0] / 2, y + wh[1] / 2, h, i))
+            box('panel', x, y, (SWITCH_CAP[0] + 2 * SWITCH_TRAVEL, SWITCH_CAP[1]), SWITCH_H, i)
+    out += [('panel', 'c', j['x'], j['y'], JACK_NUT_R, 2.0, 'jack:' + j['id']) for j in PORTS]
     for b in DECK['buttons']:
-        box(b['x'], b['y'], TRANSPORT_BTN, DECK_BTN_H, b['id'])
+        box('deck', b['x'], b['y'], key_size(b), DECK_BTN_H, b['id'])
     for k in DECK['knobs']:
         knob('deck', k['x'], k['y'], k['id'])
     for i in range(DECK['steps']['count']):
-        box(DECK['steps']['x'] + i * DECK['steps']['pitch'], DECK['steps']['y'], STEP_BTN, STEP_H, f'step{i}')
+        box('deck', DECK['steps']['x'] + i * DECK['steps']['pitch'], DECK['steps']['y'], STEP_BTN, STEP_H, f'step{i}')
     for w in DECK['wheels']:
-        box(w['x'], w['y'], (WHEEL_W, 32), WHEEL_R + WHEEL_AXLE_Z, w['id'])
+        box('deck', w['x'], w['y'], (WHEEL_W, 27), WHEEL_R + WHEEL_AXLE_Z, w['id'])
     q = DECK['keys']
     for k in keys():
         if k['black']:
             out.append(('deck', 'b', k['x'] - q['blackW'] / 2, KEY_REAR_Y - q['blackL'], k['x'] + q['blackW'] / 2, KEY_REAR_Y, KEY_TOP + BLACK_RISE, f"key{k['midi']}"))
         else:
             out.append(('deck', 'b', k['x'] - q['whiteW'] / 2, q['y'], k['x'] + q['whiteW'] / 2, KEY_REAR_Y, KEY_TOP, f"key{k['midi']}"))
-    out += [('deck', 'b', x0, -3, x1, DECK_D, 2.6, 'cheek') for x0, x1 in ((-CHEEK, 0), (W, W + CHEEK))]
     return out
 
 
@@ -132,7 +141,7 @@ def legibility(cam, width=1920, nx=14, ny=5):
         hit, by = 0, {}
         mid = FROM['panel'](TO[surf](((x0 + x1) / 2, (y0 + y1) / 2, 0))), FROM['deck'](TO[surf](((x0 + x1) / 2, (y0 + y1) / 2, 0)))
         near = [o for o in occ if hypot((o[2] if o[1] == 'c' else (o[2] + o[4]) / 2) - mid[o[0] == 'deck'][0],
-                                        (o[3] if o[1] == 'c' else (o[3] + o[5]) / 2) - mid[o[0] == 'deck'][1]) < 130 or 'cheek' in o]
+                                        (o[3] if o[1] == 'c' else (o[3] + o[5]) / 2) - mid[o[0] == 'deck'][1]) < 130]
         for i in range(nx):
             for j in range(ny):
                 w = TO[surf]((x0 + (x1 - x0) * (i + .5) / nx, y0 + (y1 - y0) * (j + .5) / ny, .05))

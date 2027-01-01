@@ -1,7 +1,8 @@
-import { BODY, MODULES, PARAMS } from '../spec/instrument.ts'
+import { BAY, BODY, MODULES, PARAMS } from '../spec/instrument.ts'
+import { SOLID } from './solids.ts'
 
 /** Radius of a patch lead, mm. */
-export const LEAD_R = 1.65
+export const LEAD_R = 2.1
 /** Where a lead leaves the strain relief of its plug, mm above the panel. */
 export const PLUG_TOP = 25.5
 /** Points along a lead, and the finer steps used to work out its height. */
@@ -9,8 +10,8 @@ export const POINTS = 73
 const FINE = (POINTS - 1) * 4 + 1
 const AIR = 1
 const CELL = 2, W = BODY.panel.w / CELL, H = BODY.panel.h / CELL
-/** Leads keep this far up the panel, so none hangs over the step buttons or the keys. */
-const EDGE = 6
+/** Leads keep above this line of the panel, mm: they lie in the bay and never hang over a knob or the glass. And this far from its sides. */
+const EDGE = BAY.y + 3.5, MARGIN = 6
 /** Room around a lead's own plug in which nothing else can stand. */
 const OWN = 8
 const HIGHEST = 120
@@ -18,7 +19,8 @@ const HIGHEST = 120
 const TALL = 75
 /** A way for a lead to lie: how far it hangs, and how far it swings to the right as a share of its length. */
 export interface Lie { hang: number; side: number; cost: number }
-const LIES: readonly Lie[] = [1, 0.2, 2].flatMap((hang) => [0, -0.12, 0.12].map((side) => ({ hang, side, cost: Math.abs(hang - 1) * 4 + Math.abs(side) * 40 })))
+// A hang below zero leans towards the rear of the bay.
+const LIES: readonly Lie[] = [1, 0.2, 2, -0.5, -0.9].flatMap((hang) => [0, -0.12, 0.12].map((side) => ({ hang, side, cost: Math.abs(hang - 1) * 4 + Math.abs(side) * 40 })))
 
 export interface Spot { x: number; y: number }
 export interface Run { from: Spot; to: Spot; lane: number }
@@ -41,17 +43,12 @@ export class Bed {
     const { base } = this
     for (const p of PARAMS) {
       switch (p.kind) {
-        case 'knobL': this.disc(base, p.x, p.y, 11, 13); break
-        case 'knob': case 'selector': this.disc(base, p.x, p.y, 6, 10); break
+        case 'knobL': case 'knob': case 'selector': this.disc(base, p.x, p.y, SOLID[p.kind].r, SOLID[p.kind].top); break
         // Faders and switches are cleared over their whole travel.
-        case 'fader': this.box(base, p.x, p.y, 4.7, 17 + 4.3, 8); break
-        case 'switch': this.box(base, p.x, p.y, 3.4, 5, 10); break
-        case 'button': this.box(base, p.x, p.y, 3.5, 2.5, 2.4); break
+        case 'fader': case 'switch': case 'button': this.box(base, p.x, p.y, SOLID[p.kind].rx, SOLID[p.kind].ry, SOLID[p.kind].top); break
       }
     }
-    for (const j of MODULES.flatMap((m) => [...m.inputs, ...m.outputs])) this.disc(base, j.x, j.y, 4, 2)
-    const d = BODY.display
-    this.box(base, d.x + d.w / 2, d.y + d.h / 2, d.w / 2 + d.bezel, d.h / 2 + d.bezel, 6)
+    for (const j of MODULES.flatMap((m) => [...m.inputs, ...m.outputs])) this.disc(base, j.x, j.y, SOLID.jack.r, SOLID.jack.top)
     this.now.set(base)
   }
   private disc(m: Float32Array, x: number, y: number, r: number, top: number) {
@@ -95,8 +92,8 @@ export class Bed {
       const t = i / (FINE - 1), u = 1 - t, w = (4 * t * u) ** 3, k = run(t, long)
       if (w < 1e-6) continue
       const x = a.x + (b.x - a.x) * k
-      hang = Math.min(hang, (a.y + (b.y - a.y) * k - edge) / w)
-      side = Math.max(Math.min(side, (BODY.panel.w - EDGE - x) / w), (EDGE - x) / w)
+      hang = Math.max(Math.min(hang, (a.y + (b.y - a.y) * k - edge) / w), (a.y + (b.y - a.y) * k - BODY.panel.h) / w)
+      side = Math.max(Math.min(side, (BODY.panel.w - MARGIN - x) / w), (MARGIN - x) / w)
     }
     for (let i = 0; i < FINE; i++) {
       const t = i / (FINE - 1), u = 1 - t, w = (4 * t * u) ** 3, k = run(t, long)
@@ -107,7 +104,7 @@ export class Bed {
       need[i] = far[i] < OWN ? 0 : this.height(x, y)
     }
     // Clear what lies below by raising the arch from its two ends, so the lead stays one smooth curve.
-    const base = (t: number) => az + (bz - az) * run(t, long) - hang * 0.25 * (4 * t * (1 - t)) ** 3
+    const base = (t: number) => az + (bz - az) * run(t, long) - Math.max(0, hang) * 0.25 * (4 * t * (1 - t)) ** 3
     let oa = out, ob = out
     for (let n = 0; n < 40; n++) {
       let worst = 0.05, wa = 0, wb = 0

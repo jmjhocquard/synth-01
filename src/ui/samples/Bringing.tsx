@@ -1,10 +1,9 @@
-import { DownloadSimple } from '@phosphor-icons/react/dist/csr/DownloadSimple'
 import { useEffect, useRef } from 'react'
 import { notify } from '../../state/store.ts'
 import { receive, useBring } from './import.ts'
 import { LongFile } from './LongFile.tsx'
 import { Sheet } from './Sheet.tsx'
-import './samples.css'
+import { DownloadSimple } from '../signs.tsx'
 
 const holds = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
 /** Files can be dropped anywhere. The sign for it lies above everything, an open window too. */
@@ -37,7 +36,7 @@ function DropSign() {
     addEventListener('dragenter', over); addEventListener('dragover', over); addEventListener('dragleave', out); addEventListener('drop', drop)
     return () => { clearTimeout(timer); removeEventListener('dragenter', over); removeEventListener('dragover', over); removeEventListener('dragleave', out); removeEventListener('drop', drop) }
   }, [])
-  return <div ref={ref} popover="manual" className="drop-sign" aria-hidden="true"><div><DownloadSimple size={40} /><b>Drop to import</b><span>Audio goes into your samples. A project, a sound or a MIDI file opens.</span></div></div>
+  return <div ref={ref} popover="manual" className="drop-sign" aria-hidden="true"><div className="glass"><DownloadSimple size={40} /><b>Drop to import</b><span>Audio goes into your samples. A project, a sound or a MIDI file opens.</span></div></div>
 }
 /** What is on its way in: how far it is, and the stretch of a long file that has to be chosen. */
 export function Bringing() {
@@ -46,7 +45,7 @@ export function Bringing() {
     <DropSign />
     {long ? <LongFile key={`${long.file.name} ${long.left}`} {...long} /> : work?.shown && <Sheet title={work.title} onClose={work.stop}>
       <p role="status">{work.text || 'This may take a moment.'}</p>
-      <div className="row"><progress aria-label="Progress" {...(work.f === null ? {} : { value: work.f })} /><span className="long-share">{work.f === null ? '' : `${Math.round(work.f * 100)}%`}</span><button type="button" onClick={work.stop}>Cancel</button></div>
+      <div className="row way-in"><progress aria-label="Progress" {...(work.f === null ? {} : { value: work.f })} /><span className="long-share">{work.f === null ? '' : `${Math.round(work.f * 100)}%`}</span><button type="button" onClick={work.stop}>Cancel</button></div>
     </Sheet>}
   </>
 }

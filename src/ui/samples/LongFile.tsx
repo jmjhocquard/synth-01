@@ -1,7 +1,3 @@
-import { MagnifyingGlassMinus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassMinus'
-import { MagnifyingGlassPlus } from '@phosphor-icons/react/dist/csr/MagnifyingGlassPlus'
-import { Play } from '@phosphor-icons/react/dist/csr/Play'
-import { Stop } from '@phosphor-icons/react/dist/csr/Stop'
 import type * as React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { drawFile, readStretch } from '../../files/files.ts'
@@ -14,6 +10,7 @@ import { useCoarse, useUi } from '../ui.ts'
 import { type Long, about, reason, stopped } from './import.ts'
 import { Sheet } from './Sheet.tsx'
 import { clock, place, time } from './words.ts'
+import { MagnifyingGlassMinus, MagnifyingGlassPlus, Play, Stop } from '../signs.tsx'
 
 const ID = 'long-file'
 /** The shortest stretch that can be chosen, and the narrowest view, in seconds. */
@@ -124,7 +121,7 @@ export function LongFile({ file, look, left, done }: Long) {
   const handle = (kind: 'from' | 'to', name: string) => <div role="slider" tabIndex={0} data-end={kind} className={`cut-grip ${kind}`} style={{ left: pos(cut[kind]) }} aria-label={name} aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(cut[kind] * 100) / 100} aria-valuetext={clock(cut[kind])} onKeyDown={keys(kind)} />
   return <Sheet title={`Choose a stretch of ${file.name}`} wide onClose={() => done('stop')}>
     <p>{nameOf(look.container)}, {about(file, look)}. A recording can be up to {time(longest(look))} long here, so choose what you need. The file itself stays as it is.</p>
-    <div className="long-wave">
+    <div className="long-wave glass">
       <div ref={box} className="long-in" onPointerDown={down} onPointerMove={slide} onPointerUp={up} onPointerCancel={() => { drag.current = null }}>
         <canvas ref={canvas} />
         <div className="long-cut" data-end="all" style={{ left: pos(cut.from), width: `${(length / (view.to - view.from)) * 100}%` }} />
@@ -139,7 +136,7 @@ export function LongFile({ file, look, left, done }: Long) {
       <button type="button" disabled={playing || length < 3} onClick={() => void hear(true)}>Hear its end</button>
     </div>
     <div className="long-times"><Time label="Start" value={cut.from} onChange={(s) => show(move('from', s).from)} /><Time label="End" value={cut.to} onChange={(s) => show(move('to', s).to)} /><p>Length <b>{time(length)}</b></p></div>
-    {trouble && <p className="warning" role="alert">{trouble}</p>}
+    {trouble && <p className="warning said glass" role="alert">{trouble}</p>}
     <p className="help">{coarse ? 'Drag the two handles, or the stretch between them. Minutes and seconds can also be typed.' : 'Drag the two handles, or the stretch between them. The arrow keys move a handle by a second, with Shift by a twentieth.'}</p>
     <div className="row">
       <button type="button" className="primary" onClick={() => done(cut)}>Import this stretch</button>

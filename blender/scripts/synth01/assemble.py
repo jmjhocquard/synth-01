@@ -51,7 +51,7 @@ def build():
         layer[n] = s.node(f'layer:{n}', root, n, size=.03)
         layer[n]['explode'] = EXPLODE[n]
     for n in ('panel', 'board'):
-        pivot[n] = s.node(f'pivot:{n}', layer[n], n, mm=(X0, 0, DECK_Z), rot=(RAKE, 0, 0), size=.03)
+        pivot[n] = s.node(f'pivot:{n}', layer[n], n, mm=(X0, 0, PANEL_Z), rot=(RAKE, 0, 0), size=.03)
     for n in ('deck', 'keys'):
         pivot[n] = s.node(f'pivot:{n}', layer[n], n, mm=(X0, -DECK_D, DECK_Z), size=.03)
 
@@ -68,43 +68,39 @@ def build():
                         (interior.board(), pivot['board'], 'board'), (interior.deckboard(), layer['deckboard'], 'deckboard'),
                         (interior.keybed(), layer['keys'], 'keys'), (interior.power(), layer['power'], 'power')):
         s.node(b.name, par, col, reg(b))
-    s.node('screen:main', P, 'panel', reg(enclosure.screen()), (*SCREEN_C, -.9))
-    s.node('screen:glass', P, 'panel', reg(enclosure.glass()), (*SCREEN_C, .3))
+    s.node('screen:main', P, 'panel', reg(enclosure.screen()), (*SCREEN_C, -.5))
+    s.node('screen:glass', P, 'panel', reg(enclosure.glass()), (*SCREEN_C, -.12))
 
-    kind = {'selector': 'selector', 'fader': 'fadercap', 'switch': 'toggle', 'button': 'btn.fx'}
+    kind = {'selector': 'selector', 'fader': 'fadercap', 'switch': 'slide', 'button': 'slide'}
     for p in PARAMS:
         k = p['kind']
         if k == 'knob':
             me = 'knob.mod' if p['id'] in MOD_KNOBS else 'knob'
         elif k == 'knobL':
-            me = 'knobL.cutoff' if p['id'] == 'filter.cutoff' else 'knobL'
+            me = 'knobL'
         else:
             me = kind[k]
         s.node(f"ctl:{p['id']}", P, 'panel', M[me], (p['x'], p['y'], 0))
         if k == 'button':
-            s.node(f"led:{p['id']}", P, 'panel', M['led'], (p['x'] + BTN_LED_DX, p['y'], 0))
+            s.node(f"led:{p['id']}", P, 'panel', M['led.on'], (p['x'] - SWITCH_TRAVEL, p['y'], SWITCH_FLOOR + .1))
     for j in PORTS:
         n = f"{j['dir']}:{j['id']}"
         e = s.node(f'jack:{n}', P, 'panel', None, (j['x'], j['y'], 0))
         s.node(f'jackhw:{n}', e, 'panel', M['jackhw'])
         if j['dir'] == 'out':
-            s.node(f'led:{n}', P, 'panel', M['led'], (j['x'] + LED_OFF[0], j['y'] + LED_OFF[1], 0))
-    m = next(m for m in MODULES if m['id'] == 'master')
-    for side, x in zip('LR', METER['x']):
-        for i in range(12):
-            s.node(f'led:meter:{side}:{i}', P, 'panel', M['ledbar'], (m['x'] + x, m['y'] + METER['y0'] + i * METER['pitch'], .12))
-
+            s.node(f'led:{n}', P, 'panel', M['led.dot'], (j['x'] + LED_OFF[0], j['y'] + LED_OFF[1], 0))
     for b in DECK['buttons']:
-        s.node(f"deck:{b['id']}", D, 'deck', M['btn.record' if b['id'] == 'record' else 'btn.deck'], (b['x'], b['y'], 0))
+        me = 'btn.record' if b['id'] == 'record' else 'btn.small' if b['id'][:4] in ('part', 'page') else 'btn.stop' if b['id'] == 'stop' else 'btn.deck'
+        s.node(f"deck:{b['id']}", D, 'deck', M[me], (b['x'], b['y'], 0))
         if b['id'] != 'stop':
-            s.node(f"led:{b['id']}", D, 'deck', M['led'], (b['x'] + BTN_LED[0], b['y'] + BTN_LED[1], 0))
+            s.node(f"led:{b['id']}", D, 'deck', M['led'], (b['x'], b['y'] - key_size(b)[1] / 2 + LAMP_IN, DECK_BTN_H + LAMP_Z))
     for b in DECK['knobs']:
         s.node(f"deck:{b['id']}", D, 'deck', M['knob'], (b['x'], b['y'], 0))
     st = DECK['steps']
     for i in range(st['count']):
         x = st['x'] + i * st['pitch']
         s.node(f'step:{i}', D, 'deck', M['btn.step'], (x, st['y'], 0))
-        s.node(f'led:step:{i}', D, 'deck', M['led'], (x + STEP_LED[0], st['y'] + STEP_LED[1], 0))
+        s.node(f'led:step:{i}', D, 'deck', M['led'], (x, st['y'] - STEP_BTN[1] / 2 + LAMP_IN, STEP_H + LAMP_Z))
     for w in DECK['wheels']:
         s.node(f"wheel:{w['id']}", D, 'deck', M['wheel'], (w['x'], w['y'], WHEEL_AXLE_Z))
     for k in keys():

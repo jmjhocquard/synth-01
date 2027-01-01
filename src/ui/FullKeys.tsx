@@ -1,5 +1,4 @@
 /** The keyboard with the screen to itself: every note within reach, keys as wide as one likes, and the letters that play them. */
-import { X } from '@phosphor-icons/react/dist/csr/X'
 import { useEffect, useRef } from 'react'
 import { OCTAVES, setOctave, shiftOctave, typedBase } from '../input/keyboard.ts'
 import { LAYOUTS, type LayoutId, legends, useLearned } from '../input/layout.ts'
@@ -10,6 +9,7 @@ import { type KeySize, Keys, useRange } from './Keys.tsx'
 import { Field, Slide } from './parts.tsx'
 import { Wheels } from './Perform.tsx'
 import { setUi, useCoarse, useUi } from './ui.ts'
+import { X } from './signs.tsx'
 
 const BLACK = new Set([1, 3, 6, 8, 10])
 /** All 128 notes in small, with the part that is on the screen. It moves the keys and never plays them. */
@@ -37,7 +37,7 @@ export function FullKeys() {
   useEffect(() => { const el = box.current!; el.showModal(); return () => el.close() }, [])
   return <dialog ref={box} className="over all-keys" aria-label="All keys" onClose={() => setUi({ allKeys: false })}>
     <header><h2>Keyboard</h2>
-      <div className="oct" role="group" aria-label="Octave"><button type="button" className="icon" aria-label="Octave down" disabled={octave <= OCTAVES.min} onClick={() => shiftOctave(-1)}>−</button><span role="status">{noteName(from)}–{noteName(Math.min(127, from + count - 1))}</span><button type="button" className="icon" aria-label="Octave up" disabled={octave >= OCTAVES.max} onClick={() => shiftOctave(1)}>+</button></div>
+      <div className="oct" role="group" aria-label="Octave"><button type="button" className="icon" aria-label="Octave down" disabled={octave <= OCTAVES.min} onClick={() => shiftOctave(-1)}>−</button><span className="glass" role="status">{noteName(from)}–{noteName(Math.min(127, from + count - 1))}</span><button type="button" className="icon" aria-label="Octave up" disabled={octave >= OCTAVES.max} onClick={() => shiftOctave(1)}>+</button></div>
       <button type="button" disabled={!octave} onClick={() => setOctave(0)}>Middle</button>
       <button type="button" className="icon" aria-label="Back to the instrument" title="Back to the instrument (Esc)" onClick={() => box.current!.close()}><X size={20} /></button></header>
     <div className="all-set">
@@ -46,9 +46,9 @@ export function FullKeys() {
       <Slide label="Velocity" value={vel} min={0.1} max={1} step={0.05} text={`${Math.round(vel * 127)}`} onChange={(touchVelocity) => setState({ touchVelocity })} />
       <Wheels />
     </div>
-    <Map128 />
+    <div className="map-bed"><Map128 /></div>
     <div className="rows"><Keys full row={1} /><Keys full /></div>
-    <div className="letters"><label className="toggle"><input type="checkbox" role="switch" checked={typing} onChange={(e) => setUi({ typing: e.target.checked })} />Play with the computer keyboard</label>
+    <div className="letters"><label className="letters-on"><input type="checkbox" role="switch" checked={typing} onChange={(e) => setUi({ typing: e.target.checked })} />Play with the computer keyboard</label>
       {typing && <Field label="Letters">{(id) => <select id={id} value={layout} onChange={(e) => setUi({ layout: e.target.value as LayoutId })}>{Object.entries(LAYOUTS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>}</Field>}
       {typing && !touch && <p className="help"><kbd>{name.KeyA}</kbd> to <kbd>{name.Semicolon}</kbd> play {noteName(base)} to {noteName(Math.min(127, base + 16))}. <kbd>{name.KeyZ}</kbd> and <kbd>{name.KeyX}</kbd> change the octave, <kbd>{name.KeyC}</kbd> and <kbd>{name.KeyV}</kbd> the velocity.</p>}</div>
   </dialog>

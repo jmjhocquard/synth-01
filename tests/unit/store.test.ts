@@ -1,8 +1,9 @@
+import { BY_SIGNAL, CABLE_COLORS, SIGNAL_COLORS, cableColor } from '../../src/patch/colors.ts'
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { four } from '../four.ts'
 import { db, lastProject, loadSample, openStored, saveProject, storeSample } from '../../src/state/db.ts'
-import { addNote, choosePattern, editPattern, endGesture, openProject, part, pattern, plug, redo, setFocus, setLane, setParam, setPatternLength, setState, state, toggleStep, touchJack, undo, unplug } from '../../src/state/store.ts'
+import { addNote, choosePattern, editPattern, endGesture, openProject, part, pattern, plug, redo, setCable, setFocus, setLane, setParam, setPatternLength, setState, state, toggleStep, touchJack, undo, unplug } from '../../src/state/store.ts'
 
 beforeEach(() => openProject(four('T'), null))
 describe('editing', () => {
@@ -40,10 +41,17 @@ describe('patching', () => {
     unplug(part().cables[0].id)
     expect(part().cables).toHaveLength(0)
   })
-  it('gives new cables colours that can be seen, never charcoal', () => {
-    for (const to of ['filter.cv', 'oscA.fm', 'oscB.fm', 'vca.am', 'oscA.pwm', 'lfo2.rate']) plug('lfo1.out', to)
-    expect(part().cables.length).toBeGreaterThan(4)
-    expect(part().cables.map((c) => c.color)).not.toContain(2)
+  it('gives new cables the colour of their signal, and keeps a colour that was chosen', () => {
+    for (const to of ['filter.cv', 'oscA.fm', 'oscB.fm', 'vca.am']) plug('lfo1.out', to)
+    plug('oscB.out', 'oscA.fm')
+    expect(part().cables.map(cableColor)).toEqual(part().cables.map((c) => SIGNAL_COLORS[c.from === 'oscB.out' ? 'audio' : 'cv']))
+    const { id } = part().cables[0]
+    setCable(id, { color: 1 })
+    expect(cableColor(part().cables.find((c) => c.id === id)!)).toBe(CABLE_COLORS[1])
+    // Every choice can be told from the dark plates, and from every other.
+    const all = [0, 1, 2, 3, 4, 5, BY_SIGNAL].map((color) => cableColor({ color, from: 'lfo1.out' }))
+    expect(new Set(all).size).toBe(7)
+    expect(all).not.toContain(CABLE_COLORS[2])
   })
   it('refuses an illegal cable and says why', () => {
     expect(plug('oscA.out', 'env1.gate')).toBe(false)

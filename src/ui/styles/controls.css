@@ -1,0 +1,116 @@
+@layer controls {
+  button, select, input, textarea { font: inherit; letter-spacing: inherit; word-spacing: inherit; color: inherit; }
+
+  /* ---- keys. A key stands proud of its plate; pressed it goes down, and one that stays down shows a lamp. */
+  button, .key { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--s8); min-height: 36px; padding: 0 var(--s12); border: 1px solid var(--edge); border-radius: var(--r); background: var(--face); color: var(--ink); font-weight: 500; line-height: 1.15; white-space: nowrap; text-decoration: none; cursor: pointer; touch-action: manipulation; box-shadow: inset 0 1px 0 var(--lit), 0 1.5px 0 var(--under); transition: translate var(--up) var(--ease), box-shadow var(--up) var(--ease), background-color var(--up); }
+  @media (hover: hover) { button:hover:not(:disabled) { background: color-mix(in srgb, var(--face) 90%, var(--ink)); } }
+  button:active:not(:disabled) { translate: 0 1.5px; box-shadow: inset 0 1px 2px #0004; transition-duration: var(--down); }
+  button[aria-pressed='true'], button[aria-current]:not([aria-current='false']) { background: var(--on); color: var(--on-dark); border-color: var(--on); translate: 0 1px; box-shadow: inset 0 1px 3px #000a; }
+  @media (hover: hover) { button[aria-pressed='true']:hover:not(:disabled), button[aria-current]:not([aria-current='false']):hover { background: var(--on); } }
+  /* The lamp of a key that latches: a slit near its lower edge. */
+  button[aria-pressed]:where(:not(.seg *, li *, .steps *, .plain))::after, .modes button::after { content: ''; position: absolute; left: 50%; bottom: 3px; width: 14px; height: 2.5px; translate: -50%; border-radius: 1px; background: color-mix(in srgb, var(--ink) 24%, transparent); pointer-events: none; }
+  button[aria-pressed='true']::after, .modes button[aria-current]::after { background: var(--yellow-0); }
+  button:disabled { opacity: .42; cursor: not-allowed; } button[aria-disabled='true'] { opacity: .55; }
+  button.icon { width: 38px; padding: 0; flex: none; } button.small { min-height: 30px; padding: 0 var(--s8); font-size: 14px; } button.more { width: 24px; padding: 0; flex: none; }
+  /* A main action stands higher than any other key. A chosen tab has the same colour and lies pressed in. */
+  button.primary { background: var(--on); border-color: #0b0c0d; color: var(--on-dark); font-weight: 600; } button.primary:not(:active, :disabled, [aria-disabled='true']) { box-shadow: inset 0 1px 0 #ffffff40, 0 3px 0 color-mix(in srgb, var(--shell) 46%, #000); translate: 0 -1px; } @media (hover: hover) { button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--on) 84%, #fff); } }
+  button.danger { background: var(--red-0); border-color: var(--red-0); color: #fff; } @media (hover: hover) { button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--red-0) 86%, #000); } }
+  /* Behind glass a key is only lit. */
+  :is(.glass, .screen) button { border-color: transparent; box-shadow: none; translate: none; } @media (hover: hover) { :is(.glass, .screen) button:hover:not(:disabled) { background: #ffffff1a; } } :is(.glass, .screen) button:active:not(:disabled) { background: #ffffff2e; }
+  .lamp { flex: none; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 26%, transparent); } .lamp.on { background: var(--yellow-0); opacity: .75; } .lamp.bar1 { background: var(--yellow-0); }
+
+  /* A row of keys of which one is chosen lies in one bed. */
+  .seg { display: flex; gap: var(--s2); padding: var(--s2); border-radius: calc(var(--r) + 2px); background: var(--recess); box-shadow: inset 0 1px 2px #0003; } .seg.wrap { flex-wrap: wrap; }
+  .seg button { flex: 1 1 auto; min-width: 38px; border-color: transparent; }
+
+  /* ---- what is chosen from a list or typed stands behind a small glass */
+  select, input:not([type='range'], [type='checkbox'], [type='radio'], [type='file']), textarea { min-height: 36px; width: 100%; min-width: 0; padding: 0 var(--s8); border: 1px solid #000; border-radius: 4px; background-color: var(--glass); color: var(--on-glass); box-shadow: 0 1px 0 var(--lit); caret-color: var(--yellow-0); }
+  textarea { padding: var(--s8) var(--s8); resize: vertical; } ::placeholder { color: #a3a9a5; opacity: 1; }
+  select { appearance: none; -webkit-appearance: none; text-overflow: ellipsis; padding-right: var(--s24); background-image: linear-gradient(to bottom left, #aeb4b0 50%, #0000 50%), linear-gradient(to bottom right, #aeb4b0 50%, #0000 50%); background-size: 4px 5px; background-position: right 12px top 54%, right 8px top 54%; background-repeat: no-repeat; cursor: pointer; }
+  /* With a mouse the list is ours too: dark glass, and a yellow mark at the chosen line. Fingers keep the wheel or the sheet of their system. */
+  @supports (appearance: base-select) { @media (hover: hover) and (pointer: fine) {
+    select, select::picker(select) { appearance: base-select; } select::picker-icon { display: none; } select { display: inline-flex; align-items: center; overflow: hidden; white-space: nowrap; line-height: 1.2; }
+    select::picker(select) { padding: var(--s4); margin-block: var(--s4); max-height: min(420px, 70dvh); border: 1px solid #000; border-radius: 5px; background: #0b0c0d; color: #eceeea; box-shadow: 0 0 0 1px #ffffff26, 0 8px 20px #0007; scrollbar-color: #7d8481 #0b0c0d; }
+    select option { gap: var(--s8); min-height: 30px; padding: 0 var(--s16) 0 var(--s12); border-radius: 3px; font-size: 14.5px; cursor: pointer; } select option::checkmark { display: none; } select option:checked { background: #2a2e2f; box-shadow: inset 3px 0 0 var(--yellow-0); } select option:is(:hover, :focus-visible) { background: #ffffff21; outline: none; } select option:disabled { opacity: .45; } select optgroup { padding: var(--s6) 0 var(--s2); font: 12px/1.2 var(--print); color: #aeb4b0; }
+  } }
+  select option, select optgroup { background: var(--glass); color: var(--on-glass); } select:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
+  input[type='search']::-webkit-search-cancel-button { appearance: none; width: 14px; height: 14px; cursor: pointer; background: linear-gradient(45deg, #0000 44%, #eceeea 44% 56%, #0000 56%), linear-gradient(-45deg, #0000 44%, #eceeea 44% 56%, #0000 56%); }
+  input[type='checkbox']:not([role]), input[type='radio'] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--on); cursor: pointer; }
+
+  /* ---- a fader: a slot in the plate, and a block with a line. What is between zero and the block is light. */
+  input[type='range'] { --a: 0%; --b: 0%; --light: color-mix(in srgb, #eceeea 88%, var(--slot)); appearance: none; width: 100%; height: 30px; margin: 0; background: transparent; cursor: grab; touch-action: pan-y; --groove: linear-gradient(90deg, var(--slot) var(--a), var(--light) var(--a) var(--b), var(--slot) var(--b)) 0 50% / 100% 2px no-repeat, var(--slot); --grip: linear-gradient(90deg, #0000 calc(50% - 1px), var(--ink) calc(50% - 1px) calc(50% + 1px), #0000 calc(50% + 1px)), var(--face); }
+  input[type='range']:active { cursor: grabbing; --light: var(--yellow-0); } input[type='range']:disabled { opacity: .5; cursor: not-allowed; }
+  input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--groove); box-shadow: 0 1px 0 var(--lit); }
+  input[type='range']::-moz-range-track { height: 6px; border-radius: 3px; background: var(--groove); box-shadow: 0 1px 0 var(--lit); }
+  input[type='range']::-webkit-slider-thumb { appearance: none; width: 15px; height: 25px; margin-top: -9.5px; border: 1px solid var(--edge); border-radius: 3px; background: var(--grip); box-shadow: inset 0 1px 0 var(--lit), 0 1.5px 0 var(--under); }
+  input[type='range']::-moz-range-thumb { width: 13px; height: 23px; border: 1px solid var(--edge); border-radius: 3px; background: var(--grip); box-shadow: inset 0 1px 0 var(--lit), 0 1.5px 0 var(--under); }
+  .ctl-range { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: var(--s8); font-size: 14px; } .ctl-range output { font-weight: 600; } .ctl-range input { grid-column: 1 / -1; }
+
+  /* ---- a slide switch. I and O are printed in the slot; the block covers the one that is not. */
+  input[role='switch'] { appearance: none; position: relative; flex: none; width: 46px; height: 24px; margin: 0; border: 1px solid #000; border-radius: 4px; background: linear-gradient(90deg, #0000 10px, currentColor 10px 12px, #0000 12px) 0 50% / 100% 9px no-repeat, var(--slot); color: #17191a; box-shadow: 0 1px 0 var(--lit); cursor: pointer; }
+  input[role='switch']::before { content: ''; position: absolute; right: 7px; top: 7px; width: 5px; height: 8px; border: 1.5px solid #aeb4b0; border-radius: 4px; box-sizing: content-box; translate: 0 -1.5px; }
+  input[role='switch']::after { content: ''; position: absolute; left: 1px; top: 1px; width: 21px; height: 20px; border-radius: 3px; background: linear-gradient(90deg, #0000 9px, var(--ink) 9px 11px, #0000 11px), var(--face); box-shadow: inset 0 1px 0 var(--lit), inset 0 0 0 1px var(--edge); transition: translate var(--slide) var(--ease); }
+  input[role='switch']:checked { background-color: var(--yellow-0); } input[role='switch']:checked::after { translate: 21px 0; }
+  .toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--s8); min-height: 36px; }
+
+  /* ---- a knob: knurled barrel, flat cap, one line. Plain white; with a blue collar of six sides for how much one thing moves another; yellow for the main control. */
+  .dial { position: relative; display: grid; justify-items: center; align-content: start; gap: var(--s2); width: 74px; text-align: center; }
+  .dial-face { position: relative; width: 60px; height: 60px; touch-action: none; cursor: grab; } .dial-face.turning { cursor: grabbing; }
+  .dial-l { width: 112px; } .dial-l .dial-face { width: 82px; height: 82px; } .dial-s .dial-face { width: 46px; height: 46px; }
+  .dial svg { display: block; width: 100%; height: 100%; overflow: visible; } .dial :is(path, circle) { fill: none; }
+  .dial .dial-scale { stroke: var(--ink-2); stroke-width: 1; } .dial .dial-fill { stroke: var(--ink); stroke-width: 2.4; } .turning .dial-fill { stroke: var(--yellow); stroke-width: 4; }
+  .dial .dial-cast { fill: #000; opacity: .22; } .dial .dial-cap { fill: #1b1d1e; } .dial .dial-knurl { stroke: #ffffff30; stroke-width: 1; } .dial .dial-top { fill: #f1f2ef; } .dial .dial-rim { stroke: #0003; stroke-width: .8; } .dial .dial-lit { stroke: #fff; stroke-width: .9; opacity: .8; }
+  .dial .dial-mark { stroke: #17191a; stroke-width: 2.6; stroke-linecap: butt; } .dial .dial-mark.out { stroke: #f1f2ef; }
+  .dial .dial-hex { fill: var(--blue-0); stroke: color-mix(in srgb, var(--blue-0) 60%, #000); stroke-width: .8; } .dial-mod .dial-mark:not(.out) { stroke: var(--blue-0); stroke-width: 3.4; } .dial-mod .dial-fill { stroke: var(--blue); } .dial-main .dial-top { fill: #f6b800; } .dial-main .dial-lit { opacity: .55; }
+  /* A fader: what lies under its block is lit. */
+  .dial .dial-face.slide { width: 48px; height: 100px; touch-action: none; cursor: grab; } .dial-face.slide.turning { cursor: grabbing; } .dial-face.slide:has(:focus-visible) { border-radius: 5px; }
+  .slide-slot { fill: #0b0c0d; stroke: none; } .dial .slide-run { stroke: #eceeea; stroke-width: 2.4; } .turning .slide-run { stroke: var(--yellow-0); } .slide-cast { fill: #000; opacity: .3; } .slide-block { fill: #f1f2ef; stroke: #0006; stroke-width: .8; } .dial .slide-mark { stroke: #17191a; stroke-width: 2.2; }
+  .dial .dial-live { fill: var(--yellow-0); stroke: #17191a; stroke-width: 1.4; }
+  .dial input[type='range'] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; } .dial-face:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 50%; }
+  .dial-label { max-width: 100%; font: 12px/1.15 var(--print); letter-spacing: .02em; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+  .dial-value { min-height: 24px; padding: 0 var(--s6); border-color: transparent; background: transparent; box-shadow: none; font-size: 14.5px; font-weight: 620; color: var(--ink); } .dial-value:disabled { opacity: 1; cursor: default; } @media (hover: hover) { .dial-value:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 10%, transparent); } }
+  .dial input.dial-type { min-height: 26px; height: 26px; width: 84px; padding: 0 var(--s4); text-align: center; } .dial-type[aria-invalid] { outline: 2px solid var(--red); }
+
+  /* ---- the tape: a scale of glass that slides under a fixed line beside the hand that turns */
+  .reading { position: fixed; z-index: 45; display: grid; width: 208px; overflow: hidden; border: 1px solid #000; border-radius: 6px; background: var(--glass); pointer-events: none; white-space: nowrap; }
+  .reading.slim { width: 148px; border-radius: 4px; } .reading.slim > :is(span, b) { display: none; } .reading.slim .tape { border: 0; }
+  .reading > span { padding: var(--s8) var(--s12) 0; font-size: 13px; line-height: 1.2; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; } .reading > b { padding: 0 var(--s12) var(--s4); font-size: 24px; font-weight: 500; line-height: 1.2; }
+  .tape { position: relative; height: 22px; overflow: hidden; border-top: 1px solid var(--line); } .tape::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--yellow-0); }
+  .tape svg { position: absolute; left: 50%; top: 0; height: 22px; overflow: visible; will-change: transform; } .tape path { stroke: #eceeea; stroke-width: 1; fill: none; } .tape .tape-minor { stroke: #7d8481; } .tape .tape-def { fill: #eceeea; stroke: none; } .tape .tape-run { stroke: var(--yellow-0); stroke-width: 3; }
+  .reading.why { width: auto; max-width: 320px; padding: var(--s8) var(--s12); } .reading.why > * { padding: 0; } .reading.why b { font-size: 14px; }
+
+  /* ---- large controls for one knob */
+  .adjust { position: fixed; z-index: 30; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); max-width: 460px; margin-inline: auto; padding: var(--s8) var(--s8) var(--s12) var(--s12); display: grid; gap: var(--s8); border: 1px solid #000; border-radius: 8px; background: var(--plate); box-shadow: 0 0 0 2px color-mix(in srgb, var(--shell) 62%, #000); animation: arrive var(--open) var(--ease); }
+  .adjust-top { display: flex; align-items: center; gap: var(--s6); } .adjust h2 { flex: 1; min-width: 0; font: 15px/1.2 var(--print); letter-spacing: .03em; }
+  .adjust-row { display: grid; grid-template-columns: 64px 1fr 64px; gap: var(--s8); } .adjust-row button { min-height: 52px; }
+  .adjust input.adjust-value { min-height: 52px; text-align: center; font-size: 26px; } .adjust-value[aria-invalid] { outline: 3px solid var(--red); }
+  .track { position: relative; height: 48px; touch-action: none; cursor: ew-resize; } .track::before { content: ''; position: absolute; inset: 20px 0; border-radius: 4px; background: linear-gradient(90deg, var(--slot) var(--a), #eceeea var(--a) var(--b), var(--slot) var(--b)) 0 50% / 100% 3px no-repeat, var(--slot); }
+  .track i { position: absolute; top: 4px; left: clamp(12px, var(--n), 100% - 12px); width: 24px; height: 40px; translate: -50%; border: 1px solid var(--edge); border-radius: 4px; background: linear-gradient(90deg, #0000 10px, var(--ink) 10px 12px, #0000 12px), var(--face); box-shadow: inset 0 1px 0 var(--lit), 0 2px 0 var(--under); } .track input { position: absolute; inset: 0; height: 100%; opacity: 0; pointer-events: none; } .track:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+  .slight > .track, .slight > .adjust-help { display: none; } .slight { gap: var(--s6); padding-block: var(--s4) var(--s8); } .slight h2 { font-size: 15px; }
+  .adjust-help { font-size: 14px; color: var(--ink-2); min-height: 20px; } .adjust-help.wrong { color: var(--red-ink); font-weight: 600; }
+  @keyframes arrive { from { opacity: 0; translate: 0 6px; } }
+
+  /* ---- keys and pads */
+  .keys { position: relative; width: 100%; height: 108px; overflow: hidden; touch-action: none; background: #0e0f10; }
+  .keys button { position: absolute; top: 0; display: flex; align-items: flex-end; min-height: 0; padding: 0 0 var(--s8); border: 0; translate: none; border-radius: 0 0 4px 4px; font-size: 12.5px; font-weight: 500; color: #17191a; transition: background-color var(--up); }
+  .keys .wk { height: 100%; border-right: 2px solid #0e0f10; background: #f1f2ef; box-shadow: inset 0 -5px 0 -1px #cfd1cd, inset 0 1px 0 #0003; }
+  .keys .bk { z-index: 1; height: 61%; background: linear-gradient(#0000 calc(100% - 8px), #0007 0), #2a2c2d; box-shadow: inset 2px 0 0 #ffffff1c, inset -2px 0 0 #0006, 0 0 0 2px #0e0f10; }
+  @media (hover: hover) { .keys .wk:hover:not(:disabled) { background: #e4e6e2; } .keys .bk:hover:not(:disabled) { background: linear-gradient(#0000 calc(100% - 8px), #0007 0), #3b3e3f; } }
+  .keys .on, .keys .on:hover:not(:disabled) { background: var(--yellow-0); color: #17191a; box-shadow: inset 0 3px 4px #0006; } .keys .bk.on { box-shadow: inset 0 3px 4px #0009, 0 0 0 2px #0e0f10; }
+  /* Notes of the scale have a green dot, its first one the diamond of pitch. */
+  .keys .fits::before { content: ''; position: absolute; left: 50%; bottom: 22px; width: 7px; height: 7px; translate: -50%; border-radius: 50%; background: var(--green-0); } .keys .bk.fits::before { bottom: 13px; background: var(--green-lit); } .keys .root::before { border-radius: 1px; width: 9px; height: 9px; rotate: 45deg; } .keys .on::before { background: #17191a; }
+  .keys :focus-visible { z-index: 2; outline-offset: -3px; outline-color: #17191a; } .keys .bk:focus-visible { outline-color: #eceeea; }
+  /* The letter that plays the key, above the mark of the scale. */
+  .keys .kb { position: absolute; left: 0; right: 0; bottom: 32px; font: 11.5px/1 var(--print); text-align: center; color: #55594f; pointer-events: none; } .keys .kb::after { content: attr(data-key); } .keys .bk .kb { bottom: 26px; color: #d5d8d3; } .keys .on .kb { color: #17191a; }
+  .pads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s6); padding: var(--s8); min-height: 168px; touch-action: none; background: #0e0f10; }
+  .pads button { height: 100%; min-height: 0; border: 0; font-weight: 500; background: #3a3d3e; color: #eceeea; box-shadow: inset 0 1px 0 #ffffff33, 0 2px 0 #000; } .pads .root { background: #565a5b; } @media (hover: hover) { .pads button:hover:not(:disabled) { background: #4a4e4f; } } .pads .on, .pads .on:hover:not(:disabled) { background: var(--yellow-0); color: #17191a; translate: 0 2px; box-shadow: none; } .pads :focus-visible { outline-color: #eceeea; }
+
+  /* ---- two wheels beside the keys, ribbed, with a notch that shows where they stand */
+  .stand { display: flex; gap: var(--s4); padding: var(--s8) var(--s8) var(--s4); background: var(--graphite); color: var(--on-dark); --focus: var(--on-dark); }
+  .wheel { display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: var(--s4); width: 42px; font: 11.5px/1.1 var(--print); } .wheel > span { white-space: nowrap; }
+  .wheel-face { position: relative; width: 26px; min-height: 60px; overflow: hidden; border: 1px solid #000; border-radius: 4px; cursor: ns-resize; touch-action: none; background: linear-gradient(180deg, #000c, #0000 36%, #0000 64%, #000c), repeating-linear-gradient(180deg, #0000 0 3px, #0007 3px 5px) 0 calc(var(--at) * -60px), #55595a; }
+  .wheel-face i { position: absolute; left: 0; right: 0; height: 5px; margin-top: -2.5px; top: calc(88% - var(--at) * 76%); background: #f1f2ef; pointer-events: none; } .held .wheel-face { cursor: grabbing; } .held .wheel-face i { background: var(--yellow-0); } .wheel-face:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  /* A finger needs 44 pixels. What is smaller on purpose, such as steps and keys, says so in its own sheet. */
+  @media (pointer: coarse), (max-width: 900px), (max-height: 480px) { button, button.small, select, input:not([type='range'], [type='checkbox'], [type='radio']) { min-height: 44px; } button.icon { width: 44px; } .pictures label { min-height: 44px; } }
+}

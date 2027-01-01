@@ -1,6 +1,6 @@
-import { X } from '@phosphor-icons/react/dist/csr/X'
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { Notices } from '../notices.tsx'
+import { X } from '../signs.tsx'
 
 /** A window of its own above whatever is open, the library included, which stays open below it. The shared Dialog would close that. */
 export function Sheet({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {

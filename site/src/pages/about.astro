@@ -1,0 +1,121 @@
+---
+import { Picture } from 'astro:assets'
+import { CSP } from '../../../scripts/csp.ts'
+import { FACTS as F, LINKS, plate } from '../facts.ts'
+import { PAGES, SCENES } from '../story.ts'
+import '../styles/site.css'
+
+const shots = import.meta.glob<{ default: ImageMetadata }>('../pictures/*.{png,webp}', { eager: true })
+const shot = (name: string) => Object.entries(shots).find(([p]) => p.replace(/^.*\/|\.\w+$/g, '') === name)?.[1].default
+const need = (name: string) => { const s = shot(name); if (!s) throw new Error(`There is no picture ${name}.`); return s }
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const title = 'SYNTH-01 MK II, a modular synthesizer for the browser'
+const text = 'A free modular synthesizer with a working 3D instrument, a patch bay, a sequencer and a sampler. It runs in the browser and keeps your music on your device.'
+---
+<!doctype html>
+<html lang="en" data-skin="signal">
+  <head>
+    <meta charset="utf-8" />
+    {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={CSP} />}
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={text} />
+    <meta name="theme-color" content="#cfd1ce" />
+    <link rel="canonical" href={`${LINKS.page}about.html`} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={text} />
+    <meta property="og:url" content={`${LINKS.page}about.html`} />
+    <meta property="og:image" content={`${LINKS.page}social.jpg`} />
+    <meta property="og:image:alt" content="SYNTH-01, a flat aluminium synthesizer with a patch bay, seen from the front" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href={`${base}/icon.svg`} type="image/svg+xml" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+    <header class="bar">
+      <a class="name" href="#top">SYNTH-01</a>
+      <nav aria-label="On this page"><a href="#instrument">Instrument</a><a href="#studio">Studio</a><a href="#sheet">Data sheet</a></nav>
+      <a class="key play" href={`${base}/`}>Play it</a>
+    </header>
+    <main id="main" tabindex="-1">
+      <section class="hero" id="top">
+        <h1>SYNTH-01 <span>MK II</span></h1>
+        <div class="lead">
+          <p>A modular synthesizer you play in the browser. Every knob, key and jack on it works.</p>
+          <p class="keys"><a class="key play large" href={`${base}/`}>Play it</a><a class="plain" href={`${base}/#demo`}>Take a song apart</a></p>
+        </div>
+        <Picture class="hero-picture" src={need('hero')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[760, 1200, 1800, 2400]} sizes="100vw" quality={72} loading="eager" fetchpriority="high" alt="The instrument from the front: a flat aluminium case with light and dark plates, a black display, a patch bay along the rear and three octaves of keys" />
+      </section>
+
+      <section class="story" id="instrument" aria-label="The instrument">
+        <div class="stage" id="stage" aria-hidden="true"></div>
+        <div class="way" aria-hidden="true"><i></i></div>
+        {SCENES.map((s) => (
+          <article class="scene" id={s.id} data-scene={s.id}>
+            <div class="words">
+              <h2>{s.tab && <b class="tab" aria-hidden="true">{s.tab}</b>}{s.title}</h2>
+              <p>{s.text}</p>
+              {s.of && <ul class="of">{s.of.map((m) => <li>{plate(m)}</li>)}</ul>}
+              {s.id === 'wired' && <ul class="jacks"><li class="audio">Sound</li><li class="cv">Modulation</li><li class="gate">Gate</li><li class="pitch">Pitch</li></ul>}
+              {s.id === 'inside' && <p class="keys free" hidden><button type="button" class="key" id="free">Turn it yourself</button></p>}
+            </div>
+            <Picture class="still" src={need(s.id)} formats={['avif', 'webp']} fallbackFormat="webp" widths={[640, 1100, 1700]} sizes="(max-width: 900px) 100vw, 66vw" quality={70} alt={s.alt} />
+          </article>
+        ))}
+        <dialog class="viewer" id="viewer" aria-label="The instrument, to turn">
+          <div class="room" id="room"></div>
+          <p><span>Drag to turn, scroll or pinch to come closer. Arrow keys, + and − do it too.</span><button type="button" class="key" id="reset">Reset</button><button type="button" class="key" id="leave">Back to the page</button></p>
+        </dialog>
+      </section>
+
+      <section class="studio" id="studio" aria-labelledby="studio-h">
+        <div class="head"><h2 id="studio-h">A whole studio behind the same panel</h2><p>It speaks the language of the instrument: the same print, the same knobs, the same colours for sound, modulation and notes.</p></div>
+        <div class="pages">
+          {PAGES.map((p) => (
+            <figure id={`page-${p.id}`} data-page={p.name}>
+              <figcaption><b>{p.name}</b> {p.text}</figcaption>
+              <Picture class="slim" src={need(`phone-${p.id}`)} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="270px" quality={74} alt={`${p.name} on a phone`} />
+              <Picture class="full" src={need(`ui-${p.id}`)} formats={['avif', 'webp']} fallbackFormat="webp" widths={[720, 1200, 1800]} sizes="(max-width: 900px) 96vw, 1180px" quality={72} alt={p.alt} />
+            </figure>
+          ))}
+        </div>
+        <div class="phone">
+          <div><h3>The same in one hand</h3><p>On a phone you get one page at a time, with knobs for a thumb and keys as wide as a finger. Turn it on its side for more of them.</p></div>
+          <Picture src={need('phone-perform')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="(max-width: 900px) 44vw, 270px" quality={74} alt="Perform on a phone: display, four knobs and the keys" />
+          <Picture src={need('phone-shape')} formats={['avif', 'webp']} fallbackFormat="webp" widths={[390, 780]} sizes="(max-width: 900px) 44vw, 270px" quality={74} alt="The filter on a phone, with its curve and five knobs" />
+        </div>
+      </section>
+
+      <section class="stays" aria-labelledby="stays-h">
+        <h2 id="stays-h">What you make stays with you</h2>
+        <p>The sound is made on your device while you play. Projects and recordings are kept in your browser, and you can save them as files. There is no account and nobody is counting.</p>
+      </section>
+
+      <section class="sheet" id="sheet" aria-labelledby="sheet-h">
+        <h2 id="sheet-h">Data sheet</h2>
+        <dl>
+          <div><dt>Panel</dt><dd>{F.modules} modules, {F.controls} controls, {F.jacks} jacks</dd></div>
+          <div><dt>Voices</dt><dd>{F.voices} for each instrument, up to 8 instruments</dd></div>
+          <div><dt>To start from</dt><dd>{F.sounds} sounds, {F.songs} songs, {F.phrases} phrases, {F.rhythms} rhythms, {F.lessons} lessons</dd></div>
+          <div><dt>Patterns</dt><dd>4 to 64 steps, with ties, swing, chance and automation</dd></div>
+          <div><dt>Audio in</dt><dd>WAV, AIFF, CAF, FLAC, MP3, Ogg, the microphone, and M4A in most browsers</dd></div>
+          <div><dt>Audio out</dt><dd>WAV, AIFF, FLAC and MP3: the mix, a closed loop, or a file for each instrument</dd></div>
+          <div><dt>MIDI</dt><dd>Files in and out. Keyboards and controllers in Chrome, Edge and Firefox; Safari has no Web MIDI</dd></div>
+          <div><dt>Browsers</dt><dd>Chrome, Edge, Firefox and Safari. Tested in Chromium, Firefox and WebKit, not in Safari itself or on a real phone or tablet</dd></div>
+          <div><dt>Without 3D</dt><dd>A flat panel with the same controls, for keyboards, screen readers and older devices</dd></div>
+          <div><dt>Price</dt><dd>Free. The code is under the MIT licence; sounds, songs and pictures under CC BY 4.0</dd></div>
+        </dl>
+      </section>
+
+      <section class="last" aria-label="Open the instrument">
+        <a class="key play huge" href={`${base}/`}>Play it</a>
+        <p>Nothing to install. Turn your speakers on.</p>
+      </section>
+    </main>
+    <footer>
+      <ul><li><a href={LINKS.guide}>User guide</a></li><li><a href={LINKS.changes}>What is new</a></li><li><a href={LINKS.github}>Source code</a></li><li><a href={LINKS.problem}>Report a problem</a></li><li><a href={`${base}/third-party-notices.txt`}>Licences</a></li></ul>
+    </footer>
+    <script>import '../scripts/main.ts'</script>
+  </body>
+</html>

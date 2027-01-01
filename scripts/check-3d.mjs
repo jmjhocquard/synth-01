@@ -11,7 +11,7 @@ import { SITE, chrome, gpu, open } from './lib-browser.mjs'
 const out = process.argv[2] ?? `${tmpdir()}/synth01-shots`
 mkdirSync(out, { recursive: true })
 /** Deck parts have no name under the pointer. These are their places in the opening view, from the middle of the picture, in heights of the picture. */
-const DECK = { key: [-0.213, 0.3], step: [-0.308, 0.113], bend: [-0.502, 0.263], mod: [-0.423, 0.253], play: [-0.543, 0.142] }
+const DECK = { key: [-0.311, 0.251], step: [-0.463, 0.099], bend: [-0.701, 0.251], mod: [-0.579, 0.236], play: [-0.694, 0.126] }
 let failed = 0
 const check = (what, ok, detail = '') => { if (!ok) failed++; console.log(ok ? 'ok  ' : 'FAIL', what, detail) }
 const faults = [], browser = await chrome()
@@ -52,7 +52,7 @@ try {
     const names = Object.keys(map), smallest = names.reduce((a, b) => (map[a][2] < map[b][2] ? a : b))
     check(`${name}: every control and jack can be reached`, names.filter((k) => !jack(k)).length === 98 && names.filter(jack).length === 68, `${names.filter((k) => !jack(k)).length} controls, ${names.filter(jack).length} jacks, smallest ${smallest} with ${map[smallest][2]} px²`)
   }
-  const place = (...words) => { const k = Object.keys(map).find((n) => words.every((w) => n.includes(w))); if (!k) throw new Error(`nothing called ${words}`); return map[k] }
+  const place = (...words) => { const k = Object.keys(map).find((n) => words.every((w) => n.includes(w)) && jack(n) === words.some((w) => w.endsWith('put)'))); if (!k) throw new Error(`nothing called ${words}`); return map[k] }
   const drag = async ([x, y], [u, v]) => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move((x + u) / 2, (y + v) / 2, { steps: 6 }); await page.mouse.move(u, v, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(150) }
   const read = async ([x, y]) => { await page.mouse.move(5, 300); await page.mouse.move(x, y); await page.waitForTimeout(80); return page.locator('.readout').textContent() }
   const picture = ([x, y], w = 50, h = 90) => page.screenshot({ clip: { x: x - w / 2, y: y - h / 2, width: w, height: h } })
