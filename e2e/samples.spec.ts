@@ -126,7 +126,7 @@ test('a file longer than fits is drawn while it is read, and a stretch of it is 
   await page.mouse.down()
   await page.mouse.move(b.x + b.width / 2 + 120, b.y + 60, { steps: 5 })
   await page.mouse.up()
-  expect(Number(await from.getAttribute('aria-valuenow'))).toBeGreaterThan(910)
+  await expect.poll(async () => Number(await from.getAttribute('aria-valuenow'))).toBeGreaterThan(910)
   // One field after the other and straight on to the button, as it is done by hand.
   // fill() selects first and writes afterwards. If the last of the drag is drawn in between, it writes behind the old number.
   await expect(async () => { await pick.getByLabel('Start', { exact: true }).fill('5:00'); expect(await pick.getByLabel('Start', { exact: true }).inputValue()).toBe('5:00') }).toPass()

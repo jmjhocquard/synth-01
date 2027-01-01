@@ -45,7 +45,7 @@ test('a split plays two instruments, and survives a reload with the browser aski
   await dialog(page).getByRole('button', { name: 'Remove row 1' }).press('Enter')
   await expect(dialog(page).getByRole('group', { name: /^Row/ })).toHaveCount(1)
   // The focus stays where it can go on, and does not fall back to the page.
-  expect(await page.evaluate(() => document.activeElement?.className)).toContain('midi-drop')
+  await expect.poll(() => page.evaluate(() => document.activeElement?.className)).toContain('midi-drop')
 })
 test('a pad learns an action and a knob learns a control, and both can be set, saved and opened', async ({ page }) => {
   const midi = await start(page)
