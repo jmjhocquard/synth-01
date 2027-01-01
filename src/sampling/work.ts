@@ -1,4 +1,5 @@
 /** Long work on recordings, in a worker that is started for one task and ends with it. */
+import { LATE } from '../late.ts'
 import type { Made } from './change.ts'
 import { type Peaks, peaksOf } from './peaks.ts'
 import type { Answer, Task } from './work.worker.ts'
@@ -23,7 +24,7 @@ function run<K extends Task['t']>(task: Extract<Task, { t: K }>, transfer: Trans
       if (a.t === 'problem') reject(new Error(a.message))
       else resolve(a as Extract<Answer, { t: K }>)
     }
-    w.onerror = () => { end(); reject(new Error('The part of SYNTH-01 that works on recordings could not be loaded. Load the page again.')) }
+    w.onerror = () => { end(); reject(new Error(LATE)) }
     wait()
     w.postMessage(task, transfer)
   })
@@ -31,7 +32,11 @@ function run<K extends Task['t']>(task: Extract<Task, { t: K }>, transfer: Trans
 export async function peaksFor(data: Float32Array, signal?: AbortSignal): Promise<Peaks> {
   if (data.length <= SHORT) return peaksOf(data)
   const own = data.slice()
-  return (await run({ t: 'peaks', data: own }, [own.buffer], undefined, signal)).peaks
+  try { return (await run({ t: 'peaks', data: own }, [own.buffer], undefined, signal)).peaks } catch (e) {
+    // Without its worker the page draws the picture itself. That holds it up for a moment, but a recording is never lost for want of a picture.
+    if (signal?.aborted) throw e
+    return peaksOf(data)
+  }
 }
 /** Stretches part of a recording by `ratio`, 0.5 to 2, at its own pitch. */
 export async function stretch(d: readonly Float32Array[], rate: number, from: number, to: number, ratio: number, progress: (f: number) => void, signal: AbortSignal): Promise<Made> {

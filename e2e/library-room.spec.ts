@@ -14,7 +14,8 @@ test('the nine places of the library are one row to push on a phone, upright and
     const row = page.getByRole('navigation', { name: 'Library', exact: true }), all = row.getByRole('button')
     await expect(all).toHaveCount(9)
     // All at one moment: the window still slides in, and nine questions one after the other would each see it at another height.
-    expect(await all.evaluateAll((list) => new Set(list.map((b) => Math.round(b.getBoundingClientRect().y))).size)).toBe(1)
+    // Not rounded: on its way the row can stand at half a pixel, and nine roundings need not agree.
+    expect(await all.evaluateAll((list) => { const y = list.map((b) => b.getBoundingClientRect().y); return Math.max(...y) - Math.min(...y) })).toBeLessThan(2)
     await page.locator('.dialog').evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished)))
     expect(await whole(page)).toBeGreaterThanOrEqual(least)
     await all.last().scrollIntoViewIfNeeded()

@@ -175,17 +175,21 @@ export function Diagram() {
       <svg ref={svg} className="wires" aria-hidden="true">
         {built.map((i) => { const a = spots.get(`out:${i.normal}`), b = spots.get(`in:${i.id}`); return a && b && <path key={i.id} className={[i.id, i.normal!].some((x) => x.startsWith(`${near}.`)) ? 'built near' : 'built'} d={bow(a, b)} /> })}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse; the list beside it does the same from the keyboard */}
-        {cables.map((c) => { const a = spots.get(`out:${c.from}`), b = spots.get(`in:${c.to}`), d = a && b && bow(a, b); return d && <g key={`${focus}${c.id}`} className={chosen === c.id ? 'wire on' : 'wire'} onClick={() => setState({ cable: c.id })}>
-          <path className="hit" d={d} /><path className="seen" d={d} data-out={OUTPUTS.findIndex((o) => o.id === c.from)} style={{ stroke: wireColor(c.color), strokeWidth: 2 + Math.abs(c.amount) * 3 }} /></g> })}
-        <path ref={ghost} className="ghost" />
+        {cables.map((c) => { const a = spots.get(`out:${c.from}`), b = spots.get(`in:${c.to}`), d = a && b && bow(a, b); return d && <g key={`${focus}${c.id}`} className={chosen === c.id ? 'wire on' : 'wire'} onClick={() => setState({ cable: c.id })}><path className="hit" d={d} /></g> })}
       </svg>
       {[...COLUMNS, ...CHAIN.map((id) => [id])].map((ids, i) => <div key={i} className="col">{ids.map((id) => { const m = moduleById.get(id)!, idle = off.includes(id); return <div key={id} data-node={id} className={`node group-${sectionOf.get(id)}${module === id ? ' chosen' : ''}${idle ? ' idle' : ''}`} onPointerEnter={() => setOver(id)} onPointerLeave={() => setOver('')}>
         <button type="button" className="node-name" data-name={id} aria-pressed={module === id} aria-label={fit ? `Go to ${m.name}` : undefined} onClick={() => goTo(id)}><Glyph name={id} size={fit ? 30 : 16} />{fit ? SHORT[id] ?? m.name : m.name}{idle && !fit && <small>off</small>}</button>
         <div className="node-ports" inert={fit}><div>{m.inputs.map((p) => <Port key={p.id} p={p} dir="in" />)}</div><div>{m.outputs.map((p) => <Port key={p.id} p={p} dir="out" onDrag={drag} />)}</div></div>
       </div> })}</div>)}
+      {/* Your own cables lie over the modules, as they do on the instrument, so that each can be followed from end to end. Pressing goes through them. */}
+      <svg className="wires over" aria-hidden="true">
+        {cables.map((c) => { const a = spots.get(`out:${c.from}`), b = spots.get(`in:${c.to}`), d = a && b && bow(a, b); return d && <g key={`${focus}${c.id}`} className={chosen === c.id ? 'wire on' : 'wire'}><path className="seen" d={d} data-out={OUTPUTS.findIndex((o) => o.id === c.from)} style={{ stroke: wireColor(c.color), strokeWidth: 2 + Math.abs(c.amount) * 3 }} /></g> })}
+        <path ref={ghost} className="ghost" />
+      </svg>
     </div>
   </div>
 }
+const HOW_PANEL = 'Press an output, then an input. An input without a cable gets what is wired in inside. A cable replaces it.'
 const HOW = 'Press an output, then an input. The thin lines are wired in already, and those of the module you point at light up. A cable replaces them.'
 const HOLDING = (from: string) => `Holding a cable from ${portName(outputById.get(from)!.name)}. Press an input that is lit.`
 /** On a phone the list is far below the diagram, so what is in hand, or was pressed, is dealt with here. */
@@ -206,8 +210,8 @@ export function PatchHead() {
       {!(narrow && pending) && <div className="bar"><h2>Cables</h2>{narrow && <p>{fit && diagram ? 'Press a module to go to it.' : slim ? 'Tap output, then input.' : 'Press an output, then an input.'}</p>}
         {(narrow || wide || fit) && diagram && <button type="button" className="icon" aria-pressed={fit} aria-label="Fit all" title="The whole patch at once" onClick={() => setUi({ fit: !fit })}><CornersOut size={20} /></button>}
         <div className="seg" role="group" aria-label="Show the patch as"><button type="button" aria-pressed={diagram} onClick={() => setUi({ diagram: true })}>Diagram</button><button type="button" aria-pressed={!diagram} onClick={() => setUi({ diagram: false })}>Panel</button></div>
-        {narrow && <Pop label="How cables work" icon={<Question size={20} />}><p className="help">{HOW} Press a cable to change or remove it. Slide the diagram sideways to see the rest of it, or press Fit all to see the whole.</p></Pop>}</div>}
-      {narrow ? null : pending ? <p className="help">{HOLDING(pending)} Press the output again, or Escape, to put it down.</p> : <p className="help">{fit && diagram ? 'The whole patch at once. Press a module to go to it and work on its jacks.' : `${HOW} The bin in the list takes it out.`}</p>}
+        {narrow && <Pop label="How cables work" icon={<Question size={20} />}><p className="help">{diagram ? `${HOW} Press a cable to change or remove it. Slide the diagram sideways to see the rest of it, or press Fit all to see the whole.` : HOW_PANEL}</p></Pop>}</div>}
+      {narrow ? null : pending ? <p className="help">{HOLDING(pending)} Press the output again, or Escape, to put it down.</p> : <p className="help">{fit && diagram ? 'The whole patch at once. Press a module to go to it and work on its jacks.' : `${diagram ? HOW : HOW_PANEL} The bin in the list takes it out.`}</p>}
   </div>
 }
 /** The cable being made, and every cable with its amount. */
@@ -225,7 +229,7 @@ export function PatchList() {
           </select>)}</Field>
         <Field label="To input">{(id) => (
           <select id={id} value={targets.some((t) => t.id === to) ? to : ''} disabled={!pending} onChange={(e) => setTo(e.target.value)}>
-            <option value="">{pending ? 'Choose an input' : 'Choose an output first'}</option>{targets.map((o) => <option key={o.id} value={o.id}>{portName(o.name)}</option>)}
+            <option value="">{pending ? 'Choose an input' : 'Output first'}</option>{targets.map((o) => <option key={o.id} value={o.id}>{portName(o.name)}</option>)}
           </select>)}</Field>
         <button type="button" aria-disabled={!pending || !targets.some((t) => t.id === to)} onClick={() => { if (!pending || !targets.some((t) => t.id === to)) return say('Choose an output and an input first'); plug(pending, to); setTo('') }}>Connect</button>
       </div>

@@ -7,6 +7,7 @@ import { HEAD, sniff } from '../files/sniff.ts'
 import { isZip } from '../files/zip.ts'
 import { MidiError, readMidi } from '../music/midifile.ts'
 import { fromMidi } from '../project/frommidi.ts'
+import type { Touch } from '../dsp/part.ts'
 import type { Cue } from '../dsp/rack.ts'
 import { USER_SAMPLE } from '../dsp/samples.ts'
 import { CLICK, type ClickSettings, type PreviewJob } from '../dsp/monitor.ts'
@@ -19,13 +20,15 @@ import { MAX_FILE, MAX_PATTERNS, type Patch, type Project, ProjectError, emptyPa
 import type { Sampling } from '../sampling/zone.ts'
 import { mustParam, outputById } from '../spec/instrument.ts'
 import { isStepped, toNorm } from '../spec/values.ts'
+import { restoreBackup } from './backup.ts'
 import { lacking, listed, openBundle, readJson, tell } from './bundle.ts'
-import { addSounds, copyName, db, dropUnsaved, forgetLast, keepUnsaved, lastProject, restoreUnsaved, saveProject, tidySamples } from './db.ts'
+import { addSounds, copyName, db, dropUnsaved, forgetLast, keepUnsaved, lastProject, restoreUnsaved, present, saveProject } from './db.ts'
+import { askToKeep } from './keep.ts'
 import { mono, soundFor } from './sampling.ts'
 import { clean, giveZones, newEngine, onFound, release, tellAgain, zonesForJob } from './sounds.ts'
 import { PRESETS } from '../content/presets.ts'
 import { ask } from './ask.ts'
-import { AUTOMATABLE, type Hear, addNote, canMove, carry, choosePattern, edit, editPatternAt, editPart, dismiss, endGesture, heard, loadPatch, notify, onTurn, openProject, part, placeOf, say, seat, setSpot, setState, settle, spotName, state, upTo, useStore, went } from './store.ts'
+import { AUTOMATABLE, type Hear, addNote, carry, choosePattern, edit, editPatternAt, editPart, dismiss, endGesture, handOn, heard, loadPatch, newStep, notify, onTurn, openProject, part, placeOf, say, seat, setState, settle, state, upTo, useStore, went } from './store.ts'
 
 const lean = (p: Project): Score => ({ ...p, parts: p.parts.map(({ patterns, active, level, pan, mute, solo }, i) => ({ slot: slotOf(p, i), params: {}, cables: [], patterns, active, level, pan, mute, solo })) })
 /** The patterns the audio thread has. */
@@ -47,7 +50,7 @@ function flushArrange() {
 /** Sends only what changed, so a knob turn costs one small message. */
 function sync(a: Project, b: Project) {
   let arrange = a.tempo !== b.tempo || a.swing !== b.swing || a.volume !== b.volume || a.mode !== b.mode || a.scenes !== b.scenes ||
-    a.seed !== b.seed || a.loopSong !== b.loopSong || a.meter !== b.meter
+    a.seed !== b.seed || a.loopSong !== b.loopSong || a.meter !== b.meter || a.fine !== b.fine || a.a4 !== b.a4
   const seats = (p: Project) => new Map(p.parts.map((x, i) => [slotOf(p, i), x])), had = seats(a), have = seats(b)
   // Another list of instruments, or another order: that is told at once, and everything else goes by seat.
   const relisted = [...had.keys()].join() !== [...have.keys()].join()
@@ -172,10 +175,13 @@ async function sendSample(i: number) {
 }
 const sendAllSamples = () => { for (const i of state().project.parts.keys()) void sendSample(seat(i)) }
 
+/** The project of the last visit is still being opened. The page can be used by then, so what is asked for waits for the project it is meant for. */
+let opening: Promise<unknown> | null = null
 /** Turns the sound on. False when the browser did not let it out in time: what was asked for is then dropped, not played later. */
 export async function power(again = ''): Promise<boolean> {
   const asked = epoch
   if (!(await host.start())) return false
+  if (opening) await opening
   if (await host.heard()) return true
   if (again && asked === epoch) notify('info', `The sound took too long to start. Press ${again} again.`)
   return false
@@ -197,11 +203,27 @@ export async function play(from = state().paused ? songAt : 0) {
   flushArrange()
   songAt = from
   setCue([])
+  if (state().playing) for (const f of leaps) f(from)
   host.send({ t: 'play', from, countIn: 0 })
   setState({ playing: true, paused: false })
 }
+/** Where Play begins while the song stands still: where it was paused, or the start. */
+export const standsAt = () => (state().paused ? songAt : 0)
+/** Where Continue goes on from, in sixteenths. */
+export function placeSong(at: number) { if (!state().playing) { songAt = at; setState({ paused: at > 0 }) } }
+/** Another machine leads the song, or none does. */
+export function follow(lead: { tempo: number; speed: number } | null) {
+  host.lead = lead
+  host.send({ t: 'follow', lead })
+}
 /** On from where the song last stood, as a MIDI clock's Continue asks. */
 export const resume = () => play(songAt)
+const leaps = new Set<(to: number) => void>()
+/** Tells when a song that plays is sent to another place, in sixteenths. */
+export function onLeap(f: (to: number) => void) {
+  leaps.add(f)
+  return () => void leaps.delete(f)
+}
 /** Ends the song, keys left down by Hold, and a preview. Echoes ring out. */
 export function stop() {
   epoch++
@@ -227,6 +249,7 @@ function forget(slot = -1) {
   for (const [k, h] of heldBy) if (slot < 0 || h.slot === slot) {
     h.over = true
     heldBy.delete(k)
+    pass('off', k, h.notes, 0)
     kept.delete(k)
     if (state().recording) recordOff(h)
   }
@@ -253,13 +276,21 @@ export const setTakes = (h: Hear, i: Into) => {
   const { recording, take } = state()
   if (recording && take && take.hear !== h) setState({ take: { ...take, hear: h } })
 }
+/** Ends the recording and lets the music go on. During the count-in there is nothing to go on with. */
+function punchOut() {
+  if (host.position(state().project.tempo) < 0) return stop()
+  setState({ recording: false })
+  finishRecording()
+  say('Recording has ended. The music goes on.')
+}
 export async function record() {
-  if (state().recording) return stop()
+  if (state().recording) return punchOut()
   const mine = ++order, asked = epoch
   if (!(await power('Record')) || mine !== order || asked !== epoch) return
   stopPreview()
   const wasPlaying = state().playing
-  if (state().project.mode === 'song') edit('', (p) => ({ ...p, mode: 'pattern' }))
+  const song = state().project.mode === 'song'
+  if (song) edit('', (p) => ({ ...p, mode: 'pattern' }))
   const i = state().focus
   if (into === 'new' && part().patterns[part().active].notes.length) {
     if (part().patterns.length < MAX_PATTERNS) editPart('', (p) => ({ ...p, patterns: [...p.patterns, emptyPattern(p.patterns[p.active].length)], active: p.patterns.length }), i)
@@ -270,7 +301,9 @@ export async function record() {
   // Nothing plays along by surprise: whoever records over music is told, and where to change it.
   const solo = now.parts.some((p) => p.solo), along = hear !== 'all' ? 0 : now.parts.filter((p, k) => k !== i && (solo ? p.solo : !p.mute) && p.patterns[p.active].notes.length).length
   const told = !along ? 0 : notify('info', `${along === 1 ? 'One other instrument plays' : `${along} other instruments play`} along. Recording, beside the record button, can leave ${along === 1 ? 'it' : 'them'} out.`)
+  if (song) notify('info', 'Recording goes into the open pattern, so the patterns loop now. Play song, in Sequence, goes back to the song.')
   taking = { loads: state().loads, told, knobs: false }
+  newStep()
   setState({ recording: true, take: { slot: seat(i), hear, old } })
   flushArrange()
   if (!wasPlaying) { songAt = 0; host.send({ t: 'play', from: 0, countIn: countBars * barSteps(state().project) }) }
@@ -285,10 +318,10 @@ export function launch(pattern: number, when: Launch, parts: readonly number[] =
   const { project: p, playing } = state(), bar = barSteps(p)
   if (!playing || p.mode === 'song' || when === 'now') {
     setCue(state().cue.map((c, k) => (parts.some((i) => seat(i) === k) ? null : c)))
-    return choosePattern(pattern, new Map(parts.map((k) => [k, pattern])))
+    return choosePattern(pattern, new Map(parts.map((k) => [k, pattern])), playing)
   }
   // Time for the message to arrive before the place does.
-  const soon = songAt + (p.tempo / 15) * 0.06
+  const soon = songAt + ((host.lead?.speed ?? p.tempo) / 15) * 0.06
   setCue(Array.from({ length: Math.max(...p.parts.map((_, i) => seat(i))) + 1 }, (_, k) => {
     const i = placeOf(k), x = p.parts[i]
     if (!parts.includes(i)) return state().cue[k] ?? null
@@ -311,7 +344,7 @@ function land() {
   // Not sent: the engine drops what the arrangement confirms.
   const left = state().cue.map((c, k) => (due.has(k) ? null : c))
   setState({ cue: left.some(Boolean) ? left : [] })
-  choosePattern(0, new Map([...due].map(([k, n]) => [placeOf(k), n])))
+  choosePattern(0, new Map([...due].map(([k, n]) => [placeOf(k), n])), true)
 }
 
 // ---- metronome, mute and preview ----------------------------------------------------
@@ -374,7 +407,8 @@ export const previewLevel = (level: number) => host.send({ t: 'previewLevel', le
 
 /** What each finger, key or MIDI note is holding, so releases always match their presses. */
 /** `up`: no finger is on it any more, only Hold or the pedal keeps it. `mute`: the sound never came, so there is nothing to keep. */
-interface Held { slot: number; notes: number[]; over: boolean; velocity: number; up?: boolean; mute?: boolean }
+/** `fixed`: it plays an instrument of its own, whichever is in focus. */
+interface Held { slot: number; notes: number[]; over: boolean; velocity: number; up?: boolean; mute?: boolean; fixed?: boolean }
 const heldBy = new Map<string, Held>()
 /** Notes being recorded: the press they belong to, and where they were written. */
 interface Taken { by: Held; pitch: number; id: number; start: number; len: number; slot: number; pattern: number }
@@ -382,6 +416,8 @@ const open = new Set<Taken>()
 const active = new Set<(notes: ReadonlySet<number>, played: ReadonlySet<number>) => void>()
 export const soundingNotes = () => new Set([...heldBy.values()].flatMap((h) => h.notes))
 const playedNotes = () => new Set([...heldBy].flatMap(([k, h]) => (byHand(k) ? h.notes : [])))
+/** Whether a hand holds this note on the instrument that is open, and not on another one of a split keyboard. */
+export const playedHere = (note: number) => [...heldBy].some(([k, h]) => byHand(k) && h.slot === seat() && h.notes.includes(note))
 const tellKeys = () => { const s = soundingNotes(), p = playedNotes(); for (const f of active) f(s, p) }
 /** How hard a note that is down was struck. */
 export const struck = (note: number) => [...heldBy.values()].find((h) => h.notes.includes(note))?.velocity ?? 0.8
@@ -390,6 +426,15 @@ export function onKeys(f: (notes: ReadonlySet<number>, played: ReadonlySet<numbe
   active.add(f)
   return () => void active.delete(f)
 }
+
+/** Follows what hands play, note by note, for a cable that leads out. */
+type Follower = (what: 'on' | 'off', source: string, notes: readonly number[], velocity: number) => void
+const followers = new Set<Follower>()
+export function onPlayed(f: Follower) {
+  followers.add(f)
+  return () => void followers.delete(f)
+}
+const pass: Follower = (what, source, notes, velocity) => { if (byHand(source)) for (const f of followers) f(what, source, notes, velocity) }
 
 /** Presses that ended while Hold was on. They sound until the next press by hand. */
 const kept = new Set<string>()
@@ -408,15 +453,17 @@ export function setHold(hold: boolean) {
   setState({ hold })
   if (!hold) letGo()
 }
-export function noteOn(source: string, note: number, velocity: number) {
+/** `to`: the seat of the instrument that plays it, or -1 for the one in focus. */
+export function noteOn(source: string, note: number, velocity: number, to = -1, touch?: Touch) {
+  if (to >= 0 && placeOf(to) < 0) return
   // The first key of a new chord replaces the chord that was held.
   if (kept.size && byHand(source) && ![...heldBy.keys()].some((k) => byHand(k) && !kept.has(k))) letGo()
   if (heldBy.has(source)) drop(source)
   const s = state(), p = s.project
   const notes = voicing(note, s.chord, s.lock, p.key, isScale(p.scale) ? p.scale : 'chromatic', s.voicing, s.own ?? [0])
-  const held: Held = { slot: seat(), notes, over: false, velocity }
+  const held: Held = { slot: to < 0 ? seat() : to, notes, over: false, velocity, ...(to < 0 ? {} : { fixed: true }) }
   heldBy.set(source, held)
-  if (host.state !== 'running') {
+  if (host.state !== 'running' || opening) {
     const pressed = performance.now(), asked = epoch
     void power().then(async (ok) => {
       // Too late for a tap, but not for a key that a finger is still on.
@@ -436,13 +483,26 @@ export function noteOn(source: string, note: number, velocity: number) {
         return
       }
       if (!ok || (!still && heldBy.has(source))) return
-      for (const n of notes) host.send({ t: 'on', part: held.slot, note: n, vel: velocity })
+      strike(held, touch)
       if (!still) lift(held)
     })
   }
-  else for (const n of notes) host.send({ t: 'on', part: held.slot, note: n, vel: velocity })
-  if (s.recording && s.playing) recordOn(held, velocity)
+  else strike(held, touch)
+  pass('on', source, notes, velocity)
+  if (s.recording && s.playing && held.slot === seat()) recordOn(held, velocity)
   tellKeys()
+}
+const strike = (h: Held, touch?: Touch) => { for (const n of h.notes) host.send({ t: 'on', part: h.slot, note: n, vel: h.velocity, ...(touch ? { touch } : {}) }) }
+/** What the finger of a press does while it is down. */
+export function touch(source: string, t: Touch) {
+  const h = heldBy.get(source)
+  if (h) for (const n of h.notes) host.send({ t: 'touch', part: h.slot, note: n, touch: t })
+}
+/** Ends a press without the release of its sound. */
+export function cut(source: string) {
+  const h = heldBy.get(source)
+  drop(source)
+  if (h) for (const n of h.notes) if (![...heldBy.values()].some((x) => x.slot === h.slot && x.notes.includes(n))) host.send({ t: 'cut', part: h.slot, note: n })
 }
 /** Ends the notes of a press, except those another press is holding. */
 function lift(h: { slot: number; notes: number[] }) {
@@ -460,8 +520,13 @@ function drop(source: string) {
   if (!h) return
   heldBy.delete(source)
   lift(h)
+  pass('off', source, h.notes, 0)
   if (state().recording) recordOff(h)
   tellKeys()
+}
+/** Ends what only Hold keeps, among the presses whose names begin like this. */
+export function releaseKept(prefix: string, without = false) {
+  for (const k of [...kept]) if (k.startsWith(prefix)) { if (without) cut(k); else drop(k) }
 }
 export function releaseSources(prefix: string) {
   for (const k of [...heldBy.keys()]) if (k.startsWith(prefix)) drop(k)
@@ -471,19 +536,22 @@ let quantize = 1
 export const setQuantize = (q: number) => { quantize = q }
 function recordOn(by: Held, velocity: number) {
   const { project: p, focus, cue: { [seat()]: cue } } = state(), x = p.parts[focus], at = host.position(p.tempo)
-  if (at < -0.5) return
+  // As early as its place on the grid allows: what is nearer to the first step belongs to it.
+  if (at < -Math.max(0.5, quantize / 2)) return
   // A pattern that waits may have taken over already.
   let n = cue && at >= cue.at ? cue.pattern : x.active, len = upTo(x, n)[n].length
   // Swing is added on playback, so it is taken out here. A note may belong to the step it was a little early for.
   const pass = Math.floor(Math.max(0, at) / len) * len, raw = Math.min(len, unswung(Math.max(0, at) - pass, p.swing))
   const spot = quantize ? Math.round(raw / quantize) * quantize : raw
-  let start = spot % len, when = pass + (spot < len ? swung(spot, p.swing) : len)
-  if (cue && n !== cue.pattern && pass + spot >= cue.at - 1e-6) {
+  // The grid may be coarser than what is left of the pattern: the next place is its first step then, not one beyond it.
+  const next = pass + Math.min(spot, len)
+  let start = spot < len ? spot : 0, when = pass + (spot < len ? swung(spot, p.swing) : len)
+  if (cue && n !== cue.pattern && next >= cue.at - 1e-6) {
     // A little early for the pattern that is about to take over.
     n = cue.pattern
     len = upTo(x, n)[n].length
-    start = (pass + spot) % len
-    when = pass + spot - start + swung(start, p.swing)
+    start = next % len
+    when = next - start + swung(start, p.swing)
   }
   if (replaces) {
     // Only now, so that a recording without a note loses nothing.
@@ -535,7 +603,7 @@ function finishRecording() {
   replaces = false
   turned = false
   for (const o of [...open]) endNote(o)
-  endGesture()
+  newStep()
   const was = taking, { take, loads, project } = state()
   taking = null
   if (!was) return
@@ -559,14 +627,17 @@ export function onWheels(f: () => void) {
   turning.add(f)
   return () => void turning.delete(f)
 }
-export function bend(value: number) {
-  wheels.bend = value
-  host.send({ t: 'bend', part: seat(), value })
+/** `to`: a seat, or -1 for the instrument in focus. */
+export function bend(value: number, to = -1) {
+  const part = to < 0 ? seat() : to
+  if (part === seat()) wheels.bend = value
+  host.send({ t: 'bend', part, value })
   for (const f of turning) f()
 }
-export function wheel(value: number) {
-  mods[seat()] = value
-  host.send({ t: 'wheel', part: seat(), value })
+export function wheel(value: number, to = -1) {
+  const part = to < 0 ? seat() : to
+  mods[part] = value
+  host.send({ t: 'wheel', part, value })
   for (const f of turning) f()
 }
 
@@ -658,6 +729,11 @@ export async function openFile(file: File, watch?: Watch) {
       return notify('info', left ? `${file.name} opened as a new project. It did not all fit: left out ${left}.` : `${file.name} opened as a new project.`)
     }
     if (!packed && (await sniff(file))) return notify('info', `${file.name} is an audio file. Import it under Samples in the library.`)
+    const back = packed ? await restoreBackup(file, PRESETS.map((p) => p.name), watch) : null
+    if (back) {
+      const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`, some = [back.projects && n(back.projects, 'project'), back.sounds && n(back.sounds, 'sound'), back.recordings && n(back.recordings, 'sample')].filter((s) => !!s) as string[]
+      return notify(back.bad || back.trouble.length ? 'error' : 'info', `${some.length ? `Brought back: ${listed(some)}.` : 'Everything in this backup is here already.'}${some.length && back.here ? ` ${back.here} of its projects and sounds were here already.` : ''}${back.bad ? ` ${back.bad} could not be read.` : ''}${back.trouble.length ? ` ${tell(back.trouble)}` : ''}`)
+    }
     const x = packed ? await openBundle(file, watch) : { ...readJson(JSON.parse(await file.text())), trouble: [] }
     if (x.kind === 'sounds') {
       const added = await addSounds(x.sounds, PRESETS.map((p) => p.name)).catch(() => -1)
@@ -687,25 +763,10 @@ export async function openFile(file: File, watch?: Watch) {
 
 // ---- MIDI control ------------------------------------------------------------------------
 
-export function controlChange(cc: number, v: number) {
-  const s = state()
-  if (s.learn && cc !== 1 && cc !== 64) {
-    setState({ ccMap: { ...Object.fromEntries(Object.entries(s.ccMap).filter(([, id]) => id !== s.learn)), [cc]: s.learn }, learn: null })
-    notify('info', `${ccName(cc)} now moves ${spotName(part(), s.learn)}.`)
-    return
-  }
-  if (cc === 1) return wheel(v)
-  if (cc === 120 || cc === 123) return panic()
-  const id = s.ccMap[cc]
-  if (id && canMove(id)) setSpot([[id, v]], `cc:${cc}`)
-}
-/** Pressure on the keys takes the place after the 128 controllers, so it can be assigned like one. */
-export const PRESSURE = 128
-export const ccName = (cc: number) => (cc === PRESSURE ? 'Aftertouch' : `CC ${cc}`)
-/** Program change: the built-in sounds in the order of the library. */
-export function program(n: number) {
+/** Program change: the built-in sounds in the order of the library. `at`: the place of the instrument that gets it. */
+export function program(n: number, at = state().focus) {
   const p = PRESETS[n]
-  if (p) loadPatch(p)
+  if (p) loadPatch(p, at)
 }
 
 // ---- start-up ----------------------------------------------------------------------------
@@ -723,6 +784,7 @@ function save(): Promise<boolean> {
     try {
       const r = await saveProject(rows.get(loads) ?? projectId, data)
       rows.set(loads, r.id)
+      void askToKeep(false).catch(() => {})
       if (r.forked) notify('info', 'Another tab changed this project, so this version was saved as a copy.')
       if (here()) {
         setState({ projectId: r.id, saved: state().project === data ? 'clean' : 'pending' })
@@ -742,6 +804,14 @@ function save(): Promise<boolean> {
 /** Gives the project another name, also in the steps Undo goes back to: they belong to the renamed project now. */
 const rename = (name: string) => setState((s) => ({ project: { ...s.project, name }, past: s.past.map((p) => ({ ...p, name })), future: s.future.map((p) => ({ ...p, name })) }))
 export const saveNow = () => { clearTimeout(timer); return save() }
+let shown: ReturnType<typeof setTimeout> | undefined
+/** Autosave shows a small mark. Whoever asks for a save reads the word for two seconds. */
+function showSaved() {
+  clearTimeout(shown)
+  setState({ told: true })
+  shown = setTimeout(() => setState({ told: false }), 2000)
+}
+export const saveByHand = () => saveNow().then(() => { if (state().saved !== 'clean') return; say('Saved'); showSaved(); void askToKeep(true).catch(() => {}) })
 /** Whether the open project may be left: it is safe on this device, or the player accepts losing the latest changes. */
 export async function mayLeave(): Promise<boolean> {
   // Someone may play on while it is being saved.
@@ -791,6 +861,7 @@ export function boot(fallback: () => Project) {
       host.send({ t: 'probe', output: pr ? outputById.get(pr)!.index : -1 })
       host.send({ t: 'click', settings: click })
       host.send({ t: 'mute', on: muted })
+      host.send({ t: 'follow', lead: host.lead })
       sendAllSamples()
     },
     failed: () => interrupted(),
@@ -827,12 +898,14 @@ export function boot(fallback: () => Project) {
   useStore.subscribe((s) => s.project, (b, a) => {
     if (state().loads === loads) followTake(a, b)
     if (state().loads !== loads) {
+      const first = !loads
       loads = state().loads
       if (!state().projectId) void forgetLast().catch(() => {})
       songAt = 0
       clearTimeout(timer)
       sent.fill(null)
-      forget()
+      // The first project ends nothing: a press made while it was being opened is meant for it.
+      if (!first) forget()
       // A key still down belongs to the take that is gone.
       open.clear()
       turned = false
@@ -857,7 +930,7 @@ export function boot(fallback: () => Project) {
     sounding = state().loads
   })
   useStore.subscribe((s) => slotOf(s.project, s.focus), (f, from) => {
-    releaseSources('')
+    for (const [k, h] of [...heldBy]) if (!h.fixed) drop(k)
     if (wheels.bend) {
       host.send({ t: 'bend', part: from, value: 0 })
       wheels.bend = 0
@@ -867,7 +940,16 @@ export function boot(fallback: () => Project) {
     host.send({ t: 'focus', part: f })
   })
   useStore.subscribe((s) => s.probe, (p) => host.send({ t: 'probe', output: p ? outputById.get(p)!.index : -1 }))
-  window.addEventListener('beforeunload', (e) => { if (state().saved === 'failed') e.preventDefault() })
+  // As long as anything presses on the page, what it moves is one step of Undo.
+  const down = new Set<number>()
+  window.addEventListener('pointerdown', (e) => { down.add(e.pointerId); handOn(true) }, true)
+  for (const t of ['pointerup', 'pointercancel'] as const) window.addEventListener(t, (e) => { down.delete(e.pointerId); if (!down.size) handOn(false) }, true)
+  window.addEventListener('blur', () => { down.clear(); handOn(false) })
+  window.addEventListener('beforeunload', (e) => {
+    const { saved, project, projectId, loads } = state()
+    // Too large for the note that is written at leaving: then only waiting a moment saves it.
+    if (saved === 'failed' || (saved !== 'clean' && !keepUnsaved(rows.get(loads) ?? projectId, project))) e.preventDefault()
+  })
   // Fingers cannot lift keys the page no longer sees.
   window.addEventListener('blur', () => { for (const k of [...heldBy.keys()]) if (k.startsWith('kb:')) noteOff(k) })
   let left = false
@@ -885,13 +967,17 @@ export function boot(fallback: () => Project) {
       if (state().saved === 'pending' && !left) void saveNow()
     }
   })
-  return restoreUnsaved().catch(() => {}).then(tidySamples).then(lastProject)
+  const opened = restoreUnsaved().catch(() => {}).then(present).then(lastProject)
     .catch((e) => {
       notify('error', e instanceof ProjectError ? `Your last project could not be opened. ${e.message} It is still listed under Projects.` : 'This browser is blocking storage, so projects cannot be kept here.')
       return null
     })
     .then((last) => {
+      // Something was opened by hand in the meantime: that is what is wanted.
+      if (state().loads) return
       if (last) openProject(last.project, last.id)
       else openProject(fallback(), null)
     })
+  opening = opened.catch(() => {}).then(() => { opening = null })
+  return opened
 }

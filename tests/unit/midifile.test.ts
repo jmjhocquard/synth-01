@@ -1,10 +1,11 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { DEMOS } from '../../src/content/demos.ts'
+import { METERS } from '../../src/dsp/score.ts'
 import { toMidi } from '../../src/music/midi.ts'
 import { MidiError, readMidi } from '../../src/music/midifile.ts'
 import { fromMidi } from '../../src/project/frommidi.ts'
-import { MAX_NOTES, newPart, newProject, parseProject } from '../../src/project/schema.ts'
+import { MAX_NOTES, emptyPattern, newPart, newProject, parseProject } from '../../src/project/schema.ts'
 
 const str = (s: string) => [...new TextEncoder().encode(s)], u32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
 const file = (format: number, division: number, ...tracks: number[][]) => new Uint8Array([...str('MThd'), ...u32(6), 0, format, 0, tracks.length, division >> 8, division & 255, ...tracks.flatMap((t) => [...str('MTrk'), ...u32(t.length), ...t])])
@@ -53,9 +54,27 @@ describe('a project from a MIDI file', () => {
   const note = (start: number, pitch = 60, length = 1) => ({ start, length, pitch, velocity: 0.8, accent: false, probability: 1 })
   it('loops a short file in whole bars, and gives drums the kit', () => {
     const { project: p, left } = fromMidi({ tempo: 300, tracks: [{ name: '', channel: 9, notes: [note(0, 36), note(4, 38), note(20, 42)] }] }, 'Beat.MID')
-    expect([p.name, p.tempo, p.mode, p.parts[0].patterns[0].length, left]).toEqual(['Beat', 240, 'pattern', 32, ''])
+    expect([p.name, p.tempo, p.mode, p.parts[0].patterns[0].length, left]).toEqual(['Beat', 240, 'pattern', 32, 'its tempo of 300 BPM'])
     expect(p.parts[0].patterns[0].notes.map((n) => n.pitch)).toEqual([60, 62, 66])
     expect(p.parts[0].name).toBe('Desk kit')
+  })
+  it('keeps the time signature both ways, in bars of its own', () => {
+    for (const [meter, bytes, page, bars] of [['3/4', [3, 2, 24], 60, 5], ['6/8', [6, 3, 36], 60, 5], ['7/8', [7, 3, 12], 56, 4]] as const) {
+      const p = { ...newProject('Waltz'), meter }
+      p.parts[0].patterns = [{ ...emptyPattern(48), notes: Array.from({ length: 4 }, (_, i) => ({ id: i + 1, ...note(i * 12) })) }]
+      const file = toMidi(p), at = file.findIndex((x, i) => x === 0xff && file[i + 1] === 0x58)
+      expect([...file.slice(at + 3, at + 6)], meter).toEqual(bytes)
+      const song = readMidi(file), back = fromMidi(song, 'w.mid')
+      expect([back.project.meter, back.left]).toEqual([meter, ''])
+      const long = fromMidi({ ...song, tracks: [{ name: '', channel: 0, notes: [note(0), note(page)] }] }, 'l.mid').project
+      expect([long.scenes.map((s) => s.steps), long.parts[0].patterns[1].notes[0].start]).toEqual([[page, METERS[meter].bar], 0])
+      expect(page / METERS[meter].bar).toBe(bars)
+    }
+  })
+  it('says what else the file held', () => {
+    const body = [0, 0xff, 0x51, 3, 7, 0xa1, 0x20, 0, 0xff, 0x58, 4, 11, 3, 24, 8, 0, 0xb0, 7, 100, 0, 0x90, 60, 100, 96, 0xe0, 0, 80, 0, 0xb0, 64, 127, 0, 0xb0, 74, 9, 0, 0xff, 0x51, 3, 15, 0x42, 0x40, 0, 0x80, 60, 0, 0, 0xff, 0x2f, 0]
+    const file = new Uint8Array([...'MThd'].map((c) => c.charCodeAt(0)).concat([0, 0, 0, 6, 0, 0, 0, 1, 0, 96], [...'MTrk'].map((c) => c.charCodeAt(0)), [0, 0, 0, body.length], body))
+    expect(fromMidi(readMidi(file), 'x.mid').left).toBe('its time signature, 11/8, later changes of tempo, pitch bends, the sustain pedal, controllers')
   })
   it('cuts a long file into scenes and names what did not fit', () => {
     const long = Array.from({ length: 2100 }, (_, i) => note(i)), t = (k: number) => ({ name: `T${k}`, channel: k, notes: k ? long.slice(0, 100 - k) : long })

@@ -5,6 +5,7 @@ import { MAX_FILE, MAX_NOTES, MAX_PATTERNS, type Project, ProjectError, emptyPat
 import { PARAMS } from '../../src/spec/instrument.ts'
 import { four } from '../four.ts'
 import { openIn22 } from '../schema-2.2.ts'
+import { parseProject as openIn23, toFile as writtenBy23 } from '../schema-2.3.ts'
 
 const written = (p: Project) => JSON.parse(JSON.stringify(toFile(p)))
 const band = (parts: number, patterns = 1): Project => ({ ...newProject('Band'), parts: Array.from({ length: parts }, (_, i) => ({ ...newPart(i), patterns: Array.from({ length: patterns }, (_, k) => ({ ...emptyPattern(), notes: [{ id: 1, start: k % 16, length: 1, pitch: 60, velocity: 0.8, accent: false, probability: 1 }] })) })) })
@@ -33,6 +34,26 @@ describe('the project file', () => {
       }
     }
     for (const d of DEMOS) expect(openIn22(written(seated(d.build()))).parts, d.id).toHaveLength(4)
+  })
+  it('opens in 2.3.2 with everything that version knows, and comes back from there', () => {
+    const mine = [...DEMOS.map((d) => seated(d.build())), ...[1, 4, MAX_PARTS].map((n) => band(n, MAX_PATTERNS)), newProject()]
+    for (const p of mine) {
+      const there = openIn23(written(p)), { fine, ...rest } = parseProject(written(p))
+      expect(fine, p.name).toBe(true)
+      expect(there, p.name).toEqual(rest)
+      // Saved there, it has lost the new DRIVE, and nothing else.
+      expect(parseProject(JSON.parse(JSON.stringify(writtenBy23(there)))), p.name).toEqual(rest)
+    }
+  })
+  it('tuned to another A4 opens in 2.3.2, which plays it at 440, and refuses what is no tuning', () => {
+    const p = { ...newProject(), a4: 432 }
+    expect(parseProject(written(p)).a4).toBe(432)
+    expect(openIn23(written(p))).not.toHaveProperty('a4')
+    for (const a4 of [0, 414, 467, Number.NaN, '440']) expect(() => parseProject({ ...JSON.parse(JSON.stringify(newProject())), a4 })).toThrow()
+  })
+  it('from an earlier version keeps the DRIVE it had', () => {
+    const old = JSON.parse(JSON.stringify(writtenBy23(openIn23(written(newProject())))))
+    expect(parseProject(old).fine).toBeUndefined()
   })
   it('keeps the order, and the seat each instrument has in the engine', () => {
     const p = seated(four())

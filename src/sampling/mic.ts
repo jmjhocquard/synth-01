@@ -6,6 +6,8 @@ import workletUrl from './mic.worklet.ts?worker&url'
 
 /** Seconds after which a take ends by itself. */
 export const MIC_LIMIT = 180
+/** Frames in a whole block; see mic.worklet.ts. */
+const BLOCK_FRAMES = 2048
 export type MicProblem = 'refused' | 'missing' | 'busy' | 'unsupported' | 'failed'
 export interface Treat { echo: boolean; noise: boolean; gain: boolean }
 /** What browsers do to a voice in a call. It harms music, so all of it is off until it is asked for. */
@@ -15,8 +17,8 @@ export interface Take { data: Float32Array<ArrayBuffer>[]; rate: number }
 export type Ended = 'limit' | 'unplugged' | 'hidden'
 export interface Ways {
   ask(c: MediaStreamConstraints): Promise<MediaStream>
-  /** Starts handing over blocks of one or two channels, and says at which rate. `back` returns the arrays of a block that was read. */
-  listen(s: MediaStream, block: (d: Float32Array[]) => void): Promise<{ rate: number; back: (d: Float32Array[]) => void; end: () => void }>
+  /** Starts handing over blocks of one or two channels, and says at which rate. `back` returns the arrays of a block that was read; `rest` asks for what has come in since, which arrives as a shorter one. */
+  listen(s: MediaStream, block: (d: Float32Array[]) => void): Promise<{ rate: number; back: (d: Float32Array[]) => void; rest: () => void; end: () => void }>
 }
 export const problemOf = (e: unknown): MicProblem => {
   const n = (e as Error)?.name
@@ -57,7 +59,7 @@ const browser: Ways = {
       const node = new AudioWorkletNode(ctx, 'synth-01-mic', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2, channelCountMode: 'max' })
       node.port.onmessage = (e: MessageEvent<Float32Array[]>) => block(e.data)
       from.connect(node).connect(ctx.destination)
-      return { rate: ctx.sampleRate, back: (d) => node.port.postMessage(d, d.map((x) => x.buffer)), end: () => { node.port.onmessage = null; from.disconnect(); node.disconnect(); void ctx.close().catch(() => {}) } }
+      return { rate: ctx.sampleRate, back: (d) => node.port.postMessage(d, d.map((x) => x.buffer)), rest: () => node.port.postMessage('rest'), end: () => { node.port.onmessage = null; from.disconnect(); node.disconnect(); void ctx.close().catch(() => {}) } }
     } catch (e) { void ctx.close().catch(() => {}); throw e }
   },
 }
@@ -69,6 +71,7 @@ export class Mic {
   private frames = 0
   private top = 0
   private turn = 0
+  private rested: (() => void) | null = null
   private was: string | null = null
   /** Called when it lets go by itself. The take made up to then comes along, if one was being made. */
   onEnd: (why: Ended, take: Take | null) => void = () => {}
@@ -106,12 +109,15 @@ export class Mic {
     }
   }
   private take(d: Float32Array[]) {
+    // Shorter than the others: the answer to `rest`. Its memory is not wanted back.
+    const last = d[0].length < BLOCK_FRAMES
     let top = 0
     for (const x of d) for (const v of x) { const a = Math.abs(v); if (a > top) top = a }
     this.top = Math.max(this.top, top)
-    if (!this.blocks) return void this.line?.back(d)
-    this.blocks.push(d)
+    if (!this.blocks) return void (last || this.line?.back(d))
+    if (d[0].length) this.blocks.push(d)
     this.frames += d[0].length
+    if (last) this.rested?.()
     if (this.seconds >= MIC_LIMIT) this.end('limit')
   }
   record() {
@@ -129,6 +135,17 @@ export class Mic {
     // A microphone with one channel arrives as two that are the same.
     const [l, r] = data
     return { data: r && l.some((v, i) => v !== r[i]) ? data : [l], rate: line.rate }
+  }
+  /** As `stop`, with the last few milliseconds that are still on their way. The microphone may be let go meanwhile; the take is then what had arrived. */
+  async finish(): Promise<Take | null> {
+    if (this.line && this.blocks) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const line = this.line
+      await new Promise<void>((done) => { this.rested = done; line.rest(); timer = setTimeout(done, 250) })
+      clearTimeout(timer)
+      this.rested = null
+    }
+    return this.stop()
   }
   /** Lets go of the microphone at once. A take under way is lost, so whoever wants it calls `stop` first. */
   close() {

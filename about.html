@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>About SYNTH-01 MK II, a modular synthesizer for the browser</title>
+    <meta name="description" content="What SYNTH-01 is, what it can do and how it is made: a free modular synthesizer with a working 3D instrument, a sequencer and a sampler." />
+    <meta name="theme-color" content="#f2601c" />
+    <link rel="canonical" href="https://jmjhocquard.github.io/synth-01/about.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="About SYNTH-01 MK II" />
+    <meta property="og:description" content="A modular synthesizer you can play in the browser: what it does and how it is made." />
+    <meta property="og:url" content="https://jmjhocquard.github.io/synth-01/about.html" />
+    <meta property="og:image" content="https://jmjhocquard.github.io/synth-01/social.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/about/about.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+    <header>
+      <nav aria-label="Links">
+        <a href="./">Studio</a>
+        <a href="https://github.com/jmjhocquard/synth-01/blob/main/docs/USER_GUIDE.md">User guide</a>
+        <a href="https://github.com/jmjhocquard/synth-01">Source code</a>
+      </nav>
+      <h1>SYNTH-01 <span>MK II</span></h1>
+      <div class="lead">
+        <p>A modular synthesizer you play in the browser. Every knob, key and jack on it works.</p>
+        <p class="keys"><a class="key main" href="./">Play it</a> <a class="key" href="./#demo">Take a song apart</a></p>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <img class="wide hero" src="./docs/images/render-hero.webp" srcset="./docs/images/render-hero.webp 1600w, ./src/about/hero.webp 2400w" sizes="100vw" width="1600" height="1000" fetchpriority="high" alt="The instrument from the front: a light grey panel of knobs, faders and patch cables in an orange case, above three octaves of keys" />
+
+      <section class="panel">
+        <img src="./docs/images/render-detail.webp" width="1600" height="1000" loading="lazy" alt="Close view of the filter, two envelopes and the effects, with an orange cable from the drive to the chorus" />
+        <div class="words">
+          <h2>Turn it, push it, patch it</h2>
+          <p>21 modules carry 98 controls and 68 jacks. The modules are already wired inside, so it plays at once. Plug in a cable and it takes the place of that wiring.</p>
+          <p>Choose one of 111 sounds, or start from a plain wave and build your own.</p>
+        </div>
+        <ol class="path" aria-label="The way of the sound">
+          <li class="source"><h3>Sources</h3><p>Two oscillators with wavetables, FM and sync. A sub, noise, a sampler for your own recordings and a cloud of grains.</p></li>
+          <li class="tone"><h3>Tone</h3><p>A mixer for all six and a filter with several modes, resonance and drive.</p></li>
+          <li class="motion"><h3>Motion</h3><p>Two envelopes, two LFOs, an arpeggiator, and a jack for nearly everything they can move.</p></li>
+          <li class="effects"><h3>Effects</h3><p>Drive, phaser, chorus, delay and reverb.</p></li>
+        </ol>
+      </section>
+
+      <section class="studio">
+        <h2>A studio around it</h2>
+        <figure class="big">
+          <img src="./docs/images/perform.webp" width="2160" height="1350" loading="lazy" alt="Perform: the 3D instrument, a display with the wave, four quick knobs and the list of sounds" />
+          <figcaption><b>Perform</b> keeps the instrument, four quick knobs and all sounds within reach.</figcaption>
+        </figure>
+        <figure>
+          <img src="./docs/images/sequence.webp" width="2160" height="1350" loading="lazy" alt="Sequence: the step grid with a chord progression and the tools for changing notes" />
+          <figcaption><b>Sequence</b> holds up to eight instruments with 32 patterns each, a piano roll, automation, scenes and songs.</figcaption>
+        </figure>
+        <figure>
+          <img src="./docs/images/patch.webp" width="2160" height="1350" loading="lazy" alt="Patch: the modules as a diagram with their cables" />
+          <figcaption><b>Patch</b> shows the same cables as a diagram and as a list.</figcaption>
+        </figure>
+        <figure>
+          <img src="./docs/images/shape.webp" width="2160" height="1350" loading="lazy" alt="Shape: knobs with pictures of the filter and the envelopes" />
+          <figcaption><b>Shape</b> draws what the filter and the envelopes do while you turn them.</figcaption>
+        </figure>
+        <figure>
+          <img src="./docs/images/editor.webp" width="2160" height="1350" loading="lazy" alt="The editor for recordings: a drum loop cut into slices" />
+          <figcaption><b>The sample editor</b> cuts a recording into slices, loops or a kit of drums.</figcaption>
+        </figure>
+        <div class="phones">
+          <p>On a phone you get the same instrument, one page at a time, with controls made for a thumb.</p>
+          <img src="./docs/images/phone.webp" width="780" height="1688" loading="lazy" alt="Perform on a phone: display, four knobs and a keyboard" />
+          <img src="./docs/images/phone-shape.webp" width="780" height="1688" loading="lazy" alt="Shape on a phone: the filter" />
+          <img src="./docs/images/phone-sequence.webp" width="780" height="1688" loading="lazy" alt="Sequence on a phone: the step grid" />
+        </div>
+      </section>
+
+      <section class="hands">
+        <img src="./docs/images/render-keyboard.webp" width="1600" height="1000" loading="lazy" alt="The left end of the keyboard with the pitch and modulation wheels" />
+        <div class="words">
+          <h2>Bring your own keys</h2>
+          <p>Plug in a MIDI keyboard, press <b>MIDI</b>, then <b>Connect MIDI</b>. Notes, velocity, wheels and pedals work at once, and any knob or button of yours can be learned.</p>
+          <p>Split one keyboard over several instruments, play with MPE, follow another machine’s clock or send your own.</p>
+          <p>No keyboard? The letters on your computer play notes, and a touch screen has keys and pads.</p>
+        </div>
+      </section>
+
+      <section class="inside">
+        <img src="./docs/images/render-exploded.webp" width="1600" height="1000" loading="lazy" alt="The instrument taken apart: panel, circuit boards, step keys, keyboard and the open case" />
+        <div class="words">
+          <h2>Look inside</h2>
+          <p>The instrument comes apart into panel, boards, keyboard and case. It was modelled for the screen and is not a plan for building one.</p>
+          <p>The sound is made on your device as you play, and an export is made by the same code, so the file is the music you heard.</p>
+          <p>Your projects and recordings stay in your browser. There is no account and no tracking.</p>
+        </div>
+      </section>
+
+      <section class="sheet">
+        <h2>Data sheet</h2>
+        <dl>
+          <div><dt>Voices</dt><dd>8 for each instrument, up to 8 instruments</dd></div>
+          <div><dt>To start from</dt><dd>111 sounds, 12 songs, 24 phrases, 17 rhythms, 5 lessons</dd></div>
+          <div><dt>Patterns</dt><dd>4 to 64 steps, with ties, swing, chance and automation</dd></div>
+          <div><dt>Audio in</dt><dd>WAV, AIFF, CAF, FLAC, MP3, Ogg, the microphone, and M4A in most browsers</dd></div>
+          <div><dt>Audio out</dt><dd>WAV, AIFF, FLAC and MP3: the mix, a closed loop, or a file for each instrument</dd></div>
+          <div><dt>MIDI</dt><dd>Files in and out. Keyboards and controllers in Chrome, Edge and Firefox; Safari has no Web MIDI</dd></div>
+          <div><dt>Browsers</dt><dd>Chrome, Edge, Firefox and Safari. Tested in Chromium, Firefox and WebKit, not in Safari itself or on a real phone or tablet</dd></div>
+          <div><dt>Without 3D</dt><dd>A flat panel with the same controls, for keyboards, screen readers and older devices</dd></div>
+          <div><dt>Price</dt><dd>Free. The code is under the MIT licence, sounds, songs and pictures under CC BY 4.0</dd></div>
+        </dl>
+      </section>
+    </main>
+    <footer>
+      <img src="./docs/images/render-rear.webp" width="1600" height="1000" loading="lazy" alt="The back of the instrument: an orange plate with vents, sockets and the nameplate" />
+      <div class="out">
+        <p class="keys"><a class="key main" href="./">Play it</a></p>
+        <ul>
+          <li><a href="https://github.com/jmjhocquard/synth-01/blob/main/docs/USER_GUIDE.md">User guide</a></li>
+          <li><a href="https://github.com/jmjhocquard/synth-01/blob/main/CHANGELOG.md">What is new</a></li>
+          <li><a href="https://github.com/jmjhocquard/synth-01">Source code</a></li>
+          <li><a href="https://github.com/jmjhocquard/synth-01/issues">Report a problem</a></li>
+          <li><a href="./third-party-notices.txt">Licences</a></li>
+        </ul>
+      </div>
+    </footer>
+  </body>
+</html>

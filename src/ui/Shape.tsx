@@ -7,7 +7,7 @@ import { LETTERS } from '../dsp/score.ts'
 import { MODULES, moduleById, mustParam } from '../spec/instrument.ts'
 import type { ModuleDef, ParamDef } from '../spec/types.ts'
 import { fromNorm, toNorm } from '../spec/values.ts'
-import { called, editPart, endGesture, say, setParam, setState, state, useStore } from '../state/store.ts'
+import { called, edit, editPart, endGesture, say, setParam, setState, state, useStore } from '../state/store.ts'
 import { Glyph, PICTURES, plain } from './Glyph.tsx'
 import { ModulePorts } from './Patch.tsx'
 import * as draw from './graphs.ts'
@@ -109,6 +109,12 @@ function Chips({ of }: { of: readonly string[] }) {
   return <nav className="chips" aria-label="Module">{of.map((id) => { const m = moduleById.get(id)!, on = params[`${id}.on`]; return <button key={id} type="button" aria-current={module === id ? 'true' : undefined} onClick={() => { setState({ module: id }); document.getElementById('main')?.scrollTo(0, 0) }}>
     <Glyph name={id} size={22} /><span>{SHORT[id] ?? m.name}{SHORT[id] && SHORT[id] !== m.name && <span className="sr">, {m.name}</span>}</span>{on !== undefined && <i className={on > 0.5 ? 'on' : ''}><span className="sr">{on > 0.5 ? ', on' : ', off'}</span></i>}</button> })}</nav>
 }
+/** Projects from before 2.4 keep the sound they had, until their player says otherwise. */
+function OldDrive() {
+  const old = useStore((s) => !s.project.fine)
+  return old && <p className="help">This project keeps the DRIVE of earlier versions. The new one is cleaner on high notes and a little brighter.{' '}
+    <button type="button" className="small" onClick={() => { edit('', (p) => ({ ...p, fine: true })); say('Every instrument of this project uses the new DRIVE. Undo brings the old one back.'); document.querySelector<HTMLElement>('.mod-drive [role=switch]')?.focus() }}>Use the new DRIVE</button></p>
+}
 function Module({ m }: { m: ModuleDef }) {
   const on = m.params.find((p) => p.id === `${m.id}.on`), live = useStore((s) => !on || s.project.parts[s.focus].params[on.id] > 0.5), chosen = useStore((s) => s.module === m.id)
   const [wires, setWires] = useState(false), narrow = useNarrow(), rest = m.params.filter((p) => p !== on), picks = rest.filter((p) => p.options), dials = rest.filter((p) => !p.options)
@@ -121,6 +127,7 @@ function Module({ m }: { m: ModuleDef }) {
     {picks.length > 0 && <div className="picks">{picks.map((p) => <Control key={p.id} p={p} />)}</div>}
     <div className="dials">{dials.map((p) => <ParamDial key={p.id} p={p} label={m.id === 'mixer' ? p.name.replace(' level', '').replace('Oscillator', 'Osc') : undefined} size={!narrow && (p.id === 'filter.cutoff' || p.id === 'master.volume') ? 'l' : 'm'} />)}</div>
     {wires && <ModulePorts m={m} />}
+    {m.id === 'drive' && live && <OldDrive />}
   </section>
 }
 export function Shape() {

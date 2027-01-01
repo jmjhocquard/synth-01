@@ -81,7 +81,7 @@ export function SoundGate({ over }: { over?: (covers: boolean) => void }) {
     <p>{s === 'starting' ? 'Starting the sound engine' : narrow ? 'Turn on the sound, then play the keys.' : `Turn on the sound, then play${touch ? '.' : `: the letters ${letters.KeyA} to ${letters.KeyK} are keys too.`}`}</p>
     <button type="button" className="primary" disabled={s === 'starting'} onClick={(e) => { byKey.current = !e.detail; setAsked(true); void power() }}>Turn on sound</button>
     {/* An empty project has nothing to play, so a song is offered, and only this button opens it. */}
-    <button type="button" disabled={s === 'starting'} onClick={(e) => { void (empty ? playDemo() : play()); landOn(e, '.go') }}>{empty ? <span>Hear a demo<span className="long"> song</span></span> : `Play “${name}”`}</button>
+    <button type="button" disabled={s === 'starting'} aria-label={empty ? undefined : `Play “${name}”`} onClick={(e) => { void (empty ? playDemo() : play()); landOn(e, '.go') }}>{empty ? <span>Hear a demo<span className="long"> song</span></span> : <span>Play<span className="long"> “{name}”</span></span>}</button>
   </section>
 }
 

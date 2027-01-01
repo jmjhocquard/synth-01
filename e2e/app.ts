@@ -20,7 +20,7 @@ export const test = base.extend<{ problems: string[] }, { browser: Browser }>({
     await use(mine)
     if (mine !== browser) await mine.close()
   }, { scope: 'worker' }],
-  problems: [async ({ page, browserName }, use) => {
+  problems: [async ({ page, browserName }, use, info) => {
     const list: string[] = []
     // Browsers tell little about a failed promise, so the page notes when and why for the message.
     const trail: string[] = []
@@ -30,6 +30,14 @@ export const test = base.extend<{ problems: string[] }, { browser: Browser }>({
       addEventListener('error', (e) => note(`error ${e.filename}:${e.lineno}`, e.error))
       addEventListener('pagehide', () => note('page left', ''))
       addEventListener('pageshow', () => note('page shown', ''))
+      // What the transport, the sound and the messages showed, and when. A message is gone long before a test gives up waiting.
+      const story: string[] = []
+      let was = ''
+      Object.assign(window, { story })
+      new MutationObserver(() => {
+        const now = [document.querySelector('.go')?.textContent, document.querySelector<HTMLElement>('.mute')?.dataset.sound, ...[...document.querySelectorAll('.notices .notice p')].map((x) => x.textContent)].join(' | ')
+        if (now !== was && story.length < 400) story.push(`${Math.round(performance.now())} ${was = now}`)
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-sound', 'class'] })
     })
     // Reloading while a page still works makes Firefox report this once, after `pagehide`, with no script, line or reason: it is the old page being taken down.
     // It can arrive just after the next page shows. One is let through for each page left, within a second, unless a page has reported an error of its own since.
@@ -45,6 +53,10 @@ export const test = base.extend<{ problems: string[] }, { browser: Browser }>({
     })
     page.on('pageerror', (e) => list.push(`${e} at ${page.url()} ${e.stack ?? ''}`))
     await use(list)
+    if (info.status !== info.expectedStatus) {
+      const told = await page.evaluate(() => (window as unknown as { story?: string[] }).story?.join('\n') ?? '').catch((e: Error) => `no story: ${e.message}`)
+      await info.attach('what the page showed', { body: told, contentType: 'text/plain' })
+    }
     expect(list, trail.join('\n')).toEqual([])
   }, { auto: true }],
 })

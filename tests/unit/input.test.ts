@@ -11,11 +11,12 @@ vi.mock('../../src/audio/host.ts', () => ({
     start: () => wire.start(), heard: (ms?: number) => wire.heard(ms), send: (m: Record<string, unknown>) => void wire.sent.push(m),
   },
 }))
-const { chooseMidi, connectMidi, disconnectMidi, receive } = await import('../../src/input/midi.ts')
+const { connectMidi, disconnectMidi, receive, setMidi } = await import('../../src/input/midi.ts')
+const { newConfig } = await import('../../src/input/midi/config.ts')
+const { useMidi } = await import('../../src/input/midi/state.ts')
 const engine = await import('../../src/state/engine.ts')
 const { newProject } = await import('../../src/project/schema.ts')
 const { openProject, part, setFocus, setState, state } = await import('../../src/state/store.ts')
-const { useUi } = await import('../../src/ui/ui.ts')
 
 const notes = () => wire.sent.filter((m) => m.t === 'on' || m.t === 'off').map((m) => `${m.t} ${m.part}:${m.note}`)
 /** Notes the audio thread would still be sounding. */
@@ -24,8 +25,10 @@ const ringing = () => {
   for (const m of wire.sent) if (m.t === 'on') on.add(`${m.part}:${m.note}`); else if (m.t === 'off') on.delete(`${m.part}:${m.note}`); else if (m.t === 'panic') on.clear()
   return [...on]
 }
+/** What each controller moves. */
+const moves = () => Object.fromEntries(state().midi.mappings.map((m) => [m.source === 'cc' ? m.number : m.source, m.to]))
 const ON = 0x90, OFF = 0x80, CC = 0xb0
-beforeEach(() => { openProject(newProject('T'), null); wire.state = 'running'; wire.start = async () => true; wire.heard = async () => true; setState({ ccMap: {}, learn: null, chord: 'off', lock: false, hold: false } as never); engine.panic(); wire.sent.length = 0 })
+beforeEach(() => { openProject(newProject('T'), null); wire.state = 'running'; wire.start = async () => true; wire.heard = async () => true; setState({ midi: newConfig(), learn: null, chord: 'off', lock: false, hold: false } as never); engine.panic(); wire.sent.length = 0 })
 
 describe('held notes', () => {
   it('a note that is let go before the sound has started never hangs', async () => {
@@ -171,7 +174,7 @@ describe('held notes', () => {
 describe('MIDI input', () => {
   it('listens to one channel when asked, but always lets notes go', () => {
     receive('x', [ON | 2, 60, 100])
-    chooseMidi({ midiChannel: 2 })
+    setMidi({ channel: 2 })
     expect(ringing()).toEqual([])
     receive('x', [ON | 2, 61, 100])
     receive('x', [CC | 2, 1, 127])
@@ -180,7 +183,7 @@ describe('MIDI input', () => {
     expect(ringing()).toEqual(['0:62'])
     receive('x', [OFF | 1, 62, 0])
     expect(ringing()).toEqual([])
-    chooseMidi({ midiChannel: 0 })
+    setMidi({ channel: 0 })
   })
   it('assigns pressure on the keys and a controller to a control and a macro, and a program change picks a sound', async () => {
     const { PRESETS } = await import('../../src/content/presets.ts')
@@ -190,7 +193,7 @@ describe('MIDI input', () => {
     receive('x', [0xd0, 100])
     setState({ learn: 'macro:3' })
     receive('x', [CC, 21, 5])
-    expect(state().ccMap).toEqual({ 128: 'oscA.fm', 21: 'macro:3' })
+    expect(moves()).toEqual({ pressure: 'oscA.fm', 21: 'macro:3' })
     receive('x', [0xd0, 127])
     receive('x', [CC, 21, 127])
     expect(part().params['oscA.fm']).toBe(1)
@@ -200,13 +203,6 @@ describe('MIDI input', () => {
     expect(part().name).toBe(PRESETS[3].name)
     receive('x', [0xc0, 127])
     expect(part().name).toBe(PRESETS[3].name)
-  })
-  it('says what arrives while the settings are open', () => {
-    useUi.setState({ dialog: 'settings', midiHeard: '' })
-    receive('x', [ON | 9, 60, 100])
-    receive('x', [OFF | 9, 60, 0])
-    expect(useUi.getState().midiHeard).toBe('note C4, channel 10')
-    useUi.setState({ dialog: null, midiHeard: '' })
   })
   it('plays and releases, with a silent note-on as a release', () => {
     receive('x', [ON, 60, 100])
@@ -247,18 +243,18 @@ describe('MIDI input', () => {
   it('learns a controller, moves the control and gives it up to a new one', () => {
     setState({ learn: 'filter.res' })
     receive('x', [CC, 21, 64])
-    expect(state().ccMap).toEqual({ 21: 'filter.res' })
+    expect(moves()).toEqual({ 21: 'filter.res' })
     receive('x', [CC, 21, 127])
     expect(part().params['filter.res']).toBe(1)
     setState({ learn: 'filter.res' })
     receive('x', [CC, 22, 0])
-    expect(state().ccMap).toEqual({ 22: 'filter.res' })
+    expect(moves()).toEqual({ 22: 'filter.res' })
   })
   it('the mod wheel and the pedal cannot be learned by accident', () => {
     setState({ learn: 'filter.res' })
     receive('x', [CC, 1, 64])
     receive('x', [CC, 64, 0])
-    expect([state().ccMap, state().learn]).toEqual([{}, 'filter.res'])
+    expect([moves(), state().learn]).toEqual([{}, 'filter.res'])
   })
   it('ignores broken, partial and unknown messages', () => {
     for (const m of [[], [ON], [ON, 60], [0xf8], [0xff], [0xf0, 1, 2, 0xf7], [60, 100]]) expect(() => receive('x', m)).not.toThrow()
@@ -276,7 +272,7 @@ describe('MIDI devices', () => {
   }
   it.each(['marked as gone', 'dropped from the list'])('unplugging a keyboard (%s) releases its notes, pedal included', async (how) => {
     const d = await plugIn('a', 'b')
-    expect(useUi.getState().midiInputs).toEqual(['Keys a', 'Keys b'])
+    expect(useMidi.getState().inputs.map((i) => i.name)).toEqual(['Keys a', 'Keys b'])
     d.play('a', CC, 64, 127)
     d.play('a', ON, 60, 100)
     d.play('a', OFF, 60, 0)
@@ -286,7 +282,7 @@ describe('MIDI devices', () => {
     else d.inputs.delete('a')
     d.access.onstatechange!()
     expect(ringing()).toEqual(['0:64'])
-    expect(useUi.getState().midiInputs).toEqual(['Keys b'])
+    expect(useMidi.getState().inputs.map((i) => i.name)).toEqual(['Keys b'])
   })
   it('switching MIDI off releases everything and stops listening', async () => {
     const d = await plugIn('a')
@@ -298,6 +294,6 @@ describe('MIDI devices', () => {
   it('a refusal is reported, not thrown', async () => {
     vi.stubGlobal('navigator', { requestMIDIAccess: async () => { throw new Error('no') } })
     await connectMidi()
-    expect(useUi.getState().midi).toBe('denied')
+    expect(useMidi.getState().status).toBe('denied')
   })
 })

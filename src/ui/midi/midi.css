@@ -1,0 +1,25 @@
+.midi-top { justify-content: space-between; gap: 12px 20px; margin-bottom: 12px; } .midi-top p { margin: 0; flex: 1 1 280px; }
+.midi-page { margin-top: 18px; }
+.midi-page h3 { margin-top: 22px; }
+.midi-page > .row { flex-wrap: wrap; gap: 8px; }
+.midi-page > .row .help { margin: 0; }
+.midi-measure p { margin: 0 0 8px; }
+.midi-rows, .midi-maps { display: grid; gap: 10px; list-style: none; margin: 0 0 12px; padding: 0; }
+.midi-rows fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; align-items: end; margin: 0; padding: 8px 14px 14px; border: 1px solid var(--line); border-radius: var(--r); }
+.midi-rows legend { padding: 0 6px; font-weight: 700; }
+.dialog .midi-rows .field, .dialog .midi-learn .field { margin: 0; }
+.midi-rows select, .midi-rows input { width: 100%; }
+.midi-maps li { display: flex; align-items: flex-start; gap: 8px; border: 1px solid var(--line); border-radius: var(--r); padding: 0 6px 0 14px; }
+.midi-maps details { flex: 1; min-width: 0; }
+.midi-maps li > .midi-drop { margin-block: 4px; }
+#midi-inputs { margin-bottom: 14px; }
+.midi-maps details[open] { padding-bottom: 12px; }
+.midi-maps summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 44px; cursor: pointer; }
+.midi-maps summary b { min-width: 86px; font-variant-numeric: tabular-nums; }
+.midi-maps summary small { color: var(--ink-2); }
+.midi-page > .midi-learn { align-items: end; } .midi-learn .field { flex: 1 1 240px; } .midi-learn select { width: 100%; }
+.midi-log { max-height: min(46dvh, 420px); overflow: auto; margin-top: 12px; border: 1px solid var(--line); border-radius: var(--r); }
+.midi-log table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.midi-log th { position: sticky; top: 0; background: var(--surface); text-align: left; }
+.midi-log th, .midi-log td { padding: 5px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+@media (max-width: 599px) { .midi-log :is(th, td):is(:nth-child(1), :nth-child(4)) { display: none; } .midi-log td:nth-child(3) { white-space: normal; } }

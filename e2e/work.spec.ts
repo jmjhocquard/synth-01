@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { expect, heard, level, menu, openFlat, tab, test, view } from './app.ts'
+import { expect, heard, level, menu, openFlat, tab, test, turnOn, view } from './app.ts'
 
 test('the bend control springs back and the mod wheel stays', async ({ page }) => {
   await openFlat(page)
@@ -42,6 +42,7 @@ test('a wave is chosen by its picture, and a module goes back to its defaults in
 })
 test('played notes are recorded into the pattern', async ({ page }) => {
   await openFlat(page)
+  await turnOn(page)
   await view(page, 'Sequence')
   await tab(page, 'Song')
   await page.getByRole('button', { name: 'Loop patterns' }).click()
@@ -93,6 +94,7 @@ test('a long export can be cancelled and started again', async ({ page }) => {
 })
 test('what is heard can be recorded to a file', async ({ page }) => {
   await openFlat(page)
+  await turnOn(page)
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await heard(page)
   await menu(page, 'Export and record')
@@ -122,6 +124,7 @@ test('an export nobody would hear is held back, explained, and made only on requ
 })
 test('a song exported as MIDI opens again as a project', async ({ page }) => {
   await openFlat(page)
+  await turnOn(page)
   await menu(page, 'Export and record')
   const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'MIDI file', exact: true }).click()])
   const buffer = await readFile(await d.path())

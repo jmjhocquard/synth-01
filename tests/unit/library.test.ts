@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../src/audio/host.ts', () => ({ FIREFOX: false, host: { state: 'off', tele: new Float32Array(300), position: () => 0, configure() {}, sample: async () => null, onTele: () => () => {}, start: async () => true, heard: async () => true, send() {} } }))
 const { ANY, browse, choices, choose, compare, duplicate, everything, keepSound, refreshOwn, setDetails, useOwn } = await import('../../src/ui/library.ts')
-const { HOME, addSounds, db, deleteProject, freshName, storeSample, tidySamples } = await import('../../src/state/db.ts')
+const { HOME, addSounds, db, deleteProject, freshName, storeSample } = await import('../../src/state/db.ts')
 const { USER_SAMPLE } = await import('../../src/dsp/samples.ts')
 const { four } = await import('../four.ts')
 const { parseSounds, soundsJson } = await import('../../src/project/schema.ts')
@@ -92,8 +92,6 @@ describe('sounds of one’s own', () => {
     await db.projects.put({ id: 'x', name: 'Used it', updated: 1, data: p })
     await deleteProject('x', four('Open'))
     expect(await db.samples.count()).toBe(1)
-    await tidySamples()
-    expect(await db.samples.count()).toBe(1)
     // The file of a sound says nothing about audio that stays behind.
     expect(soundsJson(useOwn.getState().rows.map((e) => e.own!.data))).not.toContain(key)
   })
@@ -148,4 +146,16 @@ describe('comparing with the original', () => {
     openProject(four('Next'), null)
     expect([state().compare, heard()]).toEqual([null, state().project])
   })
+})
+
+it('new words for a sound keep what another tab has saved under it, and one deleted there is not brought back', async () => {
+  editPart('', (p) => ({ ...p, name: 'Pad' }))
+  await keepSound('Pad', 'Pad', [])
+  const row = useOwn.getState().rows[0].own!, other = (await db.patches.get(row.id))!
+  await db.patches.put({ ...other, data: { ...other.data, params: { ...other.data.params, 'filter.cutoff': 9000 } } })
+  expect(await setDetails(row, 'Soft pad', 'Pad', ['warm'])).toBe('Soft pad')
+  expect((await db.patches.get(row.id))!.data).toMatchObject({ name: 'Soft pad', tags: ['warm'], params: { 'filter.cutoff': 9000 } })
+  await db.patches.delete(row.id)
+  expect(await setDetails(row, 'Again', 'Pad', [])).toBeNull()
+  expect(await db.patches.count()).toBe(0)
 })

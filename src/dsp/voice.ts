@@ -1,6 +1,6 @@
 /** Per-voice sound modules. State lives in flat arrays indexed by voice; process() never allocates. */
 import { mustParam } from '../spec/instrument.ts'
-import { BLOCK, C4_HZ, MAX_VOICES, Rng, exp2, sin1, softClip, tanApprox } from './math.ts'
+import { BLOCK, C4_HZ, MAX_VOICES, Rng, exp2, sin1, tanApprox } from './math.ts'
 import { FRAMES, type MipTable, mipFor, sawTable, triTable, wavetable } from './tables.ts'
 
 export type Buf = Float32Array
@@ -116,6 +116,8 @@ const NEAR = 1 / 1024
 const wrap = (x: number) => x - Math.floor(x)
 
 export class OscA {
+  /** Octaves for the tuning of the project. */
+  concert = 0
   private ph = new Float64Array(V)
   private cycle = new Int32Array(V)
   private lastSync = new Float32Array(V)
@@ -145,7 +147,7 @@ export class OscA {
   process(v: number, p: Params, pitch: Buf, fm: Buf, pwm: Buf, sync: Buf | null, sub: Buf, out: Buf) {
     const { a, b } = p
     const wave = b[A.wave] | 0
-    const tn = tuning(b, A.oct, A.tune, A.fine)
+    const tn = tuning(b, A.oct, A.tune, A.fine) + this.concert
     const base = C4_HZ / this.rate
     const fmAmt = b[A.fm] * b[A.fm] * 8
     const peak = (this.fmPeak[v] = fmAmt > 0 ? heldPeak(this.fmPeak[v], fm) : 0)
@@ -185,9 +187,14 @@ export class OscA {
         }
         ls = s
         out[i] = this.corners.push(v, value(t, size, wave, ph, w))
-      } else out[i] = value(t, size, wave, ph, w)
+      }
+      // A store for each wave, and not one of whichever value: where a call and a sum meet in one place, a browser wraps both in an object, for every sample.
+      else if (wave === 0) out[i] = sin1(ph)
+      else if (wave !== 3) out[i] = read(t, size, ph)
+      else { const q = ph - 1 + w; out[i] = (read(t, size, ph) - read(t, size, q < 0 ? q + 1 : q)) * 0.8 }
       const sp = subMode === 2 ? (cyc + ph) * 0.25 : ((cyc & 1) + ph) * 0.5
-      sub[i] = subMode === 0 ? sin1(sp) : (read(subT, size, sp < 0.5 ? sp + 0.5 : sp - 0.5) - read(subT, size, sp)) * 0.7
+      if (subMode === 0) sub[i] = sin1(sp)
+      else sub[i] = (read(subT, size, sp < 0.5 ? sp + 0.5 : sp - 0.5) - read(subT, size, sp)) * 0.7
     }
     this.ph[v] = ph
     this.cycle[v] = cyc
@@ -213,6 +220,8 @@ const B = {
   pos: P('oscB.position'), scan: P('oscB.scan'), fm: P('oscB.fm'), sync: P('oscB.sync'),
 }
 export class OscB {
+  /** Octaves for the tuning of the project. */
+  concert = 0
   private ph = new Float64Array(V)
   private master = new Float64Array(V)
   private fmPeak = new Float64Array(V)
@@ -235,7 +244,7 @@ export class OscB {
   process(v: number, p: Params, pitch: Buf, fm: Buf, scan: Buf, out: Buf) {
     const { a, b } = p
     const bank = wavetable(b[B.table] | 0)
-    const tn = tuning(b, B.oct, B.tune, B.fine)
+    const tn = tuning(b, B.oct, B.tune, B.fine) + this.concert
     const base = C4_HZ / this.rate
     const fmAmt = b[B.fm] * b[B.fm] * 8
     const peak = (this.fmPeak[v] = fmAmt > 0 ? heldPeak(this.fmPeak[v], fm) : 0)
@@ -243,7 +252,7 @@ export class OscB {
     const size = bank[0].size
     const p0 = a[B.pos], dp = (b[B.pos] - p0) / BLOCK, sc = b[B.scan]
     const sync = b[B.sync] > 0.5
-    const mtn = sync ? tuning(b, A.oct, A.tune, A.fine) : 0
+    const mtn = sync ? tuning(b, A.oct, A.tune, A.fine) + this.concert : 0
     let ph = this.ph[v], ms = this.master[v]
     let pp = pitch[0], inc0 = exp2(pp + tn) * base, minc = sync ? exp2(pp + mtn) * base : 0
     for (let i = 0; i < BLOCK; i++) {
@@ -365,6 +374,8 @@ const cubic = (d: Buf, x: number, n: number) => {
 
 const S = { tune: P('sampler.tune'), mode: P('sampler.mode'), start: P('sampler.start'), len: P('sampler.length'), level: P('sampler.level') }
 export class Sampler {
+  /** Octaves for the tuning of the project. */
+  concert = 0
   private pos = new Float64Array(V)
   private from = new Float64Array(V)
   private to = new Float64Array(V)
@@ -426,7 +437,7 @@ export class Sampler {
       }
       if (pitch[i] !== pp) {
         pp = pitch[i]
-        step = (exp2((this.sliced[v] ? 0 : pp - smp.root) + b[S.tune] / 12) * smp.rate) / this.rate
+        step = (exp2((this.sliced[v] ? 0 : pp - smp.root + this.concert) + b[S.tune] / 12) * smp.rate) / this.rate
       }
       const from = this.from[v], to = this.to[v], span = to - from
       // Fades a millisecond at the edges, or crossfades across the loop seam.
@@ -468,6 +479,8 @@ const G = {
 }
 const MAX_GRAINS = 16
 export class Grains {
+  /** Octaves for the tuning of the project. */
+  concert = 0
   private at = new Float64Array(V * MAX_GRAINS)
   private step = new Float64Array(V * MAX_GRAINS)
   private age = new Float64Array(V * MAX_GRAINS)
@@ -500,7 +513,7 @@ export class Grains {
       for (let g = o; g < o + MAX_GRAINS; g++) {
         if (this.life[g] > 0) continue
         const centre = b[G.pos] + posCv[i] + r.bi() * b[G.spray] * 0.5
-        this.step[g] = (exp2(pitch[i] - smp.root + b[G.tune] / 12 + r.bi() * b[G.scatter]) * smp.rate) / this.rate
+        this.step[g] = (exp2(pitch[i] - smp.root + this.concert + b[G.tune] / 12 + r.bi() * b[G.scatter]) * smp.rate) / this.rate
         this.life[g] = Math.max(64, size * this.rate)
         // Spray folds back at the ends, and the travel stops where a whole grain still fits.
         const turn = Math.abs(centre) % 2, spot = turn > 1 ? 2 - turn : turn
@@ -552,11 +565,12 @@ export class Filter {
     this.x1[v] = 0
     this.joint.reset(v)
   }
-  process(v: number, p: Params, input: Buf, env: Buf, cv: Buf, pitch: Buf, out: Buf) {
+  /** `up0` and `up1`: octaves on top of the cutoff, at the two ends of the block. */
+  process(v: number, p: Params, input: Buf, env: Buf, cv: Buf, pitch: Buf, out: Buf, up0 = 0, up1 = 0) {
     const { a, b } = p
     const mode = b[F.mode] | 0
     const s = this.s, o = v * 4
-    const c0 = Math.log2(a[F.cut] / 440), dc = (Math.log2(b[F.cut] / 440) - c0) / BLOCK
+    const c0 = Math.log2(a[F.cut] / 440) + up0, dc = (Math.log2(b[F.cut] / 440) + up1 - c0) / BLOCK
     const ea = b[F.env] * 6, tr = b[F.track]
     const res = b[F.res]
     // Turned by hand, the drive glides inside the block as well, or every block would begin with a small step: a crackle.
@@ -590,7 +604,10 @@ export class Filter {
       if (amount > 0 || dAmount > 0) {
         // First-order antiderivative anti-aliasing, as in the DRIVE effect.
         const u = x * 0.7, F2 = clipArea(u), du = u - x1
-        x += ((du < 1e-5 && du > -1e-5 ? softClip((u + x1) * 0.5) : (F2 - F1) / du) * 1.43 - x) * amount
+        let y = (F2 - F1) / du
+        // softClip, written out: it is needed so rarely that a browser leaves it a call, and then wraps `y` in an object for every sample.
+        if (du < 1e-5 && du > -1e-5) { const m = (u + x1) * 0.5, m2 = m * m; y = m > 3 ? 1 : m < -3 ? -1 : (m * (27 + m2)) / (27 + 9 * m2) }
+        x += (y * 1.43 - x) * amount
         x1 = u
         F1 = F2
       }
@@ -605,7 +622,7 @@ export class Filter {
       const v3 = x - b2
       let v1 = h * b1 + g * h * v3
       // Keeps the ringing state finite without touching ordinary levels.
-      if (v1 > 1.5 || v1 < -1.5) v1 = 1.5 * softClip(v1 / 1.5)
+      if (v1 > 1.5 || v1 < -1.5) { const m = v1 / 1.5, m2 = m * m; v1 = 1.5 * (m > 3 ? 1 : m < -3 ? -1 : (m * (27 + m2)) / (27 + 9 * m2)) }
       const v2 = b2 + g * v1
       b1 = 2 * v1 - b1
       b2 = 2 * v2 - b2

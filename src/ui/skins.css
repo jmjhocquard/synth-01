@@ -57,6 +57,6 @@
   --on-frame-2: color-mix(in srgb, var(--on-frame) 74%, var(--frame)); --frame-line: color-mix(in srgb, var(--frame) 60%, var(--on-frame));
   --focus-frame: color-mix(in srgb, var(--signal) 50%, var(--on-frame));
   --line: color-mix(in srgb, var(--surface) 68%, var(--ink)); --edge: color-mix(in srgb, var(--surface) 45%, var(--ink));
-  --on-ink: var(--surface); --on-ink-2: color-mix(in srgb, var(--surface) 84%, var(--ink)); --raised-0: var(--raised); --well: color-mix(in srgb, var(--on-frame) 3%, var(--frame));
+  --on-ink: var(--surface); --on-ink-2: color-mix(in srgb, var(--surface) 84%, var(--ink)); --raised-0: var(--raised); --ink-2-0: var(--ink-2); --well: color-mix(in srgb, var(--on-frame) 3%, var(--frame));
 }
 .top, .dock { --focus-frame: var(--head-focus); }

@@ -50,7 +50,7 @@ export async function unzip(file: Blob, most: number): Promise<Entry[]> {
   if (from + size > tail + e) throw broken()
   // The list of a real project is some hundred bytes for each recording.
   if (size > 16 * 1024 * 1024) throw new FileProblem('large', 'There is too much in this file.')
-  const v = new DataView(await file.slice(from, from + size).arrayBuffer()), out: Entry[] = [], text = new TextDecoder()
+  const v = new DataView(await file.slice(from, from + size).arrayBuffer()), out: Entry[] = [], spans: [number, number][] = [], text = new TextDecoder()
   for (let i = 0, p = 0; i < count; i++) {
     if (p + 46 > v.byteLength || v.getUint32(p, true) !== 0x02014b50) throw broken()
     const flags = v.getUint16(p + 8, true), way = v.getUint16(p + 10, true), sum = v.getUint32(p + 16, true), packed = v.getUint32(p + 20, true), full = v.getUint32(p + 24, true), n = v.getUint16(p + 28, true), skip = v.getUint16(p + 30, true) + v.getUint16(p + 32, true), at = v.getUint32(p + 42, true)
@@ -58,6 +58,7 @@ export async function unzip(file: Blob, most: number): Promise<Entry[]> {
     const name = text.decode(new Uint8Array(v.buffer, p + 46, n))
     p += 46 + n + skip
     if (name.endsWith('/')) continue
+    spans.push([at, at + 30 + (packed === LIMIT ? 0 : packed)])
     out.push({ name, size: full, bytes: async () => {
       if (flags & 1 || (way !== 0 && way !== 8) || packed === LIMIT || full === LIMIT) throw new FileProblem('damaged', 'This file is packed in a way SYNTH-01 cannot open.')
       // A small file that swells to hundreds of megabytes holds silence, and enough of them would fill the disk.
@@ -69,6 +70,9 @@ export async function unzip(file: Blob, most: number): Promise<Entry[]> {
       return b
     } })
   }
+  // Every entry has bytes of its own. Thousands of names for the same bytes would make a small file fill the disk.
+  spans.sort((a, b) => a[0] - b[0])
+  if (spans.some(([at], i) => i > 0 && at < spans[i - 1][1])) throw broken()
   return out
 }
 /** Stops as soon as more comes out than was announced. */

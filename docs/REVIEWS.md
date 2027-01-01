@@ -2,6 +2,66 @@
 
 The reviewers were AI agents that had not worked on the code. No person has judged the sound by ear.
 
+## Before v2.4.0
+Four reviewers that had not worked on it: hardware MIDI, sound engine, safety of data, and look and use.
+
+### MIDI
+Thirteen findings, most of them reproduced against the real code with a simulated device. All are mended and have tests in `midi-interpret`, `midi-clock` and `midi-echo`.
+
+| Finding | Fix |
+|---|---|
+| High. With two instruments on one key, the cable out began a note twice and ended it once | One note there: begun by the first press, ended by the last |
+| High. Pulling out the machine that gives the clock threw the song back to its own tempo | The last tempo holds, and the header says the clock is lost |
+| High. After two silent seconds of a clock cable the song jumped back | Its place is worked out from the time that has passed |
+| **All notes off** and **all sound off** missed what Hold keeps | They end it too |
+| Zones set up by an MPE device were forgotten with another choice of device or channel | They stay as long as the device does |
+| A sound or bend range sent on a line with instruments of its own went to the open one | It goes to the instrument of that line; of several, the open one gets the sound |
+| A sostenuto pedal that sends its whole way caught later keys | Only the moment it goes down counts |
+| A knob with **Wait until the knob reaches the value** never caught a control beyond its range | It is met at the end of the range |
+| A song sent to another scene while it plays left the other machine behind | Stop, the new place, Continue |
+| The same note at the same force from two keyboards could be taken for an echo | Not where nothing ever came back |
+| A machine that ran beyond the end of a song started it again every second | The song stays ended |
+| A held button lost track when another device was plugged in; steps up and down began at zero; an instrument taken off a line stayed bent; resting a finger was learned as pressure | Mended |
+
+### Sound engine
+Six findings, all reproduced. Projects of 2.3.2 were found to sound the same to the bit, in blocks of any size, and 60 random runs at the extremes gave no bad number and no stuck note. Tests: `tests/dsp/follow.test.ts`, `touch.test.ts`, `recording.test.ts`; nine of them fail on the code as it was.
+
+| Finding | Fix |
+|---|---|
+| High. Changing to the other DRIVE under a sounding note clicked, also when a project was opened over a ringing one | The change waits for the short fade that a moved cable has |
+| High, also in 2.3.2. After more than 6.5 silent seconds before an instrument enters, its free LFOs stood elsewhere than in the export: up to 3 dB louder than the signal itself | Play counts the silence from the start of the song, as an export does. The two are the same now to the last bit |
+| A note of the song kept the bend of a finger that had played the same key | It goes back to its place when the finger leaves |
+| Recording with a grid coarser than the end of an odd pattern wrote off the grid, and the note sounded twice | It belongs to the first step |
+| In the arpeggio, bend and a hard end did not reach the upper octaves | Each voice knows its key |
+| Low. A free LFO began a song with 1.5 ms of its old value. A launched pattern could miss its bar when a fast clock leads a slow project | Mended. The second was read in the code and not reproduced |
+
+### Safety of data
+Eight findings, all reproduced; none lets a file run code or loses a project in this version. Tests: `backup.test.ts`, `library.test.ts`.
+
+| Finding | Fix |
+|---|---|
+| Renaming a sound undid what another tab had saved under it | Only name, kind and words are written |
+| A backup did not bring back a deleted sound that differed from another in its macros, words or number | All of it is compared |
+| A small file with thousands of sounds of one name kept the page busy, and Stop did not end it | Names are counted once; 3000 take about a second, and Stop leaves nothing half done |
+| One damaged row made every backup fail | It is left out and named |
+| A backup of more than 12,000 recordings could be made and not opened | The same limit both ways, 65,535 |
+| Two projects that differ only in name came back as one | Only what was there before counts as being there |
+| Bringing back a hundred projects took 20 s | Each is compared once |
+| Going back to 2.3.2 loses tuning and the new DRIVE of a project that is changed there | 2.3.2 cannot be changed; the changelog says so |
+
+An automatic check of these mends found one more: a project that the list of a prepared file names many times was stored as many times. Each file counts once now, and a ZIP whose entries share their bytes is refused.
+
+### Look and use
+Every step from the first sound to the exported WAV was gone through at 1440 x 900 and on a phone of 390 x 844; none was blocked. Fifteen findings. Tests: `e2e/review.spec.ts`.
+
+| Finding | Fix |
+|---|---|
+| The menu of a pattern could hardly be read (1.3 to 1) | It has the colours of every other menu |
+| Cables ran behind the modules, so where they led could not be followed | Your own lie over them, and presses go through them |
+| The place in the song was wrong after Stop | It shows where Play will begin |
+| A cut start button on a phone on its side; no visible focus on an empty pattern; envelopes in two rows on large screens; the library opened with its place out of sight; a save by hand without an answer; names of filters and waves missing in Studio; words cut in four places; help for lines that Panel does not have; wheels too thin to press; silence that looked like a full meter; old pictures on the page about the instrument | Mended |
+| The note that the sound is on, and the line that explains a control, lie over other controls for a moment | Kept. The first chooses a free place and goes after six seconds; the second lets presses through. Room of their own would move the page or make every knob smaller |
+
 ## Before v2.3.2
 A critique of the published 2.3.1 gave 29 of 40 points and named 49 defects; 48 are mended, and one in part: on a phone a step is still 37 points wide, because eight share the width. Then two agents that had not worked on it looked at the result: one used the interface at six window sizes without seeing the first critique, one read all changes of the code.
 

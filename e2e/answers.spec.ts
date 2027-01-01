@@ -31,7 +31,7 @@ test('it can be sent away, and comes back with the next Play', async ({ page }) 
   await expect(says).toHaveCount(0)
   await expect(go(page)).toBeFocused()
   // A dialog shows its own copy of the notices, which knows it was sent away.
-  await menu(page, 'Settings and MIDI')
+  await menu(page, 'Settings')
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(says).toHaveCount(0)
   await page.keyboard.press('Escape')

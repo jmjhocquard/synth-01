@@ -206,3 +206,14 @@ it('sends the engine only what it plays by', async () => {
   await vi.waitFor(() => expect(sent.length).toBeGreaterThan(0))
   expect(JSON.stringify(sent)).not.toContain('snaps')
 })
+it('patterns launched one after another while the song plays are one step of Undo, and work before and after them has steps of its own', async () => {
+  edit('', (p) => ({ ...p, tempo: 101, mode: 'pattern' }))
+  await play(0)
+  for (let i = 0; i < 150; i++) launch(i % 2, 'now')
+  edit('', (p) => ({ ...p, tempo: 102 }))
+  const at = state().past.length
+  undo()
+  expect(state().project.tempo).toBe(101)
+  undo()
+  expect([state().past.length, state().project.tempo]).toEqual([at - 2, 101])
+})

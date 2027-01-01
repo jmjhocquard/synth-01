@@ -2,6 +2,7 @@ import { USER_SAMPLE } from '../dsp/samples.ts'
 import type { Score } from '../dsp/score.ts'
 import type { SampleData } from '../dsp/voice.ts'
 import { PARAMS } from '../spec/instrument.ts'
+import { LATE } from '../late.ts'
 import { type AudioState, Life } from './life.ts'
 import { type FromKernel, TELE, type ToKernel } from './protocol.ts'
 import { type RenderJob, buffersOf } from './render.ts'
@@ -39,7 +40,7 @@ class Crew {
         if (e.data.t === 'error') p.reject(new Error(e.data.message))
         else p.resolve(e.data)
       }
-      w.onerror = () => this.stop(new Error('The background worker failed.'))
+      w.onerror = () => this.stop(new Error(LATE))
       this.worker = w
     }
     const id = this.next++
@@ -269,8 +270,11 @@ class AudioHost {
     this.tape = null
     t?.done?.({ l: t.l, r: t.r, rate: t.rate })
   }
+  /** The tempo of another machine that leads, and the speed that keeps the song on its beat. */
+  lead: { tempo: number; speed: number } | null = null
   /** Song position the listener hears now, in sixteenths. */
-  position(tempo: number): number {
+  position(own: number): number {
+    const tempo = this.lead?.speed ?? own
     const b = this.tele
     if (!b[TELE.playing]) return this.begins ?? b[TELE.pos]
     const ahead = (performance.now() - this.teleAt) / 1000 - this.latency

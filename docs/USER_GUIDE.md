@@ -100,10 +100,10 @@ straight to an effect, sounds while a key is down and then fades with the releas
 
 ## Making a song
 1. Choose an instrument and a sound.
-2. Tap steps, draw notes in the piano roll, or press **Record notes** and play. Recording starts at once and in silence. For a count-in of one, two or four bars, open the arrow beside the metronome. **Select several**, above the roll, lets each note you press join the selection or leave it, and a drag over empty space select what it covers. That is the way to do it with a finger.
+2. Tap steps, draw notes in the piano roll, or press **Record notes** and play. Recording starts at once and in silence. Press it again and the recording ends while the music goes on; **Stop** ends both. For a count-in of one, two or four bars, open the arrow beside the metronome. **Select several**, above the roll, lets each note you press join the selection or leave it, and a drag over empty space select what it covers. That is the way to do it with a finger.
    Knobs and macros you turn while recording are written into the automation of the pattern.
    The arrow beside the record button (on a phone, the one beside the metronome) sets what you **hear** while recording: all instruments, only this instrument, or only what you play. It also sets what happens to **notes already there**: keep them, replace them from the first note you play, or use a new pattern. If you play nothing, nothing is lost.
-3. Collect patterns into scenes and play them as a song.
+3. Collect patterns into scenes and play them as a song, from the top or from any scene. **Follow** lets the steps and the piano roll go along with the music; they wait while you work in them.
 
 ### Patterns
 An instrument starts with one pattern and can have up to 32, of 4 to 64 steps and up to 512 notes each. The plus sign beside their numbers adds an empty one. The three dots beside it name the open pattern, duplicate it, move it earlier or later, or delete it; scenes follow every move, and Undo brings a deleted one back, also into its scenes.
@@ -129,16 +129,18 @@ times within its length, for rolls and ratchets.
 The roll has triplet grids and a zoom. The strip below it shows how hard each note is played. In automation, draw how a control moves over the pattern.
 
 ### Instruments and the mixer
-The mixer is the full list of instruments: level, pan, mute, solo, the level each one really has, and how much the limiter at the output takes off. The chosen one says **Plays and records**.
+The mixer is the full list of instruments: level, pan, mute, solo, the level each one really has, and how much the limiter at the output takes off. The chosen one says **Plays and records**. While you play patterns by hand in Perform, **Mute and solo** opens the same switches beside them.
 The three dots beside a name open what can be done with an instrument: give it a name of its own, choose another sound, duplicate it with its patterns, move it earlier or later, or delete it. Each is one step of Undo and works while the song plays. When the order changes, letters change with it, but notes you hold, recording, automation and scenes stay with their instrument. The last instrument cannot be deleted.
 An instrument that is silent costs almost nothing. If many together are too much for your device, **Sound may crackle** appears at the top and says what helps.
 
 ## Your own recordings
 **Samples** in the library keeps your recordings on this device. Nothing is uploaded.
 
-- **Import audio** reads WAV, AIFF, CAF, FLAC, MP3 and Ogg, and M4A in most browsers. **Record** beside it takes a sound from the microphone. A recording holds up to five minutes, on a tablet three and on a phone two, and less at sample rates above 48 kHz. If a file is longer, you choose the part you want. Stereo is kept, and played in mono.
+- **Import audio** reads WAV, AIFF, CAF, FLAC, MP3 and Ogg, and M4A in most browsers. **Record** beside it takes a sound from the microphone. A recording holds up to five minutes, on a tablet three and on a phone two, and less at sample rates above 48 kHz. If a file is longer, you choose the part you want. Stereo is kept, and played in mono; if its two channels cancel each other, one of them plays.
 - Hear a recording first, give it a name, words to find it by or a star. **Play it in instrument A** makes it the sound of that instrument and leaves the notes as they are. Choose several to make a kit. **Edit** opens the editor below.
 - To mix a recording with the sound you have, open the Sampler in **Shape** instead and press **Use your own recording**.
+- **Save as WAV** gives you a recording back as a file. Choose several to save them in one ZIP, or to give all of them the same words.
+- A WAV file that says at which note it was recorded and where it loops is played that way.
 - Before one is deleted, SYNTH-01 says which projects play it.
 
 ### Editing
@@ -166,7 +168,11 @@ The **Grains** play the same recording as a cloud.
 
 ## Projects
 Projects save themselves on this device. **Save a copy** keeps the project as it is and goes on in a copy. **Duplicate** copies a stored one.
-Clearing the browser's data deletes everything, recordings too, so export a project file of what you want to keep.
+**Tuning of A4** is 440 Hz unless you say otherwise, from 415 to 466. It moves everything with a pitch, for playing along with an instrument or a recording that is tuned differently. Drums and slices that have a key of their own stay as they were recorded.
+
+The clock beside a project opens its **earlier versions**: how it was at the start of each visit, and about every ten minutes while you worked on it, ten at most. One of them opens as a project of its own, and the later one stays as it is.
+
+Clearing the browser's data deletes everything, recordings too. **Save a backup** puts all projects, your own sounds and all samples into one file of up to 4 GB. To bring them back, here or on another device, open it like a project. It adds what is missing and replaces nothing. MIDI settings, the arrangement of the windows and earlier versions are not in it.
 
 ## Files
 | Export | Content |
@@ -189,9 +195,26 @@ You can open project files, sound files and **MIDI files**. A MIDI file becomes 
 Audio files go into **Samples** in the library, see above. You can also drop any of these files on the page.
 
 ## MIDI keyboards
-Open Settings and press **Connect MIDI**. Notes, velocity, pitch bend, mod wheel and the sustain pedal work at once. You can listen to one device or one channel, and
-**Last received** shows what arrives. Press **Assign** under a control or a macro and move a knob on your hardware to link the two. Keys that feel pressure can be assigned in the same way. A program change chooses the built-in sound with that number.
-MIDI clock and MPE are not followed. Safari has no Web MIDI.
+Press **MIDI** in the header, or in the menu where the window is narrow, then **Connect MIDI**. The browser asks once. After that SYNTH-01 connects by itself at each visit, as long as the browser allows it. The light beside the word blinks with what arrives.
+Notes, velocity, pitch bend, mod wheel, program changes and the three pedals (sustain, sostenuto, soft) work at once. Devices can be plugged in and pulled out at any time; notes that a device was holding end with it.
+
+| Page | What it is for |
+|---|---|
+| Devices | Listen to one device or channel. Change how loud your touch plays, or press **Measure my keyboard** if it never gets really loud or soft. Switch on MPE. |
+| Split and layer | Play several instruments from one keyboard. Each row says which keys, touch, device and channel play which instrument, and how far it is transposed. |
+| Controllers | Choose a control, a macro or an action such as Play or Next sound, press **Learn**, and move a knob or press a button or pad. Open an entry to set its range, curve, device and kind of knob. **Wait until the knob reaches the value** keeps sounds from jumping. |
+| Clock and out | Let another machine set the tempo and start the song, or send notes and clock to another instrument. |
+| Monitor | Lists every message, to find out what a device sends. The list never leaves the page. |
+
+You can also press **Assign** under a control in Perform or Shape and then move something on your hardware.
+
+- **MPE.** Each finger bends its own note. Its pressure comes out of the **WHEEL** jack of that voice, and sliding (CC 74) moves its cutoff by up to two octaves. Two fingers on the same key of one instrument share a voice.
+- **Following a clock.** The song starts with the other machine and settles on its beat within about two seconds. If the clock goes missing, the song plays on at the last tempo and the header says so. The tempo stored in your project does not change.
+- **Sending.** Only the notes you play are sent, not those of patterns, and never back to the device they came from. The clock runs while the song plays.
+- **All sound off** and **all notes off** from a device end the notes of that device and channel. **Stop all sound** in the header ends everything.
+- MIDI settings belong to this browser, not to a project. **Save MIDI settings as a file** takes them to another computer.
+
+Safari has no Web MIDI.
 
 ## Computer keyboard
 | Key | Action |
@@ -205,7 +228,7 @@ MIDI clock and MPE are not followed. Safari has no Web MIDI.
 | Shift C, Shift M | Metronome, mute the speakers |
 | 1 to 8 | Choose instrument A to H |
 | Shift 1 to 5 | Perform, Shape, Patch, Sequence, Studio (wide screens) |
-| Shift R | Record notes |
+| Shift R | Record notes; again ends the recording |
 | Tab, then arrows | Go to the keys or pads on the screen, then from one to the next. Up and Down go by an octave or a row; Enter plays. In Patch the arrows go from jack to jack |
 | Shift . | Stop all sound |
 | Ctrl or Cmd Z | Undo. Add Shift, or press Ctrl Y, to redo |

@@ -18,6 +18,8 @@ import { type Handle, Wave } from './Wave.tsx'
 /** A take that nobody has kept or thrown away yet. It outlives the dialog, so that closing it by mistake loses nothing. */
 let left: { take: Take; x: Loaded } | null = null
 export const hasTake = () => !!left
+// It is on no disk yet, so leaving would lose it: the browser asks.
+globalThis.addEventListener?.('beforeunload', (e) => { if (left) e.preventDefault() })
 const WAITED = 'You recorded this earlier and have neither kept it nor thrown it away, so it comes first; Back lets it wait.'
 const ENDED = { limit: `The take ended after ${MIC_LIMIT / 60} minutes, which is the most one can hold.`, unplugged: 'The microphone was unplugged, so the take ended there.', hidden: 'The page went out of sight, so the microphone was switched off.' }
 
@@ -34,13 +36,15 @@ export function MicPage({ inZone, onKept, onBack }: { /** The zone the take coul
   useEffect(() => {
     alive.current = true
     mic.onEnd = (why, take) => { setPhase('closed'); setNote(ENDED[why]); say(ENDED[why]); if (take) void keep(take, ENDED[why]) }
-    const hide = () => { if (document.visibilityState === 'hidden') mic.end('hidden') }, go = () => mic.end('hidden')
+    const hide = () => { if (document.visibilityState === 'hidden') mic.end('hidden') }, go = () => mic.end('hidden'), ask = (e: BeforeUnloadEvent) => { if (mic.recording) e.preventDefault() }
     document.addEventListener('visibilitychange', hide)
     window.addEventListener('pagehide', go)
+    window.addEventListener('beforeunload', ask)
     return () => {
       alive.current = false
       document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('pagehide', go)
+      window.removeEventListener('beforeunload', ask)
       // The dialog closes in the middle of a take: the take is kept for the next visit, and the microphone goes off now.
       const take = mic.recording ? mic.stop() : null
       mic.close()
@@ -59,7 +63,15 @@ export function MicPage({ inZone, onKept, onBack }: { /** The zone the take coul
   }
   const change = (t: Treat, d = device) => { setTreat(t); setDevice(d); if (phase === 'open') void open(t, d) }
   const start = () => { stopPreview(); mic.record(); setPhase('recording'); say('Recording') }
-  const stop = () => { const take = mic.stop(); mic.close(); setPhase('busy'); say('Recording stopped. The microphone is off.'); void keep(take).finally(() => setPhase('closed')) }
+  const stop = async () => {
+    setPhase('busy')
+    const take = await mic.finish()
+    // Ended otherwise in the meantime, for instance by the page going out of sight: that take is kept already.
+    if (!mic.opened) return setPhase('closed')
+    mic.close()
+    say('Recording stopped. The microphone is off.')
+    await keep(take).finally(() => setPhase('closed'))
+  }
   if (got) return <TakePage x={got.x} take={got.take} note={note} inZone={inZone} onKept={(r, use) => { left = null; onKept(r, use) }} onDrop={() => { stopPreview(); left = null; setGot(null); setNote('') }} onBack={onBack} />
   const on = phase === 'open' || phase === 'recording'
   return <div className="ed-mic">

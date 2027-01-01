@@ -1,3 +1,4 @@
+import { LATE } from '../late.ts'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { ArrowsClockwise } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
@@ -33,7 +34,7 @@ function Three() {
       view.stage = null
       setUi({ stage: 'failed', stageError: why })
     }
-    import('../three/stage.ts').then(async ({ Stage, openDrawing }) => {
+    import('../three/stage.ts').catch(() => { throw new Error(LATE) }).then(async ({ Stage, openDrawing }) => {
       const drawing = await openDrawing()
       if (gone || !box.current) return drawing.context.getExtension('WEBGL_lose_context')?.loseContext()
       const s = new Stage(box.current, drawing, { ready: () => setUi({ stage: 'ready' }), failed, progress: (f) => setUi({ progress: f }) })
@@ -54,7 +55,7 @@ function Three() {
   )
   return <>
     <div ref={box} className="stage-gl" />
-    {stage === 'loading' && <div className="poster"><img src="models/poster.webp" alt="" /><p role="status">Loading the 3D instrument{progress ? `, ${Math.round(progress * 100)}%` : ''}</p></div>}
+    {stage === 'loading' && <div className="poster"><img src="models/poster.webp" alt="" /><p><span role="status">Loading the 3D instrument</span>{progress ? `, ${Math.round(progress * 100)}%` : ''}</p></div>}
     {stage === 'ready' && <div className="cam" role="group" aria-label="Camera">
       {/* Always shows its own name: after a drag the camera is at no named place. */}
       <select aria-label="Look at" value="" onChange={(e) => { view.stage?.lookAt(e.target.value); if (e.target.value === 'back') notify('info', 'The sockets on the back belong to the design. Your device plays the sound, and MIDI is connected in Settings.') }}>

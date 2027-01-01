@@ -2,12 +2,15 @@
 import { create } from 'zustand'
 import { FileProblem, type Look, type Watch, forgetFile, lookInto, packSound, readStretch, takeStretch } from '../../files/files.ts'
 import { longest } from '../../files/limits.ts'
+import { withMarks, within } from '../../files/marks.ts'
 import { sniff } from '../../files/sniff.ts'
-import { type Packed, type Wanted, listed, oldKey, replaced, room } from '../../state/bundle.ts'
+import { Packer } from '../../files/zip.ts'
+import { type Packed, type Wanted, listed, oldKey, replaced, room, safe } from '../../state/bundle.ts'
 import { ask } from '../../state/ask.ts'
 import { db, getSetting, loadSample, putSetting, storeSample } from '../../state/db.ts'
 import { download, openFile, power, recordingsCame, hearRecording, stopPreview } from '../../state/engine.ts'
-import { type Recording, putRecording, soundOf } from '../../state/recordings.ts'
+import { askToKeep } from '../../state/keep.ts'
+import { type Recording, bytesOf, putRecording, soundOf } from '../../state/recordings.ts'
 import { mono } from '../../state/sampling.ts'
 import { edit, notify, say, state } from '../../state/store.ts'
 import { setUi, useUi } from '../ui.ts'
@@ -57,16 +60,29 @@ export async function giveFile(title: string, make: (w: Job) => Promise<Packed>)
   download(got.data, got.name, got.data.type)
   if (got.missing.length) notify('error', `The file is without ${listed(got.missing)}, which ${got.missing.length > 1 ? 'are' : 'is'} not stored in this browser.`)
 }
+/** Saves recordings as WAV files, several of them in a ZIP, with the note and the loop they came with. */
+export const giveRecordings = (all: readonly Recording[]) => giveFile(all.length === 1 ? `Saving ${all[0].name}` : `Saving ${count(all.length, 'sample')}`, async (w) => {
+  const one = async (r: Recording) => { const b = await bytesOf(r.key); return b && withMarks(b, r.marks, r.rate) }, missing: string[] = [], out = new Packer(), names = new Set<string>()
+  if (all.length === 1) {
+    const b = await one(all[0])
+    if (!b) throw new FileProblem('empty', `The sound of ${all[0].name} is not stored in this browser any more. Import its file again.`)
+    return { data: new Blob([b], { type: 'audio/wav' }), name: `${safe(all[0].name)}.wav`, missing }
+  }
+  for (const [i, r] of all.entries()) {
+    w.signal.throwIfAborted()
+    const b = await one(r)
+    let name = safe(r.name)
+    // Some systems take Rain and rain for one name.
+    for (let n = 2; names.has(name.toLowerCase()); n++) name = `${safe(r.name)} ${n}`
+    names.add(name.toLowerCase())
+    if (b) out.add({ name: `${name}.wav`, bytes: b }); else missing.push(r.name)
+    w.progress((i + 1) / all.length)
+  }
+  return { data: out.blob(), name: 'synth-01-samples.zip', missing }
+})
 /** Opens a project, song or sound file, which may have many recordings to unpack. */
 export const openWith = async (file: File) => { await busy(`Opening ${file.name}`, (w) => openFile(file, w)); changed() }
 
-/** Asked once, at the first import: browsers may clear the storage of a page that nobody asked to keep. Whatever the answer, all goes on. */
-async function askToKeep() {
-  const s = navigator.storage
-  if (!s?.persist || (await s.persisted?.()) || (await getSetting('askedToKeep'))) return
-  await putSetting('askedToKeep', true)
-  await s.persist()
-}
 /** The player has chosen a stretch, or passes this file over, or all that are left. */
 const choose = (file: File, look: Look, left: number, signal: AbortSignal) => new Promise<Parameters<Long['done']>[0]>((done) => {
   const end = (x: Parameters<Long['done']>[0]) => { signal.removeEventListener('abort', halt); set({ long: null }); done(x) }, halt = () => end('stop')
@@ -74,7 +90,8 @@ const choose = (file: File, look: Look, left: number, signal: AbortSignal) => ne
   set({ long: { file, look, left, done: end } })
 })
 async function roomFor(look: Look, seconds: number) {
-  const need = seconds * look.rate * Math.min(2, look.channels) * 4, free = await room()
+  // Kept as narrow as it came; what was compressed becomes 32 bits.
+  const wide = look.channels > 2 ? 4 : Number(/^pcm-[su](8|16|24)$/.exec(look.codec)?.[1] ?? 32) / 8, need = seconds * look.rate * Math.min(2, look.channels) * Math.max(2, wide), free = await room()
   if (need > free) throw new FileProblem('large', `It may need ${size(need)}, and this browser has room for ${size(free)}. Delete some recordings, or free space on the device.`)
 }
 /** What a player should know of a file that came in, besides that it did. */
@@ -88,7 +105,7 @@ function remarks(look: Look, missing: number): string[] {
 /** Takes audio files into the library. Short ones go straight in; of a long one the player chooses a stretch, after the others are done. */
 export async function bring(files: readonly File[]) {
   if (!files.length) return
-  void askToKeep().catch(() => {})
+  void askToKeep(true).catch(() => {})
   const added: Recording[] = [], problems: Said[] = [], notes: Said[] = [], long: { file: File; look: Look }[] = []
   let halted = false, over = 0
   const went = await busy(files.length === 1 ? `Importing ${files[0].name}` : `Importing ${files.length} files`, async (one) => {
@@ -96,7 +113,7 @@ export async function bring(files: readonly File[]) {
     const w = files.length > 1 ? among(one, () => over, files.length) : one
     const take = async (file: File, look: Look, from: number, to: number) => {
       await roomFor(look, to - from)
-      const { kept, missing } = await takeStretch(file, look, from, to, w), name = bare(file.name), { recording, known } = await putRecording(kept, name)
+      const { kept, missing } = await takeStretch(file, look, from, to, w), name = bare(file.name), marks = within(look.marks, Math.round(from * look.rate), kept.frames), { recording, known } = await putRecording(kept, name, [], kept.rate === look.rate ? marks : undefined)
       if (!added.some((r) => r.key === recording.key)) added.push(recording)
       const text = [...(known ? [`It is here already${recording.name === name ? '' : `, as ${recording.name}`}, so it was not stored again.`] : []), ...remarks(look, missing)].join(' ')
       if (text) notes.push({ name: file.name, text })

@@ -180,6 +180,7 @@ test('a take that finds no room in the library is not lost, and is saved as WAV'
     }
   })
   await openFlat(page)
+  await turnOn(page)
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   await heard(page)
   await open(page)

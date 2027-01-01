@@ -1,4 +1,5 @@
 /** What is known of an audio file, and small helpers that need no decoder. */
+import type { Marks } from './marks.ts'
 import type { Container } from './sniff.ts'
 
 export interface Look {
@@ -11,6 +12,8 @@ export interface Look {
   direct: boolean
   /** Seconds the file says it has and does not hold, because it was cut off. 0 when it was cut off and does not say how much is gone. Null when nothing is known to be missing. */
   cut: number | null
+  /** The note and the loop a WAV file speaks of. */
+  marks?: Marks
 }
 export interface Stretch {
   /** One or two channels. */

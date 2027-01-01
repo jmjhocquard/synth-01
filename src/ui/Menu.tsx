@@ -15,6 +15,7 @@ import { GraduationCap } from '@phosphor-icons/react/dist/csr/GraduationCap'
 import { List } from '@phosphor-icons/react/dist/csr/List'
 import { MusicNotes } from '@phosphor-icons/react/dist/csr/MusicNotes'
 import { PianoKeys } from '@phosphor-icons/react/dist/csr/PianoKeys'
+import { PlugsConnected } from '@phosphor-icons/react/dist/csr/PlugsConnected'
 import { Question } from '@phosphor-icons/react/dist/csr/Question'
 import { WaveSine } from '@phosphor-icons/react/dist/csr/WaveSine'
 import { Waveform } from '@phosphor-icons/react/dist/csr/Waveform'
@@ -22,12 +23,13 @@ import { X } from '@phosphor-icons/react/dist/csr/X'
 import { useId, useRef, useSyncExternalStore } from 'react'
 import { version } from '../../package.json'
 import { starter } from '../content/demos.ts'
-import { mayLeave, saveNow } from '../state/engine.ts'
-import { edit, redo, say, state, useStore } from '../state/store.ts'
+import { mayLeave, saveByHand } from '../state/engine.ts'
+import { edit, redo, useStore } from '../state/store.ts'
 import { Slide } from './parts.tsx'
 import { openNew } from './Projects.tsx'
 import { Panic } from './Transport.tsx'
 import { round } from './focus.ts'
+import { useMidiWords } from './midi/Light.tsx'
 import { openDialog, setSkin, setUi, SKINS, useNarrow, useUi } from './ui.ts'
 
 const REPO = 'https://github.com/jmjhocquard/synth-01'
@@ -44,9 +46,9 @@ export async function away(go: () => void | Promise<void>) {
 const onFull = (f: () => void) => { document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }
 /** Everything that is needed now and then, in a drawer at the side of the instrument. */
 export function Menu() {
-  const id = useId(), box = useRef<HTMLDivElement>(null), future = useStore((s) => s.future.length > 0), narrow = useNarrow(), flat = useUi((u) => u.flat), volume = useStore((s) => s.project.volume), full = useSyncExternalStore(onFull, () => !!document.fullscreenElement)
+  const { on: midi } = useMidiWords(), id = useId(), box = useRef<HTMLDivElement>(null), future = useStore((s) => s.future.length > 0), narrow = useNarrow(), flat = useUi((u) => u.flat), volume = useStore((s) => s.project.volume), full = useSyncExternalStore(onFull, () => !!document.fullscreenElement)
   const go = (f: () => void) => () => { box.current?.hidePopover?.(); f() }
-  const item = (Icon: typeof X, text: string, f: () => void, keys?: string, off?: boolean) => <button type="button" disabled={off} aria-label={text} onClick={go(f)}><Icon size={20} /><span>{text}</span>{keys && !narrow && <small aria-hidden="true">{keys}</small>}</button>
+  const item = (Icon: typeof X, text: string, f: () => void, keys?: string, off?: boolean, now?: string) => <button type="button" disabled={off} aria-label={text} onClick={go(f)}><Icon size={20} /><span>{text}</span>{keys && !narrow && <small aria-hidden="true">{keys}</small>}{now && <small>{now}</small>}</button>
   const link = (text: string, href: string) => <a href={href} target="_blank" rel="noreferrer"><ArrowSquareOut size={20} /><span>{text}</span></a>
   const step = (e: React.KeyboardEvent) => {
     round(e, box.current!)
@@ -72,9 +74,11 @@ export function Menu() {
       {item(flat ? Cube : Blueprint, flat ? 'Show the 3D instrument' : 'Show the flat drawing', () => setUi({ flat: !flat }))}
     </section>
   const help = <section><h2>Settings and help</h2>
-      {item(Gear, 'Settings and MIDI', () => openDialog('settings'))}
+      {item(Gear, 'Settings', () => openDialog('settings'))}
+      {item(PlugsConnected, 'MIDI', () => openDialog('midi'), undefined, false, midi)}
       {item(Question, 'How to play', () => openDialog('help'))}
       {item(Ear, 'I hear nothing', () => openDialog('sound'))}
+      {link('About SYNTH-01', './about.html')}
       {link('User guide', `${REPO}/blob/main/docs/USER_GUIDE.md`)}
       {link('Report a problem', `${REPO}/issues`)}
       {link('Licences', './third-party-notices.txt')}
@@ -87,7 +91,7 @@ export function Menu() {
       <section><h2>Song</h2>
         {item(FilePlus, 'New project', () => void openNew(starter))}
         {item(FolderOpen, 'Projects', () => openDialog('projects'))}
-        {item(FloppyDisk, 'Save now', () => void saveNow().then(() => { if (state().saved === 'clean') say('Saved') }), 'Ctrl S')}
+        {item(FloppyDisk, 'Save now', () => void saveByHand(), 'Ctrl S')}
         {item(Export, 'Export and record', () => openDialog('export'))}
         {narrow && item(ArrowClockwise, 'Redo', redo, undefined, !future)}
       </section>

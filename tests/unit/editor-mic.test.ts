@@ -6,11 +6,11 @@ type Ways = import('../../src/sampling/mic.ts').Ways
 
 /** A microphone of one track. The test speaks into it and pulls it out. */
 class Track { onended: (() => void) | null = null; stopped = false; label = 'Test microphone'; stop() { this.stopped = true } getSettings() { return { deviceId: 'one', sampleRate: 48000 } } }
-let track: Track, say: (d: Float32Array[]) => void, asked: MediaStreamConstraints[], open: number, gone: number
+let track: Track, say: (d: Float32Array[]) => void, asked: MediaStreamConstraints[], open: number, gone: number, asks = 0
 const stream = () => ({ getTracks: () => [track], getAudioTracks: () => [track] }) as unknown as MediaStream
 const ways = (o: Partial<Ways> = {}): Ways => ({
   ask: async (c) => { asked.push(c); return stream() },
-  listen: async (_, block) => { say = block; open++; return { rate: 48000, back: () => {}, end: () => { gone++ } } },
+  listen: async (_, block) => { say = block; open++; return { rate: 48000, back: () => {}, rest: () => { asks++ }, end: () => { gone++ } } },
   ...o,
 })
 const block = (v: number, w = v) => [new Float32Array(2048).fill(v), new Float32Array(2048).fill(w)]
@@ -40,6 +40,30 @@ describe('the microphone', () => {
     expect(m.stop()!.data.map((d) => [d.length, Math.round(d[0] * 10)])).toEqual([[2048, 1], [2048, 2]])
     m.close()
     expect([track.stopped, gone, m.opened]).toEqual([true, 1, false])
+  })
+  it('waits for the last few milliseconds after Stop, but not for ever', async () => {
+    const m = new Mic(ways())
+    await m.open()
+    m.record(); say(block(0.5))
+    const p = m.finish()
+    say([new Float32Array(700).fill(0.25), new Float32Array(700).fill(0.25)])
+    const t = (await p)!
+    expect([asks, t.data[0].length, t.data[0][2747]]).toEqual([1, 2748, 0.25])
+    // Nothing more had come in.
+    m.record(); say(block(0.5))
+    const q = m.finish()
+    say([new Float32Array(0), new Float32Array(0)])
+    expect((await q)!.data[0]).toHaveLength(2048)
+    // No answer at all: what had arrived is the take.
+    m.record(); say(block(0.5))
+    expect((await m.finish())!.data[0]).toHaveLength(2048)
+    // Taken away while it waited: whoever closed it has the take, and nothing comes twice.
+    const end = vi.fn()
+    m.onEnd = end
+    m.record(); say(block(0.5))
+    const r = m.finish()
+    m.end('hidden')
+    expect([await r, end.mock.calls[0][1].data[0].length]).toEqual([null, 2048])
   })
   it('ends at its limit, when it is pulled out and when the page is hidden, keeps the take, and lets go', async () => {
     for (const why of ['limit', 'unplugged', 'hidden'] as const) {

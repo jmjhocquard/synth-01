@@ -3,8 +3,8 @@ import { fromNorm } from '../spec/values.ts'
 import { Limiter } from './fx.ts'
 import { BLOCK, hash01 } from './math.ts'
 import { Metronome, Preview } from './monitor.ts'
-import { Part } from './part.ts'
-import { MAX_PARTS, type Note, type PartScore, type Pattern, type Score, placed, slotOf, songSteps, strikeGap, swung } from './score.ts'
+import { Part, type Touch } from './part.ts'
+import { MAX_PARTS, type Note, type PartScore, type Pattern, type Score, concert, placed, slotOf, songSteps, strikeGap, swung } from './score.ts'
 import type { SampleData } from './voice.ts'
 import { type Sound, type Zones, type ZoneSet, ready } from './zones.ts'
 
@@ -14,6 +14,7 @@ export type Cue = readonly ({ readonly at: number; readonly pattern: number } | 
 export interface PlayedNote { part: number; pitch: number; velocity: number; at: number; on: boolean }
 
 const partSeed = (s: Score, i: number) => s.seed * 101 + i * 13 + 1
+const NO_TOUCH: Touch = {}
 /** Shortest note played by hand, in seconds. */
 const SHORTEST = 0.04
 
@@ -35,6 +36,8 @@ export class Rack {
   readonly preview: Preview
   /** Song or pattern position in sixteenths. */
   pos = 0
+  /** Another machine leads: its tempo, for echoes and the like, and the speed that brings the song to its beat. Exports know nothing of it. */
+  follow: { tempo: number; speed: number } | null = null
   playing = false
   /** Always running, for free clocks, arpeggios and LFOs. */
   clock = 0
@@ -88,11 +91,11 @@ export class Rack {
   constructor(rate: number, score: Score, seats = 0) {
     this.rate = rate
     this.score = score
+    this.preview = new Preview(rate)
     this.sit(score, seats)
     this.limiter = new Limiter(rate)
     this.monitor = new Limiter(rate)
     this.metronome = new Metronome(rate)
-    this.preview = new Preview(rate)
     this.muteC = 1 - Math.exp(-1 / (0.004 * rate))
     this.dcC = 1 - (2 * Math.PI * 5) / rate
     this.volume = score.volume
@@ -106,8 +109,10 @@ export class Rack {
   private sit(score: Score, least = 0) {
     const had = this.place, now = this.place = new Int8Array(MAX_PARTS).fill(-1)
     score.parts.forEach((_, k) => { now[slotOf(score, k)] = k })
+    this.preview.part.follow(score.fine === true, concert(score))
     for (let i = 0; i < MAX_PARTS; i++) {
       if (i < least || now[i] >= 0) while (this.parts.length <= i) this.parts.push(new Part(this.rate, partSeed(score, this.parts.length)))
+      if (i < this.parts.length) this.parts[i].follow(score.fine === true, concert(score))
       if (had[i] >= 0 && now[i] < 0) this.leave(i)
       // It was silent until now, so there is nothing to glide from.
       if (had[i] < 0 && now[i] >= 0 && !this.parts[i].audible) this.gain[i] = this.gainOf(i, score)
@@ -164,6 +169,7 @@ export class Rack {
   swap(part: number, s: Pick<PartScore, 'params' | 'cables'> & { waits?: boolean }) {
     for (const k of this.early) if (k >> 7 === part) this.early.delete(k)
     while (this.parts.length <= part) this.parts.push(new Part(this.rate, partSeed(this.score, this.parts.length)))
+    this.parts[part].follow(this.score.fine === true, concert(this.score))
     // A new instrument makes the choices it will make in an export.
     if (this.place[part] < 0) this.parts[part].reseed(partSeed(this.score, part))
     this.lanes[part].clear()
@@ -233,17 +239,24 @@ export class Rack {
    * A key pressed by hand. Screen readers and quick taps press and release within one block, which
    * would be silent, so such a note lasts at least SHORTEST seconds.
    */
-  liveOn(part: number, note: number, vel: number) {
+  liveOn(part: number, note: number, vel: number, touch?: Touch) {
     const k = part * 128 + note
     if (this.early.delete(k)) this.parts[part].noteOff(note, 0)
     this.born[k] = this.blocks
     if (this.parked) this.freeLanes()
+    this.parts[part].touch(note, touch ?? NO_TOUCH, true)
     this.parts[part].noteOn(note, vel, 0)
   }
   liveOff(part: number, note: number) {
     const k = part * 128 + note
     if ((this.blocks - this.born[k]) * BLOCK < SHORTEST * this.rate) this.early.add(k)
     else this.parts[part].noteOff(note, 0)
+  }
+  touch(part: number, note: number, t: Touch) { this.parts[part].touch(note, t) }
+  /** Ends a key at once, without its release. */
+  liveCut(part: number, note: number) {
+    this.early.delete(part * 128 + note)
+    this.parts[part].cutNote(note, 0)
   }
   private liftEarly() {
     for (const k of this.early) if ((this.blocks - this.born[k]) * BLOCK >= SHORTEST * this.rate) { this.early.delete(k); this.parts[k >> 7].noteOff(k & 127, 0) }
@@ -377,7 +390,7 @@ export class Rack {
     this.blocks++
     if (this.early.size) this.liftEarly()
     const s = this.score
-    const inc = s.tempo / 15 / this.rate
+    const inc = (this.follow?.speed ?? s.tempo) / 15 / this.rate
     const step = inc * BLOCK
     let from = this.pos
     let clock = this.clock
@@ -423,7 +436,7 @@ export class Rack {
       if (k >= s.parts.length && (this.place[i] >= 0 || !(p.audible || p.changing))) continue
       const focused = i === this.focus
       p.swing = s.swing
-      p.render(clock, inc, s.tempo, this.playing && this.countIn === 0, focused ? this.probe : -1, meter && focused)
+      p.render(clock, inc, this.follow?.tempo ?? s.tempo, this.playing && this.countIn === 0, focused ? this.probe : -1, meter && focused)
       const g0 = this.gain[i], t = this.gainOf(i)
       const g1 = Math.abs(t - g0) < 1e-5 ? t : g0 + (t - g0) * 0.08
       this.gain[i] = g1

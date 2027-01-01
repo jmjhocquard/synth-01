@@ -59,6 +59,8 @@ export const METERS = {
 } as const
 export type MeterId = keyof typeof METERS
 export const barSteps = (s: Pick<Score, 'meter'>) => METERS[s.meter ?? '4/4'].bar
+/** Octaves by which everything with a pitch is moved for the tuning of the project. */
+export const concert = (s: Pick<Score, 'a4'>) => (s.a4 ? Math.log2(s.a4 / 440) : 0)
 export interface Score {
   tempo: number
   swing: number
@@ -66,6 +68,10 @@ export interface Score {
   volume: number
   /** Counting only: patterns keep their own lengths. Absent means 4/4. */
   meter?: MeterId
+  /** DRIVE works at twice the rate and folds far less back. Absent in projects from before 2.4, whose sound may not change. */
+  fine?: boolean
+  /** Hertz of the A above middle C. Absent means 440. */
+  a4?: number
   mode: 'pattern' | 'song'
   loopSong: boolean
   scenes: Scene[]

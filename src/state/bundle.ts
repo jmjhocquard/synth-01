@@ -29,7 +29,7 @@ export function wanted(all: readonly Holder[]): Wanted[] {
   return [...out.values()]
 }
 /** Those that are not on this device. */
-async function absent(all: readonly Wanted[]): Promise<Wanted[]> {
+export async function absent(all: readonly Wanted[]): Promise<Wanted[]> {
   if (!all.length) return []
   const keys = all.map((w) => w.key), here = new Set<string>()
   // What cannot be looked up cannot be played either.
@@ -44,16 +44,20 @@ export const lacking = (p: Band) => absent(wanted(holders(p)))
 export interface Packed { data: Blob; name: string; /** Recordings that are not on this device and so not in the file. */ missing: string[] }
 const JSON_TYPE = 'application/json'
 /** A name that every system can give a file. */
-const safe = (s: string) => s.replace(/[\p{Cc}\\/:*?"<>|]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Recording'
+export const safe = (s: string) => s.replace(/[\p{Cc}\\/:*?"<>|]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Recording'
+/** Puts one recording into a file. False when it is not on this device. */
+export async function fillRecording(out: Packer, w: Wanted): Promise<boolean> {
+  const own = await bytesOf(w.key).catch(() => null), old = own || !w.old ? null : await db.samples.get(w.key).catch(() => null)
+  if (own) out.add({ name: `recordings/${safe((await recordings.list.get(w.key))?.name ?? w.name)}.${w.key}.wav`, bytes: own })
+  else if (old) out.add({ name: `imported/${safe(w.name)}.${w.key}.wav`, bytes: asIs(new Float32Array(old.data), old.rate) })
+  return !!(own || old)
+}
 async function fill(first: string, text: string, all: readonly Wanted[], name: string, { progress, signal }: Watch = {}): Promise<Packed> {
   const out = new Packer(), missing: string[] = []
   out.add({ name: first, bytes: new TextEncoder().encode(text) })
   for (const [i, w] of all.entries()) {
     signal?.throwIfAborted()
-    const own = await bytesOf(w.key).catch(() => null), old = own || !w.old ? null : await db.samples.get(w.key).catch(() => null)
-    if (own) out.add({ name: `recordings/${safe((await recordings.list.get(w.key))?.name ?? w.name)}.${w.key}.wav`, bytes: own })
-    else if (old) out.add({ name: `imported/${safe(w.name)}.${w.key}.wav`, bytes: asIs(new Float32Array(old.data), old.rate) })
-    else missing.push(w.name)
+    if (!(await fillRecording(out, w))) missing.push(w.name)
     progress?.((i + 1) / all.length)
   }
   return { data: out.blob(), name, missing }
@@ -65,7 +69,7 @@ export async function projectFile(p: Project, watch?: Watch): Promise<Packed> {
 }
 /** What a sound file says of the recordings a sound plays. One that plays a built-in sample leaves out those that rest. */
 const own = (x: Patch): Holder => (x.params['sampler.sample'] !== USER_SAMPLE ? {} : { ...(x.sampling ? { sampling: x.sampling } : {}), ...(x.sampleKey ? { sampleKey: x.sampleKey, sampleName: x.sampleName ?? null } : {}) })
-const whole = (x: Patch) => ({ ...JSON.parse(patchJson(x)), ...own(x) })
+export const whole = (x: Patch) => ({ ...JSON.parse(patchJson(x)), ...own(x) })
 export async function soundFile(x: Patch, watch?: Watch): Promise<Packed> {
   const all = wanted([own(x)]), base = `${fileName(x.name)}.patch`
   return all.length ? fill('sound.json', JSON.stringify(whole(x), null, 1), all, `${base}.zip`, watch) : { data: new Blob([patchJson(x)], { type: JSON_TYPE }), name: `${base}.json`, missing: [] }
@@ -82,7 +86,7 @@ export async function soundsFile(list: readonly Patch[], watch?: Watch): Promise
 export interface Trouble { name: string; why: string }
 export type Opened = { trouble: Trouble[] } & ({ kind: 'project'; project: Project } | { kind: 'sound'; sound: Patch } | { kind: 'sounds'; sounds: Patch[]; bad: number })
 /** A project with every zone and snapshot full asks for fewer. */
-const MOST = 12000
+export const MOST = 12000
 /** Recordings unpacked by one worker, in bytes. The next lot waits until these are stored. */
 const LOT = 48 * 1024 * 1024
 const MB = (n: number) => `${Math.max(1, Math.round(n / 1024 / 1024))} MB`
@@ -123,9 +127,9 @@ export async function openBundle(file: Blob, watch: Watch = {}): Promise<Opened>
   let raw: unknown
   try { raw = JSON.parse(new TextDecoder().decode(await main.bytes())) } catch (e) { throw e instanceof FileProblem ? e : new ProjectError('This project file is damaged.') }
   const read = readJson(raw), base = main.name.slice(0, main.name.lastIndexOf('/') + 1)
-  return { ...read, trouble: await bringIn(file, list, base, await absent(wanted(heldBy(read))), watch) }
+  return { ...read, trouble: await bringRecordings(file, list, base, await absent(wanted(heldBy(read))), watch) }
 }
-async function bringIn(file: Blob, list: readonly Entry[], base: string, need: readonly Wanted[], { progress, signal }: Watch): Promise<Trouble[]> {
+export async function bringRecordings(file: Blob, list: readonly Entry[], base: string, need: readonly Wanted[], { progress, signal }: Watch): Promise<Trouble[]> {
   const trouble: Trouble[] = [], most = limits().memory + 1024, there = new Map<string, { entry: Entry; name: string; old: boolean }>()
   for (const entry of list) {
     const m = entry.name.startsWith(base) && /^(recordings|imported)\/(?:([^/]*)\.)?([0-9a-f]{64})\.wav$/.exec(entry.name.slice(base.length))

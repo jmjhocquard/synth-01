@@ -12,7 +12,7 @@ import { holders, projectFile, soundFile, wanted } from '../state/bundle.ts'
 import { download, fileName } from '../state/engine.ts'
 import { called, notify, part, useStore } from '../state/store.ts'
 import { type Keep, type Order, cancelExport, dropTake, exportSound, longestKept, saveTake, tape } from './jobs.ts'
-import { Dialog, Field, Slide } from './parts.tsx'
+import { Count, Dialog, Field, Slide } from './parts.tsx'
 import { landOn, setUi, useUi } from './ui.ts'
 import { giveFile } from './samples/import.ts'
 import './exports.css'
@@ -26,11 +26,6 @@ const about = (o: Out) => o.format === 'wav' ? `An exact copy that every program
       : `Small, and plays everywhere, but not an exact copy. 44.1 and 48 kHz only.${QUIETER[o.kbps] ?? ''}${o.end === 'loop' ? ' Many players leave a gap where an MP3 goes round: choose another format for a loop.' : ''}`
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
 
-/** A number that is typed. It counts as soon as it makes sense, and what does not is put right when the field is left. */
-function Count({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void }) {
-  const [text, setText] = useState<string | null>(null), near = (v: number) => Math.max(min, Math.min(max, step === 1 ? Math.round(v) : v))
-  return <Field label={label}>{(id) => <input id={id} type="number" inputMode={step === 1 ? 'numeric' : 'decimal'} min={min} max={max} step={step} value={text ?? value} onChange={(e) => { setText(e.target.value); const v = e.target.valueAsNumber; if (Number.isFinite(v)) onChange(near(v)) }} onBlur={() => setText(null)} />}</Field>
-}
 function Choice<T extends string | number>({ label, value, all, onChange }: { label: string; value: T; all: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
   return <Field label={label}>{(id) => <select id={id} value={value} onChange={(e) => onChange(all[e.target.selectedIndex][0])}>{all.map(([v, name]) => <option key={v} value={v}>{name}</option>)}</select>}</Field>
 }

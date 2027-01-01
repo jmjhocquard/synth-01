@@ -9,7 +9,7 @@
 @font-face { font-family: Engraved; src: url('./fonts/synth01-engraved.woff2') format('woff2'); font-display: swap; }
 :root {
   --title: Mattone, 'Arial Black', sans-serif; --text: Ronzino, 'Helvetica Neue', Arial, sans-serif; --readout: 'Departure Mono', ui-monospace, monospace;
-  --r: 3px;
+  --r: 3px; --stand: 2px;
   /* Movement: quick answers to a hand, a little longer for what comes in from an edge. */
   --quick: .11s; --soft: .2s; --ease: cubic-bezier(.2, .8, .25, 1);
   font: 400 15px/1.4 var(--text);
@@ -39,9 +39,10 @@ button, select, input, textarea { font: inherit; color: inherit; }
 /* What is played and turned by hand is an instrument, not a text: a finger that rests on it selects nothing. Words to read stay selectable. iOS needs its own names for this. */
 .top, .dock, .deck, .strip, .transport, .groups, .chips, .mods, .bar, .steps, .roll, .lane-wrap, .diagram, .flat, .cam, .mixer, .adjust, .reading, .browser-top, .sounds li > button, .menu, .seg, .ctl, .dial { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 :is(input:not([type='range']), textarea, .about-sound, .help) { user-select: text; -webkit-user-select: text; }
-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); cursor: pointer; touch-action: manipulation; white-space: nowrap; transition: background-color var(--quick), color var(--quick), border-color var(--quick), translate var(--quick) var(--ease); }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-bottom-width: var(--stand); border-radius: var(--r); background: var(--surface); cursor: pointer; touch-action: manipulation; white-space: nowrap; transition: background-color var(--quick), color var(--quick), border-color var(--quick), translate var(--quick) var(--ease); }
 @media (hover: hover) { button:hover:not(:disabled, [aria-pressed='true']) { background: var(--raised); } }
-button:active:not(:disabled) { background: var(--surface-2); translate: 0 1px; }
+/* A key stands two pixels proud of the plate. Pressed, or held down as one of several, it lies in it. */
+button:active:not(:disabled) { background: var(--surface-2); translate: 0 1px; } button:is(:active:not(:disabled), [aria-pressed='true']) { --stand: 1px; }
 .icon[aria-pressed] svg { transition: scale var(--soft) var(--ease); } .star[aria-pressed='true'] svg { scale: 1.12; }
 button:disabled { opacity: .45; cursor: default; }
 button[aria-disabled='true'] { opacity: .55; }
@@ -60,14 +61,16 @@ select option { background: var(--raised); color: var(--ink); }
 
 /* Sliders read as fader tracks: the filled part runs from zero, so bipolar values are visible. */
 input[type='range'] { --a: 0%; --b: 0%; appearance: none; width: 100%; height: 28px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
-input[type='range']::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--line) var(--a), var(--track, var(--ink)) var(--a) var(--b), var(--line) var(--b)); }
-input[type='range']::-moz-range-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--line) var(--a), var(--track, var(--ink)) var(--a) var(--b), var(--line) var(--b)); }
-input[type='range']::-webkit-slider-thumb { appearance: none; width: 14px; height: 22px; margin-top: -8.5px; border: 0; border-radius: 3px; background: linear-gradient(90deg, var(--thumb, var(--cap)) 43%, var(--signal) 43% 57%, var(--thumb, var(--cap)) 57%); }
-input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border: 0; border-radius: 3px; background: linear-gradient(90deg, var(--thumb, var(--cap)) 43%, var(--signal) 43% 57%, var(--thumb, var(--cap)) 57%); }
-input[role='switch'] { appearance: none; position: relative; width: 44px; height: 24px; margin: 0; border-radius: 12px; border: 1px solid var(--ink-2); background: var(--surface-2); cursor: pointer; flex: none; }
-input[role='switch']::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink-2); transition: translate .12s; }
+input[type='range'] { --slot: linear-gradient(90deg, var(--line) var(--a), var(--track, var(--ink)) var(--a) var(--b), var(--line) var(--b)); --grip: linear-gradient(90deg, #0000 43%, var(--signal) 43% 57%, #0000 57%), linear-gradient(90deg, #0006 0 1px, #fff3 1px 2px, #0000 2px 3px, #0005 3px 4px, #0000 4px calc(100% - 4px), #0005 calc(100% - 4px) calc(100% - 3px), #0000 calc(100% - 3px) calc(100% - 1px), #0006 calc(100% - 1px)), linear-gradient(#fff4 1px, #0000 1px calc(100% - 2px), #0007 calc(100% - 2px)), var(--thumb, var(--cap)); }
+input[type='range']::-webkit-slider-runnable-track { height: 5px; border-radius: 2px; background: var(--slot); box-shadow: inset 0 1px 1px #0005; }
+input[type='range']::-moz-range-track { height: 5px; border-radius: 2px; background: var(--slot); box-shadow: inset 0 1px 1px #0005; }
+input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; height: 24px; margin-top: -9.5px; border: 0; border-radius: 2.5px; background: var(--grip); box-shadow: 0 2px 2px #0005; }
+input[type='range']::-moz-range-thumb { width: 16px; height: 24px; border: 0; border-radius: 2.5px; background: var(--grip); box-shadow: 0 2px 2px #0005; }
+/* A slide switch: a ridged cap in a slot, and the colour of what is on shows in the part it leaves free. */
+input[role='switch'] { appearance: none; position: relative; width: 44px; height: 24px; margin: 0; border-radius: 4px; border: 1px solid var(--ink-2); background: var(--surface-2); box-shadow: inset 0 2px 2px #0003; cursor: pointer; flex: none; }
+input[role='switch']::after { content: ''; position: absolute; left: 2px; top: 2px; width: 20px; height: 18px; border-radius: 2px; background: repeating-linear-gradient(90deg, #0000 0 3px, #0006 3px 4px, #fff3 4px 5px) 4px 0 / 12px 100% no-repeat, linear-gradient(#fff4 1px, #0000 1px calc(100% - 2px), #0006 calc(100% - 2px)), var(--cap); transition: translate var(--quick) var(--ease); }
 input[role='switch']:checked { background: var(--accent); border-color: var(--accent); }
-input[role='switch']:checked::after { translate: 20px 0; background: var(--on-accent); }
+input[role='switch']:checked::after { translate: 18px 0; }
 
 /* ---- the frame: the page never scrolls, its middle does */
 html, body { height: 100%; }
@@ -88,7 +91,7 @@ body { overflow: hidden; }
 .proj { min-width: 0; max-width: 290px; }
 .proj > span:not(.sr) { overflow: hidden; text-overflow: ellipsis; }
 .proj small { color: color-mix(in srgb, var(--on-frame) 88%, var(--frame)); }
-.proj small:empty { display: none; } 
+.proj small:empty { display: none; }
 /* The word keeps its place, so that the transport beside it stays still while a project is saved. */
 @media (min-width: 1301px) and (min-height: 481px) { .proj small, .proj small:empty { display: block; min-width: 62px; text-align: left; } }
 .proj svg { flex: none; }
@@ -100,7 +103,7 @@ body { overflow: hidden; }
 .top .rec:not(.on) { color: var(--focus-frame); }
 .halt { font-weight: 600; } .top .halt, .top .go { padding: 0 14px; } .top .halt { border-color: var(--line); }
 .click { display: flex; align-items: center; } .more { width: 24px; padding: 0; } .top .more { margin-left: -4px; }
-.pop { position: fixed; inset: auto; margin: 0; width: min(330px, 100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 14px 16px 6px; border: 1px solid var(--edge); border-radius: 5px; background: var(--surface); color: var(--ink); box-shadow: 0 10px 30px #0006; --focus-frame: var(--focus); --line: color-mix(in srgb, var(--surface) 68%, var(--ink)); --track: var(--ink); --thumb: var(--cap); --signal: var(--accent); }
+.pop { position: fixed; inset: auto; margin: 0; width: min(330px, 100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 14px 16px 6px; border: 1px solid var(--edge); border-radius: 5px; background: var(--surface); color: var(--ink); box-shadow: 0 10px 30px #0006; --focus-frame: var(--focus); --line: color-mix(in srgb, var(--surface) 68%, var(--ink)); --ink-2: var(--ink-2-0); --track: var(--ink); --thumb: var(--cap); --signal: var(--accent); }
 .pop:popover-open { display: grid; gap: 8px; } .pop-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .pop-top b { font: 700 16px/1.2 var(--title); } .pop-top button, .top .pop-top button { color: inherit; } .pop-wide { width: min(400px, 100vw - 16px); padding-bottom: 14px; } .tap-here { display: none; } .pop .field { display: grid; grid-template-columns: 1fr 1.2fr; align-items: center; gap: 10px; } .deck .pop .field select { width: 100%; max-width: none; } .pop .help { margin: 0 0 8px; font-size: 14px; }
 .lamp { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .45; } .lamp.on { background: currentColor; opacity: .8; } .lamp.bar1 { background: currentColor; opacity: 1; box-shadow: 0 0 0 2px currentColor; }
 .tempo { display: flex; align-items: center; }
@@ -190,7 +193,7 @@ body { overflow: hidden; }
 .dial { display: grid; justify-items: center; align-content: start; gap: 1px; width: 74px; text-align: center; position: relative; }
 .dial-face { position: relative; width: 58px; height: 58px; touch-action: none; cursor: grab; } .dial-face.turning { cursor: grabbing; }
 /* The ring lights up under the hand that turns it. */
-.turning .dial-track { stroke: var(--ink-2); } .dial .turning .dial-fill { stroke: var(--signal); stroke-width: 6; }
+.turning .dial-track { stroke: var(--ink-2); } .dial .turning .dial-fill { stroke: var(--signal); stroke-width: 4.8; }
 /* The value above the finger that hides it. */
 .reading { position: fixed; z-index: 45; display: grid; justify-items: center; gap: 1px; min-width: 116px; padding: 8px 16px 9px; border-radius: 5px; background: #0c0e0d; color: #edebe2; box-shadow: 0 4px 18px #0007; pointer-events: none; white-space: nowrap; } .reading span { font-size: 14px; } .reading b { font: 400 26px/1.1 var(--readout); color: var(--trace); }
 /* Large controls for one knob. */
@@ -206,12 +209,14 @@ body { overflow: hidden; }
 .dial-l { width: 112px; } .dial-l .dial-face { width: 78px; height: 78px; }
 .dial-s .dial-face { width: 44px; height: 44px; }
 .dial svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.dial path, .dial circle { fill: none; stroke-linecap: round; }
-.dial .dial-track { stroke: var(--line); stroke-width: 4; }
-.dial .dial-fill { stroke: var(--accent); stroke-width: 4; }
-.dial .dial-stop { fill: var(--ink-2); }
-.dial .dial-cap { fill: var(--cap); } .dial .dial-top { fill: color-mix(in oklab, var(--cap) 86%, #fff); }
-.dial .dial-mark { stroke: var(--cap-mark); stroke-width: 3.4; }
+.dial path, .dial circle { fill: none; }
+.dial .dial-scale { stroke: var(--ink-2); stroke-width: 1; }
+.dial .dial-track { stroke: var(--line); stroke-width: 2.6; }
+.dial .dial-fill { stroke: var(--accent); stroke-width: 3.6; }
+.dial .dial-cast { fill: #000; opacity: .2; }
+.dial .dial-cap { fill: var(--cap); } .dial .dial-top { fill: color-mix(in oklab, var(--cap) 88%, #fff); }
+.dial .dial-lit { stroke: #fff; stroke-width: .9; opacity: .34; } .dial .dial-dim { stroke: #000; stroke-width: .9; opacity: .45; }
+.dial .dial-mark { stroke: var(--cap-mark); stroke-width: 2.8; }
 .dial .dial-live { fill: var(--focus); stroke: var(--surface); stroke-width: 1.4; }
 .dial input[type='range'] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
 .dial-face:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 50%; }
@@ -251,7 +256,7 @@ body { overflow: hidden; }
 .sounds .sound { flex: 1 1 150px; min-width: 0; display: grid; grid-template-columns: 22px auto minmax(0, 1fr); justify-items: start; text-align: left; gap: 0 10px; padding: 7px 4px 8px 4px; border-radius: 0; white-space: normal; color: inherit; }
 @media (hover: hover) { .sounds li:not(.on) .sound:hover { background: var(--raised); } }
 @media (hover: hover) { .sounds .on .sound:hover { background: transparent; } }
-.sound .glyph { grid-row: 1 / 3; align-self: center; } .sounds b { grid-column: 2 / -1; font-weight: 600; max-width: 100%; overflow-wrap: anywhere; line-height: 1.25; } .sound > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.3; }
+.sound .glyph { grid-row: 1 / 3; align-self: center; } .sounds b { grid-column: 2 / -1; font-weight: 600; max-width: 100%; overflow-wrap: anywhere; line-height: 1.25; } .sound > span { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: 14px; line-height: 1.3; }
 .sound > span, .sounds small { color: var(--ink-2); } .sounds .on .sound > span, .sounds .on small { color: var(--on-ink-2); }
 .browser > .help { padding: 0 16px; }
 .browser-foot { position: sticky; bottom: 0; display: grid; gap: 8px; padding: 10px 16px; background: var(--surface); border-top: 1px solid var(--line); }
@@ -266,14 +271,15 @@ body { overflow: hidden; }
 /* The scale follows its key, and says what it is without a word. */
 .deck-bar .field + .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .wheels { display: flex; gap: 14px; margin-left: auto; flex: 1 1 180px; max-width: 226px; }
-.wheels .ctl { flex: 1 1 0; min-width: 0; font-size: 14px; white-space: nowrap; } .wheels input { height: 18px; }
+.wheels .ctl { flex: 1 1 0; min-width: 0; font-size: 14px; white-space: nowrap; } .wheels input { height: 24px; }
 .oct { display: flex; align-items: center; gap: 4px; }
 .oct .icon { font-size: 19px; } .oct span { min-width: 68px; text-align: center; }
 .keys { position: relative; width: 100%; height: 96px; touch-action: none; user-select: none; -webkit-user-select: none; background: #111; overflow: hidden; }
 .keys button { position: absolute; top: 0; display: flex; align-items: flex-end; padding: 0 0 8px; border-radius: 0 0 3px 3px; font-size: 13px; color: #171916; }
-.keys .wk { height: 100%; background: #f0eee5; border: 1px solid #8d9185; border-top: 0; }
-.keys .bk { height: 60%; background: #191a18; border-color: #191a18; z-index: 1; }
-.keys button { transition: background-color var(--quick); translate: none !important; } .keys .on { box-shadow: inset 0 4px 5px #0005; }
+.keys .wk { height: 100%; background: #f0eee5; border: 1px solid #8d9185; border-top: 0; box-shadow: inset 0 -5px 0 -1px #d9d6ca; }
+/* The sharps stand higher: a ridge along their top, a slope in front, a shadow on the key below. */
+.keys .bk { height: 60%; background: linear-gradient(#0000 calc(100% - 9px), #0006 0), linear-gradient(90deg, #ffffff1f 0 2px, #0000 2px calc(100% - 2px), #0007 0), #232522; border: 0; z-index: 1; box-shadow: 0 2px 2px #0006; }
+.keys button { transition: background-color var(--quick); translate: none !important; } .keys .on { box-shadow: inset 0 4px 5px #0005; } .keys .bk.on { box-shadow: inset 0 3px 4px #000a; }
 .keys .fits::before { content: ''; position: absolute; left: 50%; translate: -50%; bottom: 26px; width: 7px; height: 7px; border-radius: 50%; background: #6d8c60; }
 .keys .root::before { background: #d9500f; }
 .keys .bk.fits::before { bottom: 8px; }
@@ -313,7 +319,7 @@ body { overflow: hidden; }
 .mod .small { border-color: transparent; background: transparent; color: var(--ink-2); }
 /* Switched off, a module still can be set up, so only its pictures fade and every word stays readable. */
 .mod.off .graph, .mod.off .dial-face svg { opacity: .5; }
-.graph { position: relative; height: 72px; margin: 6px 0 10px; background: var(--glass); border-radius: 3px; }
+.graph { position: relative; height: 72px; margin: 6px 0 10px; background: var(--glass); border-radius: 3px; box-shadow: inset 0 1px 3px #000, 0 1px 0 #ffffff40; }
 .flow { position: absolute; right: 6px; top: 6px; bottom: 6px; width: 4px; background: var(--mod); transform: scaleY(0); transform-origin: bottom; pointer-events: none; }
 .graph svg { width: 100%; height: 100%; display: block; }
 .graph path { fill: none; vector-effect: non-scaling-stroke; }
@@ -336,11 +342,11 @@ body { overflow: hidden; }
 .diagram-wrap { overflow: auto; background: var(--frame); color: var(--on-frame); min-height: 0; grid-column: 1; grid-row: 1 / 3; }
 .diagram { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 30px 40px; min-width: 1040px; min-height: 100%; padding: 16px 24px; align-content: space-evenly; align-items: center; }
 .wires { position: absolute; inset: 0; width: 100%; height: 100%; }
-.wires path { fill: none; }
+.wires path { fill: none; } .wires.over { pointer-events: none; }
 .built { stroke: color-mix(in srgb, var(--on-frame) 26%, var(--frame)); stroke-width: 1.2; } .built.near { stroke: var(--on-frame); stroke-width: 1.6; }
 .hit { stroke: transparent; stroke-width: 16; cursor: pointer; }
 .seen { opacity: calc(.62 + var(--v, 0) * .38); stroke-linecap: round; pointer-events: none; }
-.wire.on .seen { filter: drop-shadow(0 0 0 #fff); outline: none; opacity: 1; }
+.wire.on .seen { opacity: .86; }
 .wire.on .hit { stroke: #ffffff2e; }
 .ghost { stroke: var(--signal); stroke-width: 4; pointer-events: none; }
 .col { display: grid; gap: 14px; align-content: space-around; }
@@ -402,8 +408,8 @@ summary::before { content: '+' / ''; display: inline-block; width: 1.1em; font-w
 /* ---- studio */
 .sequence { overflow: auto; overflow-anchor: none; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding: 16px 18px; }
 .plate { background: var(--frame); color: var(--on-frame); border-radius: 7px; padding: 14px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; --line: var(--frame-line); --track: var(--on-frame); --thumb: var(--on-frame-2); --ink-2: var(--on-frame-2); }
-.plate button { background: var(--frame-2); }
-@media (hover: hover) { .plate button:hover:not(:disabled, [aria-pressed='true'], [data-held], [data-on='1'], [data-on='2']) { background: var(--frame-3); } }
+.plate button:where(:not(.pop *)) { background: var(--frame-2); }
+@media (hover: hover) { .plate button:hover:not(:disabled, .pop *, [aria-pressed='true'], [data-held], [data-on='1'], [data-on='2']) { background: var(--frame-3); } }
 @media (hover: hover) { .plate .step:hover { border-color: var(--on-frame); } }
 .plate button[aria-pressed='true'] { background: var(--on-frame); color: var(--frame); border-color: var(--on-frame); }
 .plate select { background: var(--frame-2); border-color: var(--line); }
@@ -527,7 +533,8 @@ td:first-child { font-weight: 600; padding-right: 18px; }
   .top .meter canvas { display: none; } .top .vol { width: 104px; } .proj { max-width: 220px; }
   .top .part { padding: 0 10px; max-width: 140px; } .deck-bar { gap: 8px 6px; padding: 8px 12px; } .deck .field { gap: 6px; }
 }
-@media (min-width: 901px) and (max-width: 1300px) { .top h1 small { display: none; } .proj small:not(.bad) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (min-width: 901px) and (max-width: 1420px) { .top h1 small { display: none; } }
+@media (min-width: 901px) and (max-width: 1300px) { .proj small:not(.bad) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 1120px) { .m-perform, .m-patch { grid-template-columns: minmax(0, 1fr) 304px; } .top .part-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .top .vol { width: auto; } .top .vol input { display: none; }
   .strip { grid-template-columns: minmax(0, 1fr) 336px; } }
 /* The menu carries the name. The room goes to the project and to Stop all notes. */
@@ -614,7 +621,7 @@ td:first-child { font-weight: 600; padding-right: 18px; }
 }
 /* Upright there is no room for the volume slider: the menu has it. */
 @media (max-width: 559px) { :is(.main, .slot) > .transport .vol { flex: none; width: auto; } :is(.main, .slot) > .transport .vol input { display: none; } }
-@media (max-width: 359px) { :is(.main, .slot) > .transport { gap: 0; padding-inline: 4px; } :is(.main, .slot) > .transport .tempo input { width: 60px; } :is(.main, .slot) > .transport .meter { gap: 4px; } }
+@media (max-width: 359px) { :is(.main, .slot) > .transport { gap: 0; padding-inline: 4px; } :is(.main, .slot) > .transport .tempo input { width: 54px; } :is(.main, .slot) > .transport .tempo button { padding-inline: 5px; } :is(.main, .slot) > .transport .meter .lamp { display: none; } :is(.main, .slot) > .transport .meter { gap: 4px; } }
 /* A phone on its side: the views stand at the left, the display and the four controls share a row. */
 @media (max-height: 480px) and (min-width: 560px) {
   #root { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); }
@@ -717,7 +724,12 @@ td:first-child { font-weight: 600; padding-right: 18px; }
 .launch-how { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: center; justify-content: space-between; }
 @media (min-width: 901px) and (min-height: 721px) { .quick { min-height: 172px; } }
 .reaches { display: grid; gap: 0; } .reaches li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.level { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; } .level b { min-width: 52px; text-align: right; font-size: 14px; } .level-bar { flex: 1; height: 8px; background: var(--line); border-radius: 2px; overflow: hidden; } .level-bar i { display: block; height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: left; } .level-bar .hot { background: var(--signal); }
+.level { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; } .level b { min-width: 52px; text-align: right; font-size: 14px; } /* A row of lamps behind black glass, one for every 3 dB. The marks under it stand at -36, -24, -12 and -6 dB. */
+.level-bar { position: relative; flex: 1; height: 14px; padding: 2px 2px 5px; background: linear-gradient(var(--ink-2), var(--ink-2)) 33.3% 100% / 1px 3px, linear-gradient(var(--ink-2), var(--ink-2)) 55.6% 100% / 1px 3px, linear-gradient(var(--ink-2), var(--ink-2)) 77.8% 100% / 1px 3px, linear-gradient(var(--ink-2), var(--ink-2)) 88.9% 100% / 1px 3px, linear-gradient(var(--glass), var(--glass)) 0 0 / 100% 10px; background-repeat: no-repeat; border-radius: 2px 2px 0 0; overflow: hidden; }
+/* Lamps that are out can be seen as lamps, so that silence does not look like a full bar. */
+.level-bar::before { content: ''; position: absolute; inset: 2px 2px 5px; background: color-mix(in srgb, var(--trace-2) 30%, var(--glass)); }
+.level-bar i { position: relative; display: block; height: 100%; background: var(--trace-2); transform: scaleX(0); transform-origin: left; } .level-bar .hot { background: var(--signal); }
+.level-bar::after { content: ''; position: absolute; inset: 0 2px 4px; background: repeating-linear-gradient(90deg, #0000 0 calc(100% / 18 - 1px), var(--glass) calc(100% / 18 - 1px) calc(100% / 18)); }
 .output .help { margin: 0; } .mixer .output { align-content: start; }
 @media (max-width: 900px), (max-height: 480px) {
   .reach { display: none; } .screen-foot select { width: auto; min-width: 0; flex: 0 1 auto; background: transparent; color: inherit; border-color: transparent; } .xy { min-height: 100px; } .xy-pad { min-height: 96px; } .xy-of { gap: 2px; } .xy-of select { min-height: 34px; } .xy-of .field { line-height: 1.2; }
@@ -821,7 +833,7 @@ dialog.all-keys { position: fixed; inset: 0; width: 100%; height: 100%; max-widt
 /* The name of the project comes before the word Saved, which screen readers still get. */
 @media (min-width: 1301px) and (max-width: 1600px) { .top .proj small:not(.bad) { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 559px) { .deck-bar .range { padding: 0 2px; min-width: 0; font-size: 13px; } .deck-bar .range svg { display: none; } }
-@media (min-width: 901px) and (max-width: 1000px) { .top .tempo button { display: none; } }
+@media (min-width: 901px) and (max-width: 1000px) { .top .tempo button, .top .midi-light { display: none; } }
 
 /* The way back from a close look at the 3D instrument */
 .way-back { position: absolute; right: 12px; top: 12px; z-index: 3; display: flex; align-items: center; max-width: calc(100% - 24px); border-radius: var(--r); background: var(--frame); color: var(--on-frame); }
@@ -967,7 +979,7 @@ input[type='range']:active { cursor: grabbing; } .panel-bar :is(.panel-tools, .p
 /* A low panel in Studio: pictures and pictograms get smaller, so that every knob shows its value. */
 @container panel (max-height: 429px) {
   .panel .mod { padding-bottom: 6px; } .panel .mod > .graph:not(.pad) { flex-basis: 40px; max-height: 120px; } .panel .mod > .graph { margin: 2px 0 6px; } .panel .mod > .pad { height: 52px; }
-  .panel .pictures legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .panel .pictures label { height: 30px; } .panel .picks { margin-bottom: 6px; }
+  .panel .pictures { position: relative; } .panel .pictures legend { position: absolute; left: 4px; bottom: calc(100% + 10px); margin: 0; padding: 0 4px; background: color-mix(in srgb, var(--glass) 82%, #0000); color: var(--trace-2); font-size: 13px; line-height: 18px; pointer-events: none; } .panel .pictures label { height: 30px; } .panel .picks { margin-bottom: 6px; }
   .panel .mod .dial-l { grid-column: auto; } .panel .mod :is(.dial-l, .dial-m) .dial-face { width: 54px; height: 54px; } .panel .mod .dials { grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); gap: 6px 2px; } .panel .mod .dial-label { font-size: 13px; }
 }
 /* The flat drawing in a low window: whole above its keys, with one line for the note. */
@@ -980,7 +992,7 @@ input[type='range']:active { cursor: grabbing; } .panel-bar :is(.panel-tools, .p
 /* The menu shows all it has at once where there is room: two columns, nothing below the edge. */
 @media (min-width: 901px) and (min-height: 481px) { .menu { width: min(660px, 100vw - 44px); } .menu:popover-open { display: grid; grid-template-columns: 1fr 1fr; align-content: start; } .menu > :is(.menu-top, p) { grid-column: 1 / -1; } .menu section { align-content: start; } .menu section:nth-of-type(odd) { border-right: 1px solid var(--line); } }
 /* A name of two words takes two lines on a phone, rather than losing its end. */
-@media (max-width: 599px) and (min-height: 481px) { .top .parts-list .part { height: 44px; min-height: 0; padding-block: 0; gap: 1px; align-content: center; } .top .parts-list .part b { font-size: 15px; line-height: 14px; } .top .parts-list .part .part-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; text-wrap: balance; line-height: 13px; overflow-wrap: anywhere; } }
+@media (max-width: 599px) and (min-height: 481px) { .top .parts-list .part { height: 44px; min-height: 0; padding-block: 0; gap: 0; align-content: center; } .top .parts-list .part b { font-size: 15px; line-height: 13px; } .top .parts-list .part .part-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; text-wrap: balance; line-height: 14px; overflow-wrap: anywhere; } }
 /* Lines of text end well: headings in even lines, sentences without a word left alone. */
 h1, h2, h3, .card b { text-wrap: balance; } p, .help, .card span, dd { text-wrap: pretty; }
 /* What sounds is lit, then fades: the grid shows the music and not only where the line is. */
@@ -998,7 +1010,30 @@ input[type='search']::-webkit-search-cancel-button { appearance: none; width: 16
 /* The transport keeps its place whatever the project is called. */
 @media (min-width: 901px) and (min-height: 481px) { .proj { width: 220px; justify-content: flex-start; } }
 @media (min-width: 901px) and (max-width: 1360px) and (min-height: 481px) { .proj { width: 200px; } }
+@media (min-width: 1800px) { .proj { width: 290px; } }
+/* Up to 1560 pixels the name of the project needs the room more than the number of the model does. */
+@media (min-width: 901px) and (max-width: 1560px) { .top h1 small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .proj { flex: 0 1 auto; } }
+@media (min-width: 1301px) and (max-width: 1420px) { .top .meter canvas { width: 40px; } .top .vol { width: 104px; } } @media (min-width: 1241px) and (max-width: 1300px) { .top .vol { width: 82px; } }
+/* The largest screens get larger knobs, not more empty plate beside them. */
+@media (min-width: 1900px) and (min-height: 1000px) { .m-shape .mod .dials { grid-template-columns: repeat(auto-fill, minmax(84px, 98px)); justify-content: start; gap: 14px 6px; } .m-shape .mod .dial-m .dial-face { width: 76px; height: 76px; } .m-shape .mod .dial-l .dial-face { width: 104px; height: 104px; } .m-shape .mod :is(.dial-label, .dial-value) { font-size: 15px; } }
+/* On a phone lying on its side Play itself turns the sound on, so the second button of the start bar can go. */
+@media (max-height: 480px) and (max-width: 740px) { .deck-bar > .slot:has(.gate:not(.on)) { min-width: 0; } .deck-bar .slot .gate:not(.on) button:not(.primary) { display: none; } }
 .reading.why { padding: 6px 12px; } .reading.why b { font: 600 14px/1.3 var(--text); }
 /* What a control is for stands in as little room as it needs, over the plates and not over a whole row of values. */
 .explain { width: fit-content; max-width: 100%; border-radius: 0 var(--r) 0 0; }
 @container panel (max-height: 800px) { .shape:not(.one) .mod .about { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+
+/* MIDI in the header: a light that says it is on, and blinks with what arrives. */
+.midi-light { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; } .midi-light small { font-variant-numeric: tabular-nums; }
+.midi-light[data-state='denied'] .lamp, .midi-light[data-state='failed'] .lamp, .midi-light[data-state='lost'] .lamp { border-style: dashed; opacity: 1; background: none; }
+.midi-light .lamp[data-hit] { animation: midi-hit .22s ease-out; }
+@keyframes midi-hit { from { opacity: 1; scale: 1.5; } }
+@media (prefers-reduced-motion: reduce) { .midi-light .lamp[data-hit] { animation: none; } }
+/* A save asked for is answered with a word, also where autosave shows only its mark. */
+@media (min-width: 901px) { .top .proj small.told:not(.bad) { position: static; width: auto; height: auto; min-width: 0; overflow: visible; clip-path: none; } .proj:has(.told) .kept { display: none; } }
+/* The four times of an envelope are one shape, so they stay in one row. */
+@media (min-width: 1900px) and (min-height: 1000px) { .m-shape :is(.mod-env1, .mod-env2) .dials { grid-template-columns: repeat(4, minmax(0, 98px)); } }
+/* The menu is seen whole on a screen of 800 pixels as well. */
+@media (min-width: 901px) and (min-height: 481px) and (max-height: 860px) { .top .menu section > :is(button, a) { min-height: 0; height: 40px; } .menu section { padding-block: 8px; } }
+/* At 1440 x 900 the last line of the steps, Ideas, stands whole above the divider. */
+@container panel (max-height: 429px) { .panel .sequence > .plate { gap: 9px; padding-block: 8px; } }

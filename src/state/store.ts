@@ -1,8 +1,10 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import type { Cue } from '../dsp/rack.ts'
+import { type MidiConfig, newConfig } from '../input/midi/config.ts'
 import { NEW_COLORS } from '../patch/colors.ts'
 import { LETTERS, MAX_PARTS, type Note, type Pattern, slotOf } from '../dsp/score.ts'
+import { cellOf } from '../music/phrase.ts'
 import type { ChordId, VoicingId, ScaleId } from '../music/theory.ts'
 import { type Macro, macrosFor, reached } from '../music/live.ts'
 import { type Cable, cableId, checkConnection, cleanCables, connect } from '../patch/rules.ts'
@@ -24,6 +26,8 @@ interface State {
   /** Counts the changes after which the same number may mean another pattern. */
   turns: number
   saved: 'clean' | 'pending' | 'saving' | 'failed'
+  /** It was saved by hand a moment ago, so the header says it in a word. */
+  told: boolean
   past: Project[]
   future: Project[]
   focus: number
@@ -62,14 +66,15 @@ interface State {
   notices: Notice[]
   announce: string
   learn: string | null
-  ccMap: Record<number, string>
+  /** How MIDI devices are understood: routes, assigned controllers, clock. It belongs to this device, not to the project. */
+  midi: MidiConfig
 }
 export type { State }
 export const useStore = create<State>()(
   subscribeWithSelector((): State => ({
-    project: newProject(), projectId: null, loads: 0, turns: 0, saved: 'clean', past: [], future: [], focus: 0, mode: 'perform', module: 'filter',
+    project: newProject(), projectId: null, loads: 0, turns: 0, saved: 'clean', told: false, past: [], future: [], focus: 0, mode: 'perform', module: 'filter',
     hover: null, pending: null, cable: null, probe: null, page: 0, playing: false, paused: false, previewing: null, cue: [], compare: null, recording: false, take: null, chord: 'off', voicing: 'root', own: null, stepIn: false, lock: false,
-    octave: 0, hold: false, touchVelocity: 0.8, notices: [], announce: '', learn: null, ccMap: {},
+    octave: 0, hold: false, touchVelocity: 0.8, notices: [], announce: '', learn: null, midi: newConfig(),
   })),
 )
 const get = useStore.getState
@@ -121,16 +126,25 @@ export function heard(): Project {
 const HISTORY = 100
 /** The gestures under way, and when each last changed something. */
 const recent = new Map<string, number>()
+const LIVE = 'launch'
+/** What made the last step of Undo, while nothing else has made one since. */
+let latest = ''
+/** Since when a hand or a finger has been on the page without a break. */
+let pressed = Number.POSITIVE_INFINITY
+export const handOn = (on: boolean) => { pressed = !on ? Number.POSITIVE_INFINITY : Math.min(pressed, performance.now()) }
 /**
  * Every change to the project goes through here. Edits sharing a key within 700 ms fold into one
  * undo step, so a knob turn is undone as a turn and not as two hundred values. Two of them at once, such as keys and a wheel, are one step together.
+ * A drag is one step however long it pauses, and so are the notes of one recording, unless something else was changed in between.
  */
 export function edit(key: string, fn: (p: Project) => Project) {
   const s = get(), next = fn(s.project)
   if (next === s.project) return
-  const now = performance.now(), fold = key !== '' && now - (recent.get(key) ?? -1e9) < 700
+  const now = performance.now(), last = recent.get(key) ?? -1e9
+  const fold = key !== '' && (now - last < 700 || (latest === key && (key === LIVE || last >= pressed || (s.recording && key.endsWith(':pat:take')))))
   if (key) recent.set(key, now)
   else recent.clear()
+  if (!fold) latest = key
   set({
     project: next, future: [], ...stay(s.project, next, s),
     past: fold ? s.past : [...s.past.slice(-(HISTORY - 1)), s.project],
@@ -154,6 +168,8 @@ function stay(from: Project, to: Project, s: State): Partial<State> {
 export const openPlace = (s: State) => `${s.loads}:${s.turns}:${slotOf(s.project, s.focus)}:${s.project.parts[s.focus].active}`
 /** Closes the current undo step, called when a gesture ends. */
 export const endGesture = () => recent.clear()
+/** Whatever comes next, it is a step of its own: a recording begins or has ended. */
+export const newStep = () => { recent.clear(); latest = '' }
 /** Goes on with a change that has its step of Undo already, whatever else is edited meanwhile. */
 export const carry = (i: number, fn: (p: ProjectPart) => ProjectPart) => set((s) => ({ project: { ...s.project, parts: s.project.parts.map((x, k) => (k === i ? fn(x) : x)) } }))
 /**
@@ -169,6 +185,7 @@ export function undo() {
   const p = past.at(-1)
   if (!p) return
   endGesture()
+  latest = ''
   set((s) => ({ project: p, ...stay(project, p, s), past: past.slice(0, -1), future: [project, ...future], announce: aloud('Undone'), cable: null, notices: s.notices.filter((n) => n.after !== project) }))
 }
 export function redo() {
@@ -176,6 +193,7 @@ export function redo() {
   const p = future[0]
   if (!p) return
   endGesture()
+  latest = ''
   set({ project: p, ...stay(project, p, get()), past: [...past, project], future: future.slice(1), announce: aloud('Redone'), cable: null })
 }
 
@@ -408,7 +426,7 @@ export const removeNotes = (ids: ReadonlySet<number>) => editPattern('', (p) => 
 export function toggleStep(step: number, pitch: number) {
   // The buttons of the 3D model are there for steps this pattern does not have, too.
   if (step >= pattern().length) return
-  const at = pattern().notes.filter((n) => Math.floor(n.start) === step)
+  const at = pattern().notes.filter((n) => cellOf(n.start, pattern().length) === step)
   if (at.length) removeNotes(new Set(at.map((n) => n.id)))
   else addNote({ start: step, pitch, length: 0.8 })
 }
@@ -421,8 +439,9 @@ export function upTo(p: ProjectPart, n: number): Pattern[] {
   return p.patterns.length > n ? p.patterns : [...p.patterns, ...Array.from({ length: n + 1 - p.patterns.length }, () => emptyPattern(p.patterns[p.active].length))]
 }
 /** Opens a pattern in the part being edited, or several parts at once. */
-export function choosePattern(i: number, wanted: ReadonlyMap<number, number> = new Map([[get().focus, i]])) {
-  edit('', (q) => {
+/** `live`: while the song plays. Such changes in a row are one step of Undo, or a set played by hand would push all the work out of it. */
+export function choosePattern(i: number, wanted: ReadonlyMap<number, number> = new Map([[get().focus, i]]), live = false) {
+  edit(live ? LIVE : '', (q) => {
     const parts = q.parts.map((p, k) => {
       const n = Math.min(wanted.get(k) ?? -1, MAX_PATTERNS - 1)
       return n < 0 || n === p.active ? p : { ...p, patterns: upTo(p, n), active: n }
@@ -487,10 +506,13 @@ export const renamePattern = (text: string, at = part().active, i = get().focus)
 }
 /** Automating the choice of sample would need another file loaded mid-pattern, so it is not offered. */
 export const AUTOMATABLE = PARAMS.filter((p) => p.id !== 'sampler.sample')
-export function setLane(param: string, step: number, value: number | null) {
+/** `line`: where the stroke came from, so that a quick one leaves no step out on its way. */
+export function setLane(param: string, step: number, value: number | null, line?: { step: number; value: number }) {
+  const lo = Math.min(step, line?.step ?? step), hi = Math.max(step, line?.step ?? step)
+  const on = (i: number) => (i === step || !line || value === null ? value : line.value + ((value - line.value) * (i - line.step)) / (step - line.step))
   editPattern(`lane:${param}`, (p) => {
     const lane = p.lanes.find((l) => l.param === param) ?? { param, smooth: true, values: Array(64).fill(null) as (number | null)[] }
-    const values = Array.from({ length: 64 }, (_, i) => (i === step ? value : (lane.values[i] ?? null)))
+    const values = Array.from({ length: 64 }, (_, i) => (i === step || (i >= lo && i <= hi && i !== line?.step) ? on(i) : (lane.values[i] ?? null)))
     const rest = p.lanes.filter((l) => l.param !== param)
     return { ...p, lanes: values.every((v) => v === null) ? rest : [...rest, { ...lane, values }] }
   })

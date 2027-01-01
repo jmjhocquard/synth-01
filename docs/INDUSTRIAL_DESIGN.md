@@ -12,6 +12,14 @@ A desktop instrument that reads as one wedge: a flat playing deck, and a module 
 - **Cheeks**: 12 mm dark paper laminate in two leaves around a cream liner. The liner draws the side profile as a single line.
 - **Lettering**: an original single-stroke alphabet (`blender/scripts/synth01/font.py`), flat vertices and squared bowls, cut as if by one round engraving tool. It is geometry, not a texture.
 
+## The same parts on the page
+The flat controls of the page are drawings of the parts above, not a second set. `src/ui/Knob.tsx` and `src/ui/styles.css` follow these rules:
+- **Round and fluted** means continuous, a **bar grip** means positions. The scale round a knob has eleven lines, or one for each position; the two ends and the zero are longer.
+- **Light falls from above and stays there** while a knob turns: only the grooves and the pointer turn.
+- A key stands two pixels proud of its plate and lies in it while pressed or chosen. Nothing else casts a shadow, except knobs, fader caps and the black keys.
+- Colour is for function: the arc is the value, orange the hand that moves it and what sounds, sage a level or a note.
+- No picture files and no blur filters: everything is SVG and CSS, so it costs nothing while the sound engine works.
+
 ## Lettering you can read while playing
 The first build failed here: 2 mm labels, and knob rows so close that each row hid the names of the row behind it. The layout now starts from the lettering.
 

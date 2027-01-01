@@ -18,7 +18,7 @@ for (const v of VIEWS) {
   })
 }
 // One scan of a whole page in each test: on a busy machine one takes most of a minute, and they can run side by side.
-for (const skin of ['ivory', 'graphite', 'olive', 'cobalt']) for (const place of [...VIEWS, 'Settings and MIDI']) {
+for (const skin of ['ivory', 'graphite', 'olive', 'cobalt']) for (const place of [...VIEWS, 'Settings', 'MIDI']) {
   test(`${place} in ${skin} has no automatic accessibility violations`, async ({ page }) => {
     test.slow()
     await page.addInitScript((id) => localStorage.setItem('skin', id), skin)
@@ -49,7 +49,7 @@ test('the opened instrument has no automatic accessibility violations', async ({
   await expect(page.getByRole('heading', { name: 'Inside the instrument' })).toBeVisible()
   await check(page)
 })
-for (const b of ['Sound library', 'Samples', 'Phrases and rhythms', 'Motion', 'Songs', 'Lessons', 'Projects', 'Export and record', 'Settings and MIDI', 'I hear nothing', 'How to play', 'Save sound']) {
+for (const b of ['Sound library', 'Samples', 'Phrases and rhythms', 'Motion', 'Songs', 'Lessons', 'Projects', 'Export and record', 'Settings', 'MIDI', 'I hear nothing', 'How to play', 'Save sound']) {
   test(`dialog ${b} is accessible and closes with Escape`, async ({ page }) => {
     await openFlat(page)
     if (b === 'Save sound') await page.getByRole('button', { name: b }).click()

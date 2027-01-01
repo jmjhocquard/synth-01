@@ -49,10 +49,32 @@ const sounds = async (page: Page, what: string) => {
   await expect.poll(async () => (await since(page, from - 350)).top, { message: what, intervals: [80] }).toBeGreaterThan(0.01)
 }
 const go = (page: Page) => page.locator('.go:visible')
+/** The first press of Play. A machine that needs more than 1.5 s for the sound drops it and says so; then a second press is what the page asks for. */
+async function begin(page: Page) {
+  const late = page.getByText('The sound took too long to start. Press Play again.')
+  await go(page).click()
+  await expect.poll(async () => (await late.count()) > 0 || (await go(page).innerText()) === 'Pause', { message: 'Play starts, or says why not', timeout: 20000 }).toBe(true)
+  if ((await go(page).innerText()) !== 'Pause') await go(page).click()
+  await expect(go(page)).toHaveText('Pause')
+}
 const sound = (page: Page, name: string) => page.locator('.browser .sound', { has: page.getByText(name, { exact: true }) })
 const hear = (page: Page, name: string) => page.locator('.browser').getByRole('button', { name: `Preview ${name}`, exact: true })
 
-test.beforeEach(async ({ page }) => { await listen(page); await openFlat(page) })
+test.beforeEach(async ({ page }) => {
+  await listen(page)
+  // What the page said and how the sound was, for a failure that is only seen long afterwards.
+  await page.addInitScript(() => {
+    let was = ''
+    new MutationObserver(() => {
+      const now = [document.querySelector('.go')?.textContent, document.querySelector<HTMLElement>('.mute')?.dataset.sound, ...[...document.querySelectorAll('.notices .notice p')].map((x) => x.textContent)].join(' | ')
+      if (now !== was) (window as unknown as { ears: Ears }).ears.sent.push(`${Math.round(performance.now())} [${was = now}]`)
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-sound', 'class'] })
+  })
+  await openFlat(page)
+})
+test.afterEach(async ({ page }, info) => {
+  if (info.status !== info.expectedStatus) await info.attach('story', { body: await page.evaluate(() => (window as unknown as { ears: Ears }).ears.sent.join('\n')), contentType: 'text/plain' })
+})
 
 test('loading, turning the sound on, moving about and choosing sounds are silent', async ({ page }) => {
   await page.waitForTimeout(800)
@@ -88,7 +110,7 @@ test('a preview is heard, ends by itself, and leaves the project as it was', asy
   await quiet(page, 2000, 'after stopping the preview')
 })
 test('Stop ends the song, its echoes die away, and Panic is silent at once', async ({ page }) => {
-  await go(page).click()
+  await begin(page)
   await sounds(page, 'the song')
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   await expect.poll(async () => { const from = await now(page); await page.waitForTimeout(900); return (await since(page, from)).top }, { timeout: 30000 }).toBeLessThan(SILENT)
@@ -104,7 +126,7 @@ test('Stop ends the song, its echoes die away, and Panic is silent at once', asy
   await page.keyboard.up('KeyA')
 })
 test('after an interruption nothing plays until Play is pressed', async ({ page }) => {
-  await go(page).click()
+  await begin(page)
   await sounds(page, 'the song')
   const ctx = (f: 'suspend' | 'resume') => page.evaluate((k) => (window as unknown as { ears: Ears }).ears.contexts[0][k](), f)
   await ctx('suspend')
@@ -118,7 +140,7 @@ test('after an interruption nothing plays until Play is pressed', async ({ page 
 })
 test('Pause is silent once the echoes are gone, and Play goes on from there', async ({ page }) => {
   const place = () => page.locator('.meter .pos').first().innerText()
-  await go(page).click()
+  await begin(page)
   await sounds(page, 'the song')
   await expect.poll(place, { timeout: 20000 }).toMatch(/^2\./)
   await go(page).click()
@@ -132,7 +154,7 @@ test('Pause is silent once the echoes are gone, and Play goes on from there', as
   expect(Number.parseInt(await place(), 10)).toBeGreaterThanOrEqual(2)
 })
 test('Mute silences the speakers while the song goes on, and lets go again', async ({ page }) => {
-  await go(page).click()
+  await begin(page)
   await sounds(page, 'the song')
   await page.getByRole('button', { name: 'Mute', exact: true }).click()
   await page.waitForTimeout(300)
@@ -141,10 +163,56 @@ test('Mute silences the speakers while the song goes on, and lets go again', asy
   await page.getByRole('button', { name: 'Mute', exact: true }).click()
   await sounds(page, 'the song after unmuting')
 })
-test('another skin leaves the sound alone', async ({ page }) => {
+test('Play pressed while the last project is still being opened plays that project', async ({ page }) => {
+  await page.getByRole('spinbutton', { name: 'Tempo' }).fill('101')
+  await page.keyboard.press('Enter')
+  // A preview beside the release keeps its work apart, under a name of its own.
+  const home = () => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name ?? '').find((n) => /^synth-01(-preview)?$/.test(n)) ?? '')
+  await expect.poll(home).not.toBe('')
+  await page.waitForTimeout(1500)
+  // Another tab at work, say: the database answers, but only after a while.
+  await page.addInitScript((name) => {
+    const q = indexedDB.open(name), until = performance.now() + 2500
+    q.onsuccess = () => {
+      const s = q.result.transaction([...q.result.objectStoreNames], 'readwrite').objectStore('projects')
+      const again = () => { if (performance.now() < until) s.count().onsuccess = again; else q.result.close() }
+      again()
+    }
+  }, await home())
+  await page.goto('./?again')
+  await expect(page.getByText('Opening your last project')).toBeVisible()
   await go(page).click()
+  await expect(page.getByText('Opening your last project')).toBeVisible()
+  await expect(page.getByRole('spinbutton', { name: 'Tempo' })).toHaveValue('101')
+  await expect(go(page)).toHaveText('Pause')
+  await sounds(page, 'the project that was opened')
+  await expect(page.getByText('Nothing to play yet')).toHaveCount(0)
+})
+test('a song that the sound came too late for says so, and the next press plays it', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state')!.get!, Real = AudioContext
+    let came = false
+    window.AudioContext = class extends Real {
+      constructor(o?: AudioContextOptions) { super(o); addEventListener('comes', () => { came = true; this.dispatchEvent(new Event('statechange')) }) }
+      override get state() { return came ? real.call(this) as AudioContextState : 'suspended' }
+    }
+  })
+  await page.reload()
+  await go(page).click()
+  await expect(page.getByText('The sound took too long to start. Press Play again.')).toBeVisible()
+  await expect(go(page)).toHaveText('Play')
+  await page.evaluate(() => dispatchEvent(new Event('comes')))
+  // The sound is there now, and the press that was given up does not come back.
+  await page.waitForTimeout(1500)
+  await expect(go(page)).toHaveText('Play')
+  await go(page).click()
+  await sounds(page, 'the song after the second press')
+  await expect(go(page)).toHaveText('Pause')
+})
+test('another skin leaves the sound alone', async ({ page }) => {
+  await begin(page)
   await sounds(page, 'the song')
-  const sent = () => page.evaluate(() => { const e = (window as unknown as { ears: Ears }).ears; return { contexts: e.contexts.length, messages: e.sent.length } }), before = await sent()
+  const sent = () => page.evaluate(() => { const e = (window as unknown as { ears: Ears }).ears; return { contexts: e.contexts.length, messages: e.sent.filter((m) => !m.includes('[')).length } }), before = await sent()
   await page.getByRole('button', { name: 'Menu', exact: true }).click()
   for (const name of ['Ivory', 'Graphite', 'Olive', 'Cobalt', 'Signal']) {
     await page.locator('.menu .skins label', { hasText: name }).click()
@@ -175,7 +243,7 @@ for (const how of ['marked', 'gone'] as const) {
     })
     await openFlat(page)
     await turnOn(page)
-    await menu(page, 'Settings and MIDI')
+    await menu(page, 'MIDI')
     await page.getByRole('button', { name: 'Connect MIDI' }).click()
     await expect(page.getByRole('dialog')).toContainText('Test keys')
     await page.keyboard.press('Escape')

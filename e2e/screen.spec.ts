@@ -1,4 +1,4 @@
-import { expect, menu, openFlat, question, tab, test, view } from './app.ts'
+import { expect, menu, openFlat, question, tab, test, turnOn, view } from './app.ts'
 
 /** Pixels of one colour family on the flat panel's display. */
 const lit = (page: import('@playwright/test').Page) => page.evaluate(() => {
@@ -22,7 +22,8 @@ test('the flat panel carries the live display and names what moves', async ({ pa
 })
 test('Space works a focused switch instead of the transport', async ({ page }) => {
   await openFlat(page)
-  await menu(page, 'Settings and MIDI')
+  await turnOn(page)
+  await menu(page, 'Settings')
   const sw = page.getByRole('switch', { name: /^Use the flat drawing/ }), was = await sw.isChecked()
   await sw.focus()
   await page.keyboard.press('Space')

@@ -81,6 +81,8 @@ export interface Ready extends Played {
   /** Null for a whole recording, which has nothing around it. */
   skin: Skin | null
 }
+/** What has a single key to itself, a drum or a slice, stays as recorded. */
+const tuned = (z: Played, concert: number) => (z.lo === z.hi ? 0 : concert)
 /** Finds the recordings. A zone whose recording is not there, or has nothing where the zone points, is left out, and the others play. */
 export function ready(z: Zones, sounds: ReadonlyMap<number, Sound>, before: readonly Ready[] = []): Ready[] {
   const old = new Map(before.map((x) => [x.id, x]))
@@ -326,6 +328,8 @@ function lay(h: Head, rate: number) {
 }
 
 export class ZoneSampler {
+  /** Octaves for the tuning of the project. */
+  concert = 0
   private heads = Array.from({ length: MAX_VOICES }, () => new Head())
   private restC: number
   private mixC: number
@@ -504,7 +508,7 @@ export class ZoneSampler {
     h.gate = lg
   }
   private stepOf(z: Ready, pitch: number, tune: number) {
-    return (exp2(pitch - (z.root - 60) / 12 + z.tune / 1200 + tune) * z.snd.rate) / this.rate
+    return (exp2(pitch - (z.root - 60) / 12 + tuned(z, this.concert) + z.tune / 1200 + tune) * z.snd.rate) / this.rate
   }
 }
 
@@ -536,6 +540,8 @@ const NOTHING = new Float32Array(0)
 interface Grain { d: Buf; z: Ready | null; copy: number; at: number; step: number; age: number; life: number; lo: number; hi: number }
 /** Grains out of the stretch of a zone. POSITION runs along the zone in its direction of play, and each grain reads in that direction. */
 export class ZoneGrains {
+  /** Octaves for the tuning of the project. */
+  concert = 0
   /** The level each voice had last, which changes with size and density. */
   private share = new Float64Array(MAX_VOICES)
   private all: Grain[] = Array.from({ length: MAX_VOICES * MAX_GRAINS }, () => ({ d: NOTHING, z: null, copy: 0, at: 0, step: 0, age: 0, life: 0, lo: 0, hi: 0 }))
@@ -571,7 +577,7 @@ export class ZoneGrains {
         const g = this.all[k]
         if (g.life > 0) continue
         const centre = b[G.pos] + posCv[i] + r.bi() * b[G.spray] * 0.5, n = z.to - z.from
-        const step = (exp2(pitch[i] - (z.root - 60) / 12 + (z.tune / 100 + b[G.tune]) / 12 + r.bi() * b[G.scatter]) * z.snd.rate) / this.rate
+        const step = (exp2(pitch[i] - (z.root - 60) / 12 + tuned(z, this.concert) + (z.tune / 100 + b[G.tune]) / 12 + r.bi() * b[G.scatter]) * z.snd.rate) / this.rate
         const level = levelFor(step, z.snd.levels.length - 1)
         g.life = Math.max(64, size * this.rate)
         // Spray folds back at the ends, and the travel stops where a whole grain still fits.

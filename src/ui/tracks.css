@@ -35,7 +35,7 @@
 .pat small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13px/1.2 var(--ui, inherit); }
 /* Empty: hollow, with a broken edge. */
 .pat.empty:not([aria-pressed='true']) { background: transparent; border-style: dashed; font-weight: 400; }
-.pat.empty[aria-pressed='true'] { font-weight: 400; outline: 1px dashed currentcolor; outline-offset: -5px; }
+.pat.empty[aria-pressed='true'] { font-weight: 400; } .pat.empty[aria-pressed='true']:not(:focus-visible) { outline: 1px dashed currentcolor; outline-offset: -5px; }
 /* Playing: a triangle. Waiting: three dots. */
 .pat i { display: none; flex: none; background: currentcolor; }
 .pat[aria-current='true'] i { display: block; width: 9px; height: 11px; clip-path: polygon(0 0, 100% 50%, 0 100%); }
@@ -68,3 +68,4 @@
 }
 @media (pointer: coarse) { .top .fit-one .part, .top .fit-none .part { min-width: 44px !important; } .pat, .stems label, .families button { min-height: 44px; } .inst-foot button { min-height: 44px; } }
 @media (forced-colors: active) { .pat i, .part i { forced-color-adjust: none; background-color: currentcolor; } .pat.waits { outline: 2px solid Highlight; } }
+.hush { display: grid; gap: 4px; min-width: min(300px, 80vw); } .hush > div { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; gap: 6px; } .hush span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hush button { min-height: 44px; min-width: 60px; }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type Note, type Pattern, space, strikeGap } from '../../src/dsp/score.ts'
 import { inScale, voicing } from '../../src/music/theory.ts'
-import { clip, doubled, euclid, inverted, lastPlace, loosened, placed, reversed, rhythm, shifted, tied, transposed, varied } from '../../src/music/phrase.ts'
+import { clip, doubled, euclid, inverted, lastPlace, loosened, placed, reversed, rhythm, shifted, tied, transposed, varied, onGrid, cellOf } from '../../src/music/phrase.ts'
 import { parseProject } from '../../src/project/schema.ts'
 import { four } from '../four.ts'
 
@@ -172,4 +172,10 @@ describe('chords', () => {
     expect(voicing(61, 'own', true, 0, 'major', 'root', [0, 3, 10])).toEqual([60, 63, 70])
     expect(voicing(126, 'own', false, 0, 'major', 'first', [0, 3, 10]).every((x) => x <= 127)).toBe(true)
   })
+})
+
+it('Quantize brings each note to its nearest place, and what belongs to the end to the first step', () => {
+  expect([15.9, 15.4, 0.6, 3].map((x) => onGrid(x, 1, 16))).toEqual([0, 15, 1, 3])
+  expect([4, 5.9, 1.9, 2.1].map((x) => onGrid(x, 4, 6))).toEqual([4, 4, 0, 4])
+  expect([0, 0.8, 3.7, 15.9].map((x) => cellOf(x, 16))).toEqual([0, 1, 3, 15])
 })

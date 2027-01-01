@@ -34,7 +34,12 @@ export const MorePlaces = () => <nav className="more-places" aria-label="Library
 export function Places({ at, label }: { at: Place; label: string }) {
   const row = useRef<HTMLElement>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: another place is another button to bring into the row
-  useEffect(() => { const r = row.current!, b = r.querySelector<HTMLElement>('[aria-current]'); if (b && r.scrollWidth > r.clientWidth) r.scrollLeft = b.offsetLeft - (r.clientWidth - b.offsetWidth) / 2 }, [at])
+  useEffect(() => {
+    // The window around it opens after this has run, and only then has the row a width.
+    const r = row.current!, w = new ResizeObserver(() => { const b = r.querySelector<HTMLElement>('[aria-current]'); if (b && r.scrollWidth > r.clientWidth) r.scrollLeft = b.offsetLeft - r.offsetLeft - (r.clientWidth - b.offsetWidth) / 2 })
+    w.observe(r)
+    return () => w.disconnect()
+  }, [at])
   const focus = useStore((s) => s.focus), go = (here: boolean) => Object.entries(PLACES).filter(([, p]) => p.here === here).map(([k, p]) => <button key={k} type="button" aria-current={k === at ? 'page' : undefined} onClick={() => { if (k !== at) goPlace(k as Place) }}>{p.icon}<span>{called(p)}</span></button>)
   return <nav ref={row} className="places" aria-label={label}>
     <p className="places-of"><Books size={16} /> For instrument {letter(focus)}</p>{go(true)}

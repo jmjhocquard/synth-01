@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { expect, heard, menu, openFlat, question, silent, test, turnOn, view } from './app.ts'
+import { fakeMidi } from './midi-fake.ts'
 
 test('every shortcut listed in Help does what it says', async ({ page }) => {
   await openFlat(page)
+  await turnOn(page)
   const mode = page.getByRole('navigation', { name: 'Views' }).locator('[aria-current="page"]'), said = page.locator('[aria-live="polite"]').first()
   for (const [i, name] of ['Perform', 'Shape', 'Patch', 'Sequence'].entries()) {
     await page.keyboard.press(`Shift+Digit${i + 1}`)
@@ -127,6 +130,7 @@ test('deleting a project keeps the focus in its list', async ({ page }) => {
 })
 test('Space plays after a click, and edits only once the keyboard has moved', async ({ page }) => {
   await openFlat(page)
+  await turnOn(page)
   await view(page, 'Sequence')
   const step = page.locator('.step[data-on="0"]:not([disabled])').first(), cell = await step.getAttribute('data-cell'), same = page.locator(`[data-cell="${cell}"]`)
   await step.click()
@@ -242,6 +246,7 @@ test('the same message twice is spoken twice, and menus chosen by hand give the 
   await expect(chord).not.toBeFocused()
 })
 test('damaged entries in the browser store do not stop the app, and looking at Projects saves nothing', async ({ page }) => {
+  await fakeMidi(page, {})
   await openFlat(page)
   await page.evaluate(() => new Promise<void>((done, fail) => {
     const ask = indexedDB.open(location.pathname.includes('/mk2/') ? 'synth-01-preview' : 'synth-01')
@@ -254,8 +259,13 @@ test('damaged entries in the browser store do not stop the app, and looking at P
     }
   }))
   await page.reload()
-  await menu(page, 'Settings and MIDI')
-  await expect(page.getByRole('dialog')).toContainText('moves Filter, cutoff')
+  // Of the three assignments from before 2.4 one makes sense, and it is taken over.
+  await menu(page, 'MIDI')
+  const midi = page.getByRole('dialog', { name: 'MIDI' })
+  await midi.getByRole('button', { name: 'Connect MIDI' }).click()
+  await midi.getByRole('button', { name: 'Controllers', exact: true }).click()
+  await expect(midi.locator('.midi-maps li')).toHaveCount(1)
+  await expect(midi.locator('.midi-maps li')).toContainText('moves Filter, cutoff')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Yours', exact: true }).click()
   await page.getByRole('button', { name: /^Damaged Yours/ }).click()
@@ -272,6 +282,26 @@ const rowsOf = (page: import('@playwright/test').Page) => page.evaluate(() => ne
   const ask = indexedDB.open(location.pathname.includes('/mk2/') ? 'synth-01-preview' : 'synth-01')
   ask.onsuccess = () => { const q = ask.result.transaction('projects').objectStore('projects').getAll(); q.onsuccess = () => { ask.result.close(); done(q.result.map((r: { updated: number }) => r.updated)) } }
 }))
+
+test('a project from before 2.4 keeps its DRIVE until its player takes the new one', async ({ page }) => {
+  await openFlat(page)
+  await view(page, 'Shape')
+  const drive = page.getByRole('region', { name: 'Drive', exact: true }), offer = drive.getByRole('button', { name: 'Use the new DRIVE' })
+  if (!(await drive.getByRole('switch').isChecked())) await drive.getByRole('switch').click()
+  // The song that is open is one of today.
+  await expect(offer).toHaveCount(0)
+  const old = JSON.stringify({ ...JSON.parse(readFileSync('tests/dsp/songs-2.2.json', 'utf8')).basement, name: 'From before' })
+  await page.getByRole('button', { name: /^Project:/ }).click()
+  await page.locator('input[type=file][aria-label="Open a project or MIDI file"]').setInputFiles({ name: 'old.json', mimeType: 'application/json', buffer: Buffer.from(old) })
+  await expect(page.getByRole('button', { name: /^Project: From before/ })).toBeVisible()
+  await view(page, 'Shape')
+  if (!(await drive.getByRole('switch').isChecked())) await drive.getByRole('switch').click()
+  await offer.click()
+  await expect(offer).toHaveCount(0)
+  await expect(drive.getByRole('switch')).toBeFocused()
+  await page.getByRole('button', { name: 'Undo', exact: true }).first().click()
+  await expect(offer).toBeVisible()
+})
 
 test('a cable can be drawn in the diagram, by dragging and by two presses, and what does not fit says why', async ({ page }) => {
   await openFlat(page)
@@ -439,7 +469,12 @@ test('one arrow press moves a dial with many steps by one step', async ({ page }
 test('a button or step under the pointer still shows whether it is on', async ({ page }) => {
   await openFlat(page)
   await view(page, 'Sequence')
-  const paint = (e: Element) => getComputedStyle(e).backgroundColor
+  // Once it is drawn and has faded all the way: halfway there a colour says nothing.
+  const paint = async (e: Element) => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    await Promise.all(e.getAnimations().map((a) => a.finished.catch(() => {})))
+    return getComputedStyle(e).backgroundColor
+  }
   const step = page.locator('.step[data-on="0"]:not([data-held])').first(), id = await step.evaluate((e) => [...document.querySelectorAll('.step')].indexOf(e)), same = page.locator('.step').nth(id)
   await same.hover()
   const empty = await same.evaluate(paint)
@@ -518,7 +553,7 @@ test('a knob is seen to turn, shows its value by the hand, and goes on with the 
 })
 test('knobs follow a hand going round them, once that is chosen', async ({ page }) => {
   await openFlat(page)
-  await menu(page, 'Settings and MIDI')
+  await menu(page, 'Settings')
   await page.getByLabel('Knobs turn with a hand moving').selectOption('round')
   await page.keyboard.press('Escape')
   await view(page, 'Shape')

@@ -8,7 +8,15 @@ class Mic extends AudioWorkletProcessor {
   private n = 0
   constructor() {
     super()
-    this.port.onmessage = (e: MessageEvent<Float32Array[]>) => { for (const b of e.data) if (this.pool.length < 32) this.pool.push(b) }
+    this.port.onmessage = (e: MessageEvent<Float32Array[] | 'rest'>) => {
+      if (e.data === 'rest') return this.rest()
+      for (const b of e.data) if (this.pool.length < 32) this.pool.push(b)
+    }
+  }
+  /** Hands over what has come in since the last whole block, and an empty one when nothing has: the page waits for it. */
+  private rest() {
+    this.port.postMessage([this.l, this.r].map((x) => (x ? x.slice(0, this.n) : new Float32Array(0))))
+    this.l = this.r = null
   }
   process(inputs: Float32Array[][]) {
     const [a, b = a] = inputs[0]

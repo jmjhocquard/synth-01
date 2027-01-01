@@ -258,6 +258,8 @@ test('the keyboard stays where it was: tabs, a filled page, folding, deleted lay
   await page.getByRole('button', { name: 'Delete One' }).focus()
   await page.keyboard.press('Enter')
   await expect(on).toHaveText('Two')
+  // The focus is set once more with the next picture, which can take a while here. Nobody presses twice within one picture.
+  await page.evaluate(() => new Promise(requestAnimationFrame))
   await page.getByRole('button', { name: 'Delete Two' }).focus()
   await page.keyboard.press('Enter')
   await expect(on).toHaveAccessibleName('Name for this layout')

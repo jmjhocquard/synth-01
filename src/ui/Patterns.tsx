@@ -6,8 +6,9 @@ import { useEffect, useRef, useState } from 'react'
 import { host } from '../audio/host.ts'
 import { MAX_PATTERNS } from '../project/schema.ts'
 import { type Launch, launch } from '../state/engine.ts'
-import { addPattern, choosePattern, deletePattern, duplicatePattern, edit, movePattern, patternName, renamePattern, seat, state, useStore } from '../state/store.ts'
-import { shut } from './Instruments.tsx'
+import { addPattern, called, choosePattern, deletePattern, duplicatePattern, edit, editPart, movePattern, patternName, renamePattern, seat, state, useStore } from '../state/store.ts'
+import { LETTERS } from '../dsp/score.ts'
+import { quietBy, shut } from './Instruments.tsx'
 import { nowPlaying, usePart } from './Roll.tsx'
 import { Field, Pop } from './parts.tsx'
 import { refocus, setUi, useUi } from './ui.ts'
@@ -60,16 +61,23 @@ export function PatternChoice() {
 const part = () => state().project.parts[state().focus]
 const WHEN: [Launch, string][] = [['bar', 'With the next bar'], ['top', 'From its first step'], ['now', 'At once']]
 /** Other patterns while the song plays, without leaving the instrument. */
+function Hush() {
+  const parts = useStore((s) => s.project.parts), quiet = parts.filter((_, i) => quietBy(parts, i)).length
+  return <Pop label="Mute and solo" text={quiet ? `Mute and solo, ${quiet} quiet` : 'Mute and solo'}><div className="hush">{parts.map((p, i) => <div key={seat(i)} role="group" aria-label={`Instrument ${LETTERS[i]}, ${called(p)}`}>
+    <b aria-hidden="true">{LETTERS[i]}</b><span>{called(p)}</span>
+    <button type="button" aria-pressed={p.mute} onClick={() => editPart('', (x) => ({ ...x, mute: !x.mute }), i)}>Mute</button><button type="button" aria-pressed={p.solo} onClick={() => editPart('', (x) => ({ ...x, solo: !x.solo }), i)}>Solo</button>
+  </div>)}</div></Pop>
+}
 export function Launcher() {
   const parts = useStore((s) => s.project.parts), n = usePart().patterns.length, song = useStore((s) => s.project.mode === 'song'), when = useUi((u) => u.launch), all = useUi((u) => u.launchAll) && parts.length > 1
   if (song) return <div className="snaps"><p className="help">The song chooses the patterns, scene by scene.</p>
-    <div className="snap-row"><button type="button" onClick={(e) => { edit('', (x) => ({ ...x, mode: 'pattern' })); refocus(e.currentTarget.closest('.quick'), '.pats button', 0) }}>Choose them by hand</button></div></div>
+    <div className="snap-row"><button type="button" onClick={(e) => { edit('', (x) => ({ ...x, mode: 'pattern' })); refocus(e.currentTarget.closest('.quick'), '.pats button', 0) }}>Choose them by hand</button>{parts.length > 1 && <Hush />}</div></div>
   const count = all ? Math.max(...parts.map((p) => p.patterns.length)) : n
   return <div className="snaps launcher">
     {/* With all instruments, one that has no such pattern goes on with its own. */}
     <Choice label="Patterns" count={count} onPick={(i) => launch(i, when, all ? [...parts.keys()].filter((k) => parts[k].patterns[i]) : undefined)} />
     {n === 1 && !all ? <p className="help">There is one pattern. <button type="button" onClick={(e) => { duplicatePattern(); refocus(e.currentTarget.closest('.quick'), '.pats button', 1) }}>Duplicate it</button> and change the copy, then switch between them while they play.</p> : <Now />}
     <div className="launch-how"><Field label="Change">{(id) => <select id={id} value={when} onChange={(e) => setUi({ launch: e.target.value as Launch })}>{WHEN.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Field>
-      {parts.length > 1 && <div className="toggle"><label htmlFor="launch-all">All instruments</label><input id="launch-all" type="checkbox" role="switch" checked={all} onChange={(e) => setUi({ launchAll: e.target.checked })} /></div>}</div>
+      {parts.length > 1 && <div className="toggle"><label htmlFor="launch-all">All instruments</label><input id="launch-all" type="checkbox" role="switch" checked={all} onChange={(e) => setUi({ launchAll: e.target.checked })} /></div>}{parts.length > 1 && <Hush />}</div>
   </div>
 }
