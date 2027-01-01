@@ -10,7 +10,7 @@
   .dialog > .notices { grid-area: 1 / 1; align-self: start; justify-self: end; position: sticky; z-index: 4; inset: 4px auto auto; height: 0; grid-template-rows: max-content; align-content: start; width: auto; max-width: min(430px, 100% - 150px); margin: var(--s4) calc(48px + var(--s8)) 0 0; }
   /* One at a time, the newest, but a fault before anything else. The one before it is back when it goes. */ .dialog > .notices > * { grid-area: 1 / 1; } .dialog > .notices:not(:has(> .err)) > :has(~ *), .dialog > .notices:has(> .err) > :not(.err), .dialog > .notices > :has(~ .err) { visibility: hidden; }
 
-  .notices > * { transition: opacity var(--up) ease-out, translate var(--open) var(--ease); } @starting-style { .notices > * { opacity: 0; translate: 0 8px; } }
+  .notices > * { transition: opacity var(--up) var(--ease), translate var(--open) var(--ease); } @starting-style { .notices > * { opacity: 0; translate: 0 8px; } }
 
   /* Both stand in rows of the page of their own, between the header and the work. */
   @media (min-width: 901px) and (min-height: 481px) { .gate, .lesson { grid-column: 2; } }

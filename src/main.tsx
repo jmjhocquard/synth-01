@@ -8,6 +8,7 @@ import { App } from './ui/App.tsx'
 import { Rescue } from './ui/Rescue.tsx'
 import './ui/styles/index.css'
 import { holdFocus } from './ui/focus.ts'
+import { watchHands } from './ui/motion.ts'
 import { openDialog, restoreSettings, restoreSkin } from './ui/ui.ts'
 import { restorePanels } from './ui/work.ts'
 
@@ -21,6 +22,7 @@ void restoreSettings().then(resumeMidi)
 void restorePanels()
 listenKeyboard()
 holdFocus()
+watchHands()
 // A link that ends in #sound opens the sound page, for help on a phone.
 if (location.hash === '#sound') openDialog('sound')
 createRoot(document.getElementById('root')!).render(<Rescue><App /></Rescue>)

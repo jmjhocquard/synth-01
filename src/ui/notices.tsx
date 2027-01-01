@@ -5,6 +5,7 @@ import { mayLeave, play, power } from '../state/engine.ts'
 import { dismiss, notify, openProject, state, undo, useStore } from '../state/store.ts'
 import type { Project } from '../project/schema.ts'
 import { tape } from './jobs.ts'
+import { leave } from './motion.ts'
 import { useAudio } from './Sound.tsx'
 import { isNarrow, landOn, openDialog, setUi, useUi } from './ui.ts'
 import { X } from './signs.tsx'
@@ -91,6 +92,10 @@ function put(el: HTMLElement) {
     }
     Object.assign(el.style, { visibility: '', left: `${best.x}px`, top: `${best.y}px`, right: 'auto', bottom: 'auto', margin: '0', width: `${w}px` })
 }
+/** A message that is over fades where it stood. One that only moves into a window, or out of it, does not. */
+const fading = (e: HTMLElement | null) => () => {
+  if (e && !useStore.getState().notices.some((n) => String(n.id) === e.dataset.notice)) leave(e.cloneNode(true) as HTMLElement, e.getBoundingClientRect(), false, e.closest('dialog') ?? undefined)
+}
 /** Messages and spoken announcements. An open dialog shows its own copy, because nothing outside a modal can be seen or read. */
 export function Notices() {
   const list = useStore((s) => s.notices), taping = useUi((u) => u.taping), project = useStore((s) => s.project)
@@ -102,7 +107,7 @@ export function Notices() {
       {taping && <Taping />}
       {(audio === 'suspended' || audio === 'interrupted') && <div className="notice"><p>{audio === 'suspended' ? 'The browser paused the sound.' : 'Something else took over the sound.'}</p><button type="button" onClick={() => void power()}>Turn on sound</button></div>}
       {(audio === 'error' || audio === 'unsupported') && <div className="notice err" role="alert"><p>{host.error}</p>{audio === 'error' && <button type="button" onClick={() => void power()}>Try again</button>}<button type="button" onClick={() => openDialog('sound')}>Details</button></div>}
-      {list.map((n) => <div key={n.id} className={`notice ${n.kind === 'error' ? 'err' : ''}`} role={n.kind === 'error' ? 'alert' : 'status'} data-notice={n.id}><p>{n.text}</p>{n.after === project && <button type="button" aria-label={`Undo: ${n.text.split('. Undo')[0]}`} onClick={(e) => { undo(); landOn(e, '.notices button', 'dialog[open] .dialog-top button', '#main') }}>Undo</button>}<button type="button" className="icon" aria-label="Dismiss" onClick={(e) => { dismiss(n.id); landOn(e, '.notices button', 'dialog[open] .dialog-top button', '#main') }}><X size={16} /></button></div>)}
+      {list.map((n) => <div key={n.id} ref={fading} className={`notice ${n.kind === 'error' ? 'err' : ''}`} role={n.kind === 'error' ? 'alert' : 'status'} data-notice={n.id}><p>{n.text}</p>{n.after === project && <button type="button" aria-label={`Undo: ${n.text.split('. Undo')[0]}`} onClick={(e) => { undo(); landOn(e, '.notices button', 'dialog[open] .dialog-top button', '#main') }}>Undo</button>}<button type="button" className="icon" aria-label="Dismiss" onClick={(e) => { dismiss(n.id); landOn(e, '.notices button', 'dialog[open] .dialog-top button', '#main') }}><X size={16} /></button></div>)}
     </div>
   </>
 }

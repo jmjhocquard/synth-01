@@ -1,7 +1,8 @@
 import type * as React from 'react'
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { endGesture, useStore } from '../state/store.ts'
 import { round } from './focus.ts'
+import { leave } from './motion.ts'
 import { Notices } from './notices.tsx'
 import { openDialog } from './ui.ts'
 import { CaretDown, X } from './signs.tsx'
@@ -38,16 +39,11 @@ export const useParam = (id: string) => useStore((s) => s.project.parts[s.focus]
 const SYNCED: Record<string, string> = { 'delay.time': 'delay.sync', 'lfo1.rate': 'lfo1.sync', 'lfo2.rate': 'lfo2.sync' }
 export const useSynced = (id: string) => useStore((s) => !!SYNCED[id] && s.project.parts[s.focus].params[SYNCED[id]] > 0.5)
 
-/** A plate in the place of a window that has just closed, for the moment it takes to sink. The window itself is gone at once, so nothing waits for it. */
-function sink({ left, top, width, height }: DOMRect, low: boolean) {
-  if (!width || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const el = document.createElement('div')
-  el.className = 'sinking'
-  el.ariaHidden = 'true'
-  Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` })
-  document.body.append(el)
-  const away = () => el.remove()
-  el.animate([{ opacity: 1, translate: '0 0' }, { opacity: low ? 1 : 0, translate: low ? `0 ${height}px` : '0 8px' }], { duration: low ? 160 : 110, easing: 'cubic-bezier(.4, 0, .8, .4)' }).finished.then(away, away)
+/** A plate in the place of a window that has just closed. The window itself is gone at once, so nothing waits for it. */
+function sink(was: DOMRect) {
+  const plate = document.createElement('div')
+  plate.className = 'sinking'
+  leave(plate, was, was.width >= innerWidth)
 }
 /**
  * Native modal: focus trapping, Escape and inertness come from the browser. `foot` holds the actions of the whole window, which stay in sight at its
@@ -55,13 +51,13 @@ function sink({ left, top, width, height }: DOMRect, low: boolean) {
  */
 export function Dialog({ title, wide, kind, foot, children }: { title: string; wide?: boolean; kind?: string; foot?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId()
+  // Measured while the window is still in the page: an effect's own clean-up comes too late for that.
+  useLayoutEffect(() => { const d = ref.current!; return () => sink(d.getBoundingClientRect()) }, [])
   useEffect(() => {
     const d = ref.current!, back = document.activeElement as HTMLElement | null
     if (!d.open) d.showModal()
     return () => {
-      const was = d.getBoundingClientRect()
       d.close()
-      sink(was, was.width >= innerWidth)
       back?.focus?.()
       // The button that opened this may have gone meanwhile.
       if (document.activeElement === document.body) document.getElementById('main')?.focus({ preventScroll: true })
@@ -136,7 +132,10 @@ export function Pop({ label, text, icon, wide, onOpen, children }: { label: stri
       if (e.newState !== 'open') onOpen?.(false)
       if (e.newState !== 'open') return
       const b = by.current!.getBoundingClientRect(), p = box.current!, below = b.bottom + 6 + p.offsetHeight <= innerHeight
-      p.style.left = `${Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, b.left - 40))}px`
+      const left = Math.max(8, Math.min(innerWidth - p.offsetWidth - 8, b.left - 40))
+      p.style.left = `${left}px`
+      // It grows out of its key.
+      p.style.transformOrigin = `${b.left + b.width / 2 - left}px ${below ? '0' : '100%'}`
       p.style.top = `${below ? b.bottom + 6 : Math.max(8, b.top - 6 - p.offsetHeight)}px`
     }}><div className="pop-top"><b>{label}</b><button type="button" className="icon" aria-label="Close" onClick={() => { box.current?.hidePopover(); by.current?.focus() }}><X size={20} /></button></div>{children}</div>
   </>

@@ -13,6 +13,7 @@ import { useSolid } from './gesture.ts'
 import { ParamDial } from './Knob.tsx'
 import { ZonePicture } from './editor/ZonePicture.tsx'
 import { Vary } from './Live.tsx'
+import { calm } from './motion.ts'
 import { useParam } from './parts.tsx'
 import { GROUPS, SHORT, useNarrow, usePhone } from './ui.ts'
 import { ArrowCounterClockwise } from './signs.tsx'
@@ -161,7 +162,7 @@ export function Shape() {
   const go = (g: (typeof GROUPS)[number]) => {
     // Each section opens again at the module that was used last.
     if (narrow) { setState({ module: phone ? last.current[g.id] ?? g.of[0] : g.of[0] }); return document.getElementById('main')?.scrollTo(0, 0) }
-    document.getElementById(`g-${g.id}`)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    document.getElementById(`g-${g.id}`)?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' })
   }
   const scrolled = () => {
     const el = box.current!, y = el.scrollTop + Number.parseFloat(getComputedStyle(el).scrollPaddingTop) + 28, end = el.scrollTop + el.clientHeight >= el.scrollHeight - 2

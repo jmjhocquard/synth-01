@@ -2,8 +2,8 @@
 @layer surfaces {
   /* `--size` is how wide a kind of window would like to be. */ .dialog { --win: var(--s24); --size: 600px; width: min(var(--size), 100vw - 24px); max-width: none; max-height: calc(100dvh - 24px); margin: auto; padding: 0; border: 1px solid #000; border-radius: 8px; background: var(--plate); color: var(--ink); overflow: auto; overscroll-behavior: contain; scroll-padding: 64px 0 76px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; box-shadow: 0 0 0 3px color-mix(in srgb, var(--shell) 62%, #000); }
   .dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr); } .dialog.wide { --size: 980px; }
-  .dialog[open] { transition: opacity var(--up) ease-out, translate var(--open) var(--ease); } @starting-style { .dialog[open] { opacity: 0; translate: 0 10px; } }
-  .dialog::backdrop { background: #0b0c0da6; transition: opacity var(--open) ease-out; } @starting-style { .dialog[open]::backdrop { opacity: 0; } }
+  .dialog[open] { transition: opacity var(--up) var(--ease), translate var(--open) var(--ease); } @starting-style { .dialog[open] { opacity: 0; translate: 0 10px; } }
+  .dialog::backdrop { background: #0b0c0da6; transition: opacity var(--open) var(--ease); } @starting-style { .dialog[open]::backdrop { opacity: 0; } }
   .dialog-in { grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; padding: 0 var(--win) var(--win); } .dialog-in > * { flex: none; min-width: 0; max-width: 100%; } :where(.dialog-in) > :where(* + *) { margin-top: var(--s12); }
 
   .dialog-top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: var(--s12); max-width: none; min-height: 52px; margin: 0 calc(var(--win) * -1) var(--s4); padding: var(--s6) var(--s8) var(--s8) var(--win); background: var(--shell); color: var(--on-shell); border-bottom: 1px solid var(--line); --line: color-mix(in srgb, var(--shell) 66%, #000); --under: color-mix(in srgb, var(--shell) 52%, #000); --edge: color-mix(in srgb, var(--shell) 52%, #000); --focus: var(--on-shell); }
@@ -17,7 +17,6 @@
   .win-part > header { display: grid; align-content: start; justify-items: start; gap: var(--s8); } .win-part h3 { margin: 0; padding-top: var(--s4); font: 14px/1.2 var(--print); letter-spacing: .03em; } .win-body { display: grid; align-content: start; gap: var(--s12); min-width: 0; } .win-body > :is(button, .row) { justify-self: start; } .win-body .help { margin: 0; }
   .dialog h3 { font-weight: 400; } .dialog :is(.help, .tips, .advice) { font-size: 14px; color: var(--ink-2); max-width: 64ch; }
   .dialog .field { display: grid; align-content: start; gap: var(--s6); margin: 0; } .dialog .field > label, .dialog .ctl-range label { font: 12.5px/1.2 var(--print); letter-spacing: .01em; color: var(--ink); } .dialog .ctl { margin: 0; }
-  .dialog { transition: opacity var(--up) ease-out, translate var(--open) var(--ease); } @starting-style { .dialog[open] { opacity: 0; translate: 0 10px; } }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s12) var(--s16); }
   .win-body > .grid2 { align-items: end; }
   .dialog .toggle { gap: var(--s20); } .dialog .toggle label { text-wrap: pretty; }
@@ -32,7 +31,7 @@
   .dialog.ask { --size: 430px; --win: var(--s20); } .ask .dialog-in { padding-top: var(--s16); gap: 0; } .ask h2 { font-size: 19px; font-weight: 540; line-height: 1.25; } .ask p { margin: var(--s8) 0 var(--s20); color: var(--ink-2); line-height: 1.45; } .ask .dialog-foot { padding-right: var(--win); }
 
   /* What a window leaves behind for a tenth of a second. */
-  .sinking { position: fixed; z-index: 60; pointer-events: none; border-radius: 8px; border: 1px solid #000; background: linear-gradient(var(--shell) 52px, var(--plate) 0); }
+  .leaving { position: fixed; z-index: 60; margin: 0; pointer-events: none; } .sinking { border-radius: 8px; border: 1px solid #000; background: linear-gradient(var(--shell) 52px, var(--plate) 0); }
 
   @media (max-width: 599px), (max-height: 480px) {
     /* A sheet from the lower edge, where the thumbs are, as wide as the screen. */

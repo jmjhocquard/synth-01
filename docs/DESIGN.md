@@ -120,7 +120,33 @@ desktop
 - Every window is a plate of the same kind: title printed at the top left, close key at the top right, keys for actions at the bottom right, one scroll area.
 
 ## Movement
-Press 60 ms, release 110 ms, a part that slides 180 ms, a window 200 ms; out faster than in. Curve `cubic-bezier(.2, .8, .25, 1)`. Only transform and opacity. Nothing waits for a movement to end, and no sound depends on one. With reduced motion, states change at once.
+A movement shows where something came from, or that a press was heard. It has no other reason. Nothing waits for one to end, and no sound, value or focus depends on one.
+
+Times are tokens (`tokens.css`), and scripts read the same ones (`src/ui/motion.ts`): `--down` 60 ms, `--up` 110, `--slide` 180, `--open` 200, `--sheet` 260. What leaves takes the next shorter one. One curve, `cubic-bezier(.2, .8, .25, 1)`, quick at the start, also for what leaves. Only `transform` and `opacity`.
+
+What a key of the keyboard opens or closes is there at once (`data-by="keys"` on the page; letters are notes and do not count). With reduced motion everything is.
+
+| What | Begins with | From, to | Time | Interrupted | Why |
+|---|---|---|---|---|---|
+| Key | press, release | 1.5 px down, edge gone | 60, 110 | turns round where it is | heard |
+| Switch | choice | thumb to the other side | 180 | turns round | state |
+| Knob, fader, wheel, pad | hand, MIDI, automation | the value itself | none | a lost or cancelled pointer ends the gesture | a value is never late |
+| Another view | rail, 1 to 5 | there at once | none | | used all the time |
+| Small panel | its key | grows from that key, .97 to 1 | 180, out 110 | turns round | where it belongs |
+| The same on a phone | its key | from below the edge, by its own height | 260, out 180 | turns round | where it went |
+| Drawer | Menu | from the left edge; its columns hold | 260, out 180 | turns round | where it went |
+| Window | choice | 10 px up, fades in | 200, out 110 | gone at once, a plate sinks in its place | in front of the work |
+| Panel moved in Studio | move, swap | glides from its old place | 200 | goes on from where it is | which one it was |
+| Drawer in a list | Filter, a line | 6 px up, fades in | 200 | | what belongs to it |
+| Message | event | 8 px up, out 8 px down | 200, out 110 | each on its own | new, over |
+| Step | the music | lights at once, glows out | 300 | under a hand it answers at once | trail of the music |
+| MIDI lamp | message | jumps, settles | 200 | starts again | arrival |
+| Recording, waiting | state | two steps, no fade | 1.2 s, 1 s | ends with the state | a lamp, not a pulse |
+| Camera in 3D | look, turn | settles | damped | follows the hand | place |
+| Site: instrument | scroll | along one path, rests at each stop | the reader's | runs backwards too | the story |
+| Site: picture of a page | tab | .3 to 1 | 200 | | no flash |
+
+Cost: with the song playing on a phone size, 530 frames of opening, closing and changing views, none longer than 17 ms. `e2e/motion.spec.ts` holds the rules.
 
 ## The instrument in 3D
 Frozen: names of parameters and jacks, ranges, curves, defaults, order of lists. Free: `BODY`, places, forms, lettering, materials.

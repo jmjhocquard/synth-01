@@ -5,8 +5,9 @@
 @layer tokens {
   :root {
     --text: 'Synth01 Text', 'Helvetica Neue', Arial, sans-serif; --print: Engraved, 'Synth01 Text', sans-serif; --digits: Segments, ui-monospace, monospace;
-    /* Time: a key goes down, comes up, a part slides, a window opens. */
-    --down: 60ms; --up: 110ms; --slide: 180ms; --open: 200ms; --ease: cubic-bezier(.2, .8, .25, 1);
+    /* Time: a key goes down, comes up, a part slides, a window opens, a sheet travels from its edge. One curve, quick at the start, for all of them.
+       What leaves takes the next shorter time. `src/ui/motion.ts` reads the same values. */
+    --down: 60ms; --up: 110ms; --slide: 180ms; --open: 200ms; --sheet: 260ms; --ease: cubic-bezier(.2, .8, .25, 1);
     /* Space: one scale for the studio and the page about it, named by what it measures. Steps of 4; 2 and 6 only inside a small control.
        On the instrument 8 stands between keys and 12 around a module; in a window it is 12 and 16. 24 and more part what does not belong together. */
     --s2: 2px; --s4: 4px; --s6: 6px; --s8: 8px; --s12: 12px; --s16: 16px; --s20: 20px; --s24: 24px; --s32: 32px; --s40: 40px; --s48: 48px; --s64: 64px; --s80: 80px; --s96: 96px; --s128: 128px; --s160: 160px;

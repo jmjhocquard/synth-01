@@ -24,7 +24,7 @@
   .taking-word { padding: var(--s4) var(--s8); border-radius: 3px; background: var(--red-0); color: #fff; font-size: 12.5px; font-weight: 600; } .taking .lamp { display: none; } .taking .pos { color: var(--red-lit); }
 
   .midi-light { gap: var(--s8); } .midi-light .lamp.on { background: var(--green-0); opacity: 1; } .midi-light[data-state='alone'] .lamp { background: none; box-shadow: inset 0 0 0 2px var(--green-0); } .midi-light small { font-size: 13px; } .midi-light:is([data-state='denied'], [data-state='failed'], [data-state='lost']) .lamp { background: var(--red-0); }
-  .midi-light .lamp[data-hit] { animation: midi-hit .22s ease-out; } @keyframes midi-hit { from { scale: 1.9; } }
+  .midi-light .lamp[data-hit] { animation: midi-hit var(--open) var(--ease); } @keyframes midi-hit { from { scale: 1.9; } }
 
   /* ---- the instruments of the project, as keys with a light for their level */
   .parts { display: flex; gap: var(--s6); min-width: 0; } .parts-list { display: flex; gap: var(--s4); min-width: 0; }
@@ -46,13 +46,13 @@
     .rail .modes button[aria-current] { color: var(--on-dark); } .rail > button { min-height: 34px; width: 100%; }
     .rail .parts { flex: 1 1 0; min-height: 0; flex-direction: column; padding-top: var(--s8); border-top: 1px solid var(--line); } .rail .parts-list { flex-direction: column; overflow-y: auto; scrollbar-width: none; padding-bottom: var(--s2); }
     .rail .part { flex: none; height: 44px; padding: 0 var(--s4) var(--s4) var(--s8); gap: var(--s6); justify-content: flex-start; } .rail .part[aria-pressed='true'] { color: var(--on-dark); } .rail .part-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; text-align: left; font-size: 11.5px; line-height: 1.12; } .rail .parts > button { width: 100%; flex: none; }
-    .rail .fit-none .parts-list { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); } .rail .fit-none .part { justify-content: center; padding-inline: 0; } .rail .fit-none .part-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .rail .fit-none .parts-list { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4) var(--s2); } .rail .fit-none .part { justify-content: center; padding-inline: 0; } .rail .fit-none .part-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     @container rail (max-height: 620px) { .modes button { height: 44px; gap: var(--s4); } .part { height: 34px; min-height: 0; } }
     @container rail (max-height: 500px) { .modes button { height: 36px; min-height: 0; font-size: 0; gap: 0; } }
 
     .main.wide { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; min-height: 0; overflow: hidden; background: color-mix(in srgb, var(--shell) 66%, #000); }
     .work { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
-    .panel { position: absolute; overflow: hidden; background: var(--plate); container: panel / size; } .panel[hidden] { display: none; } .panel > * { width: 100%; height: 100%; max-height: none; border: 0; animation: arrive var(--open) var(--ease); } .panel > .scene { animation: none; } .panel > .side { overflow-y: auto; }
+    .panel { position: absolute; overflow: hidden; background: var(--plate); container: panel / size; } .panel[hidden] { display: none; } .panel > * { width: 100%; height: 100%; max-height: none; border: 0; } .panel > .side { overflow-y: auto; }
   }
   @media (min-width: 901px) and (min-height: 481px) and (max-width: 1279px) { .top h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
   @media (min-width: 1280px) and (min-height: 481px) and (max-width: 1640px) { .top h1 { font-size: 15px; letter-spacing: .06em; margin: 0 var(--s6) 0 0; } .top h1 small { display: none; } .burger.icon { margin-right: 0; } .top-row { gap: var(--s8); } .proj { width: 168px; flex: none; } .vol input { width: 56px; } .meter .metre { display: none; } .meter canvas { width: 54px; } .top .transport { gap: var(--s6); } }
@@ -81,7 +81,7 @@
   /* Between tablet and desktop: what the hands do above, what the notes do below, the wheels beside both. Nothing stands in a row alone. */
   @media (min-width: 901px) and (max-width: 1199px) and (min-height: 721px) {
     /* With keys below it the bar stays one row: the two lists say what they are by what they show. */
-    .deck:has(.played) .deck-bar { flex-wrap: nowrap; justify-content: space-between; } .deck:has(.played) .deck-bar .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .deck:has(.played) .deck-bar { flex-wrap: nowrap; justify-content: space-between; } /* Firefox makes a list as wide as its longest word. */ .deck:has(.played) .deck-notes .field select { max-width: 104px; } @media (max-width: 1100px) { .deck:has(.played) .deck-notes .field + .field select { max-width: 78px; } } .deck:has(.played) .deck-bar .field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .deck:not(:has(.played)) .deck-bar { display: grid; grid-template-columns: minmax(0, 1fr) 244px; align-items: center; } .deck:not(:has(.played)) :is(.deck-hands, .deck-notes) { grid-column: 1; display: flex; align-items: center; gap: var(--s8); } .deck:not(:has(.played)) .wheels { grid-area: 1 / 2 / 3; }
   }
   .wheels { display: flex; gap: var(--s12); margin-left: auto; flex: 1 1 200px; max-width: 244px; } .wheels .ctl { flex: 1 1 0; min-width: 0; white-space: nowrap; }

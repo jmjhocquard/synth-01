@@ -614,6 +614,8 @@ test('a slider moves slowly with Shift, from where it stands, and a double click
 test('Shift slows a tempo that is being dragged from where it is, and a press that strays changes nothing', async ({ page }) => {
   await page.goto('./#demo')
   const tempo = page.getByRole('spinbutton', { name: 'Tempo' }), unit = page.locator('.tempo .unit')
+  // The song is open. Typing while it still opens would land beside its tempo.
+  await expect(tempo).toHaveValue('92')
   await tempo.fill('120.5')
   await tempo.blur()
   const b = (await unit.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2

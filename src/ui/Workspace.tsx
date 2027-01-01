@@ -12,6 +12,7 @@ import { SequencePanels, useSequence } from './Sequence.tsx'
 import { Shape } from './Shape.tsx'
 import { StageView } from './StageView.tsx'
 import { Field, Pop } from './parts.tsx'
+import { glide } from './motion.ts'
 import { refocus, setUi, useCoarse, useUi } from './ui.ts'
 import { asked, backTo, change, removeOwn, renameOwn, resetAll, resetView, saveOwn, showPanel, useWork } from './work.ts'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Copy, CornersIn, CornersOut, DotsThreeVertical, Minus, PencilSimple, Plus, SquaresFour, X } from './signs.tsx'
@@ -109,15 +110,12 @@ export function Workspace() {
   useEffect(() => { if (inside && !stageOn) setUi({ inside: false }) }, [inside, stageOn])
   // Panels that were moved glide from where they were, so that the eye can follow them. Only their place: what is in them has its new size at once.
   const places = useRef<Map<Element, DOMRect> | null>(null)
-  const leave = () => { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) places.current = new Map([...box.current!.querySelectorAll('.panel:not([hidden]), .panel-bar')].map((e) => [e, e.getBoundingClientRect()])) }
+  const leave = () => { places.current = new Map([...box.current!.querySelectorAll('.panel:not([hidden]), .panel-bar')].map((e) => [e, e.getBoundingClientRect()])) }
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured after the layout that a move led to
   useLayoutEffect(() => {
     const was = places.current
     places.current = null
-    for (const [e, a] of was ?? []) {
-      const b = e.getBoundingClientRect(), x = a.x - b.x, y = a.y - b.y
-      if (b.width && Math.abs(x) + Math.abs(y) > 2) e.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .25, 1)' })
-    }
+    for (const [e, a] of was ?? []) glide(e, a)
   }, [kept])
   const act = (what: string, f: (l: Layout) => Layout) => {
     const was = JSON.stringify(useWork.getState().views[view])

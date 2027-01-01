@@ -22,8 +22,9 @@
   summary { min-height: 28px; list-style: none; font-weight: 600; cursor: pointer; } summary::-webkit-details-marker { display: none; } summary::before { content: '+' / ''; display: inline-block; width: 1.1em; font-weight: 600; } details[open] > summary::before { content: '\2212' / ''; }
   @media (pointer: coarse) { summary { min-height: 44px; align-content: center; } }
   [aria-disabled='true'], :disabled { cursor: not-allowed; }
-  /* What arrives comes up a little; a message from a MIDI device makes its lamp jump. */
-  @keyframes arrive { from { opacity: 0; translate: 0 6px; } } @keyframes midi-hit { from { opacity: 1; scale: 1.5; } }
+  /* What arrives comes up a little. What a key of the keyboard opens is simply there. */
+  @keyframes arrive { from { opacity: 0; translate: 0 6px; } }
   .sign, .glyph { flex: none; } .sign path, .glyph path { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; } .sign .solid { fill: currentColor; stroke: none; }
+  :root[data-by='keys'] :is(.dialog, .pop, .menu, .drawer, .line-more, .adjust) { transition: none !important; animation: none !important; } :root[data-by='keys'] .dialog::backdrop { transition: none !important; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 }

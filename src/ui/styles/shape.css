@@ -33,7 +33,7 @@
   :is(.mod-env1, .mod-env2) .dial { width: 100%; min-width: 0; } :is(.mod-env1, .mod-env2) .dial-value { padding-inline: 0; }
   @media (min-width: 600px) and (max-width: 1500px) { .mod .route { letter-spacing: -.03em; } .mod .route i { width: 15px; margin: 0 var(--s2); background-size: 9px 1.2px; } }
   /* The way of the signal has the room; that there is more is said by the sign every folded row has. */
-  @media (min-width: 600px) { .mod .route .word { font-size: 0; } .mod .route .word::after { content: '+'; font: 430 16px/1 var(--text); } .mod .route[aria-expanded='true'] .word::after { content: '\2212'; } }
+  @media (min-width: 600px) { .mod .route .word { font-size: 0; } .mod .route .word::after { content: '+' / ''; font: 430 16px/1 var(--text); } .mod .route[aria-expanded='true'] .word::after { content: '\2212' / ''; } }
   @container (max-width: 250px) { :is(.mod-env1, .mod-env2) .dial-value { font-size: 13px; letter-spacing: -.02em; } }
   .mod > .dials:last-child { padding-bottom: 34px; }
   @container panel (max-width: 1230px) { .mod-filter .pictures legend { clip-path: inset(50%); } :is(.mod-env1, .mod-env2) .dial-label { font-size: 0 !important; letter-spacing: 0; } :is(.mod-env1, .mod-env2) .dial-label::after { content: attr(data-print); font-size: 13px; } }
